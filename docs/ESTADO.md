@@ -18,6 +18,8 @@ Paso 2 del roadmap: modelo de datos de la V1, en revisión (rama `feat/db-modelo
 - Verificado: lint, typecheck, test (9 pruebas) y formato en verde; el ERP muestra "Base de datos: Conectada"; el worker arranca; `db:generate` y `db:migrate` funcionan.
 - Entorno local listo: `.env` propio, base con `pnpm db:reset` y `pnpm test:e2e` en verde.
 - Logo oficial en el ERP: componente `Logo` (`@aspire/ui/logo`) e íconos de pestaña (PR 2).
+- Proyecto movido a `C:\dev\Aspire-ERP`: OneDrive se había llevado la carpeta Documentos a la nube. Fuera de OneDrive no se sincronizan `node_modules`, `.git` ni `.env`.
+- `.gitignore` reforzado: certificados (`.pfx`, `.p12`, `.pem`, `.key`), credenciales y respaldos de base de datos nunca se suben.
 - Borrador de `docs/modelo-datos.md`. Decidido: tiendas + almacén central, escalas por SKU, mismo precio en todas las tiendas.
 
 ## Siguiente paso
