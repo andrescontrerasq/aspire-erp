@@ -16,7 +16,7 @@ Paso 1 del roadmap terminado: esqueleto del monorepo (rama `feat/infra-esqueleto
 - Manual de marca resumido en `docs/marca/marca.md`. El PDF (416 MB) queda solo en local, fuera de git.
 - Esqueleto: pnpm + Turborepo, `apps/erp` (Next.js 16), `apps/worker` (pg-boss), `packages/db` (Drizzle, sin tablas), `packages/core`, `packages/ui` (tokens de marca + Button), `packages/sunat` (solo interfaz), PostgreSQL 18 en Docker, CI y Dependabot.
 - Verificado: lint, typecheck, test (9 pruebas) y formato en verde; el ERP muestra "Base de datos: Conectada"; el worker arranca; `db:generate` y `db:migrate` funcionan.
-- Entorno local de Andrés listo: `.env` propio, base con `pnpm db:reset` y `pnpm test:e2e` en verde.
+- Entorno local listo: `.env` propio, base con `pnpm db:reset` y `pnpm test:e2e` en verde.
 
 ## Siguiente paso
 1. Revisar y fusionar la rama del esqueleto a `main`.
