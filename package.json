@@ -21,7 +21,9 @@
     "db:generate": "pnpm --filter @aspire/db generate",
     "db:migrate": "pnpm --filter @aspire/db migrate",
     "db:seed": "pnpm --filter @aspire/db seed",
-    "db:seed:demo": "pnpm --filter @aspire/db seed --demo"
+    "db:seed:demo": "pnpm --filter @aspire/db seed --demo",
+    "db:crear-admin": "pnpm --filter @aspire/core crear-admin",
+    "db:seed:usuarios": "pnpm --filter @aspire/core seed:usuarios"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

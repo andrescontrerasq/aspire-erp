@@ -17,6 +17,7 @@ playwright-report/
 test-results/
 
 # Secretos: solo .env.example se versiona
+.usuarios-demo*
 .env
 .env.*
 !.env.example
