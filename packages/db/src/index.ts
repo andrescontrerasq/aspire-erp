@@ -1,2 +1,2 @@
-export { obtenerDb, pingBaseDatos, type BaseDatos } from "./client";
+export { cerrarDb, obtenerDb, pingBaseDatos, type BaseDatos } from "./client";
 export { leerUrlBaseDatos } from "./config";
