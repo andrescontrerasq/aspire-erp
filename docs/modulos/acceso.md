@@ -25,7 +25,8 @@ Que cada persona entre al ERP con su propio usuario, vea y haga solo lo que su r
 - Ficha de trabajador y asistencia (Fase 2).
 
 ## 3. Inicio de sesión
-- **Se entra con nombre de usuario** (`mrojas`), no con correo: varias vendedoras no tienen o no usan correo. El correo es opcional. Se usa el plugin `username` de Better Auth.
+- **Se entra con nombre de usuario o con correo**, en un solo campo "Usuario o correo": si el texto tiene `@` se busca por correo; si no, por usuario. El usuario (`mrojas`) es obligatorio y único; el correo es opcional, porque varias vendedoras no tienen o no usan uno. Se usa el plugin `username` de Better Auth.
+- Better Auth exige un correo en cada usuario. A quien no tenga se le asigna uno interno que no recibe mensajes (`mrojas@sin-correo.aspire.invalid`); no sirve para entrar ni se muestra en pantalla.
 - Contraseña de al menos 10 caracteres. Better Auth la guarda con hash; nunca pasa por nuestro código en texto plano fuera del formulario.
 - **Contraseña inicial:** la define el `admin` al crear el usuario, y el usuario debe cambiarla en su primer ingreso (`debe_cambiar_clave`).
 - **No puede entrar** quien esté `activo = false` o tenga `vigente_hasta` vencida (en hora de Lima). Se revisa al iniciar sesión y en cada solicitud, así una sesión abierta muere cuando vence el contrato o el `admin` desactiva al usuario.
@@ -42,41 +43,81 @@ Al cerrar el turno de caja se cierra la sesión (lo implementa el módulo POS, p
 
 ## 4. Roles y permisos
 
+### Principios (práctica de retail)
+- **Mínimo privilegio:** cada rol tiene solo lo que su trabajo diario necesita.
+- **Separación de funciones:** quien crea un documento que mueve stock o dinero no lo aprueba. Una orden de compra, un ajuste de inventario o una transferencia los aprueba o recibe otra persona. Lo verifica `core` (aprobador distinto del creador), no solo la matriz.
+- **Costos y márgenes reservados:** solo `admin` y `operaciones` ven costos por SKU. En tienda se ve precio y stock, no costo. Si una venta queda bajo costo, el POS solo dice que requiere aprobación de `admin`.
+- **Precios con un dueño:** solo el `admin` cambia precios y listas. Así hay una sola fuente de verdad para las dos tiendas y la web.
+- **Vender en una tienda, consultar en todas:** la vendedora ve el stock de las otras tiendas (solo cantidades) para no perder la venta: "lo tenemos en la otra tienda".
+- **Datos personales de clientes (Ley 29733):** en tienda se registran y consultan los clientes al vender; exportar listas de clientes es solo del `admin`.
+
 ### Alcance por local
 - `admin`, `operaciones` y `contador` ven todos los locales; no necesitan filas en `usuario_local`.
-- `encargada` y `vendedora` solo operan los locales asignados en `usuario_local` (al menos uno). Una vendedora puede tener las dos tiendas si rota.
+- `encargada` y `vendedora` operan los locales asignados en `usuario_local` (al menos uno). Una vendedora puede tener las dos tiendas si rota.
 
 ### Matriz de V1
-Las acciones viven en `packages/core` como una lista cerrada. Cada módulo agrega las suyas cuando se construye; aquí se fijan las del paso 3 y se anticipan las de V1 para que la matriz se apruebe completa.
+Leyenda: **✔** todos los locales · **L** solo sus locales · **—** no.
 
-| Acción | admin | operaciones | encargada | vendedora | contador |
-|---|:-:|:-:|:-:|:-:|:-:|
-| `usuarios.ver` | ✔ | — | su local | — | — |
-| `usuarios.gestionar` (crear, editar, desactivar, restablecer clave) | ✔ | — | — | — | — |
-| `maestros.gestionar` (empresa, locales, almacenes, cajas, series) | ✔ | — | — | — | — |
-| `auditoria.ver` | ✔ | — | — | — | ✔ |
-| `catalogo.ver` | ✔ | ✔ | ✔ | ✔ | — |
-| `catalogo.gestionar` (productos, SKUs, códigos) | ✔ | ✔ | — | — | — |
-| `precios.gestionar` | ✔ | — | — | — | — |
-| `stock.ver` | ✔ | ✔ | su local | su local | — |
-| `inventario.ajustar` (crear ajuste) | ✔ | ✔ | su local | — | — |
-| `inventario.aprobar_ajuste` | ✔ | ✔ | — | — | — |
-| `transferencias.gestionar` (crear y enviar) | ✔ | ✔ | — | — | — |
-| `transferencias.recibir` | ✔ | ✔ | su local | — | — |
-| `compras.gestionar` | ✔ | ✔ | — | — | — |
-| `compras.ver` | ✔ | ✔ | — | — | ✔ (sin costos por SKU) |
-| `caja.abrir_cerrar` | ✔ | — | su local | — | — |
-| `ventas.vender` | ✔ | — | su local | su local | — |
-| `ventas.aprobar` (descuento sobre tope, anulación) | ✔ | — | su local | — | — |
-| `ventas.aprobar_bajo_costo` | ✔ | — | — | — | — |
-| `ventas.devolver` | ✔ | — | su local | — | — |
-| `comprobantes.ver` | ✔ | — | su local | su local | ✔ |
-| `reportes.ventas` | ✔ | — | su local | — | ✔ (montos, sin stock) |
+Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la matriz completa de V1 para aprobarla de una vez; cada módulo implementa las suyas cuando se construye.
+
+| Área | Acción | admin | operaciones | encargada | vendedora | contador |
+|---|---|:-:|:-:|:-:|:-:|:-:|
+| Acceso | `usuarios.ver` | ✔ | — | L | — | — |
+| | `usuarios.gestionar` (crear, editar, desactivar, restablecer clave) | ✔ | — | — | — | — |
+| | `maestros.gestionar` (empresa, locales, almacenes, cajas, series) | ✔ | — | — | — | — |
+| | `auditoria.ver` | ✔ | — | — | — | ✔ |
+| Catálogo | `catalogo.ver` (productos, SKUs, precio de venta) | ✔ | ✔ | ✔ | ✔ | — |
+| | `catalogo.gestionar` (productos, SKUs, códigos de barras) | ✔ | ✔ | — | — | — |
+| | `etiquetas.imprimir` | ✔ | ✔ | L | — | — |
+| | `precios.gestionar` (lista base, escalas, listas por cliente) | ✔ | — | — | — | — |
+| | `costos.ver` (costo por SKU, margen, valorización) | ✔ | ✔ | — | — | — |
+| Clientes | `clientes.gestionar` (registrar y editar al vender) | ✔ | — | L | L | — |
+| | `clientes.asignar_lista` (lista de precio del cliente) | ✔ | — | — | — | — |
+| | `clientes.exportar` | ✔ | — | — | — | — |
+| Proveedores | `proveedores.gestionar` | ✔ | ✔ | — | — | — |
+| Inventario | `stock.ver` (cantidades) | ✔ | ✔ | ✔ | ✔ | — |
+| | `inventario.contar` (registrar conteo) | ✔ | ✔ | L | L | — |
+| | `inventario.ajustar` (crear ajuste) | ✔ | ✔ | L | — | — |
+| | `inventario.aprobar_ajuste` (distinto de quien lo creó) | ✔ | ✔ | — | — | — |
+| | `transferencias.gestionar` (crear y enviar) | ✔ | ✔ | L | — | — |
+| | `transferencias.recibir` (distinto de quien envió) | ✔ | ✔ | L | — | — |
+| Compras | `compras.gestionar` (orden de compra y recepción) | ✔ | ✔ | — | — | — |
+| | `compras.aprobar` (orden de compra; distinto de quien la creó) | ✔ | — | — | — | — |
+| | `compras.recibir` (mercadería en el local) | ✔ | ✔ | L | — | — |
+| | `compras.ver_documentos` (facturas de proveedor: montos e IGV) | ✔ | ✔ | — | — | ✔ |
+| Caja y POS | `caja.abrir_cerrar` (incluye arqueo) | ✔ | — | L | — | — |
+| | `caja.movimientos` (retiros y pagos menores) | ✔ | — | L | — | — |
+| | `ventas.vender` | ✔ | — | L | L | — |
+| | `ventas.aprobar` (descuento sobre tope, anulación) | ✔ | — | L | — | — |
+| | `ventas.aprobar_bajo_costo` | ✔ | — | — | — | — |
+| | `ventas.devolver` | ✔ | — | L | — | — |
+| Comprobantes | `comprobantes.ver` | ✔ | — | L | L | ✔ |
+| | `comprobantes.reintentar` (reenvío al proveedor SUNAT) | ✔ | — | — | — | ✔ |
+| Reportes | `reportes.ventas` (montos, sin costos) | ✔ | ✔ | L | — | ✔ |
+| | `reportes.margen` (con costos) | ✔ | ✔ | — | — | — |
+| | `reportes.stock` | ✔ | ✔ | L | — | — |
 
 Notas:
-- El `contador` no ve precios de lista, costos por SKU ni stock (regla de `CLAUDE.md`). Ve montos de documentos: ventas, comprobantes y compras.
-- `operaciones` no vende ni maneja caja.
+- El `contador` no ve precios de lista, costos por SKU ni stock (regla de `CLAUDE.md`). Ve montos de documentos: ventas, comprobantes y facturas de proveedor. El costo de ventas para la contabilidad le llegará como asiento en Fase 2, no como costo por SKU.
+- `operaciones` no vende ni maneja caja: la caja es responsabilidad de la tienda.
+- Una vendedora no devuelve ni anula: lo hace o lo aprueba la encargada con su PIN.
 - Los topes de descuento por rol se definen en la spec del POS (paso 7).
+
+### Cómo crece hacia productos tecnológicos y la tienda web
+Los permisos son una lista cerrada en código, no una tabla configurable. Para 6 a 15 personas es más simple de probar y de auditar; se descartó una tabla de permisos editable porque abre la puerta a dar permisos por error y no aporta mientras haya pocos roles.
+
+Cuando llegue cada fase se agregan acciones (y, si hace falta, un rol) con su prueba, sin tocar las existentes:
+
+| Fase | Funcionalidad | Acciones previstas | Quién |
+|---|---|---|---|
+| 2 | Número de serie (productos tecnológicos) | `series.registrar` al recibir y al vender; `series.consultar` | operaciones, encargada, vendedora |
+| 2 | Garantías | `garantias.recibir` (en tienda), `garantias.gestionar` (con el proveedor), `garantias.resolver` (cambio, reparación, nota de crédito) | encargada; operaciones; admin |
+| 2 | Tienda virtual | `pedidos_web.gestionar`, `pedidos_web.despachar`, `catalogo_web.publicar` | operaciones; admin |
+| 2 | Personalización | `personalizacion.gestionar` | encargada, operaciones |
+| 2 | Contabilidad | `contabilidad.gestionar`, `contabilidad.exportar` | contador |
+| 3 | Dispositivos y app | `dispositivos.soporte` (activación, vinculación con la app) | posible rol nuevo `soporte` |
+
+Un rol nuevo (por ejemplo `soporte` para garantías y dispositivos, o `ecommerce` para la tienda web) se agrega con una migración nueva al `CHECK` del rol y su columna en la matriz, con aprobación.
 
 ### Cómo se verifica
 - `core` expone una función pura `autorizar(actor, accion, localId?)`. Devuelve permitido o lanza `ErrorNoAutorizado` con la acción y el motivo. El actor (id, rol, locales, activo, vigencia) se arma en el servidor a partir de la sesión, nunca del cliente.
@@ -85,6 +126,7 @@ Notas:
 - Las pantallas ocultan botones según la misma matriz, pero eso es solo comodidad.
 
 ## 5. Usuarios
+- **Solo el `admin` crea, desactiva y reactiva usuarios.** Las encargadas avisan a la central (al `admin`) cuando entra o sale alguien de su tienda.
 - **Crear** (`admin`): nombre, usuario, correo opcional, rol, locales (si aplica), `vigente_hasta` opcional, contraseña inicial.
 - **Editar:** nombre, correo, rol, locales y vigencia. Cambiar rol o locales cierra las sesiones abiertas de ese usuario, para que los permisos nuevos rijan de inmediato.
 - **Desactivar / reactivar:** nunca se borra. Desactivar cierra sus sesiones.
@@ -135,6 +177,8 @@ Se registra en `auditoria.registro`, en la misma transacción que el cambio:
 ## 11. Pruebas
 **Unitarias (`core`, Vitest)**
 - `autorizar`: cada fila de la matriz, con local propio, local ajeno y sin local.
+- Separación de funciones: quien creó un ajuste, una orden de compra o envió una transferencia no puede aprobarla o recibirla, aunque su rol lo permita.
+- Una vendedora ve el stock de otra tienda, pero no puede vender ni contar en ella.
 - Usuario desactivado y usuario con `vigente_hasta` de ayer, hoy y mañana (hora de Lima, incluso a las 23:30 de Lima, que ya es otro día en UTC).
 - Último `admin` activo: no se puede desactivar ni cambiar de rol.
 - Validación de RUC y de formato de series.
@@ -148,9 +192,13 @@ Se registra en `auditoria.registro`, en la misma transacción que el cambio:
 - Login correcto, login fallido y cambio obligatorio de contraseña.
 - Una vendedora no llega a Usuarios ni por menú ni escribiendo la URL.
 
-## 12. Preguntas para la revisión
-1. ¿Inicio de sesión con nombre de usuario en lugar de correo?
-2. ¿Te parecen bien los tiempos de sesión: 15 minutos de inactividad en caja y 2 horas en oficina?
-3. ¿Solo el `admin` crea y desactiva usuarios, o la `encargada` también puede dar de alta y baja a las vendedoras de su tienda?
-4. ¿La matriz de permisos del punto 4 refleja cómo trabajan? En particular: `operaciones` no vende ni maneja caja, la `encargada` puede crear ajustes pero no aprobarlos, y el `contador` ve compras sin costos por SKU.
-5. ¿PIN de 6 dígitos para las aprobaciones?
+## 12. Revisión
+
+Respuestas de Andrés (2026-11-11):
+1. Inicio de sesión con usuario, con la opción de entrar también con correo: **aplicado** (sección 3).
+2. 15 minutos sin uso en caja y 2 horas en oficina: **aprobado**.
+3. Solo el `admin` crea y desactiva usuarios; las encargadas avisan a la central: **aplicado** (sección 5).
+4. PIN de 6 dígitos para aprobaciones: **aprobado**.
+5. La matriz debe seguir la práctica de una empresa retail con miras a productos tecnológicos: **rehecha** (sección 4), con principios, separación de funciones y crecimiento por fases.
+
+Pendiente: aprobar la matriz de la sección 4.
