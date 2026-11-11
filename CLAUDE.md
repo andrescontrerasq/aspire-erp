@@ -54,12 +54,13 @@ El detalle está en `.claude/rules/`.
 - Al cerrar la sesión, actualiza `docs/ESTADO.md`.
 
 ## Comandos
-- Primera vez: copiar `.env.example` a `.env` (raíz) y `pnpm install`.
+- Primera vez: copiar `.env.example` a `.env` (raíz), generar `BETTER_AUTH_SECRET` (comando en `.env.example`) y `pnpm install`.
 - `pnpm db:up` · `pnpm db:down` — encender o apagar PostgreSQL local (Docker)
 - `pnpm db:reset` — borrar la base local y crearla de nuevo con la clave del `.env` (se pierden los datos locales)
 - `pnpm dev` — levantar todo en local (ERP en http://localhost:3000 y worker)
 - `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm test:e2e` · `pnpm format`
 - `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle
+- `pnpm db:crear-admin` — crear el primer admin (pide los datos en la terminal) · `pnpm db:seed:usuarios` — un usuario demo por rol; contraseñas en `.usuarios-demo.local.txt` (solo desarrollo)
 - `pnpm db:seed` — datos base (almacén de tránsito) · `pnpm db:seed:demo` — además, empresa, locales, cajas y series ficticios (solo desarrollo)
 
 Versiones fijadas a propósito: TypeScript 6.0 (typescript-eslint aún no soporta TS 7) y ESLint 9 (los plugins de Next aún no soportan ESLint 10). Las versiones viven en el `catalog` de `pnpm-workspace.yaml`. pnpm bloquea paquetes publicados hace menos de un día; no se agregan excepciones.
