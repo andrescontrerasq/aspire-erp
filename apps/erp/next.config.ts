@@ -1,0 +1,27 @@
+import path from "node:path";
+import type { NextConfig } from "next";
+
+// Las variables de entorno viven en el .env de la raíz del monorepo (ver .env.example).
+try {
+  process.loadEnvFile(path.resolve(process.cwd(), "../../.env"));
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+}
+
+// HSTS lo pone Caddy en producción. La CSP con nonce se agrega al construir la autenticación.
+const cabecerasSeguridad = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+];
+
+const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  transpilePackages: ["@aspire/core", "@aspire/db", "@aspire/ui"],
+  headers() {
+    return Promise.resolve([{ source: "/:path*", headers: cabecerasSeguridad }]);
+  },
+};
+
+export default nextConfig;
