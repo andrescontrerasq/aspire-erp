@@ -21,4 +21,15 @@ describe("evaluarEstadoSistema", () => {
       revisadoEn: fecha,
     });
   });
+
+  it("incluye la causa real cuando el error viene envuelto", async () => {
+    const causa = new Error('password authentication failed for user "aspire"');
+    const estado = await evaluarEstadoSistema({
+      pingBaseDatos: () => Promise.reject(new Error("Failed query: select 1", { cause: causa })),
+      ahora,
+    });
+    expect(estado.motivo).toBe(
+      'Failed query: select 1 ← causa: password authentication failed for user "aspire"',
+    );
+  });
 });

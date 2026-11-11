@@ -22,7 +22,25 @@ export async function evaluarEstadoSistema({
     return { baseDatos: "ok", revisadoEn: ahora() };
   } catch (error) {
     // Un chequeo de salud informa la caída en lugar de propagarla; el motivo se devuelve para el log.
-    const motivo = error instanceof Error ? error.message : String(error);
-    return { baseDatos: "caido", motivo, revisadoEn: ahora() };
+    return { baseDatos: "caido", motivo: describirError(error), revisadoEn: ahora() };
   }
+}
+
+/**
+ * Une el mensaje del error con los de sus causas. Drizzle envuelve el error del driver
+ * ("Failed query: …") y la razón real (clave incorrecta, servidor apagado) queda en `cause`.
+ */
+function describirError(error: unknown): string {
+  const mensajes: string[] = [];
+  let actual: unknown = error;
+  while (actual !== undefined && mensajes.length < 5) {
+    if (actual instanceof Error) {
+      mensajes.push(actual.message);
+      actual = actual.cause;
+    } else {
+      mensajes.push(typeof actual === "string" ? actual : JSON.stringify(actual));
+      actual = undefined;
+    }
+  }
+  return mensajes.join(" ← causa: ");
 }
