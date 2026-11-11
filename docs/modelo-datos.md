@@ -77,6 +77,7 @@ Donde vive el stock. Hoy cada local tiene uno; mañana una tienda podría separa
 Las tablas de sesión, cuenta y verificación las crea Better Auth (paso 3). Encima se agrega:
 - `nombre`, `rol` (`admin` | `operaciones` | `encargada` | `vendedora` | `contador`), `activo`, `vigente_hasta` (fin de contrato de temporales: después de esa fecha no puede entrar).
 - `pin_aprobacion_hash`: PIN de la encargada para aprobar descuentos, guardado con hash (nunca en texto).
+- Agregado al implementar el paso 3: `debe_cambiar_clave`, `intentos_fallidos` y `bloqueado_hasta` (login), `pin_intentos_fallidos` y `pin_bloqueado_hasta` (PIN). La sesión guarda `contexto` (`erp` | `pos`) y `ultima_actividad_en` para expirar por inactividad.
 
 ### `usuario_local`
 Qué locales puede operar cada usuario (`usuario_id`, `local_id`). Para `encargada` y `vendedora` limita lo que ven y hacen; `admin`, `operaciones` y `contador` ven todos. La autorización (rol × local × acción) se verifica en el servidor con estos datos.
@@ -259,7 +260,7 @@ Bitácora de cada intento con el proveedor PSE/OSE. Alimenta la cola de reintent
 ## 11. Auditoría
 
 ### `auditoria.registro` (solo se inserta)
-- `fecha`, `usuario_id`, `accion` (`crear` | `modificar` | `desactivar` | `aprobar` | `anular` | `ingresar` | `salir`), `entidad`, `entidad_id`, `antes`, `despues` (jsonb), `ip`.
+- `fecha`, `usuario_id` (nulo si no hay usuario identificado), `accion` (`crear` | `modificar` | `desactivar` | `reactivar` | `aprobar` | `anular` | `ingresar` | `salir` | `ingreso_fallido` | `bloquear`), `entidad`, `entidad_id`, `antes`, `despues` (jsonb), `ip`.
 - Se registra en: precios, existencias (vía kardex), caja (apertura, cierre, arqueo, movimientos), descuentos y aprobaciones, usuarios y permisos.
 - Nunca guarda contraseñas, hashes de PIN ni tokens.
 - El rol de la aplicación solo puede insertar aquí; no puede modificar ni borrar.

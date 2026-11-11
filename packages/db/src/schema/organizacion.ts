@@ -1,0 +1,155 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  char,
+  check,
+  integer,
+  primaryKey,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import { usuario } from "./usuarios";
+
+// docs/modelo-datos.md, sección 4.
+
+export const TIPOS_LOCAL = ["tienda", "almacen"] as const;
+export const TIPOS_ALMACEN = ["normal", "transito"] as const;
+export const TIPOS_DOCUMENTO_SERIE = ["01", "03", "07", "09"] as const;
+
+const creadoPor = () => uuid("created_by").references(() => usuario.id);
+
+/** Datos fiscales de la empresa. Una sola fila. */
+export const empresa = erp.table(
+  "empresa",
+  {
+    id: idPrimario(),
+    /** Siempre `true` y único: impide una segunda fila. */
+    unica: boolean("unica").notNull().default(true).unique(),
+    ruc: char("ruc", { length: 11 }).notNull(),
+    razonSocial: text("razon_social").notNull(),
+    nombreComercial: text("nombre_comercial"),
+    direccionFiscal: text("direccion_fiscal").notNull(),
+    ubigeo: char("ubigeo", { length: 6 }).notNull(),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("empresa_una_fila", sql`${t.unica}`),
+    check("empresa_ruc_formato", sql`${t.ruc} ~ '^(10|15|16|17|20)[0-9]{9}$'`),
+    check("empresa_ubigeo_formato", sql`${t.ubigeo} ~ '^[0-9]{6}$'`),
+  ],
+);
+
+/** Lugar físico; para SUNAT es un establecimiento. */
+export const local = erp.table(
+  "local",
+  {
+    id: idPrimario(),
+    codigo: text("codigo").notNull().unique(),
+    nombre: text("nombre").notNull(),
+    tipo: text("tipo", { enum: TIPOS_LOCAL }).notNull(),
+    direccion: text("direccion").notNull(),
+    ubigeo: char("ubigeo", { length: 6 }).notNull(),
+    /** Código de anexo SUNAT; `0000` es el domicilio fiscal. */
+    codigoEstablecimientoSunat: char("codigo_establecimiento_sunat", { length: 4 }).notNull(),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    unique("local_establecimiento_unico").on(t.codigoEstablecimientoSunat),
+    check("local_tipo_valido", enLista("tipo", TIPOS_LOCAL)),
+    check("local_ubigeo_formato", sql`${t.ubigeo} ~ '^[0-9]{6}$'`),
+    check("local_establecimiento_formato", sql`${t.codigoEstablecimientoSunat} ~ '^[0-9]{4}$'`),
+  ],
+);
+
+/** Donde vive el stock. El almacén de tránsito no tiene local. */
+export const almacen = erp.table(
+  "almacen",
+  {
+    id: idPrimario(),
+    localId: uuid("local_id").references(() => local.id),
+    nombre: text("nombre").notNull(),
+    tipo: text("tipo", { enum: TIPOS_ALMACEN }).notNull().default("normal"),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("almacen_tipo_valido", enLista("tipo", TIPOS_ALMACEN)),
+    // Solo el de tránsito va sin local, y todo almacén normal pertenece a un local.
+    check("almacen_local_segun_tipo", sql`(${t.tipo} = 'transito') = (${t.localId} IS NULL)`),
+    uniqueIndex("almacen_un_solo_transito")
+      .on(t.tipo)
+      .where(sql`${t.tipo} = 'transito'`),
+    unique("almacen_nombre_por_local").on(t.localId, t.nombre),
+  ],
+);
+
+/** Qué locales opera cada encargada o vendedora. */
+export const usuarioLocal = erp.table(
+  "usuario_local",
+  {
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuario.id),
+    localId: uuid("local_id")
+      .notNull()
+      .references(() => local.id),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    createdBy: creadoPor(),
+  },
+  (t) => [primaryKey({ columns: [t.usuarioId, t.localId] })],
+);
+
+/** Punto de venta de un local. */
+export const caja = erp.table(
+  "caja",
+  {
+    id: idPrimario(),
+    localId: uuid("local_id")
+      .notNull()
+      .references(() => local.id),
+    nombre: text("nombre").notNull(),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [unique("caja_nombre_por_local").on(t.localId, t.nombre)],
+);
+
+/** Series y correlativos SUNAT. `ultimo_correlativo` solo lo mueve la emisión. */
+export const serie = erp.table(
+  "serie",
+  {
+    id: idPrimario(),
+    localId: uuid("local_id")
+      .notNull()
+      .references(() => local.id),
+    /** Nulo cuando la serie es del local (por ejemplo, guías). */
+    cajaId: uuid("caja_id").references(() => caja.id),
+    tipoDocumento: char("tipo_documento", { length: 2, enum: TIPOS_DOCUMENTO_SERIE }).notNull(),
+    serie: char("serie", { length: 4 }).notNull(),
+    ultimoCorrelativo: integer("ultimo_correlativo").notNull().default(0),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    unique("serie_unica_por_tipo").on(t.tipoDocumento, t.serie),
+    check("serie_tipo_valido", enLista("tipo_documento", TIPOS_DOCUMENTO_SERIE)),
+    // Mismo formato que FORMATO_SERIE en @aspire/core.
+    check(
+      "serie_formato_por_tipo",
+      sql`(${t.tipoDocumento} = '01' AND ${t.serie} ~ '^F[A-Z0-9]{3}$')
+        OR (${t.tipoDocumento} = '03' AND ${t.serie} ~ '^B[A-Z0-9]{3}$')
+        OR (${t.tipoDocumento} = '07' AND ${t.serie} ~ '^[FB][A-Z0-9]{3}$')
+        OR (${t.tipoDocumento} = '09' AND ${t.serie} ~ '^T[A-Z0-9]{3}$')`,
+    ),
+    check("serie_correlativo_rango", sql`${t.ultimoCorrelativo} BETWEEN 0 AND 99999999`),
+  ],
+);

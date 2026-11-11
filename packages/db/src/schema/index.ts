@@ -1,3 +1,5 @@
-// Las tablas se definen en el paso 2 del roadmap (modelo de datos de la V1),
-// después de revisar y aprobar docs/modelo-datos.md.
-export {};
+// Tablas del ERP según docs/modelo-datos.md. Cada módulo agrega su archivo cuando se construye.
+export { auditoriaSchema, erp } from "./comunes";
+export * from "./auditoria";
+export * from "./organizacion";
+export * from "./usuarios";

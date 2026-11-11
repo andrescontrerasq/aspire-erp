@@ -143,7 +143,7 @@ Un rol nuevo (por ejemplo `soporte` para garantías y dispositivos, o `ecommerce
 
 ## 6. Maestros
 Solo `admin`. Se desactivan, no se borran.
-- **Empresa:** RUC (11 dígitos con dígito verificador), razón social, nombre comercial, dirección fiscal, ubigeo. Una sola fila, que crea el seed.
+- **Empresa:** RUC (11 dígitos con dígito verificador), razón social, nombre comercial, dirección fiscal, ubigeo. Una sola fila. En desarrollo la crea el seed demo; en producción se registra desde la pantalla de maestros, con los datos reales.
 - **Locales:** código, nombre, tipo (`tienda` | `almacen`), dirección, ubigeo, código de establecimiento SUNAT. Al crear un local se crea su almacén.
 - **Almacén de tránsito:** lo crea el seed; no se edita ni se desactiva.
 - **Cajas:** por tienda.
@@ -162,7 +162,8 @@ Se registra en `auditoria.registro`, en la misma transacción que el cambio:
 - El secreto de Better Auth va en una variable de entorno (`BETTER_AUTH_SECRET`), documentada en `.env.example` sin valor real.
 
 ## 9. Datos iniciales (seed)
-- Empresa, almacén de tránsito y, en desarrollo, dos tiendas, un almacén central y una caja por tienda, con datos ficticios.
+- `pnpm db:seed`: almacén de tránsito (siempre, también en producción).
+- `pnpm db:seed:demo` (nunca en producción): además, empresa, dos tiendas, almacén central, una caja por tienda y sus series, con datos ficticios.
 - **Primer `admin`:** un comando (`pnpm db:crear-admin`) pide usuario y contraseña por la terminal. No hay contraseñas en el código ni en el seed.
 - Desarrollo: un usuario de prueba por rol, con contraseñas generadas que se escriben en un archivo local ignorado por git.
 
