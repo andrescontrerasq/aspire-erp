@@ -8,7 +8,8 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 2 del roadmap: modelo de datos de la V1, **aprobado** (rama `feat/db-modelo-datos`). Pasos 1 y logo ya están en `main`.
+Paso 3 del roadmap: spec de acceso **aprobada** (rama `feat/acceso-spec`, sale de `feat/db-modelo-datos`).
+Paso 2 (modelo de datos) aprobado, en el PR 3. Paso 1 y logo ya están en `main`.
 
 ## Hecho en la última sesión
 - Repositorio privado en GitHub: `andrescontrerasq/aspire-erp`. Docs iniciales en `main`.
@@ -23,8 +24,8 @@ Paso 2 del roadmap: modelo de datos de la V1, **aprobado** (rama `feat/db-modelo
 - `docs/modelo-datos.md` aprobado: tiendas + almacén central, escalas por SKU, mismo precio en todas las tiendas, precios con IGV, una vendedora por venta, costos unitarios en 14,6, tabla `existencia` como resumen del kardex, fecha de nacimiento del cliente con consentimiento.
 
 ## Siguiente paso
-1. Fusionar `feat/db-modelo-datos` en `main`.
-2. Paso 3 del roadmap: spec `docs/modulos/acceso.md` (autenticación, usuarios, roles y locales), aprobarla y luego las primeras migraciones.
+1. Fusionar el PR 3 (`feat/db-modelo-datos`) en `main`.
+2. Implementar acceso según `docs/modulos/acceso.md`: pruebas de `autorizar` en `core`, luego migraciones de acceso, Better Auth y pantallas.
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa. Confirmar que cubra guía de remisión por API.
