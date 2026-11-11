@@ -26,7 +26,7 @@ Paso 2 (modelo de datos) aprobado, en el PR 3. Paso 1 y logo ya están en `main`
 
 ## Siguiente paso
 1. Fusionar el PR 3 (`feat/db-modelo-datos`) en `main`.
-2. Acceso según `docs/modulos/acceso.md`, en 4 entregas: **A. permisos en `core` — hecha** (rama `feat/acceso-permisos`, 210 pruebas en verde). Siguen B. tablas y seed (+ validación de RUC y series), C. login con Better Auth, D. pantallas.
+2. Acceso según `docs/modulos/acceso.md`, en 4 entregas: **A. permisos en `core` — hecha** (rama `feat/acceso-permisos`, 210 pruebas en verde). **B. tablas y seed — hecha** (rama `feat/acceso-esquema`): migraciones 0000 (organización, usuarios de Better Auth, auditoría) y 0001 (auditoría solo inserción), `pnpm db:seed` y `db:seed:demo`, validación de RUC y series en `core`. Siguen C. login con Better Auth (+ primer admin y usuarios de prueba) y D. pantallas.
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa. Confirmar que cubra guía de remisión por API.

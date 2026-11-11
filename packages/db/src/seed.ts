@@ -1,0 +1,162 @@
+/**
+ * Datos iniciales.
+ * - Siempre: el almacén de tránsito (lo necesitan las transferencias).
+ * - Con `--demo` y fuera de producción: empresa, locales, almacenes, cajas y series ficticios.
+ *
+ * Es idempotente: se puede correr varias veces sin duplicar nada.
+ * Los usuarios de prueba y el primer admin se crean con Better Auth (entrega C del paso 3).
+ */
+import { and, eq, isNull } from "drizzle-orm";
+import { cerrarDb, obtenerDb, type BaseDatos } from "./client";
+import { almacen, caja, empresa, local, serie } from "./schema";
+
+type Transaccion = Parameters<Parameters<BaseDatos["transaction"]>[0]>[0];
+
+function primera<T>(filas: T[], que: string): T {
+  const [fila] = filas;
+  if (fila === undefined) throw new Error(`No se encontró ${que} después de insertarlo.`);
+  return fila;
+}
+
+async function sembrarBase(tx: Transaccion): Promise<void> {
+  await tx
+    .insert(almacen)
+    .values({ nombre: "En tránsito", tipo: "transito" })
+    .onConflictDoNothing();
+}
+
+interface LocalDemo {
+  codigo: string;
+  nombre: string;
+  tipo: "tienda" | "almacen";
+  establecimiento: string;
+  series: { tipo: "01" | "03" | "07" | "09"; serie: string; enCaja: boolean }[];
+}
+
+const LOCALES_DEMO: LocalDemo[] = [
+  {
+    codigo: "CEN",
+    nombre: "Almacén central",
+    tipo: "almacen",
+    establecimiento: "0000",
+    series: [{ tipo: "09", serie: "T001", enCaja: false }],
+  },
+  {
+    codigo: "TDA1",
+    nombre: "Tienda 1",
+    tipo: "tienda",
+    establecimiento: "0001",
+    series: [
+      { tipo: "01", serie: "F001", enCaja: true },
+      { tipo: "03", serie: "B001", enCaja: true },
+      { tipo: "07", serie: "F001", enCaja: true },
+      { tipo: "07", serie: "B001", enCaja: true },
+      { tipo: "09", serie: "T002", enCaja: false },
+    ],
+  },
+  {
+    codigo: "TDA2",
+    nombre: "Tienda 2",
+    tipo: "tienda",
+    establecimiento: "0002",
+    series: [
+      { tipo: "01", serie: "F002", enCaja: true },
+      { tipo: "03", serie: "B002", enCaja: true },
+      { tipo: "07", serie: "F002", enCaja: true },
+      { tipo: "07", serie: "B002", enCaja: true },
+      { tipo: "09", serie: "T003", enCaja: false },
+    ],
+  },
+];
+
+const UBIGEO_LIMA = "150101";
+
+async function sembrarDemo(tx: Transaccion): Promise<void> {
+  await tx
+    .insert(empresa)
+    .values({
+      ruc: "20999999990", // Ficticio: dígito verificador válido, no corresponde a la empresa.
+      razonSocial: "EMPRESA DEMO S.A.C.",
+      nombreComercial: "Aspire (demo)",
+      direccionFiscal: "Av. Ficticia 123, Lima",
+      ubigeo: UBIGEO_LIMA,
+    })
+    .onConflictDoNothing();
+
+  for (const datos of LOCALES_DEMO) {
+    await tx
+      .insert(local)
+      .values({
+        codigo: datos.codigo,
+        nombre: datos.nombre,
+        tipo: datos.tipo,
+        direccion: `Dirección ficticia de ${datos.nombre}`,
+        ubigeo: UBIGEO_LIMA,
+        codigoEstablecimientoSunat: datos.establecimiento,
+      })
+      .onConflictDoNothing();
+    const { id: localId } = primera(
+      await tx.select({ id: local.id }).from(local).where(eq(local.codigo, datos.codigo)),
+      `el local ${datos.codigo}`,
+    );
+
+    await tx
+      .insert(almacen)
+      .values({ localId, nombre: "Principal", tipo: "normal" })
+      .onConflictDoNothing();
+
+    let cajaId: string | null = null;
+    if (datos.tipo === "tienda") {
+      await tx.insert(caja).values({ localId, nombre: "Caja 1" }).onConflictDoNothing();
+      cajaId = primera(
+        await tx
+          .select({ id: caja.id })
+          .from(caja)
+          .where(and(eq(caja.localId, localId), eq(caja.nombre, "Caja 1"))),
+        `la caja de ${datos.codigo}`,
+      ).id;
+    }
+
+    for (const s of datos.series) {
+      await tx
+        .insert(serie)
+        .values({
+          localId,
+          cajaId: s.enCaja ? cajaId : null,
+          tipoDocumento: s.tipo,
+          serie: s.serie,
+        })
+        .onConflictDoNothing();
+    }
+  }
+}
+
+async function main(): Promise<void> {
+  const demo = process.argv.includes("--demo");
+  if (demo && process.env.NODE_ENV === "production") {
+    throw new Error("Los datos demo no se cargan en producción.");
+  }
+
+  const db = obtenerDb();
+  try {
+    await db.transaction(async (tx) => {
+      await sembrarBase(tx);
+      if (demo) await sembrarDemo(tx);
+    });
+
+    const transito = await db
+      .select({ id: almacen.id })
+      .from(almacen)
+      .where(and(eq(almacen.tipo, "transito"), isNull(almacen.localId)));
+    const locales = await db.select({ codigo: local.codigo }).from(local);
+    console.log(
+      `Seed listo. Almacén de tránsito: ${transito.length === 1 ? "sí" : "no"}. Locales: ${
+        locales.map((l) => l.codigo).join(", ") || "ninguno"
+      }.`,
+    );
+  } finally {
+    await cerrarDb();
+  }
+}
+
+await main();
