@@ -1,0 +1,167 @@
+import { ErrorDeNegocio } from "../errores";
+import { estaVigente } from "./vigencia";
+
+export const ROLES = ["admin", "operaciones", "encargada", "vendedora", "contador"] as const;
+export type Rol = (typeof ROLES)[number];
+
+/** Roles que operan solo los locales asignados en `usuario_local`. El resto ve todos. */
+export const ROLES_CON_LOCAL: readonly Rol[] = ["encargada", "vendedora"];
+
+/** "todos" = cualquier local · "local" = solo los locales asignados. Sin entrada = no permitido. */
+type Alcance = "todos" | "local";
+type Permiso = Partial<Record<Rol, Alcance>>;
+
+const T = "todos";
+const L = "local";
+
+/**
+ * Matriz de permisos aprobada en docs/modulos/acceso.md, sección 4.
+ * Cambiarla exige cambiar primero el documento y la prueba `permisos.test.ts`.
+ */
+const PERMISOS = {
+  // Acceso
+  "usuarios.ver": { admin: T, encargada: L },
+  "usuarios.gestionar": { admin: T },
+  "maestros.gestionar": { admin: T },
+  "auditoria.ver": { admin: T, contador: T },
+  // Catálogo
+  "catalogo.ver": { admin: T, operaciones: T, encargada: T, vendedora: T },
+  "catalogo.gestionar": { admin: T, operaciones: T },
+  "etiquetas.imprimir": { admin: T, operaciones: T, encargada: L },
+  "precios.gestionar": { admin: T },
+  "costos.ver": { admin: T, operaciones: T },
+  // Clientes
+  "clientes.gestionar": { admin: T, encargada: L, vendedora: L },
+  "clientes.asignar_lista": { admin: T },
+  "clientes.exportar": { admin: T },
+  // Proveedores
+  "proveedores.gestionar": { admin: T, operaciones: T },
+  // Inventario
+  "stock.ver": { admin: T, operaciones: T, encargada: T, vendedora: T },
+  "inventario.contar": { admin: T, operaciones: T, encargada: L, vendedora: L },
+  "inventario.ajustar": { admin: T, operaciones: T, encargada: L },
+  "inventario.aprobar_ajuste": { admin: T, operaciones: T },
+  "transferencias.gestionar": { admin: T, operaciones: T, encargada: L },
+  "transferencias.recibir": { admin: T, operaciones: T, encargada: L },
+  // Compras
+  "compras.gestionar": { admin: T, operaciones: T },
+  "compras.aprobar": { admin: T },
+  "compras.recibir": { admin: T, operaciones: T, encargada: L },
+  "compras.ver_documentos": { admin: T, operaciones: T, contador: T },
+  // Caja y POS
+  "caja.abrir_cerrar": { admin: T, encargada: L },
+  "caja.movimientos": { admin: T, encargada: L },
+  "ventas.vender": { admin: T, encargada: L, vendedora: L },
+  "ventas.aprobar": { admin: T, encargada: L },
+  "ventas.aprobar_bajo_costo": { admin: T },
+  "ventas.devolver": { admin: T, encargada: L },
+  // Comprobantes
+  "comprobantes.ver": { admin: T, encargada: L, vendedora: L, contador: T },
+  "comprobantes.reintentar": { admin: T, contador: T },
+  // Reportes
+  "reportes.ventas": { admin: T, operaciones: T, encargada: L, contador: T },
+  "reportes.margen": { admin: T, operaciones: T },
+  "reportes.stock": { admin: T, operaciones: T, encargada: L },
+} as const satisfies Record<string, Permiso>;
+
+export type Accion = keyof typeof PERMISOS;
+export const ACCIONES = Object.keys(PERMISOS) as readonly Accion[];
+
+/** Acciones en las que quien creó el documento no puede aprobarlo o recibirlo. */
+const CON_SEPARACION_DE_FUNCIONES: ReadonlySet<Accion> = new Set<Accion>([
+  "inventario.aprobar_ajuste",
+  "transferencias.recibir",
+  "compras.aprobar",
+]);
+
+/** Quién actúa. Se arma en el servidor a partir de la sesión, nunca con datos del cliente. */
+export interface Actor {
+  id: string;
+  rol: Rol;
+  locales: readonly string[];
+  activo: boolean;
+  /** Último día (calendario de Lima, `YYYY-MM-DD`) en que puede entrar. `null` = sin fin. */
+  vigenteHasta: string | null;
+}
+
+export interface ContextoAutorizacion {
+  /** Local del recurso que se toca (la tienda de la caja, el almacén del ajuste…). */
+  localId?: string;
+  /** Usuario que creó el documento; obligatorio en acciones con separación de funciones. */
+  creadoPor?: string;
+  ahora?: Date;
+}
+
+export type MotivoRechazo = "inactivo" | "vencido" | "rol" | "local" | "separacion_funciones";
+
+const MENSAJES: Record<MotivoRechazo, string> = {
+  inactivo: "Tu usuario está desactivado.",
+  vencido: "Tu acceso venció. Pide a la central que lo renueve.",
+  rol: "Tu rol no permite esta acción.",
+  local: "No tienes permiso para esta acción en este local.",
+  separacion_funciones: "Quien creó el documento no puede aprobarlo ni recibirlo.",
+};
+
+export class ErrorNoAutorizado extends ErrorDeNegocio {
+  override readonly name = "ErrorNoAutorizado";
+  readonly accion: Accion;
+  readonly motivo: MotivoRechazo;
+
+  constructor(accion: Accion, motivo: MotivoRechazo) {
+    super("NO_AUTORIZADO", MENSAJES[motivo]);
+    this.accion = accion;
+    this.motivo = motivo;
+  }
+}
+
+function alcanceDe(rol: Rol, accion: Accion): Alcance | undefined {
+  const permiso: Permiso = PERMISOS[accion];
+  return permiso[rol];
+}
+
+function puedeEntrar(actor: Actor, ahora: Date): MotivoRechazo | undefined {
+  if (!actor.activo) return "inactivo";
+  if (!estaVigente(actor.vigenteHasta, ahora)) return "vencido";
+  return undefined;
+}
+
+/**
+ * Verifica que el actor pueda hacer la acción. No devuelve nada si puede;
+ * si no, lanza `ErrorNoAutorizado` con el motivo.
+ */
+export function autorizar(actor: Actor, accion: Accion, contexto: ContextoAutorizacion = {}): void {
+  const { localId, creadoPor, ahora = new Date() } = contexto;
+
+  const bloqueo = puedeEntrar(actor, ahora);
+  if (bloqueo) throw new ErrorNoAutorizado(accion, bloqueo);
+
+  const alcance = alcanceDe(actor.rol, accion);
+  if (!alcance) throw new ErrorNoAutorizado(accion, "rol");
+
+  if (alcance === "local" && (localId === undefined || !actor.locales.includes(localId))) {
+    throw new ErrorNoAutorizado(accion, "local");
+  }
+
+  if (CON_SEPARACION_DE_FUNCIONES.has(accion)) {
+    if (creadoPor === undefined) {
+      // Error de programación: la acción no se puede evaluar sin saber quién creó el documento.
+      throw new Error(`autorizar("${accion}") requiere creadoPor en el contexto`);
+    }
+    if (creadoPor === actor.id) throw new ErrorNoAutorizado(accion, "separacion_funciones");
+  }
+}
+
+/**
+ * Locales en los que el actor puede hacer la acción, para filtrar listados en el servidor.
+ * `"todos"` si no hay que filtrar; lista vacía si no puede en ninguno.
+ */
+export function localesPermitidos(
+  actor: Actor,
+  accion: Accion,
+  ahora: Date = new Date(),
+): "todos" | readonly string[] {
+  if (puedeEntrar(actor, ahora)) return [];
+  const alcance = alcanceDe(actor.rol, accion);
+  if (!alcance) return [];
+  return alcance === "todos" ? "todos" : actor.locales;
+}
