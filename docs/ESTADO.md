@@ -12,6 +12,7 @@ Paso 3 del roadmap: spec de acceso **aprobada** (rama `feat/acceso-spec`, sale d
 Paso 2 (modelo de datos) aprobado, en el PR 3. Paso 1 y logo ya están en `main`.
 
 ## Hecho en la última sesión
+- Spec de acceso aprobada y entrega A: `autorizar`, `localesPermitidos`, `estaVigente` y `validarCambioUsuario` en `packages/core/src/acceso`.
 - Repositorio privado en GitHub: `andrescontrerasq/aspire-erp`. Docs iniciales en `main`.
 - Reglas movidas a `.claude/rules/` (antes estaban en `.Claude/` y no se cargaban).
 - Manual de marca resumido en `docs/marca/marca.md`. El PDF (416 MB) queda solo en local, fuera de git.
@@ -25,7 +26,7 @@ Paso 2 (modelo de datos) aprobado, en el PR 3. Paso 1 y logo ya están en `main`
 
 ## Siguiente paso
 1. Fusionar el PR 3 (`feat/db-modelo-datos`) en `main`.
-2. Implementar acceso según `docs/modulos/acceso.md`: pruebas de `autorizar` en `core`, luego migraciones de acceso, Better Auth y pantallas.
+2. Acceso según `docs/modulos/acceso.md`, en 4 entregas: **A. permisos en `core` — hecha** (rama `feat/acceso-permisos`, 210 pruebas en verde). Siguen B. tablas y seed (+ validación de RUC y series), C. login con Better Auth, D. pantallas.
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa. Confirmar que cubra guía de remisión por API.
