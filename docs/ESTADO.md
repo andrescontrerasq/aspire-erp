@@ -8,7 +8,7 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 2 del roadmap: modelo de datos de la V1, en revisión (rama `feat/db-modelo-datos`). Pasos 1 y logo ya están en `main`.
+Paso 2 del roadmap: modelo de datos de la V1, **aprobado** (rama `feat/db-modelo-datos`). Pasos 1 y logo ya están en `main`.
 
 ## Hecho en la última sesión
 - Repositorio privado en GitHub: `andrescontrerasq/aspire-erp`. Docs iniciales en `main`.
@@ -20,11 +20,11 @@ Paso 2 del roadmap: modelo de datos de la V1, en revisión (rama `feat/db-modelo
 - Logo oficial en el ERP: componente `Logo` (`@aspire/ui/logo`) e íconos de pestaña (PR 2).
 - Proyecto movido a `C:\dev\Aspire-ERP`: OneDrive se había llevado la carpeta Documentos a la nube. Fuera de OneDrive no se sincronizan `node_modules`, `.git` ni `.env`.
 - `.gitignore` reforzado: certificados (`.pfx`, `.p12`, `.pem`, `.key`), credenciales y respaldos de base de datos nunca se suben.
-- Borrador de `docs/modelo-datos.md`. Decidido: tiendas + almacén central, escalas por SKU, mismo precio en todas las tiendas.
+- `docs/modelo-datos.md` aprobado: tiendas + almacén central, escalas por SKU, mismo precio en todas las tiendas, precios con IGV, una vendedora por venta, costos unitarios en 14,6, tabla `existencia` como resumen del kardex, fecha de nacimiento del cliente con consentimiento.
 
 ## Siguiente paso
-1. Revisar `docs/modelo-datos.md` y responder sus preguntas (sección 14).
-2. Con el modelo aprobado: paso 3 del roadmap (autenticación, usuarios, roles y locales) y las primeras migraciones.
+1. Fusionar `feat/db-modelo-datos` en `main`.
+2. Paso 3 del roadmap: spec `docs/modulos/acceso.md` (autenticación, usuarios, roles y locales), aprobarla y luego las primeras migraciones.
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa. Confirmar que cubra guía de remisión por API.

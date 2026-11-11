@@ -1,6 +1,6 @@
 # Modelo de datos — V1
 
-**Estado:** borrador para revisión. No se crea ninguna tabla hasta que este documento esté aprobado.
+**Estado:** aprobado por Andrés el 2026-11-11. Cambios posteriores: nueva versión de este documento y migración nueva, nunca editar una aplicada.
 
 Cubre lo que la V1 necesita (roadmap pasos 3 a 9): acceso, catálogo, precios, inventario y transferencias, compras locales, POS con caja, comprobantes electrónicos y auditoría. Al final se indica cómo encaja lo de Fase 2 sin rehacer tablas.
 
@@ -11,7 +11,7 @@ Cubre lo que la V1 necesita (roadmap pasos 3 a 9): acceso, catálogo, precios, i
 - **Escalas por volumen por SKU:** 6 unidades de la misma talla y color activan "mayorista 1"; tallas distintas no se suman.
 - **Mismo precio en todas las tiendas.** Hay una lista base y listas especiales por cliente (clubes, colegios, ligas).
 
-### Propuestas (confirmar en la revisión)
+### Confirmadas en la revisión (2026-11-11)
 - **Los precios de venta incluyen IGV**, como se muestran en tienda. Base imponible e IGV se calculan por línea al vender y se guardan.
 - **Una vendedora por venta** (la que atiende). Si en Fase 2 las comisiones necesitan otra cosa, se agrega por línea.
 - **Cantidades enteras** (unidades). Ningún producto actual se vende fraccionado.
@@ -26,7 +26,7 @@ Cubre lo que la V1 necesita (roadmap pasos 3 a 9): acceso, catálogo, precios, i
 | Números legibles | Además del UUID, cada documento interno tiene un `numero` correlativo legible (`OC-000123`, `TR-000045`). Los comprobantes usan su serie y correlativo SUNAT. |
 | Fechas | `timestamptz` en UTC; se muestran en America/Lima. Las fechas de documento SUNAT (`fecha_emision`) son `date` en hora de Lima. |
 | Dinero | **Montos** (bases, IGV, totales, precios de venta, pagos): `numeric(14,2)`. |
-| Costos y valores unitarios | `numeric(14,6)`. **Cambio a la regla de datos, requiere aprobación:** el costo promedio con 2 decimales acumula error en cada ingreso y descuadra la valorización. Los totales siempre se redondean a 2. |
+| Costos y valores unitarios | `numeric(14,6)` (aprobado 2026-11-11): el costo promedio con 2 decimales acumula error en cada ingreso y descuadra la valorización. Los totales siempre se redondean a 2. |
 | Columnas comunes | Tablas operativas: `created_at`, `updated_at`, `created_by`. Maestros: `activo` (no se borra, se desactiva). |
 | Catálogos SUNAT | Se guardan los códigos oficiales (tipo de documento, afectación del IGV, unidad de medida, motivo de nota de crédito, motivo de traslado) como texto validado con `CHECK`. |
 | Inmutables | Kardex, líneas de venta, comprobantes emitidos y sus líneas: la base de datos rechaza `UPDATE` y `DELETE` (trigger). En un comprobante solo cambian sus columnas de estado ante SUNAT. |
@@ -135,6 +135,7 @@ Datos personales: acceso restringido por rol (Ley 29733). Se pide solo lo necesa
 - `telefono`, `email`, `direccion`, `ubigeo` (opcionales; la dirección solo es obligatoria para facturas).
 - `lista_precio_id` (nulo = lista base).
 - `acepta_marketing`, `consentimiento_en`: consentimiento para comunicaciones, con fecha.
+- `fecha_nacimiento` (`date`, opcional): para campañas de cumpleaños. Solo se guarda si el cliente da su consentimiento para ese fin: `consiente_fecha_nacimiento` y `consentimiento_fecha_nacimiento_en`. Si lo retira, la fecha se borra.
 - `activo`. Único por (`tipo_documento`, `numero_documento`). Existe un cliente fijo "VARIOS" (tipo `0`).
 
 ### `proveedor`
@@ -150,7 +151,7 @@ La única forma en que cambia el stock.
 - `saldo_cantidad` y `saldo_costo_promedio` después del movimiento: una foto que permite reconstruir la valorización en cualquier fecha sin recalcular todo.
 - Origen: exactamente uno de `venta_linea_id`, `devolucion_linea_id`, `recepcion_linea_id`, `transferencia_linea_id`, `ajuste_linea_id` (llaves foráneas reales y un `CHECK` que exige uno solo). Así cada movimiento apunta a su documento sin ambigüedad.
 
-### `existencia` — **requiere aprobación**
+### `existencia` (aprobada 2026-11-11)
 Saldo actual por (`almacen_id`, `sku_id`): `cantidad`, `costo_promedio`.
 - **No es un saldo editable:** es un resumen del kardex. Solo lo escribe la función de kardex de `core`, en la misma transacción que inserta el movimiento. Ninguna pantalla ni acción lo modifica directamente.
 - **Por qué existe:** para bloquear la fila (`SELECT … FOR UPDATE`) cuando dos vendedoras venden a la vez el último SKU (una vende y la otra recibe "stock insuficiente"), y para consultar stock rápido en el POS.
@@ -282,10 +283,10 @@ Bitácora de cada intento con el proveedor PSE/OSE. Alimenta la cola de reintent
 - **Inmutables:** un trigger rechaza `UPDATE` y `DELETE` en kardex, líneas de venta y comprobantes emitidos.
 - **Usuarios de base de datos:** la app no puede modificar `auditoria` ni ejecutar migraciones. `analytics` solo lee. Las migraciones usan un usuario aparte.
 
-## 14. Preguntas para la revisión
+## 14. Revisión (2026-11-11)
 
-1. ¿Apruebas `numeric(14,6)` para costos y valores unitarios (los montos siguen en 14,2)?
-2. ¿Apruebas la tabla `existencia` como resumen del kardex, escrita solo por `core`?
-3. ¿Confirmas que los precios de venta incluyen IGV?
-4. ¿Una vendedora por venta es suficiente para V1?
-5. ¿Hay algún dato del cliente que necesites guardar y no está (por ejemplo, fecha de cumpleaños para campañas)? Si se agrega, se pide consentimiento.
+1. Costos y valores unitarios en `numeric(14,6)`: **aprobado**. Se actualiza `.claude/rules/datos.md`.
+2. Tabla `existencia` como resumen del kardex, escrita solo por `core`: **aprobada**.
+3. Los precios de venta incluyen IGV: **confirmado**.
+4. Una vendedora por venta en V1: **confirmado**.
+5. Datos extra del cliente: **fecha de nacimiento**, con consentimiento propio (sección 6). Nada más por ahora.
