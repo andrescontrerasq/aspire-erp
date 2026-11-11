@@ -1,0 +1,122 @@
+/*
+ * Tokens de marca de Aspire (fuente: docs/marca/marca.md).
+ * Se importa después de "tailwindcss" en el CSS de cada app.
+ * Las fuentes las carga la app con next/font y expone --font-montserrat y --font-ubuntu.
+ */
+
+@theme {
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-ubuntu), var(--font-montserrat), ui-sans-serif, sans-serif;
+
+  /* Paleta de marca */
+  --color-aspire-azul: #000970;
+  --color-aspire-verde: #90efc1;
+  --color-aspire-indigo: #3f40d6;
+  --color-aspire-lavanda: #edeffd;
+  --color-aspire-noche: #14153f;
+
+  /* Variaciones (de oscuro a claro) */
+  --color-azul-1: #0a177a;
+  --color-azul-2: #192989;
+  --color-azul-3: #2d429e;
+  --color-azul-4: #4059b5;
+  --color-verde-1: #a0efc6;
+  --color-verde-2: #b8f2d3;
+  --color-verde-3: #c9f4db;
+  --color-verde-4: #dcf4e6;
+  --color-indigo-1: #5259dd;
+  --color-indigo-2: #6c77e0;
+  --color-indigo-3: #8291e8;
+  --color-indigo-4: #9cacf2;
+  --color-noche-1: #202251;
+  --color-noche-2: #292e60;
+  --color-noche-3: #343b70;
+  --color-noche-4: #454d7f;
+}
+
+/* Tokens semánticos (convención shadcn/ui). Las pantallas usan estos, no los de marca directamente. */
+:root {
+  --radius: 0.5rem;
+
+  --background: #ffffff;
+  --foreground: #14153f;
+  --card: #ffffff;
+  --card-foreground: #14153f;
+  --popover: #ffffff;
+  --popover-foreground: #14153f;
+
+  --primary: #000970;
+  --primary-foreground: #ffffff;
+  --secondary: #edeffd;
+  --secondary-foreground: #000970;
+  /* El verde va como fondo con texto oscuro: como texto sobre blanco no tiene contraste suficiente. */
+  --accent: #90efc1;
+  --accent-foreground: #14153f;
+  --muted: #edeffd;
+  --muted-foreground: #454d7f;
+
+  /* Estados: no están en el manual de marca; elegidos con contraste AA sobre blanco. */
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --warning: #b54708;
+  --warning-foreground: #ffffff;
+  --success: #dcf4e6;
+  --success-foreground: #0b5a36;
+
+  --border: #d6daf5;
+  --input: #d6daf5;
+  --ring: #3f40d6;
+
+  --chart-1: #000970;
+  --chart-2: #3f40d6;
+  --chart-3: #90efc1;
+  --chart-4: #4059b5;
+  --chart-5: #9cacf2;
+  --chart-6: #454d7f;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}

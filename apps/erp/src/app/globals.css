@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "@aspire/ui/tokens.css";
+
+/* Tailwind debe ver las clases usadas en los componentes compartidos. */
+@source "../../../../packages/ui/src";

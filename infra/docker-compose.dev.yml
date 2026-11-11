@@ -1,0 +1,27 @@
+# PostgreSQL para desarrollo local.
+# Uso (desde la raíz): docker compose -f infra/docker-compose.dev.yml --env-file .env up -d
+name: aspire-dev
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aspire
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: aspire_dev
+      TZ: UTC
+    ports:
+      # Solo accesible desde esta PC, nunca desde la red.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18 guarda los datos bajo /var/lib/postgresql.
+      - postgres-datos:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aspire -d aspire_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-datos:
