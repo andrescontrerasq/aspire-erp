@@ -15,6 +15,9 @@
     "test:e2e": "turbo run test:e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "db:up": "docker compose -f infra/docker-compose.dev.yml --env-file .env up -d --wait",
+    "db:down": "docker compose -f infra/docker-compose.dev.yml --env-file .env down",
+    "db:reset": "docker compose -f infra/docker-compose.dev.yml --env-file .env down -v && pnpm db:up",
     "db:generate": "pnpm --filter @aspire/db generate",
     "db:migrate": "pnpm --filter @aspire/db migrate"
   },

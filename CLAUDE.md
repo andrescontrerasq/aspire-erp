@@ -55,7 +55,8 @@ El detalle está en `.claude/rules/`.
 
 ## Comandos
 - Primera vez: copiar `.env.example` a `.env` (raíz) y `pnpm install`.
-- `docker compose -f infra/docker-compose.dev.yml --env-file .env up -d` — PostgreSQL local
+- `pnpm db:up` · `pnpm db:down` — encender o apagar PostgreSQL local (Docker)
+- `pnpm db:reset` — borrar la base local y crearla de nuevo con la clave del `.env` (se pierden los datos locales)
 - `pnpm dev` — levantar todo en local (ERP en http://localhost:3000 y worker)
 - `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm test:e2e` · `pnpm format`
 - `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle
