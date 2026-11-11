@@ -1,0 +1,65 @@
+# Aspire ERP
+
+ERP propio para una empresa familiar de artículos deportivos en Lima, Perú. Una sola empresa (NO multi-tenant), 2 tiendas físicas y, en Fase 2, tienda virtual sobre la misma base de datos.
+
+Interfaz en español (Perú). Moneda PEN (S/). Zona horaria America/Lima.
+
+## Dónde está cada cosa
+Lee solo lo que la tarea necesite:
+- `docs/ESTADO.md` — qué se hizo en la última sesión y cuál es el siguiente paso. **Léelo al iniciar cada sesión.**
+- `docs/negocio.md` — contexto del negocio, roles y flujos de tienda.
+- `docs/roadmap.md` — fases y alcance.
+- `docs/modelo-datos.md` — tablas y relaciones.
+- `docs/modulos/<modulo>.md` — especificación de cada módulo. Si no existe, se escribe y se aprueba ANTES de programar el módulo.
+- `docs/adr/` — decisiones de arquitectura.
+- `docs/marca/marca.md` — colores, tipografías y tono de la marca. Léelo antes de diseñar o cambiar pantallas.
+- `.claude/rules/` — reglas de datos, seguridad y pruebas (se cargan solas).
+
+Si alguno de estos archivos aún no existe, dilo y propón crearlo; no inventes su contenido.
+
+## Stack (no cambiar sin aprobación explícita)
+- Monorepo pnpm workspaces + Turborepo. TypeScript estricto en todo.
+- `apps/erp` — Next.js (App Router) + React: ERP y POS.
+- `apps/shop` — Next.js: tienda virtual (Fase 2).
+- `apps/worker` — colas con pg-boss: SUNAT, guías, correos.
+- `packages/db` — PostgreSQL + Drizzle ORM + migraciones versionadas.
+- `packages/core` — lógica de negocio por módulo.
+- `packages/ui` — Tailwind CSS + shadcn/ui; tokens de marca en `tokens.css`.
+- `packages/sunat` — cliente del proveedor PSE/OSE, detrás de una interfaz.
+- Zod, React Hook Form, TanStack Table, Recharts, Better Auth, Vitest, Playwright, Sentry.
+- `analytics/` — Python. Solo lee el esquema `analytics`; solo escribe en el esquema `ml`.
+- Infra: VPS + Docker Compose + Caddy. Backups diarios a almacenamiento S3.
+
+## Reglas de oro
+1. **Toda regla de negocio vive en `packages/core`.** Las apps solo llaman a `core`; un módulo no toca las tablas de otro, usa sus funciones públicas.
+2. **Dinero nunca en `float`.** `numeric(14,2)` en la base y aritmética decimal en el código.
+3. **El stock solo cambia por movimientos de kardex.** Nunca se edita un saldo.
+4. **Los documentos emitidos no se editan ni se borran.** Se anulan con nota de crédito o comunicación de baja.
+5. **La autorización se verifica en el servidor** (rol × tienda × acción) y toda entrada externa se valida con Zod.
+6. **Nunca se edita una migración ya aplicada.** Siempre una nueva.
+
+El detalle está en `.claude/rules/`.
+
+## Roles
+`admin` (todo) · `operaciones` (compras, almacén, transferencias, despacho; todas las tiendas) · `encargada` (su tienda, caja, aprobaciones) · `vendedora` (POS y stock de su tienda) · `contador` (finanzas y contabilidad; sin precios ni stock).
+
+## Forma de trabajar
+- Tarea no trivial: primero un plan, y espera aprobación.
+- Módulo nuevo: primero su spec en `docs/modulos/`, luego pruebas, luego código, luego pantallas.
+- Una funcionalidad por rama (`feat/<modulo>-<descripcion>`). Commits pequeños, Conventional Commits en español.
+- Antes de dar algo por terminado: `pnpm lint`, `pnpm typecheck` y `pnpm test` en verde. Si algo falla, repórtalo; no lo ocultes ni desactives la prueba.
+- No agregues dependencias sin justificar por qué y qué alternativa descartaste.
+- Nombres del dominio en español y consistentes: venta, comprobante, kardex, arqueo, asiento.
+- Si una instrucción contradice estas reglas o una spec, avisa antes de proceder.
+- Al cerrar la sesión, actualiza `docs/ESTADO.md`.
+
+## Comandos
+- `pnpm dev` — levantar todo en local
+- `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm test:e2e`
+- `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle
+- `docker compose -f infra/docker-compose.dev.yml up -d` — PostgreSQL local
+
+(Estos scripts se crean con el esqueleto del monorepo. Actualiza esta sección si cambian.)
+
+## Fase actual
+**V1 — piloto en 1 tienda.** Maestros, catálogo con variantes, inventario y transferencias, compras locales, POS con caja por turno, facturación SUNAT vía PSE/OSE, dashboard básico, auditoría y backups. No construyas nada de Fase 2 o 3 sin que se pida. El alcance completo está en `docs/roadmap.md`.

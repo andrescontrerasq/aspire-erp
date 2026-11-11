@@ -1,0 +1,39 @@
+# Dependencias
+node_modules/
+.pnpm-store/
+
+# Builds
+.next/
+dist/
+build/
+out/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# Pruebas
+coverage/
+playwright-report/
+test-results/
+
+# Secretos: solo .env.example se versiona
+.env
+.env.*
+!.env.example
+
+# Archivos pesados de marca (originales solo en local)
+docs/marca/*.pdf
+
+# Python (analytics)
+__pycache__/
+.venv/
+
+# Sistema y editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Claude Code local
+.claude/settings.local.json
