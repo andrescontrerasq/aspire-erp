@@ -23,6 +23,7 @@ test-results/
 
 # Archivos pesados de marca (originales solo en local)
 docs/marca/*.pdf
+docs/marca/originales/
 
 # Python (analytics)
 __pycache__/
