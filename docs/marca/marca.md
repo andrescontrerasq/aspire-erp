@@ -62,7 +62,7 @@ Las variaciones no deben usarse en el logo.
 - Solo puede alternar entre los colores principales, o usarse en blanco sobre cualquier superficie.
 - **Prohibido:** girarlo, cambiar la distribución, usar colores no permitidos o ajenos a la marca, afectar su visibilidad, ponerle un tagline invasivo, alterar el isotipo y deformarlo (estirar, ensanchar, inclinar).
 - Área de seguridad y tamaño mínimo: ver el PDF (página 20).
-- **Pendiente:** los archivos del logo (SVG o PNG) no están en el repositorio. Hay que copiarlos a `packages/ui/assets/`.
+- Archivos: `packages/ui/assets/` (PNG recortados). En el ERP se usa el componente `Logo` (`@aspire/ui/logo`): azul sobre fondos claros, blanco sobre fondos azules u oscuros. Si el estudio entrega SVG, reemplazan a los PNG.
 
 ## Elementos gráficos
 - **Iconografía:** íconos por disciplina deportiva.

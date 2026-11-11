@@ -6,7 +6,8 @@
   "exports": {
     "./tokens.css": "./src/tokens.css",
     "./utils": "./src/lib/utils.ts",
-    "./button": "./src/components/button.tsx"
+    "./button": "./src/components/button.tsx",
+    "./logo": "./src/components/logo.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
