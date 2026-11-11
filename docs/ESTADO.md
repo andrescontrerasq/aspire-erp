@@ -8,7 +8,7 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 1 del roadmap terminado: esqueleto del monorepo (rama `feat/infra-esqueleto-monorepo`).
+Paso 2 del roadmap: modelo de datos de la V1, **aprobado** (rama `feat/db-modelo-datos`). Pasos 1 y logo ya están en `main`.
 
 ## Hecho en la última sesión
 - Repositorio privado en GitHub: `andrescontrerasq/aspire-erp`. Docs iniciales en `main`.
@@ -17,10 +17,14 @@ Paso 1 del roadmap terminado: esqueleto del monorepo (rama `feat/infra-esqueleto
 - Esqueleto: pnpm + Turborepo, `apps/erp` (Next.js 16), `apps/worker` (pg-boss), `packages/db` (Drizzle, sin tablas), `packages/core`, `packages/ui` (tokens de marca + Button), `packages/sunat` (solo interfaz), PostgreSQL 18 en Docker, CI y Dependabot.
 - Verificado: lint, typecheck, test (9 pruebas) y formato en verde; el ERP muestra "Base de datos: Conectada"; el worker arranca; `db:generate` y `db:migrate` funcionan.
 - Entorno local listo: `.env` propio, base con `pnpm db:reset` y `pnpm test:e2e` en verde.
+- Logo oficial en el ERP: componente `Logo` (`@aspire/ui/logo`) e íconos de pestaña (PR 2).
+- Proyecto movido a `C:\dev\Aspire-ERP`: OneDrive se había llevado la carpeta Documentos a la nube. Fuera de OneDrive no se sincronizan `node_modules`, `.git` ni `.env`.
+- `.gitignore` reforzado: certificados (`.pfx`, `.p12`, `.pem`, `.key`), credenciales y respaldos de base de datos nunca se suben.
+- `docs/modelo-datos.md` aprobado: tiendas + almacén central, escalas por SKU, mismo precio en todas las tiendas, precios con IGV, una vendedora por venta, costos unitarios en 14,6, tabla `existencia` como resumen del kardex, fecha de nacimiento del cliente con consentimiento.
 
 ## Siguiente paso
-1. Revisar y fusionar la rama del esqueleto a `main`.
-2. Paso 2 del roadmap: escribir `docs/modelo-datos.md` (modelo de datos de la V1) y aprobarlo antes de crear tablas.
+1. Fusionar `feat/db-modelo-datos` en `main`.
+2. Paso 3 del roadmap: spec `docs/modulos/acceso.md` (autenticación, usuarios, roles y locales), aprobarla y luego las primeras migraciones.
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa. Confirmar que cubra guía de remisión por API.
@@ -30,7 +34,7 @@ Paso 1 del roadmap terminado: esqueleto del monorepo (rama `feat/infra-esqueleto
 - Aprobar la propuesta de colores del ERP en `docs/marca/marca.md` (sección "Aplicación en el ERP").
 
 ## Pendientes técnicos
-- Logo en SVG/PNG: copiarlo a `packages/ui/assets/`.
+- Logo en SVG: pedirlo al estudio; hoy se usan PNG recortados.
 - Librería de aritmética decimal: se elige (con justificación) al empezar el catálogo.
 - CSP con nonce: se agrega con la autenticación (paso 3).
 - Usuarios de PostgreSQL con mínimo privilegio (app, migraciones, analytics): con la infraestructura del VPS.

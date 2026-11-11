@@ -2,6 +2,7 @@
 
 ## Dinero e impuestos
 - Montos en `numeric(14,2)`; en código, aritmética decimal. Nunca `float` ni `number` para dinero.
+- Costos y valores unitarios (costo promedio, valor unitario sin IGV) en `numeric(14,6)`; los totales se redondean a 2 decimales.
 - IGV 18% (Régimen General). Cada línea de venta y de compra guarda `base_imponible`, `igv` y `total` por separado, más el tipo de afectación del IGV.
 - Cada línea de venta guarda también el costo unitario del SKU en ese momento. Sin ese dato no se puede reconstruir el margen ni la contabilidad.
 

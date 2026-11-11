@@ -21,6 +21,24 @@ test-results/
 .env.*
 !.env.example
 
+# Certificados digitales (SUNAT), llaves y credenciales: nunca al repositorio
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+credenciales*.json
+*credentials*.json
+*secret*.json
+
+# Respaldos de base de datos (las migraciones .sql de Drizzle sí se versionan)
+backups/
+*.dump
+*.backup
+*.sql.gz
+backup*.sql
+dump*.sql
+
 # Archivos pesados de marca (originales solo en local)
 docs/marca/*.pdf
 docs/marca/originales/
