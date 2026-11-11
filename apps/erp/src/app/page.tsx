@@ -1,5 +1,6 @@
 import { obtenerEstadoSistema } from "@aspire/core";
 import { Button } from "@aspire/ui/button";
+import { Logo } from "@aspire/ui/logo";
 import { cn } from "@aspire/ui/utils";
 
 // Se revisa en cada visita, no en el build.
@@ -22,8 +23,13 @@ export default async function Inicio() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-secondary p-6">
       <section className="w-full max-w-md rounded-xl border bg-card p-8 shadow-sm">
-        <h1 className="font-display text-3xl font-bold text-primary">Aspire ERP</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Desafía los límites.</p>
+        <h1 className="flex items-end gap-3">
+          <Logo className="h-11" />{" "}
+          <span className="font-display text-lg font-bold leading-none text-aspire-indigo">
+            ERP
+          </span>
+        </h1>
+        <p className="mt-3 text-sm text-muted-foreground">Desafía los límites.</p>
 
         <dl className="mt-8 space-y-3 text-sm">
           <div className="flex items-center justify-between">
