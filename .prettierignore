@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+packages/db/migrations/
+.next/
+.turbo/
+coverage/
+playwright-report/
+test-results/
+
+# Los documentos se escriben a mano; Prettier no los reformatea.
+*.md
