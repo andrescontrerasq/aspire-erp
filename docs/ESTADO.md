@@ -8,7 +8,7 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 3 del roadmap: spec de acceso en borrador (rama `feat/acceso-spec`, sale de `feat/db-modelo-datos`).
+Paso 3 del roadmap: spec de acceso **aprobada** (rama `feat/acceso-spec`, sale de `feat/db-modelo-datos`).
 Paso 2 (modelo de datos) aprobado, en el PR 3. Paso 1 y logo ya están en `main`.
 
 ## Hecho en la última sesión
@@ -25,8 +25,7 @@ Paso 2 (modelo de datos) aprobado, en el PR 3. Paso 1 y logo ya están en `main`
 
 ## Siguiente paso
 1. Fusionar el PR 3 (`feat/db-modelo-datos`) en `main`.
-2. Revisar la spec `docs/modulos/acceso.md` (rama `feat/acceso-spec`) y responder sus preguntas (sección 12).
-3. Con la spec aprobada: pruebas de `autorizar` en `core`, luego migraciones de acceso, Better Auth y pantallas.
+2. Implementar acceso según `docs/modulos/acceso.md`: pruebas de `autorizar` en `core`, luego migraciones de acceso, Better Auth y pantallas.
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa. Confirmar que cubra guía de remisión por API.

@@ -1,6 +1,6 @@
 # Módulo: acceso (autenticación, usuarios, roles y locales)
 
-**Estado:** borrador para revisión. No se programa hasta que esté aprobado.
+**Estado:** aprobado por Andrés el 2026-11-11.
 **Roadmap:** V1, paso 3. **Tablas:** `docs/modelo-datos.md`, sección 4, y `auditoria.registro` (sección 11).
 
 ## 1. Objetivo
@@ -201,4 +201,4 @@ Respuestas de Andrés (2026-11-11):
 4. PIN de 6 dígitos para aprobaciones: **aprobado**.
 5. La matriz debe seguir la práctica de una empresa retail con miras a productos tecnológicos: **rehecha** (sección 4), con principios, separación de funciones y crecimiento por fases.
 
-Pendiente: aprobar la matriz de la sección 4.
+Matriz de la sección 4: **aprobada** (2026-11-11).
