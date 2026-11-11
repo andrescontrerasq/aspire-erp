@@ -31,6 +31,13 @@ export function crearAuth({ secret, baseURL, produccion, plugins = [] }: Opcione
       provider: "pg",
       schema: { user: usuario, session: sesion, account: cuenta, verification: verificacion },
     }),
+    user: {
+      // Campos propios que Better Auth debe conocer. Nunca vienen del cliente (input: false):
+      // los usuarios los crea `core` (crearUsuario), no el registro de Better Auth.
+      additionalFields: {
+        rol: { type: "string", required: true, input: false },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,

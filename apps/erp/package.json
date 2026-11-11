@@ -13,9 +13,11 @@
   "dependencies": {
     "@aspire/core": "workspace:*",
     "@aspire/ui": "workspace:*",
+    "better-auth": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",

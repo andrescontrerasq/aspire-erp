@@ -8,7 +8,7 @@ try {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 }
 
-// HSTS lo pone Caddy en producción. La CSP con nonce se agrega al construir la autenticación.
+// HSTS lo pone Caddy en producción. La CSP con nonce la pone src/proxy.ts en cada solicitud.
 const cabecerasSeguridad = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
