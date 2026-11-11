@@ -30,7 +30,8 @@ Que cada persona entre al ERP con su propio usuario, vea y haga solo lo que su r
 - Contraseña de al menos 10 caracteres. Better Auth la guarda con hash; nunca pasa por nuestro código en texto plano fuera del formulario.
 - **Contraseña inicial:** la define el `admin` al crear el usuario, y el usuario debe cambiarla en su primer ingreso (`debe_cambiar_clave`).
 - **No puede entrar** quien esté `activo = false` o tenga `vigente_hasta` vencida (en hora de Lima). Se revisa al iniciar sesión y en cada solicitud, así una sesión abierta muere cuando vence el contrato o el `admin` desactiva al usuario.
-- **Rate limiting:** 5 intentos fallidos por usuario y por IP en 15 minutos; luego se bloquea 15 minutos. El mensaje de error no dice si falló el usuario o la contraseña.
+- **Rate limiting:** 5 intentos fallidos seguidos bloquean al usuario 15 minutos (un ingreso correcto reinicia la cuenta). Además, 5 intentos por IP en 15 minutos, en memoria del servidor; sin IP conocida (desarrollo local) solo rige el bloqueo por usuario. El mensaje de error no dice si falló el usuario o la contraseña.
+- La app no publica las rutas HTTP de Better Auth: el login, el cambio de contraseña y el cierre de sesión son Server Actions que llaman a `auth.api`, para que nadie pueda saltarse el bloqueo ni la auditoría.
 - Cookies de sesión `HttpOnly`, `Secure` (en producción) y `SameSite=Lax`.
 
 ### Duración de la sesión
@@ -157,7 +158,7 @@ Se registra en `auditoria.registro`, en la misma transacción que el cambio:
 - Nunca se guardan contraseñas, PIN, hashes ni tokens en `antes` o `despues`.
 
 ## 8. Seguridad de la app
-- CSP con nonce por solicitud (en `proxy.ts` de Next 16), HSTS, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`.
+- CSP con nonce por solicitud (en `proxy.ts` de Next 16): scripts y etiquetas `<style>` solo con nonce; se permiten atributos `style="…"` (los usa `next/image`, no ejecutan código). En desarrollo los estilos van sin nonce porque Next los inyecta para recargar en caliente. HSTS (lo pone Caddy), `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`.
 - Toda entrada de formularios y parámetros validada con Zod en el servidor.
 - El secreto de Better Auth va en una variable de entorno (`BETTER_AUTH_SECRET`), documentada en `.env.example` sin valor real.
 

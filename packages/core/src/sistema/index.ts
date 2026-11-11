@@ -7,3 +7,6 @@ export type { EstadoServicio, EstadoSistema } from "./estado";
 export function obtenerEstadoSistema(): Promise<EstadoSistema> {
   return evaluarEstadoSistema({ pingBaseDatos });
 }
+
+/** Cierra la conexión a la base de datos. Para scripts y pruebas; la app no lo necesita. */
+export { cerrarDb as cerrarConexion } from "@aspire/db";

@@ -7,7 +7,9 @@
     "./tokens.css": "./src/tokens.css",
     "./utils": "./src/lib/utils.ts",
     "./button": "./src/components/button.tsx",
-    "./logo": "./src/components/logo.tsx"
+    "./logo": "./src/components/logo.tsx",
+    "./input": "./src/components/input.tsx",
+    "./label": "./src/components/label.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

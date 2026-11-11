@@ -1,0 +1,93 @@
+import { expect, test, type Page } from "@playwright/test";
+import { USUARIOS_E2E, claveDe } from "./preparar";
+
+async function ingresar(page: Page, identificador: string, clave: string) {
+  await page.goto("/ingresar");
+  await page.getByLabel("Usuario o correo").fill(identificador);
+  await page.getByLabel("Contraseña").fill(clave);
+  await page.getByRole("button", { name: "Ingresar" }).click();
+}
+
+test("sin sesión, el ERP manda a /ingresar", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/ingresar/);
+  await expect(page.getByRole("button", { name: "Ingresar" })).toBeVisible();
+});
+
+test("la página lleva CSP con nonce y no se puede incrustar", async ({ page }) => {
+  const respuesta = await page.goto("/ingresar");
+  const csp = respuesta?.headers()["content-security-policy"] ?? "";
+  expect(csp).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(respuesta?.headers()["x-frame-options"]).toBe("DENY");
+});
+
+test("la CSP no bloquea nada de la propia app (scripts, estilos, fuentes)", async ({ page }) => {
+  const bloqueos: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && /Content Security Policy/i.test(m.text())) bloqueos.push(m.text());
+  });
+  await ingresar(page, USUARIOS_E2E.admin.usuario, claveDe("admin"));
+  await expect(page.getByTestId("usuario-actual")).toBeVisible();
+  expect(bloqueos).toEqual([]);
+});
+
+test("ingresa con usuario, ve su nombre y cierra sesión", async ({ page }) => {
+  await ingresar(page, USUARIOS_E2E.admin.usuario, claveDe("admin"));
+  await expect(page.getByTestId("usuario-actual")).toContainText("E2E admin");
+  await expect(page.getByTestId("estado-base-datos")).toHaveText("Conectada");
+
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page).toHaveURL(/\/ingresar/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/ingresar/);
+});
+
+test("ingresa también con correo, sin importar mayúsculas", async ({ page }) => {
+  await ingresar(page, USUARIOS_E2E.admin.email.toUpperCase(), claveDe("admin"));
+  await expect(page.getByTestId("usuario-actual")).toContainText("E2E admin");
+});
+
+test("contraseña incorrecta: mensaje genérico, sin decir qué falló", async ({ page }) => {
+  await ingresar(page, USUARIOS_E2E.admin.usuario, "no-es-la-clave");
+  await expect(page.getByTestId("mensaje-error")).toHaveText("Usuario o contraseña incorrectos.");
+
+  await ingresar(page, "usuario.que.no.existe", "no-es-la-clave");
+  await expect(page.getByTestId("mensaje-error")).toHaveText("Usuario o contraseña incorrectos.");
+});
+
+test("el correo interno de quien no tiene correo no sirve para entrar", async ({ page }) => {
+  await ingresar(page, "e2e.nueva@sin-correo.aspire.invalid", claveDe("nueva"));
+  await expect(page.getByTestId("mensaje-error")).toHaveText("Usuario o contraseña incorrectos.");
+});
+
+test("cambio obligatorio de contraseña en el primer ingreso", async ({ page }) => {
+  await ingresar(page, USUARIOS_E2E.nueva.usuario, claveDe("nueva"));
+  await expect(page).toHaveURL(/\/cambiar-clave/);
+
+  // No puede saltarse el cambio yendo al inicio.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/cambiar-clave/);
+
+  const nueva = `${claveDe("nueva")}-nueva`;
+  await page.getByLabel("Contraseña actual").fill(claveDe("nueva"));
+  await page.getByLabel("Contraseña nueva", { exact: true }).fill(nueva);
+  await page.getByLabel("Repite la contraseña nueva").fill(nueva);
+  await page.getByRole("button", { name: "Cambiar contraseña" }).click();
+
+  await expect(page.getByTestId("usuario-actual")).toContainText("E2E nueva");
+});
+
+test("5 intentos fallidos bloquean al usuario aunque luego use la contraseña correcta", async ({
+  page,
+}) => {
+  for (let i = 0; i < 4; i++) {
+    await ingresar(page, USUARIOS_E2E.bloqueo.usuario, `incorrecta-${i}`);
+    await expect(page.getByTestId("mensaje-error")).toHaveText("Usuario o contraseña incorrectos.");
+  }
+  await ingresar(page, USUARIOS_E2E.bloqueo.usuario, "incorrecta-5");
+  await expect(page.getByTestId("mensaje-error")).toHaveText(/Demasiados intentos/);
+
+  await ingresar(page, USUARIOS_E2E.bloqueo.usuario, claveDe("bloqueo"));
+  await expect(page.getByTestId("mensaje-error")).toHaveText(/Demasiados intentos/);
+});

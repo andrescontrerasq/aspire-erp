@@ -18,3 +18,42 @@ export {
   type UsuarioResumen,
 } from "./usuarios";
 export { estaVigente } from "./vigencia";
+export {
+  LIMITES_ACCESO,
+  correoInterno,
+  crearLimitador,
+  esCorreoInterno,
+  esquemaClave,
+  esquemaPin,
+  esquemaUsuario,
+  estaBloqueado,
+  estadoSesion,
+  identificarCredencial,
+  registrarFallo,
+  type ContextoSesion,
+  type Credencial,
+  type DatosSesion,
+  type EstadoIntentos,
+  type EstadoSesion,
+  type Limitador,
+} from "./politicas";
+export {
+  anotarIngresoExitoso,
+  anotarIngresoFallido,
+  anotarSalida,
+  buscarUsuarioParaIngreso,
+  cerrarSesionesDeUsuario,
+  crearPrimerAdmin,
+  crearUsuario,
+  marcarClaveCambiada,
+  marcarContextoSesion,
+  obtenerActor,
+  prepararUsuarioDePrueba,
+  revisarSesion,
+  usuarioBloqueado,
+  type ActorConDatos,
+  type DatosNuevoUsuario,
+  type MotivoIngresoFallido,
+  type UsuarioParaIngreso,
+} from "./servicio";
+export { crearAuth, type Auth, type OpcionesAuth } from "./auth";

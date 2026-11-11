@@ -3,9 +3,6 @@ import { Button } from "@aspire/ui/button";
 import { Logo } from "@aspire/ui/logo";
 import { cn } from "@aspire/ui/utils";
 
-// Se revisa en cada visita, no en el build.
-export const dynamic = "force-dynamic";
-
 const formatoHora = new Intl.DateTimeFormat("es-PE", {
   dateStyle: "medium",
   timeStyle: "medium",
@@ -21,7 +18,7 @@ export default async function Inicio() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-secondary p-6">
+    <main className="flex items-center justify-center p-6 pt-16">
       <section className="w-full max-w-md rounded-xl border bg-card p-8 shadow-sm">
         <h1 className="flex items-end gap-3">
           <Logo className="h-11" />{" "}
