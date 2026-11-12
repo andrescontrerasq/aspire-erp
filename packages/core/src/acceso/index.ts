@@ -45,6 +45,7 @@ export {
   buscarUsuarioParaIngreso,
   cerrarSesionesDeUsuario,
   crearPrimerAdmin,
+  existeAdmin,
   marcarClaveCambiada,
   marcarContextoSesion,
   obtenerActor,

@@ -5,35 +5,16 @@
  *   pnpm db:crear-admin
  */
 import { cerrarDb } from "@aspire/db";
-import { createInterface } from "node:readline/promises";
-import { stdin, stdout } from "node:process";
-import { crearPrimerAdmin, esquemaClave, esquemaUsuario } from "../acceso";
+import { crearPrimerAdmin, esquemaClave, esquemaUsuario, existeAdmin } from "../acceso";
 import { esErrorDeNegocio } from "../errores";
-
-async function preguntar(texto: string, oculto = false): Promise<string> {
-  const rl = createInterface({ input: stdin, output: stdout, terminal: true });
-  if (oculto) {
-    // Escribe el texto de la pregunta, pero no lo que se teclea.
-    const salida = rl as unknown as { _writeToOutput: (s: string) => void };
-    let preguntaMostrada = false;
-    salida._writeToOutput = (s: string) => {
-      if (!preguntaMostrada) {
-        stdout.write(s);
-        preguntaMostrada = true;
-      } else if (s.includes("\n")) {
-        stdout.write("\n");
-      }
-    };
-  }
-  try {
-    return (await rl.question(texto)).trim();
-  } finally {
-    rl.close();
-  }
-}
+import { preguntar, preguntarOculto } from "./terminal";
 
 async function main(): Promise<void> {
   console.log("Crear el primer admin de Aspire ERP\n");
+  // Antes de pedir datos: así nadie escribe una contraseña para nada.
+  if (await existeAdmin()) {
+    throw new Error("Ya existe un admin. Entra con él y crea los demás usuarios en Usuarios.");
+  }
   const nombre = await preguntar("Nombre completo: ");
   const usuario = (await preguntar("Usuario (minúsculas, sin espacios): ")).toLowerCase();
   const usuarioValido = esquemaUsuario.safeParse(usuario);
@@ -42,10 +23,12 @@ async function main(): Promise<void> {
   }
   const email = await preguntar("Correo (opcional, Enter para omitir): ");
 
-  const clave = await preguntar("Contraseña (al menos 10 caracteres): ", true);
+  const clave = await preguntarOculto(
+    "Contraseña (al menos 10 caracteres, no se ve al escribir): ",
+  );
   const claveValida = esquemaClave.safeParse(clave);
   if (!claveValida.success) throw new Error(claveValida.error.issues[0]?.message);
-  if ((await preguntar("Repite la contraseña: ", true)) !== clave) {
+  if ((await preguntarOculto("Repite la contraseña: ")) !== clave) {
     throw new Error("Las contraseñas no coinciden.");
   }
 
