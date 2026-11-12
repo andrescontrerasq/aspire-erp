@@ -24,9 +24,8 @@ Paso 4 (catálogo, `docs/modulos/catalogo.md`): entregas A, B, C1 y C2 en `main`
 
 ## Siguiente paso
 1. Fusionar D1 y luego D2, en orden.
-2. Andrés confirma la plantilla con la fila de ejemplo en la hoja «Ayuda» (la spec decía "una fila de ejemplo", sin decir dónde).
-3. **Entrega E:** etiquetas para la Xprinter XP-TT426B (`bwip-js`); probar con Andrés y sus rollos reales para fijar el tamaño.
-4. Luego, paso 5 del roadmap: inventario y kardex (spec primero).
+2. **Entrega E:** etiquetas para la Xprinter XP-TT426B (`bwip-js`); probar con Andrés y sus rollos reales para fijar el tamaño.
+3. Luego, paso 5 del roadmap: inventario y kardex (spec primero).
 
 ## Pendientes que no se olvidan
 - Recuento de inventario: va en el paso 5 como toma de inventario con ajuste por kardex (quizá con carga por lector o Excel); no por la importación del catálogo.
