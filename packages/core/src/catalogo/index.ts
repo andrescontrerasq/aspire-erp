@@ -47,3 +47,20 @@ export {
   type SkuEncontrado,
 } from "./productos";
 export { escalasVigentes, guardarEscalas, obtenerListaBase } from "./servicio-precios";
+export {
+  aplicarCambioMasivo,
+  cambiarEstadoLista,
+  crearLista,
+  esquemaCambioMasivo,
+  guardarEscalasDeVarios,
+  listarListas,
+  preciosDeProducto,
+  previsualizarCambioMasivo,
+  renombrarLista,
+  type CambioMasivo,
+  type FilaCambioMasivo,
+  type ListaResumen,
+  type PrecioHistorico,
+  type SkuConPrecios,
+  type VistaCambioMasivo,
+} from "./gestion-precios";

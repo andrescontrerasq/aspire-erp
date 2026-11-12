@@ -1,24 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { ingresarComo, menu, sufijo } from "./ayudas";
-
-/** Crea un producto de ropa con las tallas y colores dados. Devuelve su código. */
-async function crearProducto(
-  page: Page,
-  { tallas, colores, precio }: { tallas: string[]; colores: string[]; precio?: string },
-): Promise<string> {
-  const codigo = `E2E${sufijo(5)}`;
-  await page.goto("/catalogo/productos/nuevo");
-  await page.getByLabel("Código", { exact: true }).fill(codigo);
-  await page.getByLabel("Nombre", { exact: true }).fill(`Camiseta ${codigo}`);
-  await page.getByLabel("Categoría").selectOption({ label: "Camisetas" });
-  await page.getByLabel("Grupo de tallas").selectOption({ label: "Ropa" });
-  for (const t of tallas) await page.getByLabel(t, { exact: true }).check();
-  for (const c of colores) await page.getByLabel(c, { exact: true }).check();
-  if (precio !== undefined) await page.getByLabel(/Precio base/).fill(precio);
-  await page.getByRole("button", { name: "Crear producto" }).click();
-  await expect(page.getByText("Producto creado con sus SKUs.")).toBeVisible();
-  return codigo;
-}
+import { expect, test } from "@playwright/test";
+import { crearProducto, ingresarComo, menu, sufijo } from "./ayudas";
 
 test("el admin crea un producto por tallas × colores, con códigos y precio base", async ({
   page,
