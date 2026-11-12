@@ -100,3 +100,4 @@ export {
   type SaldoValorizable,
   type Valorizacion,
 } from "./valorizacion";
+export { cargarStockDePrueba } from "./stock-de-prueba";

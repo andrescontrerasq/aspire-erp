@@ -9,3 +9,9 @@ export function formatoSoles(valor: string, decimales = 2): string {
   const conMiles = entero.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${negativo ? "-" : ""}S/ ${conMiles}${fraccion ? `.${fraccion}` : ""}`;
 }
+
+/** Costo unitario: 2 decimales y hasta 4 cuando hacen falta ("25.00", "31.5833"). */
+export function formatoCosto(valor: string): string {
+  const texto = aTexto(monto(valor), 4).replace(/(\.\d{2}\d*?)0+$/, "$1");
+  return formatoSoles(texto);
+}

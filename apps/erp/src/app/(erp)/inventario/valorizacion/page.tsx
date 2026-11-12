@@ -7,8 +7,8 @@ import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { formatoSoles } from "@/componentes/formatos";
-import { formatoFecha, hoyLima } from "@/componentes/nombres";
+import { formatoCosto, formatoSoles } from "@/componentes/formatos";
+import { formatoFecha, hoyLima, nombreAlmacen } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 
@@ -77,31 +77,33 @@ export default async function PaginaValorizacion({
             </tr>
           </thead>
           <tbody>
-            {vista.almacenes.map((a) => (
-              <tr
-                key={a.almacenId}
-                className="border-b"
-                data-testid={`valorizacion-${a.local ?? "TRANSITO"}`}
-              >
-                <td className="px-4 py-3 font-medium">{a.nombre}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{a.skus}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{a.unidades}</td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                  {formatoSoles(a.valor)}
-                </td>
-                <td className="px-4 py-3 text-right">
-                  {a.skus > 0 && (
-                    <Link
-                      href={consulta(a.almacenId)}
-                      className="text-aspire-indigo hover:underline"
-                      aria-label={`Ver detalle de ${a.nombre}`}
-                    >
-                      Ver detalle
-                    </Link>
-                  )}
-                </td>
-              </tr>
-            ))}
+            {vista.almacenes
+              .filter((a) => a.skus > 0)
+              .map((a) => (
+                <tr
+                  key={a.almacenId}
+                  className="border-b"
+                  data-testid={`valorizacion-${a.local ?? "TRANSITO"}`}
+                >
+                  <td className="px-4 py-3 font-medium">{nombreAlmacen(a)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{a.skus}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{a.unidades}</td>
+                  <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                    {formatoSoles(a.valor)}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {a.skus > 0 && (
+                      <Link
+                        href={consulta(a.almacenId)}
+                        className="text-aspire-indigo hover:underline"
+                        aria-label={`Ver detalle de ${nombreAlmacen(a)}`}
+                      >
+                        Ver detalle
+                      </Link>
+                    )}
+                  </td>
+                </tr>
+              ))}
             <tr className="bg-secondary/50 font-semibold" data-testid="valorizacion-total">
               <td className="px-4 py-3">Total</td>
               <td className="px-4 py-3 text-right tabular-nums">{vista.total.skus}</td>
@@ -119,7 +121,7 @@ export default async function PaginaValorizacion({
         <section className="space-y-3" aria-labelledby="titulo-detalle">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="titulo-detalle" className="font-display text-lg font-bold text-aspire-azul">
-              Detalle de {enDetalle.nombre}
+              Detalle de {nombreAlmacen(enDetalle)}
             </h2>
             <Link href={consulta()} className="text-sm text-aspire-indigo hover:underline">
               Cerrar detalle
@@ -164,7 +166,7 @@ export default async function PaginaValorizacion({
                     <td className="px-4 py-3">{f.color ?? "—"}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{f.cantidad}</td>
                     <td className="px-4 py-3 text-right tabular-nums">
-                      {formatoSoles(f.costoPromedio, 4)}
+                      {formatoCosto(f.costoPromedio)}
                       {f.costoEstimado && (
                         <span className="ml-2 rounded bg-aspire-lavanda px-1.5 py-0.5 text-xs font-medium text-aspire-azul">
                           Estimado

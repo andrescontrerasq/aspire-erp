@@ -9,8 +9,13 @@ import { Input } from "@aspire/ui/input";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Selector } from "@/componentes/campos";
-import { formatoSoles } from "@/componentes/formatos";
-import { formatoFecha, formatoFechaHora, NOMBRE_MOVIMIENTO } from "@/componentes/nombres";
+import { formatoCosto, formatoSoles } from "@/componentes/formatos";
+import {
+  formatoFecha,
+  formatoFechaHora,
+  NOMBRE_MOVIMIENTO,
+  nombreAlmacen,
+} from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 
@@ -71,7 +76,7 @@ export default async function PaginaKardex({
             {variante && <span className="font-normal"> · {variante}</span>}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {sku.codigoSku} en {vista.almacen.nombre}
+            {sku.codigoSku} en {nombreAlmacen(vista.almacen)}
             {conCostos && " · Costos sin IGV"}
           </p>
         </div>
@@ -84,7 +89,7 @@ export default async function PaginaKardex({
           <Selector name="almacenId" defaultValue={vista.almacen.id} className="w-48">
             {almacenes.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.nombre}
+                {nombreAlmacen(a)}
               </option>
             ))}
           </Selector>
@@ -154,7 +159,7 @@ export default async function PaginaKardex({
                     <td colSpan={2} />
                     <td className="px-4 py-3 text-right tabular-nums">
                       {vista.saldoInicial.costoPromedio
-                        ? formatoSoles(vista.saldoInicial.costoPromedio, 4)
+                        ? formatoCosto(vista.saldoInicial.costoPromedio)
                         : "—"}
                     </td>
                   </>
@@ -178,13 +183,13 @@ export default async function PaginaKardex({
                 {conCostos && (
                   <>
                     <td className="px-4 py-3 text-right tabular-nums">
-                      {m.costoUnitario ? formatoSoles(m.costoUnitario, 4) : ""}
+                      {m.costoUnitario ? formatoCosto(m.costoUnitario) : ""}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {m.costoTotal ? formatoSoles(m.costoTotal) : ""}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
-                      {m.saldoCostoPromedio ? formatoSoles(m.saldoCostoPromedio, 4) : ""}
+                      {m.saldoCostoPromedio ? formatoCosto(m.saldoCostoPromedio) : ""}
                     </td>
                   </>
                 )}

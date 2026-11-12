@@ -42,3 +42,8 @@ const fechaCalendarioLima = new Intl.DateTimeFormat("en-CA", { timeZone: "Americ
 export function hoyLima(ahora: Date = new Date()): string {
   return fechaCalendarioLima.format(ahora);
 }
+
+/** "CEN · Principal" (o el nombre solo para el de tránsito). */
+export function nombreAlmacen(a: { nombre: string; local: string | null }): string {
+  return a.local ? `${a.local} · ${a.nombre}` : a.nombre;
+}
