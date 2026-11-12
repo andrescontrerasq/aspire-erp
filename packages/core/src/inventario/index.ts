@@ -141,3 +141,25 @@ export {
   type VistaConteo,
   type ZonaVista,
 } from "./consultas-tomas";
+export {
+  anularTransferencia,
+  crearTransferencia,
+  enviarTransferencia,
+  esquemaNuevaTransferencia,
+  esquemaRecepcion,
+  recibirTransferencia,
+  type DatosNuevaTransferencia,
+  type DatosRecepcion,
+  type ResultadoRecepcionGuardada,
+} from "./servicio-transferencias";
+export {
+  almacenesParaTransferir,
+  esquemaFiltrosTransferencias,
+  listarTransferencias,
+  obtenerTransferencia,
+  unidadesEnTransito,
+  type FiltrosTransferencias,
+  type LineaTransferenciaVista,
+  type TransferenciaDetalle,
+  type TransferenciaListada,
+} from "./consultas-transferencias";
