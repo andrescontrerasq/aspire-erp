@@ -12,7 +12,9 @@ function politicaSeguridad(nonce: string): string {
   return [
     "default-src 'self'",
     // En desarrollo React usa eval para mostrar errores del servidor en el navegador.
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${desarrollo ? " 'unsafe-eval'" : ""}`,
+    // 'wasm-unsafe-eval': compilar el lector de códigos de barras en WebAssembly (ADR 0011).
+    // No habilita eval de JavaScript: los scripts siguen exigiendo nonce.
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${desarrollo ? " 'unsafe-eval'" : ""}`,
     // En desarrollo Next inyecta <style> sin nonce para recargar en caliente; con nonce,
     // 'unsafe-inline' se ignora, así que en desarrollo va sin nonce. Producción: solo nonce.
     desarrollo ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
@@ -54,7 +56,8 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!_next/static|_next/image|icon.png|apple-icon.png|favicon.ico).*)",
+      // zxing/: el lector WebAssembly (ADR 0011), código público de la librería.
+      source: "/((?!_next/static|_next/image|icon.png|apple-icon.png|favicon.ico|zxing/).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

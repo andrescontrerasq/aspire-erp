@@ -12,3 +12,4 @@ export {
 export { TIPOS_DOCUMENTO_SERIE, type TipoDocumentoSerie } from "./maestros/validaciones";
 export { MAX_COPIAS_POR_SKU, MAX_ETIQUETAS_POR_IMPRESION } from "./catalogo/etiquetas";
 export { MAX_CANTIDAD_LECTURA } from "./inventario/tomas";
+export { PAUSA_REPETIDO_MS, procesarDeteccion, type UltimaDeteccion } from "./inventario/escaneo";
