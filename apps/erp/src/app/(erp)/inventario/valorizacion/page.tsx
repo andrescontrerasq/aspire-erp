@@ -86,9 +86,11 @@ export default async function PaginaValorizacion({
                   data-testid={`valorizacion-${a.local ?? "TRANSITO"}`}
                 >
                   <td className="px-4 py-3 font-medium">{nombreAlmacen(a)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{a.skus}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{a.unidades}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{a.skus}</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                    {a.unidades}
+                  </td>
+                  <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
                     {formatoSoles(a.valor)}
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -106,9 +108,13 @@ export default async function PaginaValorizacion({
               ))}
             <tr className="bg-secondary/50 font-semibold" data-testid="valorizacion-total">
               <td className="px-4 py-3">Total</td>
-              <td className="px-4 py-3 text-right tabular-nums">{vista.total.skus}</td>
-              <td className="px-4 py-3 text-right tabular-nums">{vista.total.unidades}</td>
-              <td className="px-4 py-3 text-right tabular-nums">
+              <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                {vista.total.skus}
+              </td>
+              <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                {vista.total.unidades}
+              </td>
+              <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                 {formatoSoles(vista.total.valor)}
               </td>
               <td />
@@ -164,8 +170,10 @@ export default async function PaginaValorizacion({
                     <td className="px-4 py-3">{f.producto}</td>
                     <td className="px-4 py-3">{f.talla ?? "—"}</td>
                     <td className="px-4 py-3">{f.color ?? "—"}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{f.cantidad}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                      {f.cantidad}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                       {formatoCosto(f.costoPromedio)}
                       {f.costoEstimado && (
                         <span className="ml-2 rounded bg-aspire-lavanda px-1.5 py-0.5 text-xs font-medium text-aspire-azul">
@@ -173,7 +181,7 @@ export default async function PaginaValorizacion({
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                    <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
                       {formatoSoles(f.valor)}
                     </td>
                   </tr>

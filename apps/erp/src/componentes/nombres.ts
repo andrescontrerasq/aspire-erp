@@ -1,4 +1,4 @@
-import type { Rol, TipoMovimiento } from "@aspire/core";
+import type { EstadoAjuste, MotivoAjuste, Rol, TipoMovimiento } from "@aspire/core";
 
 export const NOMBRE_ROL: Record<Rol, string> = {
   admin: "Admin",
@@ -47,3 +47,19 @@ export function hoyLima(ahora: Date = new Date()): string {
 export function nombreAlmacen(a: { nombre: string; local: string | null }): string {
   return a.local ? `${a.local} · ${a.nombre}` : a.nombre;
 }
+
+export const NOMBRE_MOTIVO_AJUSTE: Record<MotivoAjuste, string> = {
+  inventario_inicial: "Inventario inicial",
+  conteo: "Conteo",
+  merma: "Merma",
+  dañado: "Dañado",
+  robo: "Robo",
+  diferencia_transferencia: "Diferencia de transferencia",
+  otro: "Otro",
+};
+
+export const NOMBRE_ESTADO_AJUSTE: Record<EstadoAjuste, string> = {
+  borrador: "Pendiente",
+  aprobado: "Aprobado",
+  rechazado: "Rechazado",
+};

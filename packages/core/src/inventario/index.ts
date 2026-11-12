@@ -101,3 +101,13 @@ export {
   type Valorizacion,
 } from "./valorizacion";
 export { cargarStockDePrueba } from "./stock-de-prueba";
+export {
+  almacenesParaAjustar,
+  esquemaFiltrosAjustes,
+  listarAjustes,
+  obtenerAjuste,
+  type AjusteDetalle,
+  type AjusteListado,
+  type FiltrosAjustes,
+  type LineaAjusteVista,
+} from "./consultas-ajustes";
