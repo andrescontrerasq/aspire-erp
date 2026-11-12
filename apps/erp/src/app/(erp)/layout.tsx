@@ -16,6 +16,7 @@ const MENU: (ItemMenu & { accion?: Accion })[] = [
   { href: "/catalogo/precios", etiqueta: "Precios", accion: "precios.gestionar" },
   { href: "/catalogo/valores", etiqueta: "Categorías y tallas", accion: "catalogo.gestionar" },
   { href: "/inventario/stock", etiqueta: "Stock", accion: "stock.ver" },
+  { href: "/inventario/tomas", etiqueta: "Tomas de inventario", accion: "inventario.contar" },
   { href: "/inventario/ajustes", etiqueta: "Ajustes", accion: "inventario.ajustar" },
   { href: "/inventario/valorizacion", etiqueta: "Valorización", accion: "costos.ver" },
   { href: "/usuarios", etiqueta: "Usuarios", accion: "usuarios.ver" },
