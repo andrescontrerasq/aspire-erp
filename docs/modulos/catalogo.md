@@ -1,6 +1,6 @@
 # Módulo: catálogo (productos, SKUs, códigos de barras y precios)
 
-**Estado:** borrador para revisión. No se programa hasta que esté aprobado.
+**Estado:** aprobado por Andrés el 2026-11-12.
 **Roadmap:** V1, paso 4. **Tablas:** `docs/modelo-datos.md`, sección 5.
 
 ## 1. Objetivo
@@ -181,4 +181,4 @@ Respuestas de Andrés (2026-11-12):
 4. Etiquetas: Xprinter XP-TT426B; el tamaño del rollo se confirma al probar, por eso es configurable (sección 8).
 5. Código interno: EAN-13 de circulación restringida con prefijo `29`, según la práctica del retail (sección 3).
 
-Pendiente: aprobar la spec completa.
+Spec completa: **aprobada** (2026-11-12).

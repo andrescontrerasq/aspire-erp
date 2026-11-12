@@ -8,7 +8,7 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 3 (acceso) cerrado en `main`. Paso 4 (catálogo): spec en borrador.
+Paso 3 (acceso) cerrado en `main`. Paso 4 (catálogo): spec **aprobada**.
 
 ## Hecho
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo en el ERP.
@@ -19,7 +19,7 @@ Paso 3 (acceso) cerrado en `main`. Paso 4 (catálogo): spec en borrador.
 
 ## Siguiente paso
 1. Pendiente del paso 3: selector de tienda activa cuando lo pida el POS; verificación del PIN con bloqueo (se hace con el POS, paso 7).
-2. Paso 4 del roadmap: revisar la spec `docs/modulos/catalogo.md` (rama `feat/catalogo-spec`) y responder sus preguntas (sección 11). Propone `decimal.js` para el dinero.
+2. Paso 4 del roadmap: implementar `docs/modulos/catalogo.md` en entregas, empezando por las pruebas de `core` (dinero, selección de precio, EAN-13, código de SKU).
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa. Confirmar que cubra guía de remisión por API.
