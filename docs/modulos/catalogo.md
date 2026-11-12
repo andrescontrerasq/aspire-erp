@@ -63,7 +63,7 @@ Tener el catálogo bien cargado desde el día 1: cada artículo que se vende es 
 - Un SKU puede tener varios. Cada código es **único en toda la empresa**.
 - **EAN-13 de fábrica:** se escanea o se escribe; el ERP verifica el dígito de control.
 - **Código interno:** para lo que no trae EAN. El ERP lo genera como **EAN-13 de circulación restringida**, la práctica estándar del retail:
-  - Formato: `29` + correlativo de 10 dígitos + dígito de control (por ejemplo `2900000000017`).
+  - Formato: `29` + correlativo de 10 dígitos + dígito de control (por ejemplo `2900000000018`).
   - Por qué EAN-13: lo leen los mismos lectores y lo imprime cualquier etiquetadora, igual que un código de fábrica.
   - Por qué empieza con `2`: GS1 reserva los prefijos 20 a 29 para uso dentro de la propia empresa; nunca chocan con un código de fábrica.
   - Por qué `29`: los prefijos 20 a 28 suelen usarlos las balanzas para productos por peso. Con `29` no hay choque si algún día se agrega una.
@@ -152,7 +152,7 @@ Dos formas, con las mismas reglas:
   - `read-excel-file` y `write-excel-file` (ERP, servidor): leer el Excel subido y generar la plantilla. Livianas y mantenidas. Descartadas: `exceljs` (sin versión nueva desde 2023 y con 9 dependencias) y CSV (Excel en español guarda con `;` y suele romper las tildes).
   - `bwip-js` (ERP, servidor): dibuja el código de barras como SVG, sin dependencias y con tipos. Descartada: `jsbarcode` (sin tipos incluidos y pensada para el navegador).
 - Se envuelve en un módulo `core/dinero` (`Monto`, `sumar`, `multiplicar`, `redondear`, `aTexto`), con pruebas. El resto del código no usa `decimal.js` directo ni `number` para dinero.
-- Entre la base y el código el dinero viaja como texto (`"59.90"`), nunca como `number`. Una regla de lint prohíbe `parseFloat` y `Number()` sobre campos de dinero.
+- Entre la base y el código el dinero viaja como texto (`"59.90"`), nunca como `number`. Una regla de lint prohíbe `parseFloat` y `Number.parseFloat`; el tipo `monto()` solo acepta texto, así un `number` no puede convertirse en dinero.
 
 ## 11. Pruebas
 **Unitarias (TDD, se aprueban antes del código):**
