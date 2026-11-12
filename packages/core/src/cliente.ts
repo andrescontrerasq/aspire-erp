@@ -10,3 +10,4 @@ export {
   type Rol,
 } from "./acceso/permisos";
 export { TIPOS_DOCUMENTO_SERIE, type TipoDocumentoSerie } from "./maestros/validaciones";
+export { MAX_COPIAS_POR_SKU, MAX_ETIQUETAS_POR_IMPRESION } from "./catalogo/etiquetas";

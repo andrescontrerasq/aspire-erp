@@ -8,6 +8,7 @@ import {
   permisosCatalogo,
   puedeEnAlgunLocal,
 } from "@aspire/core";
+import { variantesBoton } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -45,7 +46,7 @@ export default async function PaginaProducto({
 }) {
   const { actor } = await requerirSesion();
   if (!puedeEnAlgunLocal(actor, "catalogo.ver")) return <SinPermiso />;
-  const { gestiona } = permisosCatalogo(actor);
+  const { gestiona, imprimeEtiquetas } = permisosCatalogo(actor);
 
   const id = z.uuid().safeParse((await params).id);
   if (!id.success) notFound();
@@ -67,13 +68,25 @@ export default async function PaginaProducto({
       <Link href="/catalogo/productos" className="text-sm text-aspire-indigo hover:underline">
         ← Productos
       </Link>
-      <h1 className="font-display text-2xl font-bold text-aspire-azul">
-        {producto.nombre}{" "}
-        <span className="text-base font-semibold text-muted-foreground">{producto.codigo}</span>
-        {!producto.activo && (
-          <span className="ml-3 align-middle text-sm font-semibold text-destructive">Inactivo</span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-2xl font-bold text-aspire-azul">
+          {producto.nombre}{" "}
+          <span className="text-base font-semibold text-muted-foreground">{producto.codigo}</span>
+          {!producto.activo && (
+            <span className="ml-3 align-middle text-sm font-semibold text-destructive">
+              Inactivo
+            </span>
+          )}
+        </h1>
+        {imprimeEtiquetas && producto.activo && (
+          <Link
+            href={`/catalogo/etiquetas?producto=${producto.id}`}
+            className={variantesBoton({ variant: "outline" })}
+          >
+            Imprimir etiquetas
+          </Link>
         )}
-      </h1>
+      </div>
       {creado && <Mensaje estado={{ ok: "Producto creado con sus SKUs." }} />}
       {sinPrecio > 0 && (
         <p className="rounded-md bg-secondary px-3 py-2 text-sm" data-testid="aviso-sin-precio">
