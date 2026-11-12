@@ -1,6 +1,6 @@
 # Módulo: inventario (kardex, ajustes, tomas de inventario y transferencias)
 
-**Estado:** borrador para revisión de Andrés (2026-11-12).
+**Estado:** aprobado por Andrés el 2026-11-12.
 **Roadmap:** V1, paso 5. **Tablas:** `docs/modelo-datos.md`, sección 7 (con los cambios de la sección 13 de esta spec).
 
 ## 1. Objetivo
@@ -155,8 +155,10 @@ Requieren aprobación (nueva versión de `docs/modelo-datos.md` y migración nue
 ## 15. Revisión
 Respuestas de Andrés (2026-11-12):
 1. Inventario inicial: **se cuenta físicamente** con una toma inicial (sección 5).
-2. Costos iniciales: **se conoce el costo sin IGV de algunos productos**, y hay tallas con costo distinto, sobre todo por promociones del mayorista. Se aplica costo por producto con corrección por SKU (sección 5). Para los que no tienen costo se propone el **costo estimado marcado** (sección 5): **pendiente de confirmar**.
+2. Costos iniciales: **se conoce el costo sin IGV de algunos productos**, y hay tallas con costo distinto, sobre todo por promociones del mayorista. Se aplica costo por producto con corrección por SKU (sección 5). Para los que no tienen costo se usa un **costo estimado marcado** (sección 5): **aprobado**.
 3. Celulares: **Android y iPhone**. Hace falta una librería para leer con la cámara en iPhone, y eso toca la CSP (sección 7, ADR nueva en C3).
 4. Toma completa: **se hace con la tienda cerrada** (sección 7).
 5. Faltante en transferencia: **queda «por resolver» hasta que se apruebe el ajuste** (sección 8).
-6. Fotos de producto: Andrés quiere irlas trabajando. Propuesta: **fuera de este paso**, como una entrega aparte del catálogo con su propia sección en `catalogo.md`: **pendiente de confirmar**.
+6. Fotos de producto: Andrés quiere irlas trabajando. Van **fuera de este paso**, como una entrega aparte del catálogo con su propia sección en `catalogo.md`, que se aprueba antes de programarla.
+
+Spec completa, con los cambios al modelo de la sección 13: **aprobada** (2026-11-12).
