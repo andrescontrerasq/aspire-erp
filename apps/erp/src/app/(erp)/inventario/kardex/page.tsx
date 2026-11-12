@@ -151,13 +151,13 @@ export default async function PaginaKardex({
                 <td className="px-4 py-3 font-medium" colSpan={4}>
                   Saldo anterior
                 </td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
                   {vista.saldoInicial.cantidad}
                 </td>
                 {conCostos && (
                   <>
                     <td colSpan={2} />
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                       {vista.saldoInicial.costoPromedio
                         ? formatoCosto(vista.saldoInicial.costoPromedio)
                         : "—"}
@@ -171,24 +171,24 @@ export default async function PaginaKardex({
                 <td className="px-4 py-3 whitespace-nowrap">{formatoFechaHora(m.fecha)}</td>
                 <td className="px-4 py-3">{NOMBRE_MOVIMIENTO[m.tipo]}</td>
                 <td className="px-4 py-3">{m.documento?.numero ?? "—"}</td>
-                <td className="px-4 py-3 text-right tabular-nums">
+                <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                   {m.cantidad > 0 ? m.cantidad : ""}
                 </td>
-                <td className="px-4 py-3 text-right tabular-nums">
+                <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                   {m.cantidad < 0 ? -m.cantidad : ""}
                 </td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
                   {m.saldoCantidad}
                 </td>
                 {conCostos && (
                   <>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                       {m.costoUnitario ? formatoCosto(m.costoUnitario) : ""}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                       {m.costoTotal ? formatoSoles(m.costoTotal) : ""}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                       {m.saldoCostoPromedio ? formatoCosto(m.saldoCostoPromedio) : ""}
                     </td>
                   </>

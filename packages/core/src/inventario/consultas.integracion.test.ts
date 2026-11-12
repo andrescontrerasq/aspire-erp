@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
 import { actorDemo, almacenDeLocal, crearSkuDePrueba } from "../pruebas/integracion";
+import { obtenerAjuste, listarAjustes } from "./consultas-ajustes";
 import { consultarStock, kardexDeSku, valorizacionInventario } from "./consultas";
 import { aprobarAjuste, crearAjusteEn, crearAjusteManual } from "./servicio-ajustes";
 
@@ -157,5 +158,33 @@ describe("valorizacionInventario", () => {
         motivo: "rol",
       });
     }
+  });
+});
+
+describe("listarAjustes y obtenerAjuste", () => {
+  it("la encargada solo ve los ajustes de su tienda; puede revisar quien no lo creó", async () => {
+    const encargada = await actorDemo("demo.encargada");
+    const skuId = await crearSkuDePrueba(admin.id);
+    await inicial(central, skuId, 4, "10.00");
+    const delCentral = await crearAjusteManual(
+      operaciones,
+      { almacenId: central, motivo: "merma", observacion: "", lineas: [{ skuId, diferencia: -1 }] },
+      null,
+    );
+
+    const suyos = await listarAjustes(encargada, { estado: null, almacenId: null });
+    expect(suyos.some((a) => a.id === delCentral.id)).toBe(false);
+    await expect(obtenerAjuste(encargada, delCentral.id)).rejects.toMatchObject({
+      codigo: "AJUSTE_NO_EXISTE",
+    });
+
+    const paraAdmin = await obtenerAjuste(admin, delCentral.id);
+    expect(paraAdmin.puedeRevisar).toBe(true);
+    expect(paraAdmin.lineas[0]).toMatchObject({
+      cantidadSistema: 4,
+      diferencia: -1,
+      efectoSoles: "-10.00",
+    });
+    expect((await obtenerAjuste(operaciones, delCentral.id)).puedeRevisar).toBe(false);
   });
 });

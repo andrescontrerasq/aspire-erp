@@ -138,22 +138,24 @@ export default async function PaginaAjuste({
                   <td className="px-4 py-3">
                     {[l.producto, l.talla, l.color].filter(Boolean).join(" · ")}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">{l.cantidadSistema}</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                    {l.cantidadSistema}
+                  </td>
                   <td
                     className={cn(
-                      "px-4 py-3 text-right font-semibold tabular-nums",
+                      "px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums",
                       l.diferencia < 0 && "text-destructive",
                     )}
                   >
                     {conSigno(l.diferencia)}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">{queda}</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{queda}</td>
                   <td className="px-4 py-3 text-xs font-semibold text-destructive">
                     {pendiente && queda < 0 ? "No alcanza el stock" : ""}
                   </td>
                   {aj.conCostos && (
                     <>
-                      <td className="px-4 py-3 text-right tabular-nums">
+                      <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                         {l.costoUnitario ? formatoCosto(l.costoUnitario) : "—"}
                         {l.costoEstimado && (
                           <span className="ml-2 rounded bg-aspire-lavanda px-1.5 py-0.5 text-xs font-medium text-aspire-azul">
@@ -161,7 +163,7 @@ export default async function PaginaAjuste({
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums">
+                      <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                         {l.efectoSoles ? formatoSoles(l.efectoSoles) : "—"}
                       </td>
                     </>
@@ -174,7 +176,10 @@ export default async function PaginaAjuste({
                 <td className="px-4 py-3" colSpan={columnas - 1}>
                   Efecto en el valor del inventario (sin IGV)
                 </td>
-                <td className="px-4 py-3 text-right tabular-nums" data-testid="efecto-total">
+                <td
+                  className="px-4 py-3 text-right whitespace-nowrap tabular-nums"
+                  data-testid="efecto-total"
+                >
                   {formatoSoles(aj.efectoTotal)}
                 </td>
               </tr>
