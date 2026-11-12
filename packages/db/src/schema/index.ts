@@ -1,5 +1,6 @@
 // Tablas del ERP según docs/modelo-datos.md. Cada módulo agrega su archivo cuando se construye.
 export { auditoriaSchema, erp } from "./comunes";
 export * from "./auditoria";
+export * from "./catalogo";
 export * from "./organizacion";
 export * from "./usuarios";
