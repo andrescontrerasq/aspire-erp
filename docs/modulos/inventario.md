@@ -41,7 +41,8 @@ Saber en todo momento cuántas unidades de cada SKU hay en cada almacén y cuán
 ## 5. Inventario inicial
 Se carga una vez por almacén, antes de empezar a vender ahí.
 - **Cantidades:** con una **toma de inventario inicial** (sección 7): se cuenta físicamente escaneando, así los datos del día 1 son reales y no los de una hoja vieja.
-- **Costos:** una pantalla lista los productos contados y pide el **costo unitario sin IGV por producto** (vale para todas sus tallas y colores), con opción a corregirlo por SKU. También se puede subir en Excel (una fila por producto o por SKU), con la misma librería de la carga del catálogo.
+- **Costos:** una pantalla lista los productos contados y pide el **costo unitario sin IGV por producto** (vale para todas sus tallas y colores), con opción a corregirlo por SKU (hay tallas que se compraron a otro costo, por ejemplo en una promoción del mayorista). También se puede subir en Excel (una fila por producto o por SKU), con la misma librería de la carga del catálogo.
+- **Costo desconocido:** sin costo no se puede calcular el margen, así que ninguna línea entra al kardex sin costo. Si no se sabe, se pone un **costo estimado** (por ejemplo, lo que cobra hoy el mayorista) y la línea queda marcada como `estimado`. Un reporte lista los SKUs que aún tienen costo estimado; ese costo no se corrige a mano: se diluye con las compras siguientes por el promedio ponderado.
 - Al cerrar se genera un ajuste de motivo `inventario_inicial` (con costo en cada línea) que aprueba otra persona; recién ahí entra al kardex como `inventario_inicial`.
 - Un SKU con movimientos en ese almacén ya no admite inventario inicial ahí: lo que aparezca después es un ajuste de conteo.
 
@@ -70,7 +71,10 @@ Se carga una vez por almacén, antes de empezar a vender ahí.
 
 **Escaneo**
 - **Lector** USB o Bluetooth: escribe el código como un teclado, sin instalar nada.
-- **Cámara del celular:** con la API `BarcodeDetector` del navegador (Chrome en Android), sin dependencia nueva. Si hace falta en iPhone, se evalúa una librería aparte.
+- **Cámara del celular, en Android y en iPhone.** Android (Chrome) trae la API `BarcodeDetector`; Safari en iPhone no. Por eso hace falta una librería que lea códigos con la cámara en los dos:
+  - Candidata: **`barcode-detector`**, que da la misma API `BarcodeDetector` en todos los navegadores (por dentro usa ZXing compilado a WebAssembly) y usa la nativa donde existe. Descartadas por ahora: `html5-qrcode` (sin mantenimiento activo) y `@zxing/browser` (más código propio para manejar la cámara).
+  - Toca la **CSP** (ADR 0007): WebAssembly necesita `'wasm-unsafe-eval'`, y el archivo `.wasm` se sirve desde el propio ERP, nunca desde un CDN. Se decide y se documenta en una ADR nueva en la entrega C3, con la versión revisada en ese momento.
+  - La cámara solo funciona con HTTPS: en producción lo da Caddy; para probar con el celular en local hace falta un túnel o un certificado local.
 - Código desconocido o de un SKU fuera del alcance: pitido y aviso en pantalla; no se suma.
 - La pantalla de conteo es para celular: botones grandes, la última lectura bien visible y sonido distinto para acierto y error.
 
@@ -122,7 +126,7 @@ El contador no ve stock ni costos por SKU.
 - Transferencia: costo de salida, tránsito y promedio del destino; recepción completa, con faltante y con sobrante.
 - Ajuste: aprobado por quien lo creó (rechazado), diferencia positiva y negativa, cantidad del sistema leída al aprobar.
 - Toma: SKU no escaneado = 0, el recuento manda, SKU con movimientos durante una cíclica va a recuento, código fuera del alcance, segunda toma abierta en el mismo almacén.
-- Inventario inicial: SKU sin costo, SKU con movimientos previos.
+- Inventario inicial: SKU sin costo (no se aprueba), costo estimado marcado, costo por producto con corrección por SKU, SKU con movimientos previos.
 
 **Integración (contra PostgreSQL):**
 - `existencia` siempre coincide con la suma del kardex.
@@ -139,6 +143,7 @@ El contador no ve stock ni costos por SKU.
 Requieren aprobación (nueva versión de `docs/modelo-datos.md` y migración nueva):
 - **Nuevas:** `toma_inventario` (número `TI-…`, almacén, tipo, alcance, estado `abierta` → `en_recuento` → `cerrada` | `anulada`, `ajuste_id`), `toma_zona` (nombre, estado, contada por), `toma_lectura` (zona, SKU, cantidad, ronda `conteo` | `recuento`, quién y cuándo; solo se inserta, salvo borrar la última lectura propia antes de cerrar la zona) y `toma_resultado` (SKU, cantidad del sistema, conteo, recuento, final).
 - **`ajuste_inventario`:** estado `rechazado`, `aprobado_en`, `toma_id` y `transferencia_id` (opcionales).
+- **`ajuste_linea`:** `costo_estimado` (booleano, solo en inventario inicial).
 - **`transferencia`:** `guia_remision_id` (nulo hasta el paso 8).
 - **Números legibles:** `AJ-000001`, `TR-000001`, `TI-000001`.
 
@@ -148,10 +153,10 @@ Requieren aprobación (nueva versión de `docs/modelo-datos.md` y migración nue
 - **C1:** stock, kardex y valorización. **C2:** ajustes. **C3:** tomas, conteo en celular e inventario inicial. **C4:** transferencias.
 
 ## 15. Revisión
-Preguntas para Andrés (pendientes):
-1. **Inventario inicial:** ¿se cuenta físicamente con la toma (recomendado) o ya tienen una hoja con cantidades confiable para subirla por Excel? Ejemplo: si la hoja dice 10 pelotas Mikasa talla 5 y en la tienda hay 8, con el conteo el sistema arranca en 8; con la hoja arranca en 10 y la diferencia aparece recién en la primera toma.
-2. **Costos iniciales:** ¿hay costo por producto (lo que pagaron al mayorista, sin IGV)? Si una pelota se compró a S/ 35.40 con IGV, el costo es S/ 30.00. ¿Algún producto tiene costo distinto según la talla?
-3. **Celulares para contar:** ¿Android, iPhone o ambos? En Android se escanea con la cámara sin nada extra; en iPhone haría falta una librería o un lector Bluetooth.
-4. **Toma completa con la tienda cerrada:** ¿se puede hacer antes de abrir o después de cerrar? Si no, la propuesta de la sección 7 para la cíclica (recontar lo que se movió) también se aplicaría a la completa, con más recuentos.
-5. **Faltante en transferencia:** si de 10 camisetas llegan 9, ¿está bien que la que falta quede «por resolver» hasta que admin u operaciones apruebe el ajuste? Si aparece en la camioneta antes de aprobar, se rechaza el ajuste y se registra con un ajuste de ingreso.
-6. **Fotos de producto** (pendiente del paso 4): propongo **no** meterlas aquí, sino en una entrega aparte del catálogo antes del POS (foto por producto y color, miniatura en búsqueda, conteo, ficha y POS). Necesita decidir dónde se guardan las imágenes (disco del VPS con backup o almacenamiento S3). ¿De acuerdo?
+Respuestas de Andrés (2026-11-12):
+1. Inventario inicial: **se cuenta físicamente** con una toma inicial (sección 5).
+2. Costos iniciales: **se conoce el costo sin IGV de algunos productos**, y hay tallas con costo distinto, sobre todo por promociones del mayorista. Se aplica costo por producto con corrección por SKU (sección 5). Para los que no tienen costo se propone el **costo estimado marcado** (sección 5): **pendiente de confirmar**.
+3. Celulares: **Android y iPhone**. Hace falta una librería para leer con la cámara en iPhone, y eso toca la CSP (sección 7, ADR nueva en C3).
+4. Toma completa: **se hace con la tienda cerrada** (sección 7).
+5. Faltante en transferencia: **queda «por resolver» hasta que se apruebe el ajuste** (sección 8).
+6. Fotos de producto: Andrés quiere irlas trabajando. Propuesta: **fuera de este paso**, como una entrega aparte del catálogo con su propia sección en `catalogo.md`: **pendiente de confirmar**.
