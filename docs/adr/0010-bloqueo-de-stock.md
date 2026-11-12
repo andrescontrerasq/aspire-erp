@@ -1,6 +1,6 @@
 # 0010. Bloqueo del stock y pruebas de integración locales
 
-**Estado:** Propuesta (2026-11-12) · **Módulos:** inventario (y compras y POS, que mueven stock)
+**Estado:** Aceptada (2026-11-12) · **Módulos:** inventario (y compras y POS, que mueven stock)
 
 ## Contexto
 Todo cambio de stock pasa por el servicio de kardex de `core` (`servicio-kardex.ts`), que lee el saldo, aplica el costo promedio y guarda movimiento y saldo en la misma transacción. Si dos transacciones leen el mismo saldo a la vez, se vende dos veces la última unidad o se pierde un ingreso. El modelo de datos (sección 13) pedía `SELECT … FOR UPDATE` sobre `existencia`, pero eso no bloquea nada cuando el SKU aún no tiene fila en ese almacén: dos primeros ingresos simultáneos chocarían con el índice único al insertar.

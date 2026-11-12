@@ -17,4 +17,4 @@ Una ADR por decisión técnica que no se deduce del código y que costaría reha
 | [0007](0007-csp-con-nonce.md) | CSP con nonce por solicitud en `proxy.ts` | Aceptada |
 | [0008](0008-fronteras-entre-paquetes.md) | Fronteras entre paquetes: las apps no tocan `@aspire/db`; el navegador usa `@aspire/core/cliente` | Aceptada |
 | [0009](0009-pruebas-e2e.md) | Pruebas e2e con Playwright: 2 workers, tiempos y datos propios | Aceptada |
-| [0010](0010-bloqueo-de-stock.md) | Bloqueo del stock con candados consultivos y pruebas de integración locales | Propuesta |
+| [0010](0010-bloqueo-de-stock.md) | Bloqueo del stock con candados consultivos y pruebas de integración locales | Aceptada |
