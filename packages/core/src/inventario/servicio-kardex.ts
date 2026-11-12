@@ -1,7 +1,7 @@
 // Servicio de kardex (docs/modulos/inventario.md, secciones 3 y 4): la única puerta para mover
 // stock. Bloquea las existencias, aplica las reglas puras de `kardex.ts` y guarda el movimiento
 // y el nuevo saldo en la misma transacción.
-import { obtenerDb } from "@aspire/db";
+import type { obtenerDb } from "@aspire/db";
 import { existencia, movimientoKardex } from "@aspire/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
