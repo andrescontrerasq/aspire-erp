@@ -134,7 +134,10 @@ Dos formas, con las mismas reglas:
 - Impresora: **Xprinter XP-TT426B** (térmica de 4"), con su driver de Windows.
 - El ERP arma la etiqueta como una página del tamaño exacto del rollo y se imprime desde el navegador. No hace falta instalar nada más en la caja.
 - **Tamaño configurable** (ancho y alto en mm, en Empresa). Por defecto 50 × 25 mm; se ajusta al probar con los rollos reales.
-- Contenido: nombre corto, talla, color, precio con IGV y código de barras principal (EAN-13).
+- Contenido: nombre corto, talla, color, precio con IGV (lista base, desde 1 unidad) y código de barras principal (EAN-13; un código «otro» sale como Code 128).
+- **Nombre corto:** el nombre del producto recortado sin partir palabras, en hasta dos líneas según el tamaño de la etiqueta. No hay un campo aparte.
+- No se imprime un SKU desactivado, sin precio base o sin código de barras: se avisa cuál y por qué, y se imprimen los demás. De 1 a 100 copias por SKU y hasta 500 etiquetas por impresión.
+- En Empresa, un botón imprime una etiqueta de prueba con un marco y sus medidas, para calibrar con el rollo real.
 - Se imprimen desde la ficha del producto (uno o todos sus SKUs, con cantidad de copias) o desde una búsqueda.
 - Más adelante, desde una recepción de compra: una etiqueta por unidad recibida (paso 6).
 
@@ -194,3 +197,6 @@ Cambios a la carga por Excel, aprobados por Andrés (2026-11-11), sección 7:
 
 Aprobado por Andrés (2026-11-12), sección 7:
 10. La fila de ejemplo va en la hoja «Ayuda», no en «Productos»: así un ejemplo olvidado nunca se importa.
+
+Etiquetas, aprobado por Andrés (2026-11-12), sección 8:
+11. **Nombre corto = nombre del producto recortado** (sin campo nuevo en el producto).
