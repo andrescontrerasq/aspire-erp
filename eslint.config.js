@@ -40,6 +40,14 @@ export default defineConfig([
         "error",
         { name: "parseFloat", message: "No uses parseFloat: el dinero usa aritmética decimal." },
       ],
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "Number",
+          property: "parseFloat",
+          message: "No uses Number.parseFloat: el dinero usa aritmética decimal (core/dinero).",
+        },
+      ],
     },
   },
   {
