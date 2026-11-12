@@ -1,0 +1,252 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  char,
+  check,
+  index,
+  integer,
+  numeric,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
+import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import { usuario } from "./usuarios";
+
+// docs/modelo-datos.md, sección 5, y docs/modulos/catalogo.md.
+
+export const TIPOS_CODIGO_BARRAS = ["ean13", "interno", "otro"] as const;
+export const TIPOS_LISTA_PRECIO = ["base", "cliente"] as const;
+/** Catálogo SUNAT 03: NIU = unidad (bienes), ZZ = servicio. */
+export const UNIDADES_MEDIDA = ["NIU", "ZZ"] as const;
+/** Catálogo SUNAT 07: 10 gravado, 20 exonerado, 30 inafecto. */
+export const AFECTACIONES_IGV = ["10", "20", "30"] as const;
+
+const creadoPor = () => uuid("created_by").references(() => usuario.id);
+
+/** Correlativo de los códigos de barras internos (EAN-13 con prefijo 29). */
+export const codigoInternoSecuencia = erp.sequence("codigo_interno_seq", {
+  startWith: 1,
+  minValue: 1,
+  maxValue: 9_999_999_999,
+});
+
+/** Árbol de dos niveles: categoría → subcategoría. La profundidad la controla core. */
+export const categoria = erp.table(
+  "categoria",
+  {
+    id: idPrimario(),
+    padreId: uuid("padre_id").references((): AnyPgColumn => categoria.id),
+    nombre: text("nombre").notNull(),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    unique("categoria_nombre_por_padre").on(t.padreId, t.nombre).nullsNotDistinct(),
+    check("categoria_no_es_su_padre", sql`${t.padreId} IS DISTINCT FROM ${t.id}`),
+  ],
+);
+
+export const marca = erp.table("marca", {
+  id: idPrimario(),
+  nombre: text("nombre").notNull().unique(),
+  activo: boolean("activo").notNull().default(true),
+  ...tiempos(),
+  createdBy: creadoPor(),
+});
+
+/** Ropa, Calzado, Pelota… Cada producto usa las tallas de un grupo. */
+export const grupoTalla = erp.table(
+  "grupo_talla",
+  {
+    id: idPrimario(),
+    codigo: text("codigo").notNull().unique(),
+    nombre: text("nombre").notNull().unique(),
+    orden: integer("orden").notNull().default(0),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [check("grupo_talla_codigo_formato", sql`${t.codigo} ~ '^[A-Z]{2,10}$'`)],
+);
+
+export const talla = erp.table(
+  "talla",
+  {
+    id: idPrimario(),
+    grupoId: uuid("grupo_id")
+      .notNull()
+      .references(() => grupoTalla.id),
+    /** Va en el código del SKU: M, 42.5, 12OZ. */
+    codigo: text("codigo").notNull(),
+    nombre: text("nombre").notNull(),
+    orden: integer("orden").notNull(),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    unique("talla_codigo_por_grupo").on(t.grupoId, t.codigo),
+    check("talla_codigo_formato", sql`${t.codigo} ~ '^[A-Z0-9.]{1,6}$'`),
+  ],
+);
+
+export const color = erp.table(
+  "color",
+  {
+    id: idPrimario(),
+    nombre: text("nombre").notNull().unique(),
+    /** 3 letras para el código del SKU: AZU, NEG. */
+    abreviatura: char("abreviatura", { length: 3 }).notNull().unique(),
+    /** Para mostrarlo en pantalla, opcional: #000970. */
+    hex: char("hex", { length: 7 }),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("color_abreviatura_formato", sql`${t.abreviatura} ~ '^[A-Z]{3}$'`),
+    check("color_hex_formato", sql`${t.hex} IS NULL OR ${t.hex} ~ '^#[0-9a-f]{6}$'`),
+  ],
+);
+
+/** El modelo. Lo que se vende y se cuenta es el SKU. */
+export const producto = erp.table(
+  "producto",
+  {
+    id: idPrimario(),
+    codigo: text("codigo").notNull().unique(),
+    nombre: text("nombre").notNull(),
+    descripcion: text("descripcion"),
+    categoriaId: uuid("categoria_id")
+      .notNull()
+      .references(() => categoria.id),
+    marcaId: uuid("marca_id").references(() => marca.id),
+    grupoTallaId: uuid("grupo_talla_id").references(() => grupoTalla.id),
+    unidadMedida: text("unidad_medida", { enum: UNIDADES_MEDIDA }).notNull().default("NIU"),
+    afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV })
+      .notNull()
+      .default("10"),
+    /** Fase 2 (tecnología con garantía). En V1 siempre false. */
+    controlaSerie: boolean("controla_serie").notNull().default(false),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("producto_codigo_formato", sql`${t.codigo} ~ '^[A-Z0-9]{2,12}$'`),
+    check("producto_unidad_valida", enLista("unidad_medida", UNIDADES_MEDIDA)),
+    check("producto_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
+    index("producto_categoria_idx").on(t.categoriaId),
+  ],
+);
+
+/** La variante por talla y color. Stock, precio y códigos de barras van por SKU. */
+export const sku = erp.table(
+  "sku",
+  {
+    id: idPrimario(),
+    productoId: uuid("producto_id")
+      .notNull()
+      .references(() => producto.id),
+    codigoSku: text("codigo_sku").notNull().unique(),
+    tallaId: uuid("talla_id").references(() => talla.id),
+    colorId: uuid("color_id").references(() => color.id),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    // No puede haber dos "camiseta X, talla M, azul", tampoco con talla o color vacíos.
+    unique("sku_combinacion_unica").on(t.productoId, t.tallaId, t.colorId).nullsNotDistinct(),
+    check("sku_codigo_formato", sql`${t.codigoSku} ~ '^[A-Z0-9.-]{2,40}$'`),
+  ],
+);
+
+export const codigoBarras = erp.table(
+  "codigo_barras",
+  {
+    id: idPrimario(),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    /** Único en toda la empresa: un código lleva a un solo SKU. */
+    codigo: text("codigo").notNull().unique(),
+    tipo: text("tipo", { enum: TIPOS_CODIGO_BARRAS }).notNull(),
+    principal: boolean("principal").notNull().default(false),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("codigo_barras_tipo_valido", enLista("tipo", TIPOS_CODIGO_BARRAS)),
+    check(
+      "codigo_barras_formato",
+      sql`(${t.tipo} IN ('ean13', 'interno') AND ${t.codigo} ~ '^[0-9]{13}$')
+        OR (${t.tipo} = 'otro' AND ${t.codigo} ~ '^[0-9A-Za-z-]{4,32}$')`,
+    ),
+    check("codigo_barras_interno_prefijo", sql`${t.tipo} <> 'interno' OR ${t.codigo} LIKE '29%'`),
+    uniqueIndex("codigo_barras_un_principal")
+      .on(t.skuId)
+      .where(sql`${t.principal}`),
+    index("codigo_barras_sku_idx").on(t.skuId),
+  ],
+);
+
+export const listaPrecio = erp.table(
+  "lista_precio",
+  {
+    id: idPrimario(),
+    nombre: text("nombre").notNull().unique(),
+    tipo: text("tipo", { enum: TIPOS_LISTA_PRECIO }).notNull(),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("lista_precio_tipo_valido", enLista("tipo", TIPOS_LISTA_PRECIO)),
+    uniqueIndex("lista_precio_una_base")
+      .on(t.tipo)
+      .where(sql`${t.tipo} = 'base'`),
+    check("lista_precio_base_activa", sql`${t.tipo} <> 'base' OR ${t.activo}`),
+  ],
+);
+
+/**
+ * Precio por lista, SKU y escala, con IGV. Nunca se edita: un cambio cierra el vigente
+ * (`vigente_hasta`) y crea uno nuevo. Un trigger (migración 0003) lo hace cumplir.
+ */
+export const precio = erp.table(
+  "precio",
+  {
+    id: idPrimario(),
+    listaPrecioId: uuid("lista_precio_id")
+      .notNull()
+      .references(() => listaPrecio.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    cantidadMinima: integer("cantidad_minima").notNull().default(1),
+    precio: numeric("precio", { precision: 14, scale: 2 }).notNull(),
+    vigenteDesde: marcaTiempo("vigente_desde").notNull().defaultNow(),
+    /** Exclusivo. Nulo = vigente. */
+    vigenteHasta: marcaTiempo("vigente_hasta"),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("precio_cantidad_minima", sql`${t.cantidadMinima} >= 1`),
+    check("precio_positivo", sql`${t.precio} > 0`),
+    check(
+      "precio_vigencia_ordenada",
+      sql`${t.vigenteHasta} IS NULL OR ${t.vigenteHasta} > ${t.vigenteDesde}`,
+    ),
+    // Un solo precio vigente por lista, SKU y escala.
+    uniqueIndex("precio_vigente_unico")
+      .on(t.listaPrecioId, t.skuId, t.cantidadMinima)
+      .where(sql`${t.vigenteHasta} IS NULL`),
+    index("precio_sku_idx").on(t.skuId, t.listaPrecioId),
+  ],
+);

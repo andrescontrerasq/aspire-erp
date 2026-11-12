@@ -19,7 +19,7 @@ Paso 3 (acceso) cerrado en `main`. Paso 4 (catálogo): spec **aprobada**.
 
 ## Siguiente paso
 1. Pendiente del paso 3: selector de tienda activa cuando lo pida el POS; verificación del PIN con bloqueo (se hace con el POS, paso 7).
-2. Paso 4 del roadmap, en 5 entregas: **A. reglas en `core` — hecha** (rama `feat/catalogo-reglas`): `core/dinero` sobre `decimal.js`, `elegirPrecio`, `validarEscalas`, `aplicarPorcentaje`, EAN-13 y código interno `29…`, código de SKU. Siguen B (tablas y seed), C (pantallas), D (Excel) y E (etiquetas).
+2. Paso 4 del roadmap, en 5 entregas: **A. reglas en `core` — hecha** (rama `feat/catalogo-reglas`): `core/dinero` sobre `decimal.js`, `elegirPrecio`, `validarEscalas`, `aplicarPorcentaje`, EAN-13 y código interno `29…`, código de SKU. **B. tablas y seed — hecha** (rama `feat/catalogo-esquema`): migraciones 0002 a 0004, precio inmutable por trigger, seed de tallas, colores y lista base (también en producción) y categorías y marcas demo. Siguen C (pantallas), D (Excel) y E (etiquetas).
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa. Confirmar que cubra guía de remisión por API.

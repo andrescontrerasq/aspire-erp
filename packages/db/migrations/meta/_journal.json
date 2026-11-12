@@ -15,6 +15,27 @@
       "when": 1794437559525,
       "tag": "0001_auditoria_solo_insertar",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794448247055,
+      "tag": "0002_catalogo",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794448272981,
+      "tag": "0003_precio_inmutable",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794448299887,
+      "tag": "0004_mensaje_rechazo_por_tabla",
+      "breakpoints": true
     }
   ]
 }

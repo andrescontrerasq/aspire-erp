@@ -125,6 +125,14 @@ Precio por lista, SKU y escala. **Nunca se edita**: un cambio cierra el precio v
 - Las escalas son filas con distinta `cantidad_minima`. Ejemplo para un SKU en la lista base: 1 → S/ 59.90, 6 → S/ 52.00, 12 → S/ 47.00.
 - **Cómo se elige el precio** (función de `core`, con pruebas): si el cliente tiene lista especial y esa lista tiene precio para el SKU, se usa esa lista; si no, la base. Dentro de la lista se toma la escala con la mayor `cantidad_minima` que no supere la cantidad de esa línea.
 
+### Agregado al implementar el paso 4 (migraciones 0002 a 0004)
+- `grupo_talla` (Ropa, Calzado, Pelota…): las tallas pertenecen a un grupo y el producto usa un grupo. `talla.codigo` va en el código del SKU.
+- `color.abreviatura` (3 letras, `AZU`) para el código del SKU.
+- Secuencia `erp.codigo_interno_seq` para los EAN-13 internos con prefijo `29`.
+- `empresa.etiqueta_ancho_mm` y `etiqueta_alto_mm`: tamaño del rollo de etiquetas (50 × 25 por defecto).
+- `precio`: un trigger solo permite cerrarlo una vez (`vigente_hasta`); no se edita ni se borra. Un índice único parcial impide dos precios vigentes para la misma lista, SKU y escala.
+- `lista_precio`: un índice único parcial impide una segunda lista base.
+
 ### `politica_descuento`
 Tope de descuento manual por rol: `rol`, `porcentaje_maximo`. Por encima del tope se necesita el PIN de la encargada.
 

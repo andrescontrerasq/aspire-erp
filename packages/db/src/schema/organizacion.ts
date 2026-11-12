@@ -33,11 +33,18 @@ export const empresa = erp.table(
     nombreComercial: text("nombre_comercial"),
     direccionFiscal: text("direccion_fiscal").notNull(),
     ubigeo: char("ubigeo", { length: 6 }).notNull(),
+    /** Tamaño del rollo de etiquetas (docs/modulos/catalogo.md, sección 8). */
+    etiquetaAnchoMm: integer("etiqueta_ancho_mm").notNull().default(50),
+    etiquetaAltoMm: integer("etiqueta_alto_mm").notNull().default(25),
     ...tiempos(),
     createdBy: creadoPor(),
   },
   (t) => [
     check("empresa_una_fila", sql`${t.unica}`),
+    check(
+      "empresa_etiqueta_tamano",
+      sql`${t.etiquetaAnchoMm} BETWEEN 20 AND 110 AND ${t.etiquetaAltoMm} BETWEEN 10 AND 150`,
+    ),
     check("empresa_ruc_formato", sql`${t.ruc} ~ '^(10|15|16|17|20)[0-9]{9}$'`),
     check("empresa_ubigeo_formato", sql`${t.ubigeo} ~ '^[0-9]{6}$'`),
   ],
