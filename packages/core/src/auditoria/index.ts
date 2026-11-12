@@ -30,3 +30,12 @@ export async function registrarAuditoria(db: Ejecutor, entrada: EntradaAuditoria
     ip: entrada.ip ?? null,
   });
 }
+export {
+  ENTIDADES_AUDITADAS,
+  esquemaFiltrosAuditoria,
+  listarAuditoria,
+  listarUsuariosAuditables,
+  rangoLima,
+  type FiltrosAuditoria,
+  type FilaAuditoria,
+} from "./consulta";

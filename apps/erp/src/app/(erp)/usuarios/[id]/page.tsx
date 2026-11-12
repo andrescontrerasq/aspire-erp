@@ -19,7 +19,8 @@ import {
   accionRestablecerClave,
 } from "../acciones";
 import { FormularioUsuario } from "../formulario-usuario";
-import { BotonAccion, FormularioRestablecer } from "./controles";
+import { BotonAccion } from "@/componentes/boton-accion";
+import { FormularioRestablecer } from "./controles";
 
 export const metadata: Metadata = { title: "Usuario" };
 

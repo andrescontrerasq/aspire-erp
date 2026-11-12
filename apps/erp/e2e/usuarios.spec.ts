@@ -1,15 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { USUARIOS_E2E, claveDe, type ClaveUsuarioE2E } from "./preparar";
-
-async function ingresarComo(page: Page, quien: ClaveUsuarioE2E) {
-  await page.goto("/ingresar");
-  await page.getByLabel("Usuario o correo").fill(USUARIOS_E2E[quien].usuario);
-  await page.getByLabel("Contraseña").fill(claveDe(quien));
-  await page.getByRole("button", { name: "Ingresar" }).click();
-  await expect(page.getByTestId("usuario-actual")).toBeVisible();
-}
-
-const menu = (page: Page) => page.getByRole("navigation", { name: "Menú principal" });
+import { expect, test } from "@playwright/test";
+import { ingresarComo, menu } from "./ayudas";
+import { USUARIOS_E2E, claveDe } from "./preparar";
 
 test("una vendedora no ve Usuarios en el menú ni entra escribiendo la URL", async ({ page }) => {
   await ingresarComo(page, "vendedora");

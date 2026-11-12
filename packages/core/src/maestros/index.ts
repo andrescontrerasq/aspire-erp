@@ -5,3 +5,31 @@ export {
   esSerieValida,
   type TipoDocumentoSerie,
 } from "./validaciones";
+export {
+  esquemaCaja,
+  esquemaDatosLocal,
+  esquemaEmpresa,
+  esquemaLocal,
+  esquemaSerie,
+  validarDestinoSerie,
+  type DatosEmpresa,
+  type DatosLocal,
+  type NuevoLocal,
+} from "./reglas";
+export {
+  cambiarEstadoCaja,
+  cambiarEstadoLocal,
+  cambiarEstadoSerie,
+  crearCaja,
+  crearLocal,
+  crearSerie,
+  editarLocal,
+  guardarEmpresa,
+  listarLocales,
+  obtenerEmpresa,
+  obtenerLocal,
+  type CajaResumen,
+  type LocalDetalle,
+  type LocalResumen,
+  type SerieResumen,
+} from "./servicio";
