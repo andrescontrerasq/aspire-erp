@@ -22,3 +22,25 @@ export class StockInsuficiente extends ErrorDeNegocio {
     this.faltantes = faltantes;
   }
 }
+
+/** Una regla que no cumplen ciertos SKUs (sin costo, con movimientos previos…). Los lista. */
+export class ErrorDeSkus extends ErrorDeNegocio {
+  override readonly name = "ErrorDeSkus";
+  readonly skuIds: readonly string[];
+
+  constructor(codigo: string, mensaje: string, skuIds: readonly string[]) {
+    super(codigo, mensaje);
+    this.skuIds = skuIds;
+  }
+}
+
+/** Una toma no se cierra con zonas sin contar. */
+export class ZonasPendientes extends ErrorDeNegocio {
+  override readonly name = "ZonasPendientes";
+  readonly zonas: readonly string[];
+
+  constructor(zonas: readonly string[]) {
+    super("ZONAS_PENDIENTES", `Faltan contar estas zonas: ${zonas.join(", ")}.`);
+    this.zonas = zonas;
+  }
+}
