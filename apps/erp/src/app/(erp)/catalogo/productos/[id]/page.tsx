@@ -1,0 +1,259 @@
+import {
+  esErrorDeNegocio,
+  listarCategorias,
+  listarColores,
+  listarGruposTalla,
+  listarMarcas,
+  obtenerProducto,
+  permisosCatalogo,
+  puedeEnAlgunLocal,
+} from "@aspire/core";
+import { Input } from "@aspire/ui/input";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { BotonAccion } from "@/componentes/boton-accion";
+import { Campo, Selector, Tarjeta } from "@/componentes/campos";
+import { FormularioAccion } from "@/componentes/formulario-accion";
+import { Mensaje } from "@/componentes/mensaje";
+import { SinPermiso } from "@/componentes/sin-permiso";
+import { requerirSesion } from "@/servidor/sesion";
+import {
+  accionAgregarCodigo,
+  accionAgregarSkus,
+  accionCodigoPrincipal,
+  accionEditarProducto,
+  accionEstadoProducto,
+  accionEstadoSku,
+  accionQuitarCodigo,
+} from "../../acciones";
+import { opcionesCategoria } from "../../opciones";
+import { SelectorCategoria } from "../selector-categoria";
+import { Variantes } from "../variantes";
+
+export const metadata: Metadata = { title: "Producto" };
+
+const TIPO_CODIGO = { ean13: "EAN-13", interno: "Interno", otro: "Otro" } as const;
+
+export default async function PaginaProducto({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { actor } = await requerirSesion();
+  if (!puedeEnAlgunLocal(actor, "catalogo.ver")) return <SinPermiso />;
+  const { gestiona } = permisosCatalogo(actor);
+
+  const id = z.uuid().safeParse((await params).id);
+  if (!id.success) notFound();
+  const producto = await obtenerProducto(actor, id.data).catch((error: unknown) => {
+    if (esErrorDeNegocio(error) && error.codigo === "PRODUCTO_NO_EXISTE") notFound();
+    throw error;
+  });
+  const [categorias, marcas, grupos, colores] = await Promise.all([
+    listarCategorias(actor),
+    listarMarcas(actor),
+    listarGruposTalla(actor),
+    listarColores(actor),
+  ]);
+  const creado = (await searchParams).creado === "1";
+  const sinPrecio = producto.skus.filter((s) => s.activo && s.precioBase === null).length;
+
+  return (
+    <div className="space-y-6">
+      <Link href="/catalogo/productos" className="text-sm text-aspire-indigo hover:underline">
+        ← Productos
+      </Link>
+      <h1 className="font-display text-2xl font-bold text-aspire-azul">
+        {producto.nombre}{" "}
+        <span className="text-base font-semibold text-muted-foreground">{producto.codigo}</span>
+        {!producto.activo && (
+          <span className="ml-3 align-middle text-sm font-semibold text-destructive">Inactivo</span>
+        )}
+      </h1>
+      {creado && <Mensaje estado={{ ok: "Producto creado con sus SKUs." }} />}
+      {sinPrecio > 0 && (
+        <p className="rounded-md bg-secondary px-3 py-2 text-sm" data-testid="aviso-sin-precio">
+          {sinPrecio === 1 ? "1 SKU no tiene" : `${String(sinPrecio)} SKUs no tienen`} precio base:
+          no se pueden vender hasta que el admin lo ponga.
+        </p>
+      )}
+
+      <Tarjeta titulo="SKUs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b text-left text-muted-foreground">
+              <tr>
+                <th className="py-2 pr-4 font-semibold">SKU</th>
+                <th className="py-2 pr-4 font-semibold">Talla</th>
+                <th className="py-2 pr-4 font-semibold">Color</th>
+                <th className="whitespace-nowrap py-2 pr-4 text-right font-semibold">
+                  Precio base
+                </th>
+                <th className="py-2 pr-4 font-semibold">Códigos de barras</th>
+                <th className="py-2 font-semibold">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {producto.skus.map((s) => (
+                <tr
+                  key={s.id}
+                  className="border-b align-top last:border-0"
+                  data-testid={`sku-${s.codigoSku}`}
+                >
+                  <td className="whitespace-nowrap py-3 pr-4 font-medium">{s.codigoSku}</td>
+                  <td className="py-3 pr-4">{s.talla ?? "—"}</td>
+                  <td className="py-3 pr-4">{s.color ?? "—"}</td>
+                  <td className="whitespace-nowrap py-3 pr-4 text-right tabular-nums">
+                    {s.precioBase ? `S/ ${s.precioBase}` : "Sin precio"}
+                  </td>
+                  <td className="py-3 pr-4">
+                    <ul className="space-y-1">
+                      {s.codigos.map((c) => (
+                        <li key={c.id} className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono">{c.codigo}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {TIPO_CODIGO[c.tipo]}
+                            {c.principal && " · principal"}
+                          </span>
+                          {gestiona && !c.principal && (
+                            <BotonAccion
+                              accion={accionCodigoPrincipal.bind(null, producto.id, c.id)}
+                              variante="outline"
+                              tamano="sm"
+                            >
+                              Hacer principal
+                            </BotonAccion>
+                          )}
+                          {gestiona && (
+                            <BotonAccion
+                              accion={accionQuitarCodigo.bind(null, producto.id, c.id)}
+                              variante="outline"
+                              tamano="sm"
+                            >
+                              Quitar
+                            </BotonAccion>
+                          )}
+                        </li>
+                      ))}
+                      {s.codigos.length === 0 && (
+                        <li className="text-muted-foreground">Sin código</li>
+                      )}
+                    </ul>
+                    {gestiona && s.activo && (
+                      <FormularioAccion
+                        accion={accionAgregarCodigo.bind(null, producto.id, s.id)}
+                        boton="Agregar"
+                        variante="outline"
+                        tamano="sm"
+                        limpiar
+                        className="mt-2 flex flex-wrap items-start gap-2"
+                      >
+                        <Input
+                          name="codigo"
+                          aria-label={`Nuevo código para ${s.codigoSku}`}
+                          placeholder="EAN, o vacío para generar"
+                          className="h-8 w-52"
+                        />
+                      </FormularioAccion>
+                    )}
+                  </td>
+                  <td className="py-3">
+                    <div className="space-y-2">
+                      <span>{s.activo ? "Activo" : "Inactivo"}</span>
+                      {gestiona && (
+                        <BotonAccion
+                          accion={accionEstadoSku.bind(null, producto.id, s.id, !s.activo)}
+                          variante="outline"
+                          tamano="sm"
+                        >
+                          {s.activo ? "Desactivar" : "Reactivar"}
+                        </BotonAccion>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Tarjeta>
+
+      {gestiona && (
+        <>
+          <Tarjeta titulo="Agregar tallas o colores">
+            <p className="mb-4 text-sm text-muted-foreground">
+              Se crean solo las combinaciones que faltan.
+            </p>
+            <FormularioAccion
+              accion={accionAgregarSkus.bind(null, producto.id)}
+              boton="Agregar SKUs"
+              variante="outline"
+              className="grid max-w-3xl gap-4"
+            >
+              <Variantes
+                grupos={grupos}
+                colores={colores.filter((c) => c.activo)}
+                grupoFijo={producto.grupoTallaId}
+              />
+            </FormularioAccion>
+          </Tarjeta>
+
+          <Tarjeta titulo="Datos">
+            <FormularioAccion
+              accion={accionEditarProducto.bind(null, producto.id)}
+              boton="Guardar cambios"
+            >
+              <Campo id="nombre" etiqueta="Nombre">
+                <Input id="nombre" name="nombre" defaultValue={producto.nombre} />
+              </Campo>
+              <Campo id="descripcion" etiqueta="Descripción (opcional)">
+                <Input
+                  id="descripcion"
+                  name="descripcion"
+                  defaultValue={producto.descripcion ?? ""}
+                />
+              </Campo>
+              <Campo id="categoriaId" etiqueta="Categoría">
+                <SelectorCategoria
+                  opciones={opcionesCategoria(categorias)}
+                  valor={producto.categoriaId}
+                />
+              </Campo>
+              <Campo id="marcaId" etiqueta="Marca">
+                <Selector id="marcaId" name="marcaId" defaultValue={producto.marcaId ?? ""}>
+                  <option value="">Sin marca</option>
+                  {marcas.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre}
+                    </option>
+                  ))}
+                </Selector>
+              </Campo>
+              <p className="text-xs text-muted-foreground">
+                El código del producto y su grupo de tallas no cambian: los SKUs dependen de ellos.
+              </p>
+            </FormularioAccion>
+          </Tarjeta>
+
+          <Tarjeta titulo="Estado">
+            <p className="mb-4 text-sm text-muted-foreground">
+              {producto.activo
+                ? "Desactivar el producto desactiva todos sus SKUs. No se borra nada."
+                : "Reactivar el producto no reactiva sus SKUs: hazlo uno por uno."}
+            </p>
+            <BotonAccion
+              accion={accionEstadoProducto.bind(null, producto.id, !producto.activo)}
+              variante={producto.activo ? "destructive" : "default"}
+            >
+              {producto.activo ? "Desactivar producto" : "Reactivar producto"}
+            </BotonAccion>
+          </Tarjeta>
+        </>
+      )}
+    </div>
+  );
+}

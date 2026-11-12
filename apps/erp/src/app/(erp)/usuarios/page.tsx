@@ -40,7 +40,7 @@ export default async function PaginaUsuarios({
       </div>
 
       <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
-        <label className="space-y-1 text-sm">
+        <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Rol</span>
           <Selector name="rol" defaultValue={filtros.rol ?? ""} className="w-44">
             <option value="">Todos</option>
@@ -51,7 +51,7 @@ export default async function PaginaUsuarios({
             ))}
           </Selector>
         </label>
-        <label className="space-y-1 text-sm">
+        <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Estado</span>
           <Selector name="estado" defaultValue={filtros.estado ?? ""} className="w-44">
             <option value="">Todos</option>

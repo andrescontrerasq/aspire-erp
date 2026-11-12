@@ -7,6 +7,8 @@ export default defineConfig({
   globalSetup: "./e2e/preparar.ts",
   // En desarrollo Next compila cada ruta la primera vez que se pide: con 5 s no alcanza.
   expect: { timeout: 10_000 },
+  // Algunas pruebas recorren un flujo completo (crear, editar, desactivar): 30 s no alcanza.
+  timeout: 60_000,
   fullyParallel: true,
   // El servidor de desarrollo (y Windows) no aguanta muchas pruebas a la vez sin volverse lento.
   workers: 2,

@@ -11,6 +11,8 @@ import { Menu, type ItemMenu } from "./menu";
 // vuelven a verificar el permiso en el servidor.
 const MENU: (ItemMenu & { accion?: Accion })[] = [
   { href: "/", etiqueta: "Inicio" },
+  { href: "/catalogo/productos", etiqueta: "Productos", accion: "catalogo.ver" },
+  { href: "/catalogo/valores", etiqueta: "Categorías y tallas", accion: "catalogo.gestionar" },
   { href: "/usuarios", etiqueta: "Usuarios", accion: "usuarios.ver" },
   { href: "/maestros/empresa", etiqueta: "Empresa", accion: "maestros.gestionar" },
   { href: "/maestros/locales", etiqueta: "Locales", accion: "maestros.gestionar" },

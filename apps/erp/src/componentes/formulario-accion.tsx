@@ -17,6 +17,7 @@ export function FormularioAccion({
   boton,
   variante = "default",
   limpiar = false,
+  tamano = "default",
   className,
   children,
 }: {
@@ -24,6 +25,8 @@ export function FormularioAccion({
   boton: string;
   variante?: "default" | "outline" | "destructive";
   limpiar?: boolean;
+  /** "sm" para formularios dentro de tablas. */
+  tamano?: "default" | "sm";
   className?: string;
   children?: ReactNode;
 }) {
@@ -48,7 +51,7 @@ export function FormularioAccion({
       {children}
       <Mensaje estado={estado} />
       <div>
-        <Button type="submit" variant={variante} disabled={enviando}>
+        <Button type="submit" variant={variante} size={tamano} disabled={enviando}>
           {enviando ? "Guardando…" : boton}
         </Button>
       </div>
