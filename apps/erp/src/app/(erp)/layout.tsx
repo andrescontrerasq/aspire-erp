@@ -12,6 +12,9 @@ import { Menu, type ItemMenu } from "./menu";
 const MENU: (ItemMenu & { accion?: Accion })[] = [
   { href: "/", etiqueta: "Inicio" },
   { href: "/usuarios", etiqueta: "Usuarios", accion: "usuarios.ver" },
+  { href: "/maestros/empresa", etiqueta: "Empresa", accion: "maestros.gestionar" },
+  { href: "/maestros/locales", etiqueta: "Locales", accion: "maestros.gestionar" },
+  { href: "/auditoria", etiqueta: "Auditoría", accion: "auditoria.ver" },
   { href: "/mi-cuenta", etiqueta: "Mi cuenta" },
 ];
 

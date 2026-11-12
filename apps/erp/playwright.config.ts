@@ -8,6 +8,8 @@ export default defineConfig({
   // En desarrollo Next compila cada ruta la primera vez que se pide: con 5 s no alcanza.
   expect: { timeout: 10_000 },
   fullyParallel: true,
+  // El servidor de desarrollo (y Windows) no aguanta muchas pruebas a la vez sin volverse lento.
+  workers: 2,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
