@@ -4,6 +4,7 @@ import {
   char,
   check,
   integer,
+  numeric,
   primaryKey,
   text,
   unique,
@@ -36,6 +37,18 @@ export const empresa = erp.table(
     /** Tamaño del rollo de etiquetas (docs/modulos/catalogo.md, sección 8). */
     etiquetaAnchoMm: integer("etiqueta_ancho_mm").notNull().default(50),
     etiquetaAltoMm: integer("etiqueta_alto_mm").notNull().default(25),
+    /** Rollos de varias columnas (decisión 12): etiquetas por fila, margen y separación. */
+    etiquetaColumnas: integer("etiqueta_columnas").notNull().default(1),
+    etiquetaMargenMm: numeric("etiqueta_margen_mm", { precision: 3, scale: 1, mode: "number" })
+      .notNull()
+      .default(0),
+    etiquetaSeparacionMm: numeric("etiqueta_separacion_mm", {
+      precision: 3,
+      scale: 1,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
     ...tiempos(),
     createdBy: creadoPor(),
   },
@@ -44,6 +57,14 @@ export const empresa = erp.table(
     check(
       "empresa_etiqueta_tamano",
       sql`${t.etiquetaAnchoMm} BETWEEN 20 AND 110 AND ${t.etiquetaAltoMm} BETWEEN 10 AND 150`,
+    ),
+    check(
+      "empresa_etiqueta_rollo",
+      sql`${t.etiquetaColumnas} BETWEEN 1 AND 4
+        AND ${t.etiquetaMargenMm} BETWEEN 0 AND 20
+        AND ${t.etiquetaSeparacionMm} BETWEEN 0 AND 20
+        AND 2 * ${t.etiquetaMargenMm} + ${t.etiquetaColumnas} * ${t.etiquetaAnchoMm}
+          + (${t.etiquetaColumnas} - 1) * ${t.etiquetaSeparacionMm} <= 118`,
     ),
     check("empresa_ruc_formato", sql`${t.ruc} ~ '^(10|15|16|17|20)[0-9]{9}$'`),
     check("empresa_ubigeo_formato", sql`${t.ubigeo} ~ '^[0-9]{6}$'`),

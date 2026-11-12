@@ -1,4 +1,4 @@
-import { esErrorDeNegocio, prepararEtiquetas, puedeEnAlgunLocal } from "@aspire/core";
+import { anchoFila, esErrorDeNegocio, prepararEtiquetas, puedeEnAlgunLocal } from "@aspire/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ZodError } from "zod";
@@ -54,14 +54,15 @@ export default async function PaginaImprimirEtiquetas({
     );
   }
 
-  const { etiquetas, omitidos, tamano } = resultado;
+  const { etiquetas, omitidos, formato } = resultado;
+  const filas = Math.ceil(etiquetas.length / formato.columnas);
   return (
     <main>
       <div className="no-imprimir space-y-3 border-b bg-card p-6">
         <div className="flex flex-wrap items-center gap-4">
           <h1 className="font-display text-xl font-bold text-aspire-azul">
-            {etiquetas.length} {etiquetas.length === 1 ? "etiqueta" : "etiquetas"} de{" "}
-            {tamano.anchoMm} × {tamano.altoMm} mm
+            {etiquetas.length} {etiquetas.length === 1 ? "etiqueta" : "etiquetas"} en {filas}{" "}
+            {filas === 1 ? "fila" : "filas"} de {anchoFila(formato)} × {formato.altoMm} mm
           </h1>
           {etiquetas.length > 0 && <BotonImprimir />}
           <Link href="/catalogo/etiquetas" className="text-sm text-aspire-indigo hover:underline">
@@ -69,8 +70,9 @@ export default async function PaginaImprimirEtiquetas({
           </Link>
         </div>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          En el cuadro de impresión elige la Xprinter, tamaño de papel igual al de la etiqueta,
-          márgenes «Ninguno» y escala 100 %. Desactiva encabezados y pies de página.
+          En el cuadro de impresión elige la Xprinter, tamaño de papel igual a una fila del rollo (
+          {anchoFila(formato)} × {formato.altoMm} mm), márgenes «Ninguno» y escala 100 %. Desactiva
+          encabezados y pies de página.
         </p>
         {omitidos.length > 0 && (
           <ul
@@ -83,7 +85,7 @@ export default async function PaginaImprimirEtiquetas({
           </ul>
         )}
       </div>
-      <HojaEtiquetas etiquetas={etiquetas} tamano={tamano} />
+      <HojaEtiquetas etiquetas={etiquetas} formato={formato} />
     </main>
   );
 }

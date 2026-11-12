@@ -12,7 +12,10 @@ export function svgCodigoBarras(codigo: string, simbologia: Etiqueta["simbologia
     bcid: simbologia,
     text: codigo,
     includetext: true,
+    // Número centrado en una sola línea (a Andrés le gusta más que los grupos del EAN) y
+    // bajado lo justo para no encimarse con las barras guía largas, que bajan más que el resto.
     textxalign: "center",
+    textyoffset: -6,
     height: 10,
   });
 }

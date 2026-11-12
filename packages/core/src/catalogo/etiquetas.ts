@@ -22,6 +22,72 @@ export const esquemaTamanoEtiqueta = z.object({
 });
 export type TamanoEtiqueta = z.infer<typeof esquemaTamanoEtiqueta>;
 
+/** Ancho máximo de papel de la Xprinter XP-TT426B. */
+export const MAX_ANCHO_FILA_MM = 118;
+
+/** Milímetros con hasta un decimal (2.5 sí, 2.55 no). */
+function mmConUnDecimal(nombre: string) {
+  return z
+    .number({ error: `${nombre} va de 0 a 20 mm.` })
+    .min(0, `${nombre} va de 0 a 20 mm.`)
+    .max(20, `${nombre} va de 0 a 20 mm.`)
+    .refine(
+      (x) => Math.abs(x * 10 - Math.round(x * 10)) < 1e-9,
+      `${nombre} va en mm con hasta un decimal.`,
+    );
+}
+
+/** Redondea a décimas de mm: las sumas en float dejan ruido (40.400000000000006). */
+function aDecimas(x: number): number {
+  return Math.round(x * 10) / 10;
+}
+
+/** Ancho de una fila del rollo: 2 × margen + columnas × ancho + (columnas − 1) × separación. */
+export function anchoFila(f: {
+  anchoMm: number;
+  columnas: number;
+  margenMm: number;
+  separacionMm: number;
+}): number {
+  return aDecimas(2 * f.margenMm + f.columnas * f.anchoMm + (f.columnas - 1) * f.separacionMm);
+}
+
+/**
+ * Formato del rollo: tamaño de cada etiqueta más cuántas van por fila, el margen izquierdo
+ * y la separación entre columnas (docs/modulos/catalogo.md, sección 8, decisión 12).
+ */
+export const esquemaFormatoEtiqueta = esquemaTamanoEtiqueta
+  .extend({
+    columnas: z
+      .number({ error: "Las columnas van de 1 a 4." })
+      .int("Las columnas van de 1 a 4.")
+      .min(1, "Las columnas van de 1 a 4.")
+      .max(4, "Las columnas van de 1 a 4."),
+    margenMm: mmConUnDecimal("El margen izquierdo"),
+    separacionMm: mmConUnDecimal("La separación entre columnas"),
+  })
+  .superRefine((f, ctx) => {
+    const ancho = anchoFila(f);
+    if (ancho > MAX_ANCHO_FILA_MM) {
+      ctx.addIssue({
+        code: "custom",
+        message: `La fila mide ${String(ancho)} mm y la impresora acepta hasta ${String(MAX_ANCHO_FILA_MM)} mm: revisa el ancho, las columnas, el margen y la separación.`,
+      });
+    }
+  });
+export type FormatoEtiqueta = z.infer<typeof esquemaFormatoEtiqueta>;
+
+/** Reparte las etiquetas en filas de `columnas`; la última se completa con `null`. */
+export function distribuirEnFilas<T>(etiquetas: readonly T[], columnas: number): (T | null)[][] {
+  const filas: (T | null)[][] = [];
+  for (let i = 0; i < etiquetas.length; i += columnas) {
+    const fila: (T | null)[] = etiquetas.slice(i, i + columnas);
+    while (fila.length < columnas) fila.push(null);
+    filas.push(fila);
+  }
+  return filas;
+}
+
 /** Lo que se lee de la base para cada SKU pedido. */
 export interface SkuParaEtiqueta {
   id: string;

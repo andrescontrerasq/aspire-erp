@@ -36,6 +36,13 @@
       "when": 1794448299887,
       "tag": "0004_mensaje_rechazo_por_tabla",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794503838156,
+      "tag": "0005_etiquetas_rollo",
+      "breakpoints": true
     }
   ]
 }

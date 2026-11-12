@@ -129,7 +129,8 @@ Precio por lista, SKU y escala. **Nunca se edita**: un cambio cierra el precio v
 - `grupo_talla` (Ropa, Calzado, Pelota…): las tallas pertenecen a un grupo y el producto usa un grupo. `talla.codigo` va en el código del SKU.
 - `color.abreviatura` (3 letras, `AZU`) para el código del SKU.
 - Secuencia `erp.codigo_interno_seq` para los EAN-13 internos con prefijo `29`.
-- `empresa.etiqueta_ancho_mm` y `etiqueta_alto_mm`: tamaño del rollo de etiquetas (50 × 25 por defecto).
+- `empresa.etiqueta_ancho_mm` y `etiqueta_alto_mm`: tamaño de cada etiqueta (50 × 25 por defecto).
+- `empresa.etiqueta_columnas`, `etiqueta_margen_mm` y `etiqueta_separacion_mm`: formato del rollo (1 columna, 0 y 0 por defecto); el ancho de la fila no pasa de 118 mm (migración 0005).
 - `precio`: un trigger solo permite cerrarlo una vez (`vigente_hasta`); no se edita ni se borra. Un índice único parcial impide dos precios vigentes para la misma lista, SKU y escala.
 - `lista_precio`: un índice único parcial impide una segunda lista base.
 
