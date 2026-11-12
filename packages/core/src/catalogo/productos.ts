@@ -17,10 +17,16 @@ import { autorizar, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
-import { codigoInternoEan13, codigoSku, esEan13Valido } from "./codigos";
+import {
+  codigoInternoEan13,
+  codigoSku,
+  problemaCodigoBarras,
+  tipoCodigoBarras,
+  type ProblemaCodigoBarras,
+} from "./codigos";
 import { guardarEscalasEn } from "./servicio-precios";
 
-type Tx = Parameters<Parameters<ReturnType<typeof obtenerDb>["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<ReturnType<typeof obtenerDb>["transaction"]>[0]>[0];
 
 // ── Entradas ────────────────────────────────────────────────────────────────
 
@@ -49,7 +55,7 @@ export type NuevoProducto = z.infer<typeof esquemaNuevoProducto>;
 
 // ── Ayudas internas ─────────────────────────────────────────────────────────
 
-async function siguienteCodigoInterno(tx: Tx): Promise<string> {
+export async function siguienteCodigoInterno(tx: Tx): Promise<string> {
   const filas = await tx.execute<{ n: string }>(
     sql`select nextval('erp.codigo_interno_seq')::text as n`,
   );
@@ -133,7 +139,7 @@ async function crearCombinaciones(
   return creados;
 }
 
-function traducirDuplicados(error: unknown): never {
+export function traducirDuplicados(error: unknown): never {
   if (esUnicoDuplicado(error, "producto_codigo_unique")) {
     throw new ErrorDeNegocio("PRODUCTO_DUPLICADO", "Ya existe un producto con ese código.");
   }
@@ -374,6 +380,12 @@ export async function cambiarEstadoSku(
   });
 }
 
+const MENSAJE_CODIGO: Record<ProblemaCodigoBarras, string> = {
+  EAN_INVALIDO: "Ese EAN-13 tiene mal el dígito de control: revisa que esté bien escrito.",
+  CODIGO_INVALIDO: "El código tiene de 4 a 32 letras, números o guiones.",
+  CODIGO_RESERVADO: "Los códigos que empiezan con 29 los genera el ERP: deja el campo vacío.",
+};
+
 export const esquemaCodigoBarras = z.object({
   /** Vacío = generar un código interno. */
   codigo: z.string().trim().nullable(),
@@ -391,26 +403,8 @@ export async function agregarCodigoBarras(
 ): Promise<string> {
   autorizar(actor, "catalogo.gestionar");
   const { codigo } = esquemaCodigoBarras.parse(entrada);
-  if (codigo !== null) {
-    if (/^\d{13}$/.test(codigo) && !esEan13Valido(codigo)) {
-      throw new ErrorDeNegocio(
-        "EAN_INVALIDO",
-        "Ese EAN-13 tiene mal el dígito de control: revisa que esté bien escrito.",
-      );
-    }
-    if (!/^\d{13}$/.test(codigo) && !/^[0-9A-Za-z-]{4,32}$/.test(codigo)) {
-      throw new ErrorDeNegocio(
-        "CODIGO_INVALIDO",
-        "El código tiene de 4 a 32 letras, números o guiones.",
-      );
-    }
-    if (codigo.startsWith("29") && /^\d{13}$/.test(codigo)) {
-      throw new ErrorDeNegocio(
-        "CODIGO_RESERVADO",
-        "Los códigos que empiezan con 29 los genera el ERP: deja el campo vacío.",
-      );
-    }
-  }
+  const problema = codigo === null ? null : problemaCodigoBarras(codigo);
+  if (problema !== null) throw new ErrorDeNegocio(problema, MENSAJE_CODIGO[problema]);
   try {
     return await obtenerDb().transaction(async (tx) => {
       const [elSku] = await tx
@@ -424,7 +418,7 @@ export async function agregarCodigoBarras(
         .from(codigoBarras)
         .where(eq(codigoBarras.skuId, skuId));
       const valor = codigo ?? (await siguienteCodigoInterno(tx));
-      const tipo = codigo === null ? "interno" : /^\d{13}$/.test(codigo) ? "ean13" : "otro";
+      const tipo = codigo === null ? "interno" : tipoCodigoBarras(codigo);
       await tx.insert(codigoBarras).values({
         skuId,
         codigo: valor,

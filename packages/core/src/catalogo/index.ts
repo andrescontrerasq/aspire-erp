@@ -64,3 +64,24 @@ export {
   type SkuConPrecios,
   type VistaCambioMasivo,
 } from "./gestion-precios";
+export {
+  COLUMNAS_IMPORTACION,
+  MAX_FILAS_IMPORTACION,
+  leerHoja,
+  validarImportacion,
+  type Celda,
+  type ColumnaImportacion,
+  type ContextoImportacion,
+  type FilaImportacion,
+  type HojaLeida,
+  type MensajeImportacion,
+  type ProductoAImportar,
+  type ProductoExistente,
+  type SkuAImportar,
+  type VistaImportacion,
+} from "./importacion";
+export {
+  confirmarImportacion,
+  previsualizarImportacion,
+  type ResultadoImportacion,
+} from "./importacion-servicio";
