@@ -100,7 +100,7 @@ export {
   type SaldoValorizable,
   type Valorizacion,
 } from "./valorizacion";
-export { cargarStockDePrueba } from "./stock-de-prueba";
+export { cargarStockDePrueba, crearLocalDePrueba } from "./stock-de-prueba";
 export {
   almacenesParaAjustar,
   esquemaFiltrosAjustes,

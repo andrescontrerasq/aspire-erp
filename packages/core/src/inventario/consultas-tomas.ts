@@ -183,7 +183,8 @@ export async function obtenerToma(actor: Actor, tomaId: string): Promise<TomaDet
     .from(tomaZona)
     .leftJoin(contadaPor, eq(contadaPor.id, tomaZona.contadaPor))
     .where(eq(tomaZona.tomaId, toma.id))
-    .orderBy(asc(tomaZona.createdAt), asc(tomaZona.nombre));
+    // En el orden en que se escribieron (uuidv7 crece con cada fila insertada).
+    .orderBy(asc(tomaZona.id));
 
   let alcanceNombres: TomaDetalle["alcance"] = null;
   if (toma.tipo === "ciclica") {

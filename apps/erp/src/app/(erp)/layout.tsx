@@ -34,12 +34,15 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col bg-secondary">
-      <header className="flex items-center justify-between border-b bg-card px-6 py-3">
-        <Logo className="h-8" />
-        <div className="flex items-center gap-4 text-sm">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 md:px-6">
+        <Logo className="h-7 md:h-8" />
+        <div className="flex items-center gap-3 text-sm md:gap-4">
           <span data-testid="usuario-actual">
-            <span className="font-semibold">{actor.nombre}</span>{" "}
-            <span className="text-muted-foreground">· {NOMBRE_ROL[actor.rol]}</span>
+            <span className="font-semibold">{actor.nombre}</span>
+            <span className="hidden text-muted-foreground sm:inline">
+              {" "}
+              · {NOMBRE_ROL[actor.rol]}
+            </span>
           </span>
           <form action={cerrarSesion}>
             <Button type="submit" variant="outline" size="sm">
@@ -47,12 +50,21 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
             </Button>
           </form>
         </div>
+        {/* En celular (contar, consultar stock) el menú va plegado. */}
+        <details className="w-full md:hidden">
+          <summary className="cursor-pointer rounded-md border px-3 py-2 text-sm font-semibold">
+            Menú
+          </summary>
+          <div className="pt-2">
+            <Menu items={items} />
+          </div>
+        </details>
       </header>
       <div className="flex flex-1">
-        <aside className="w-56 shrink-0 border-r bg-card p-4">
+        <aside className="hidden w-56 shrink-0 border-r bg-card p-4 md:block">
           <Menu items={items} />
         </aside>
-        <main className="flex-1 p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

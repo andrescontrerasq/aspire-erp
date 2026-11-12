@@ -44,7 +44,7 @@ export default async function PaginaNuevaToma() {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">Almacén</span>
-            <Selector name="almacenId" defaultValue={almacenes[0]?.id}>
+            <Selector name="almacenId" aria-label="Almacén" defaultValue={almacenes[0]?.id}>
               {almacenes.map((a) => (
                 <option key={a.id} value={a.id}>
                   {nombreAlmacen(a)}
@@ -54,7 +54,7 @@ export default async function PaginaNuevaToma() {
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">Tipo</span>
-            <Selector name="tipo" defaultValue="completa">
+            <Selector name="tipo" aria-label="Tipo" defaultValue="completa">
               <option value="completa">Completa (con la tienda cerrada)</option>
               <option value="ciclica">Cíclica (una parte del catálogo)</option>
               <option value="inicial">Inicial (primera vez en este almacén)</option>
@@ -84,12 +84,18 @@ export default async function PaginaNuevaToma() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1 text-sm">
               <p className="font-semibold">Categorías</p>
-              {categorias.map((c) => (
-                <label key={c.id} className="flex items-center gap-2">
+              {categorias.flatMap((c) => [
+                <label key={c.id} className="flex items-center gap-2 font-medium">
                   <input type="checkbox" name="categoriaIds" value={c.id} className="size-4" />
                   {c.nombre}
-                </label>
-              ))}
+                </label>,
+                ...c.hijas.map((h) => (
+                  <label key={h.id} className="flex items-center gap-2 pl-6">
+                    <input type="checkbox" name="categoriaIds" value={h.id} className="size-4" />
+                    {h.nombre}
+                  </label>
+                )),
+              ])}
             </div>
             <div className="space-y-1 text-sm">
               <p className="font-semibold">Marcas</p>
