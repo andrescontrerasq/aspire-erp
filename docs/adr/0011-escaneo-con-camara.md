@@ -1,6 +1,6 @@
 # 0011. Escaneo de códigos de barras con la cámara del celular
 
-**Estado:** Propuesta (2026-11-12) · **Módulos:** inventario (tomas y, después, recepciones y POS) · **Toca:** CSP (ADR 0007) y `Permissions-Policy`
+**Estado:** Aceptada (2026-11-12) · **Módulos:** inventario (tomas y, después, recepciones y POS) · **Toca:** CSP (ADR 0007) y `Permissions-Policy`
 
 ## Contexto
 En las tomas de inventario (`docs/modulos/inventario.md`, sección 7) se cuenta escaneando. Con un lector USB o Bluetooth ya funciona: el lector escribe el código como un teclado (entrega C3a). Andrés quiere contar también con la cámara del celular, **en Android y en iPhone** (decisión 3 de la spec, 2026-11-12).
