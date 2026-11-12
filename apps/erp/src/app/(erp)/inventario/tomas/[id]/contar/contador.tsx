@@ -5,6 +5,7 @@ import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { cn } from "@aspire/ui/utils";
 import { useRouter } from "next/navigation";
+import { EscanerCamara } from "@/componentes/escaner-camara";
 import { useRef, useState, useTransition } from "react";
 import {
   accionBorrarUltima,
@@ -51,19 +52,20 @@ export function Contador({
   const campo = useRef<HTMLInputElement>(null);
   const unidades = contado.reduce((t, c) => t + c.cantidad, 0);
 
-  function leer() {
-    const texto = codigo.trim();
-    if (texto === "") return;
+  /** Suma una lectura. Desde la cámara no se enfoca el campo (abriría el teclado del celular). */
+  function leer(texto: string, desdeCamara = false) {
+    const limpio = texto.trim();
+    if (limpio === "") return;
     const n = Number(cantidad);
     empezar(async () => {
-      const r = await accionRegistrarLectura({ tomaId, zonaId, codigo: texto, cantidad: n });
+      const r = await accionRegistrarLectura({ tomaId, zonaId, codigo: limpio, cantidad: n });
       setResultado(r);
       pitar(r.ok);
-      setCodigo("");
+      if (!desdeCamara) setCodigo("");
       // Después de una cantidad escrita a mano se vuelve a 1 (lo normal es escanear de a uno).
       setCantidad("1");
       router.refresh();
-      campo.current?.focus();
+      if (!desdeCamara) campo.current?.focus();
     });
   }
 
@@ -73,7 +75,7 @@ export function Contador({
         className="space-y-3 rounded-xl border bg-card p-4"
         onSubmit={(e) => {
           e.preventDefault();
-          leer();
+          leer(codigo);
         }}
         aria-label="Escanear"
       >
@@ -108,6 +110,8 @@ export function Contador({
           </Button>
         </div>
       </form>
+
+      <EscanerCamara alLeer={(c) => leer(c, true)} />
 
       {resultado && (
         <p

@@ -83,6 +83,7 @@ El detalle está en `.claude/rules/`.
 - `pnpm dev` — levantar todo en local (ERP en http://localhost:3000 y worker)
 - `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm test:e2e` · `pnpm format`
 - `pnpm test:integracion` — pruebas contra el PostgreSQL local (`*.integracion.test.ts`; no corren en `pnpm test` ni en la CI; ver ADR 0010)
+- Probar la cámara en un celular (ADR 0011): necesita HTTPS. Opciones: `next dev --experimental-https -H 0.0.0.0` en `apps/erp` y abrir la IP de la laptop aceptando el certificado de desarrollo, o un túnel. Aún no se probó en un equipo real; anotar aquí lo que funcione.
 - `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle
 - `pnpm db:crear-admin` — crear el primer admin, solo con la base sin admins (producción); en desarrollo ya hay admins demo: el usuario propio se crea desde Usuarios · `pnpm db:seed:usuarios` — un usuario demo por rol; contraseñas en `.usuarios-demo.local.txt` (solo desarrollo)
 - `pnpm db:seed` — datos base (almacén de tránsito, tallas, colores, lista base) · `pnpm db:seed:demo` — además, empresa, locales, cajas, series, categorías y marcas ficticios (solo desarrollo; lo necesitan las pruebas e2e) · `pnpm db:seed:stock` — productos demo con stock en el central y las tiendas (solo desarrollo; requiere los usuarios demo)
