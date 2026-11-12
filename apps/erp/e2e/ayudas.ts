@@ -19,3 +19,28 @@ export function sufijo(largo: number): string {
     () => alfabeto[Math.floor(Math.random() * alfabeto.length)],
   ).join("");
 }
+
+/** Crea un producto de ropa con las tallas y colores dados. Devuelve su código. */
+export async function crearProducto(
+  page: Page,
+  {
+    tallas,
+    colores,
+    precio,
+    marca,
+  }: { tallas: string[]; colores: string[]; precio?: string; marca?: string },
+): Promise<string> {
+  const codigo = `E2E${sufijo(5)}`;
+  await page.goto("/catalogo/productos/nuevo");
+  await page.getByLabel("Código", { exact: true }).fill(codigo);
+  await page.getByLabel("Nombre", { exact: true }).fill(`Camiseta ${codigo}`);
+  await page.getByLabel("Categoría").selectOption({ label: "Camisetas" });
+  if (marca) await page.getByLabel("Marca (opcional)").selectOption({ label: marca });
+  await page.getByLabel("Grupo de tallas").selectOption({ label: "Ropa" });
+  for (const t of tallas) await page.getByLabel(t, { exact: true }).check();
+  for (const c of colores) await page.getByLabel(c, { exact: true }).check();
+  if (precio !== undefined) await page.getByLabel(/Precio base/).fill(precio);
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect(page.getByText("Producto creado con sus SKUs.")).toBeVisible();
+  return codigo;
+}
