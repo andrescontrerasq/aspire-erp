@@ -55,9 +55,17 @@ export default async function PaginaProductos({
       <div className="flex items-center justify-between">
         <h1 className="font-display text-2xl font-bold text-aspire-azul">Productos</h1>
         {gestiona && (
-          <Link href="/catalogo/productos/nuevo" className={variantesBoton()}>
-            Nuevo producto
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/catalogo/productos/importar"
+              className={variantesBoton({ variant: "outline" })}
+            >
+              Importar desde Excel
+            </Link>
+            <Link href="/catalogo/productos/nuevo" className={variantesBoton()}>
+              Nuevo producto
+            </Link>
+          </div>
         )}
       </div>
 
