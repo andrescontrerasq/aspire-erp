@@ -277,6 +277,15 @@ export async function insertarUsuario(
   return creado.id;
 }
 
+/** Si ya existe algún admin (activo o no). El comando crear-admin lo revisa antes de preguntar. */
+export async function existeAdmin(): Promise<boolean> {
+  const [fila] = await obtenerDb()
+    .select({ total: count() })
+    .from(usuario)
+    .where(eq(usuario.rol, "admin"));
+  return (fila?.total ?? 0) > 0;
+}
+
 /** Solo funciona si no existe ningún admin. Lo usa el comando `pnpm db:crear-admin`. */
 export async function crearPrimerAdmin(
   datos: Omit<DatosNuevoUsuario, "rol" | "locales" | "debeCambiarClave">,
@@ -291,7 +300,7 @@ export async function crearPrimerAdmin(
     if ((fila?.total ?? 0) > 0) {
       throw new ErrorDeNegocio(
         "YA_EXISTE_ADMIN",
-        "Ya existe un admin. Los demás usuarios se crean desde el ERP.",
+        "Ya existe un admin. Entra con él y crea los demás usuarios en Usuarios.",
       );
     }
     return insertarUsuario(
