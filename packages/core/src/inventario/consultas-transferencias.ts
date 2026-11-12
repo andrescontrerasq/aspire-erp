@@ -184,7 +184,8 @@ export interface TransferenciaDetalle {
   recibidaEn: Date | null;
   lineas: LineaTransferenciaVista[];
   unidades: number | null;
-  ajustes: { id: string; numero: string; motivo: string; estado: string }[];
+  /** `visible`: el actor puede abrirlo (el faltante está en tránsito: solo admin y operaciones). */
+  ajustes: { id: string; numero: string; motivo: string; estado: string; visible: boolean }[];
   /** Enviar, editar o anular (en el origen). */
   gestiona: boolean;
   puedeRecibir: boolean;
@@ -225,8 +226,10 @@ export async function obtenerTransferencia(
       numero: ajusteInventario.numero,
       motivo: ajusteInventario.motivo,
       estado: ajusteInventario.estado,
+      localId: almacen.localId,
     })
     .from(ajusteInventario)
+    .innerJoin(almacen, eq(almacen.id, ajusteInventario.almacenId))
     .where(eq(ajusteInventario.transferenciaId, c.id))
     .orderBy(asc(ajusteInventario.createdAt));
 
@@ -245,7 +248,12 @@ export async function obtenerTransferencia(
     recibidaEn: c.recibidaEn,
     lineas: lineas.map((l) => ({ ...l, cantidadEnviada: ciega ? null : l.cantidadEnviada })),
     unidades: ciega ? null : lineas.reduce((n, l) => n + l.cantidadEnviada, 0),
-    ajustes,
+    ajustes: ajustes.map(({ localId, ...a }) => ({
+      ...a,
+      visible:
+        enAlcance(localesPermitidos(actor, "inventario.ajustar"), localId) ||
+        enAlcance(localesPermitidos(actor, "inventario.aprobar_ajuste"), localId),
+    })),
     gestiona,
     puedeRecibir: puedeRecibir(actor, c),
   };

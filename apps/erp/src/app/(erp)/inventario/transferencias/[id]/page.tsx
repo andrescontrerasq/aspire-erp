@@ -210,12 +210,16 @@ export default async function PaginaTransferencia({
           <ul className="space-y-2 text-sm" data-testid="ajustes-transferencia">
             {t.ajustes.map((a) => (
               <li key={a.id}>
-                <Link
-                  href={`/inventario/ajustes/${a.id}`}
-                  className="font-semibold text-aspire-indigo hover:underline"
-                >
-                  {a.numero}
-                </Link>{" "}
+                {a.visible ? (
+                  <Link
+                    href={`/inventario/ajustes/${a.id}`}
+                    className="font-semibold text-aspire-indigo hover:underline"
+                  >
+                    {a.numero}
+                  </Link>
+                ) : (
+                  <span className="font-semibold">{a.numero}</span>
+                )}{" "}
                 · {a.motivo === "diferencia_transferencia" ? "Faltante (en tránsito)" : "Sobrante"}{" "}
                 · {NOMBRE_ESTADO_AJUSTE[a.estado as "borrador"]}
                 <span className="sr-only">{NOMBRE_MOTIVO_AJUSTE[a.motivo as "otro"]}</span>
