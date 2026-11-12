@@ -31,3 +31,22 @@ export function codigoSku(producto: string, talla: string | null, color: string 
     .map((parte) => parte.trim().toUpperCase())
     .join("-");
 }
+
+export type ProblemaCodigoBarras = "EAN_INVALIDO" | "CODIGO_INVALIDO" | "CODIGO_RESERVADO";
+
+/**
+ * Reglas de un código de barras escrito a mano: 13 dígitos = EAN-13 con dígito de control
+ * válido y fuera del rango interno 29…; si no, de 4 a 32 letras, números o guiones.
+ */
+export function problemaCodigoBarras(codigo: string): ProblemaCodigoBarras | null {
+  if (/^\d{13}$/.test(codigo)) {
+    if (!esEan13Valido(codigo)) return "EAN_INVALIDO";
+    if (codigo.startsWith(PREFIJO_INTERNO)) return "CODIGO_RESERVADO";
+    return null;
+  }
+  return /^[0-9A-Za-z-]{4,32}$/.test(codigo) ? null : "CODIGO_INVALIDO";
+}
+
+export function tipoCodigoBarras(codigo: string): "ean13" | "otro" {
+  return /^\d{13}$/.test(codigo) ? "ean13" : "otro";
+}
