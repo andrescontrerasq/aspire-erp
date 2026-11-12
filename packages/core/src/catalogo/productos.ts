@@ -747,5 +747,6 @@ export function permisosCatalogo(actor: Actor) {
   return {
     gestiona: puedeEnAlgunLocal(actor, "catalogo.gestionar"),
     cambiaPrecios: puedeEnAlgunLocal(actor, "precios.gestionar"),
+    imprimeEtiquetas: puedeEnAlgunLocal(actor, "etiquetas.imprimir"),
   };
 }

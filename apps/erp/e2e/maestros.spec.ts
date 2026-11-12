@@ -24,13 +24,13 @@ test("empresa: un RUC inválido se rechaza sin perder lo escrito", async ({ page
   const rucOriginal = await page.getByLabel("RUC").inputValue();
 
   await page.getByLabel("RUC").fill("20100047219");
-  await page.getByRole("button", { name: "Guardar" }).click();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(page.getByTestId("mensaje-error")).toHaveText("El RUC no es válido.");
   await expect(page.getByLabel("RUC")).toHaveValue("20100047219");
 
   // Se deja como estaba.
   await page.getByLabel("RUC").fill(rucOriginal);
-  await page.getByRole("button", { name: "Guardar" }).click();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(page.getByTestId("mensaje-ok")).toHaveText("Datos de la empresa guardados.");
 });
 

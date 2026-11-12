@@ -8,7 +8,7 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 4 (catálogo, `docs/modulos/catalogo.md`): entregas A a D2 en `main`; E1 (reglas de etiquetas en `core`) en revisión. Falta E2 (pantallas de etiquetas) para cerrar el paso.
+Paso 4 (catálogo, `docs/modulos/catalogo.md`): entregas A a D2 en `main`; E1 y E2 (etiquetas) en revisión. Con ellas se cierra el paso 4, salvo calibrar en la Xprinter.
 
 ## Hecho (todo en `main`)
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo.
@@ -16,14 +16,15 @@ Paso 4 (catálogo, `docs/modulos/catalogo.md`): entregas A a D2 en `main`; E1 (r
 - **Paso 3 — acceso** (`docs/modulos/acceso.md`): permisos en `core`, login con Better Auth sin rutas HTTP, bloqueo por usuario y límite por IP (20 fallos), sesión con inactividad, CSP con nonce, usuarios, Mi cuenta con PIN, empresa, locales, cajas, series SUNAT y auditoría.
 - **Paso 4 — catálogo, A a D2:** `core/dinero` (`decimal.js`), elección de precio con escalas y lista del cliente (gana el menor), EAN-13 y código interno `29…`; tablas con precio inmutable (migraciones 0002–0004); productos por tallas × colores, códigos de barras, búsqueda, categorías, marcas, tallas y colores; precios por SKU con historial, listas especiales y cambio masivo; carga masiva por Excel (plantilla con hoja de ayuda, vista previa con errores por fila, todo o nada; lo existente se omite y los colores nuevos se agregan).
 - **Documentación:** decisiones técnicas en `docs/adr/` (0001–0009) y convenciones de trabajo en `CLAUDE.md`.
-- **Pruebas:** 425 unitarias y 36 e2e en verde (con E1).
+- **Pruebas:** 425 unitarias y 41 e2e en verde (con E1 y E2).
 
 ## En revisión
 - **E1** (`feat/catalogo-etiquetas-core`, apilado sobre el PR 19 de este estado): `armarEtiquetas` y nombre corto como funciones puras (29 pruebas), `prepararEtiquetas` y tamaño del rollo en Empresa. Nombre corto = nombre recortado (decisión 11, 2026-11-12).
+- **E2** (`feat/catalogo-etiquetas-pantalla`, apilado sobre E1): menú «Etiquetas» (`/catalogo/etiquetas`: búsqueda o escaneo, copias), botón en la ficha, página de impresión `/etiquetas/imprimir` (una página por etiqueta del tamaño del rollo, código con `bwip-js`), tamaño y etiqueta de prueba en Empresa; 5 e2e nuevos.
 
 ## Siguiente paso
-1. Fusionar el PR 19 y luego E1.
-2. **E2** (apilado sobre E1): tamaño y etiqueta de prueba en Empresa, pantalla de etiquetas (búsqueda y desde la ficha), página de impresión con `bwip-js`, e2e. Probar con Andrés en la Xprinter XP-TT426B y sus rollos reales para fijar el tamaño y los caracteres por línea.
+1. Fusionar en orden: PR 19, E1 y E2.
+2. **Calibrar con Andrés** en la Xprinter XP-TT426B y sus rollos: etiqueta de prueba desde Empresa, ajustar ancho × alto, revisar que el lector lea el código y si caben más o menos de 22 caracteres por línea (`capacidadNombre` en `core`).
 3. Luego, paso 5 del roadmap: inventario y kardex (spec primero).
 
 ## Pendientes que no se olvidan

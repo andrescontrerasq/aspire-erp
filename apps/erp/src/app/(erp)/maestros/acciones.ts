@@ -10,6 +10,7 @@ import {
   crearSerie,
   editarLocal,
   guardarEmpresa,
+  guardarTamanoEtiqueta,
 } from "@aspire/core";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -44,6 +45,25 @@ export async function accionGuardarEmpresa(
         ip,
       ),
     "Datos de la empresa guardados.",
+  );
+  revalidatePath("/maestros/empresa");
+  return resultado;
+}
+
+/** Milímetros enteros escritos en el formulario; vacío o texto = NaN (lo rechaza `core`). */
+function mm(f: FormData, campo: string): number {
+  const valor = texto(f, campo);
+  return valor !== null && /^\d+$/.test(valor) ? Number(valor) : Number.NaN;
+}
+
+export async function accionGuardarTamanoEtiqueta(
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => guardarTamanoEtiqueta(actor, { anchoMm: mm(f, "anchoMm"), altoMm: mm(f, "altoMm") }, ip),
+    "Tamaño de la etiqueta guardado.",
   );
   revalidatePath("/maestros/empresa");
   return resultado;
