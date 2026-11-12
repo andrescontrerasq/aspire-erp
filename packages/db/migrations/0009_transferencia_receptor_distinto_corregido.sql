@@ -1,0 +1,2 @@
+ALTER TABLE "erp"."transferencia" DROP CONSTRAINT "transferencia_receptor_distinto";--> statement-breakpoint
+ALTER TABLE "erp"."transferencia" ADD CONSTRAINT "transferencia_receptor_distinto_v2" CHECK ("erp"."transferencia"."recibida_por" IS NULL OR "erp"."transferencia"."recibida_por" IS DISTINCT FROM "erp"."transferencia"."enviada_por");

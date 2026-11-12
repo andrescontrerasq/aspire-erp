@@ -1,0 +1,1 @@
+ALTER TABLE "erp"."transferencia" ADD CONSTRAINT "transferencia_receptor_distinto" CHECK ("erp"."transferencia"."recibida_por" IS DISTINCT FROM "erp"."transferencia"."enviada_por");
