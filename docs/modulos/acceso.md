@@ -204,3 +204,5 @@ Respuestas de Andrés (2026-11-11):
 5. La matriz debe seguir la práctica de una empresa retail con miras a productos tecnológicos: **rehecha** (sección 4), con principios, separación de funciones y crecimiento por fases.
 
 Matriz de la sección 4: **aprobada** (2026-11-11).
+
+Cambio aprobado el 2026-11-12: el límite por IP cuenta solo fallos y sube a **20 en 15 minutos** (antes 5), porque todas las cajas de una tienda comparten la IP pública.
