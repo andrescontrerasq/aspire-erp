@@ -8,19 +8,18 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 3 del roadmap: acceso (`docs/modulos/acceso.md`, aprobada). Pasos 1 y 2 en `main`.
+Paso 3 (acceso) cerrado en `main`. Paso 4 (catálogo): spec en borrador.
 
 ## Hecho
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo en el ERP.
 - **Paso 2:** `docs/modelo-datos.md` aprobado (tiendas + almacén central, precios con IGV, costos en 14,6, tabla `existencia`).
 - **Paso 3, en `main` (PR 4 a 7):** permisos en `core` (`autorizar`, separación de funciones), tablas y migraciones 0000–0001, seed base y demo, login con Better Auth (sin rutas HTTP, bloqueo por intentos, sesión con inactividad, CSP con nonce), comandos `db:crear-admin` y `db:seed:usuarios`.
-- **Paso 3, en revisión:** D1 (PR 8, `feat/acceso-pantallas`): menú según permisos, usuarios y Mi cuenta con PIN. D2 (`feat/acceso-maestros`, apilada sobre D1): empresa, locales, cajas, series SUNAT y auditoría.
+- **Paso 3, pantallas (PR 8 y 9):** menú según permisos, usuarios, Mi cuenta con PIN, empresa, locales, cajas, series SUNAT y auditoría.
 - Pruebas: 267 unitarias y 21 e2e en verde. Playwright corre con 2 workers (el servidor de desarrollo se satura con más).
 
 ## Siguiente paso
-1. Revisar y fusionar el PR 8 (D1) y luego el de D2.
-2. Cerrar el paso 3: selector de tienda activa cuando lo pida el POS; verificación del PIN con bloqueo (se hace con el POS, paso 7).
-3. Paso 4 del roadmap: spec de catálogo (`docs/modulos/catalogo.md`) y elegir la librería decimal.
+1. Pendiente del paso 3: selector de tienda activa cuando lo pida el POS; verificación del PIN con bloqueo (se hace con el POS, paso 7).
+2. Paso 4 del roadmap: revisar la spec `docs/modulos/catalogo.md` (rama `feat/catalogo-spec`) y responder sus preguntas (sección 11). Propone `decimal.js` para el dinero.
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa. Confirmar que cubra guía de remisión por API.
