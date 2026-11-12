@@ -5,5 +5,6 @@ export * from "./auditoria";
 export * from "./catalogo";
 export * from "./dinero";
 export * from "./errores";
+export * from "./inventario";
 export * from "./maestros";
 export * from "./sistema";
