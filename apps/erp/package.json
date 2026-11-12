@@ -17,6 +17,8 @@
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "read-excel-file": "catalog:",
+    "write-excel-file": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

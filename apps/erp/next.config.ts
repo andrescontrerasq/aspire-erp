@@ -19,6 +19,8 @@ const cabecerasSeguridad = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ["@aspire/core", "@aspire/db", "@aspire/ui"],
+  // El Excel de la carga del catálogo llega por Server Action (hasta 1 MB, ver servidor/excel.ts).
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   headers() {
     return Promise.resolve([{ source: "/:path*", headers: cabecerasSeguridad }]);
   },

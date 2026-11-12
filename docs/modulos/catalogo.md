@@ -121,7 +121,7 @@ El contador no ve el catálogo ni los precios de lista.
 Dos formas, con las mismas reglas:
 - **Desde las pantallas:** con la creación por tallas × colores, un modelo con 5 tallas y 3 colores son 15 SKUs en un formulario.
 - **Desde Excel:**
-  1. Se descarga una **plantilla** `.xlsx` con una fila por SKU y una fila de ejemplo. Columnas: código de producto, nombre, categoría (`Fútbol > Pelotas`), marca, grupo de tallas, talla, color, código de barras (vacío = se genera), precio (con IGV, desde 1 unidad) y dos escalas (`desde_2` + `precio_2`, `desde_3` + `precio_3`).
+  1. Se descarga una **plantilla** `.xlsx` con una fila por SKU. La hoja «Productos» trae solo los encabezados; la hoja «Ayuda» trae un ejemplo y los valores válidos del día (categorías, marcas, tallas y colores). Columnas: código de producto, nombre, categoría (`Fútbol > Pelotas`), marca, grupo de tallas, talla, color, código de barras (vacío = se genera), precio (con IGV, desde 1 unidad) y dos escalas (`desde_2` + `precio_2`, `desde_3` + `precio_3`).
   2. Se sube el archivo y el ERP muestra una **vista previa**: qué productos y SKUs se crean, cuáles ya existen y los errores por fila ("fila 14: la talla XXXL no existe en el grupo Ropa").
   3. Solo con cero errores se confirma, y se carga **todo o nada** en una sola transacción. Cada producto y cada SKU agregado quedan en la auditoría.
   - Es para altas de productos y de SKUs nuevos. Un SKU que ya existe se **omite y se avisa** (no cambia su precio ni sus códigos). Si el producto existe y la fila trae una combinación nueva (un color nuevo del mismo modelo), se agrega ese SKU; si el nombre, la categoría, la marca o el grupo del archivo no coinciden con los del ERP, se avisa y se mantiene lo del ERP. Nunca modifica datos existentes: eso va por las pantallas.
@@ -191,3 +191,6 @@ Cambios a la carga por Excel, aprobados por Andrés (2026-11-11), sección 7:
 7. Lo que ya existe se **omite y se avisa**; una combinación nueva de un producto existente **se agrega** (antes: solo altas de productos).
 8. Importan **admin y operaciones**; las filas con precio solo las sube quien puede cambiar precios.
 9. Cada fila trae el precio desde 1 unidad y **hasta dos escalas**.
+
+Aprobado por Andrés (2026-11-12), sección 7:
+10. La fila de ejemplo va en la hoja «Ayuda», no en «Productos»: así un ejemplo olvidado nunca se importa.
