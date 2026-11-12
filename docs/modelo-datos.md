@@ -194,6 +194,14 @@ Conteos, mermas y correcciones.
 - `ajuste_linea.costo_estimado` (booleano, solo en inventario inicial).
 - `transferencia.guia_remision_id` (nulo hasta el paso 8). Números `TR-…`.
 
+### Agregado al implementar el paso 5 (migraciones 0006 y 0007)
+- `movimiento_kardex`: por ahora su origen es `ajuste_linea_id` o `transferencia_linea_id` (exactamente uno). Las llaves a `venta_linea`, `devolucion_linea` y `recepcion_linea` y su `CHECK` se agregan con esas tablas (pasos 6 y 7). Un `CHECK` amarra el signo de la cantidad al tipo. Trigger de solo inserción (0007).
+- `existencia`: `id` UUID y único (`almacen_id`, `sku_id`); `costo_promedio` no nulo (la fila nace con el primer ingreso). Bloqueo con candado consultivo y `FOR UPDATE` (ADR 0010).
+- `ajuste_inventario`: `CHECK` de separación de funciones (`aprobado_por` distinto de `created_by`) y de aprobado con quién y cuándo. El rechazo queda en la auditoría.
+- `toma_inventario`: el alcance va en `alcance_categoria_ids` y `alcance_marca_ids` (arreglos). Índice único parcial: una toma abierta o en recuento por almacén.
+- `toma_lectura`: las del recuento no tienen zona (`CHECK`); no se editan (trigger), solo se borra la última propia.
+- Los números legibles salen de secuencias (`AJ-000001`, `TR-000001`, `TI-000001`).
+
 ## 8. Compras locales
 
 ### `orden_compra`, `orden_compra_linea`

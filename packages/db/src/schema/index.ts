@@ -2,5 +2,6 @@
 export { auditoriaSchema, erp } from "./comunes";
 export * from "./auditoria";
 export * from "./catalogo";
+export * from "./inventario";
 export * from "./organizacion";
 export * from "./usuarios";

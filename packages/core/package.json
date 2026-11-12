@@ -9,9 +9,11 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --exclude \"**/*.integracion.test.ts\"",
     "crear-admin": "tsx --env-file-if-exists=../../.env src/comandos/crear-admin.ts",
-    "seed:usuarios": "tsx --env-file-if-exists=../../.env src/comandos/usuarios-demo.ts"
+    "seed:usuarios": "tsx --env-file-if-exists=../../.env src/comandos/usuarios-demo.ts",
+    "test:integracion": "vitest run integracion",
+    "seed:stock": "tsx --env-file-if-exists=../../.env src/comandos/stock-demo.ts"
   },
   "dependencies": {
     "@aspire/db": "workspace:*",

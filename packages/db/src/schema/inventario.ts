@@ -1,0 +1,380 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  numeric,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
+import { sku } from "./catalogo";
+import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import { almacen } from "./organizacion";
+import { usuario } from "./usuarios";
+
+// docs/modelo-datos.md, sección 7, y docs/modulos/inventario.md (sección 13).
+
+export const TIPOS_MOVIMIENTO = [
+  "inventario_inicial",
+  "ingreso_compra",
+  "salida_venta",
+  "ingreso_devolucion",
+  "salida_transferencia",
+  "ingreso_transferencia",
+  "ajuste_ingreso",
+  "ajuste_salida",
+] as const;
+export const MOTIVOS_AJUSTE = [
+  "inventario_inicial",
+  "conteo",
+  "merma",
+  "dañado",
+  "robo",
+  "diferencia_transferencia",
+  "otro",
+] as const;
+export const ESTADOS_AJUSTE = ["borrador", "aprobado", "rechazado"] as const;
+export const ESTADOS_TRANSFERENCIA = [
+  "borrador",
+  "enviada",
+  "recibida",
+  "recibida_con_diferencias",
+  "anulada",
+] as const;
+export const TIPOS_TOMA = ["inicial", "completa", "ciclica"] as const;
+export const ESTADOS_TOMA = ["abierta", "en_recuento", "cerrada", "anulada"] as const;
+export const ESTADOS_ZONA = ["pendiente", "contada"] as const;
+export const RONDAS_TOMA = ["conteo", "recuento"] as const;
+
+const creadoPor = () =>
+  uuid("created_by")
+    .notNull()
+    .references(() => usuario.id);
+const refUsuario = (nombre: string) => uuid(nombre).references(() => usuario.id);
+const costo = (nombre: string) => numeric(nombre, { precision: 14, scale: 6 });
+
+/** Número legible con prefijo y 6 dígitos (`AJ-000001`), tomado de su secuencia. */
+function numeroLegible(prefijo: string, secuencia: string) {
+  return text("numero")
+    .notNull()
+    .unique()
+    .default(sql.raw(`'${prefijo}-' || lpad(nextval('erp.${secuencia}')::text, 6, '0')`));
+}
+
+export const ajusteNumeroSecuencia = erp.sequence("ajuste_numero_seq", { startWith: 1 });
+export const transferenciaNumeroSecuencia = erp.sequence("transferencia_numero_seq", {
+  startWith: 1,
+});
+export const tomaNumeroSecuencia = erp.sequence("toma_numero_seq", { startWith: 1 });
+
+/**
+ * Saldo actual por almacén y SKU: resumen del kardex. Solo lo escribe el servicio de kardex
+ * de core, en la misma transacción que el movimiento. Se bloquea con FOR UPDATE al mover stock.
+ */
+export const existencia = erp.table(
+  "existencia",
+  {
+    id: idPrimario(),
+    almacenId: uuid("almacen_id")
+      .notNull()
+      .references(() => almacen.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    cantidad: integer("cantidad").notNull(),
+    costoPromedio: costo("costo_promedio").notNull(),
+    ...tiempos(),
+  },
+  (t) => [
+    unique("existencia_almacen_sku").on(t.almacenId, t.skuId),
+    index("existencia_sku").on(t.skuId),
+    check("existencia_cantidad_no_negativa", sql`${t.cantidad} >= 0`),
+    check("existencia_costo_no_negativo", sql`${t.costoPromedio} >= 0`),
+  ],
+);
+
+/** Toma de inventario con conteo ciego por zona (docs/modulos/inventario.md, sección 7). */
+export const tomaInventario = erp.table(
+  "toma_inventario",
+  {
+    id: idPrimario(),
+    numero: numeroLegible("TI", "toma_numero_seq"),
+    almacenId: uuid("almacen_id")
+      .notNull()
+      .references(() => almacen.id),
+    tipo: text("tipo", { enum: TIPOS_TOMA }).notNull(),
+    /** Alcance de la cíclica: categorías y marcas (vacíos en la completa y la inicial). */
+    alcanceCategoriaIds: uuid("alcance_categoria_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    alcanceMarcaIds: uuid("alcance_marca_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    estado: text("estado", { enum: ESTADOS_TOMA }).notNull().default("abierta"),
+    recuentoTerminado: boolean("recuento_terminado").notNull().default(false),
+    cerradaEn: marcaTiempo("cerrada_en"),
+    cerradaPor: refUsuario("cerrada_por"),
+    /** El ajuste que generó al cerrarse (nulo si todo cuadró). */
+    ajusteId: uuid("ajuste_id").references((): AnyPgColumn => ajusteInventario.id),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("toma_tipo_valido", enLista("tipo", TIPOS_TOMA)),
+    check("toma_estado_valido", enLista("estado", ESTADOS_TOMA)),
+    // A lo más una toma abierta por almacén.
+    uniqueIndex("toma_una_abierta_por_almacen")
+      .on(t.almacenId)
+      .where(sql`${t.estado} IN ('abierta', 'en_recuento')`),
+  ],
+);
+
+export const tomaZona = erp.table(
+  "toma_zona",
+  {
+    id: idPrimario(),
+    tomaId: uuid("toma_id")
+      .notNull()
+      .references(() => tomaInventario.id),
+    nombre: text("nombre").notNull(),
+    estado: text("estado", { enum: ESTADOS_ZONA }).notNull().default("pendiente"),
+    contadaPor: refUsuario("contada_por"),
+    contadaEn: marcaTiempo("contada_en"),
+    ...tiempos(),
+  },
+  (t) => [
+    unique("toma_zona_nombre").on(t.tomaId, t.nombre),
+    check("toma_zona_estado_valido", enLista("estado", ESTADOS_ZONA)),
+    check("toma_zona_nombre_largo", sql`char_length(${t.nombre}) BETWEEN 1 AND 40`),
+  ],
+);
+
+/** Cada escaneo o cantidad escrita. Las del recuento no son de una zona. */
+export const tomaLectura = erp.table(
+  "toma_lectura",
+  {
+    id: idPrimario(),
+    tomaId: uuid("toma_id")
+      .notNull()
+      .references(() => tomaInventario.id),
+    zonaId: uuid("zona_id").references(() => tomaZona.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    cantidad: integer("cantidad").notNull(),
+    ronda: text("ronda", { enum: RONDAS_TOMA }).notNull(),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    index("toma_lectura_toma_ronda").on(t.tomaId, t.ronda),
+    check("toma_lectura_ronda_valida", enLista("ronda", RONDAS_TOMA)),
+    check("toma_lectura_cantidad", sql`${t.cantidad} BETWEEN 1 AND 999`),
+    check(
+      "toma_lectura_zona_segun_ronda",
+      sql`(${t.ronda} = 'conteo') = (${t.zonaId} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** Resultado por SKU al cerrar el conteo; el recuento y el final se llenan al cerrar la toma. */
+export const tomaResultado = erp.table(
+  "toma_resultado",
+  {
+    id: idPrimario(),
+    tomaId: uuid("toma_id")
+      .notNull()
+      .references(() => tomaInventario.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    sistema: integer("sistema").notNull(),
+    conteo: integer("conteo").notNull(),
+    movido: boolean("movido").notNull(),
+    requiereRecuento: boolean("requiere_recuento").notNull(),
+    recuento: integer("recuento"),
+    final: integer("final"),
+    ...tiempos(),
+  },
+  (t) => [
+    unique("toma_resultado_sku").on(t.tomaId, t.skuId),
+    check(
+      "toma_resultado_no_negativos",
+      sql`${t.sistema} >= 0 AND ${t.conteo} >= 0 AND coalesce(${t.recuento}, 0) >= 0 AND coalesce(${t.final}, 0) >= 0`,
+    ),
+  ],
+);
+
+/** Transferencia entre almacenes (docs/modulos/inventario.md, sección 8). */
+export const transferencia = erp.table(
+  "transferencia",
+  {
+    id: idPrimario(),
+    numero: numeroLegible("TR", "transferencia_numero_seq"),
+    almacenOrigenId: uuid("almacen_origen_id")
+      .notNull()
+      .references(() => almacen.id),
+    almacenDestinoId: uuid("almacen_destino_id")
+      .notNull()
+      .references(() => almacen.id),
+    estado: text("estado", { enum: ESTADOS_TRANSFERENCIA }).notNull().default("borrador"),
+    enviadaEn: marcaTiempo("enviada_en"),
+    enviadaPor: refUsuario("enviada_por"),
+    recibidaEn: marcaTiempo("recibida_en"),
+    recibidaPor: refUsuario("recibida_por"),
+    observacion: text("observacion"),
+    /** Guía de remisión electrónica: la llave foránea llega con su tabla (paso 8). */
+    guiaRemisionId: uuid("guia_remision_id"),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("transferencia_estado_valido", enLista("estado", ESTADOS_TRANSFERENCIA)),
+    check("transferencia_origen_distinto", sql`${t.almacenOrigenId} <> ${t.almacenDestinoId}`),
+    check(
+      "transferencia_enviada_con_datos",
+      sql`(${t.estado} IN ('borrador', 'anulada')) = (${t.enviadaEn} IS NULL)`,
+    ),
+    check(
+      "transferencia_recibida_con_datos",
+      sql`(${t.estado} IN ('recibida', 'recibida_con_diferencias')) = (${t.recibidaEn} IS NOT NULL)`,
+    ),
+    index("transferencia_estado").on(t.estado),
+  ],
+);
+
+export const transferenciaLinea = erp.table(
+  "transferencia_linea",
+  {
+    id: idPrimario(),
+    transferenciaId: uuid("transferencia_id")
+      .notNull()
+      .references(() => transferencia.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    cantidadEnviada: integer("cantidad_enviada").notNull(),
+    cantidadRecibida: integer("cantidad_recibida"),
+    ...tiempos(),
+  },
+  (t) => [
+    unique("transferencia_linea_sku").on(t.transferenciaId, t.skuId),
+    check("transferencia_linea_enviada", sql`${t.cantidadEnviada} > 0`),
+    check(
+      "transferencia_linea_recibida",
+      sql`${t.cantidadRecibida} IS NULL OR ${t.cantidadRecibida} BETWEEN 0 AND ${t.cantidadEnviada}`,
+    ),
+  ],
+);
+
+/** Conteos, mermas y correcciones. El kardex se mueve solo al aprobar. */
+export const ajusteInventario = erp.table(
+  "ajuste_inventario",
+  {
+    id: idPrimario(),
+    numero: numeroLegible("AJ", "ajuste_numero_seq"),
+    almacenId: uuid("almacen_id")
+      .notNull()
+      .references(() => almacen.id),
+    motivo: text("motivo", { enum: MOTIVOS_AJUSTE }).notNull(),
+    estado: text("estado", { enum: ESTADOS_AJUSTE }).notNull().default("borrador"),
+    observacion: text("observacion"),
+    aprobadoPor: refUsuario("aprobado_por"),
+    aprobadoEn: marcaTiempo("aprobado_en"),
+    tomaId: uuid("toma_id").references((): AnyPgColumn => tomaInventario.id),
+    transferenciaId: uuid("transferencia_id").references(() => transferencia.id),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("ajuste_motivo_valido", enLista("motivo", MOTIVOS_AJUSTE)),
+    check("ajuste_estado_valido", enLista("estado", ESTADOS_AJUSTE)),
+    check(
+      "ajuste_aprobado_con_datos",
+      sql`(${t.estado} = 'aprobado') = (${t.aprobadoPor} IS NOT NULL AND ${t.aprobadoEn} IS NOT NULL)`,
+    ),
+    // Separación de funciones también en la base: quien lo creó no lo aprueba.
+    check("ajuste_aprobador_distinto", sql`${t.aprobadoPor} IS DISTINCT FROM ${t.createdBy}`),
+    index("ajuste_estado").on(t.estado),
+  ],
+);
+
+export const ajusteLinea = erp.table(
+  "ajuste_linea",
+  {
+    id: idPrimario(),
+    ajusteId: uuid("ajuste_id")
+      .notNull()
+      .references(() => ajusteInventario.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    /** Se llena al aprobar, con el stock de ese momento. */
+    cantidadSistema: integer("cantidad_sistema"),
+    /** En conteo e inventario inicial. */
+    cantidadContada: integer("cantidad_contada"),
+    /** Con signo. En un conteo se calcula al aprobar. */
+    diferencia: integer("diferencia"),
+    /** Solo en inventario inicial; el resto usa el promedio vigente. */
+    costoUnitario: costo("costo_unitario"),
+    costoEstimado: boolean("costo_estimado").notNull().default(false),
+    ...tiempos(),
+  },
+  (t) => [
+    unique("ajuste_linea_sku").on(t.ajusteId, t.skuId),
+    check("ajuste_linea_contada", sql`${t.cantidadContada} IS NULL OR ${t.cantidadContada} >= 0`),
+    check("ajuste_linea_costo", sql`${t.costoUnitario} IS NULL OR ${t.costoUnitario} > 0`),
+  ],
+);
+
+/**
+ * La única forma en que cambia el stock. Inmutable: un trigger rechaza UPDATE, DELETE y TRUNCATE.
+ * Cada movimiento apunta a exactamente un documento de origen; los de compras y ventas se
+ * agregan con sus tablas (pasos 6 y 7).
+ */
+export const movimientoKardex = erp.table(
+  "movimiento_kardex",
+  {
+    id: idPrimario(),
+    almacenId: uuid("almacen_id")
+      .notNull()
+      .references(() => almacen.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    fecha: marcaTiempo("fecha").notNull().defaultNow(),
+    tipo: text("tipo", { enum: TIPOS_MOVIMIENTO }).notNull(),
+    /** Con signo: positiva entra, negativa sale. */
+    cantidad: integer("cantidad").notNull(),
+    costoUnitario: costo("costo_unitario").notNull(),
+    /** Con el mismo signo que la cantidad. */
+    costoTotal: numeric("costo_total", { precision: 14, scale: 2 }).notNull(),
+    saldoCantidad: integer("saldo_cantidad").notNull(),
+    saldoCostoPromedio: costo("saldo_costo_promedio").notNull(),
+    transferenciaLineaId: uuid("transferencia_linea_id").references(() => transferenciaLinea.id),
+    ajusteLineaId: uuid("ajuste_linea_id").references(() => ajusteLinea.id),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    index("kardex_almacen_sku_fecha").on(t.almacenId, t.skuId, t.fecha, t.id),
+    check("kardex_tipo_valido", enLista("tipo", TIPOS_MOVIMIENTO)),
+    check("kardex_cantidad_no_cero", sql`${t.cantidad} <> 0`),
+    check(
+      "kardex_signo_segun_tipo",
+      sql`(${t.cantidad} > 0) = (${t.tipo} IN ('inventario_inicial', 'ingreso_compra', 'ingreso_devolucion', 'ingreso_transferencia', 'ajuste_ingreso'))`,
+    ),
+    check("kardex_costo_no_negativo", sql`${t.costoUnitario} >= 0`),
+    check("kardex_saldo_no_negativo", sql`${t.saldoCantidad} >= 0`),
+    check(
+      "kardex_un_solo_origen",
+      sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}) = 1`,
+    ),
+  ],
+);

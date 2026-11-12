@@ -1,0 +1,4302 @@
+{
+  "id": "15d8cfc8-f878-4170-9ac3-73c335d15520",
+  "prevId": "44db9a51-4064-419c-bd33-585aa948bd60",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "auditoria.registro": {
+      "name": "registro",
+      "schema": "auditoria",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "fecha": {
+          "name": "fecha",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "usuario_id": {
+          "name": "usuario_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accion": {
+          "name": "accion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entidad": {
+          "name": "entidad",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entidad_id": {
+          "name": "entidad_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "antes": {
+          "name": "antes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "despues": {
+          "name": "despues",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip": {
+          "name": "ip",
+          "type": "inet",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "registro_entidad_idx": {
+          "name": "registro_entidad_idx",
+          "columns": [
+            {
+              "expression": "entidad",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entidad_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "registro_fecha_idx": {
+          "name": "registro_fecha_idx",
+          "columns": [
+            {
+              "expression": "fecha",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "registro_usuario_idx": {
+          "name": "registro_usuario_idx",
+          "columns": [
+            {
+              "expression": "usuario_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "registro_usuario_id_usuario_id_fk": {
+          "name": "registro_usuario_id_usuario_id_fk",
+          "tableFrom": "registro",
+          "columnsFrom": [
+            "usuario_id"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "registro_accion_valida": {
+          "name": "registro_accion_valida",
+          "value": "accion IN ('crear', 'modificar', 'desactivar', 'reactivar', 'aprobar', 'anular', 'ingresar', 'salir', 'ingreso_fallido', 'bloquear')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.categoria": {
+      "name": "categoria",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "padre_id": {
+          "name": "padre_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "categoria_padre_id_categoria_id_fk": {
+          "name": "categoria_padre_id_categoria_id_fk",
+          "tableFrom": "categoria",
+          "columnsFrom": [
+            "padre_id"
+          ],
+          "tableTo": "categoria",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "categoria_created_by_usuario_id_fk": {
+          "name": "categoria_created_by_usuario_id_fk",
+          "tableFrom": "categoria",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "categoria_nombre_por_padre": {
+          "name": "categoria_nombre_por_padre",
+          "columns": [
+            "padre_id",
+            "nombre"
+          ],
+          "nullsNotDistinct": true
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "categoria_no_es_su_padre": {
+          "name": "categoria_no_es_su_padre",
+          "value": "\"erp\".\"categoria\".\"padre_id\" IS DISTINCT FROM \"erp\".\"categoria\".\"id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.codigo_barras": {
+      "name": "codigo_barras",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "sku_id": {
+          "name": "sku_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "principal": {
+          "name": "principal",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "codigo_barras_un_principal": {
+          "name": "codigo_barras_un_principal",
+          "columns": [
+            {
+              "expression": "sku_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"erp\".\"codigo_barras\".\"principal\"",
+          "concurrently": false
+        },
+        "codigo_barras_sku_idx": {
+          "name": "codigo_barras_sku_idx",
+          "columns": [
+            {
+              "expression": "sku_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "codigo_barras_sku_id_sku_id_fk": {
+          "name": "codigo_barras_sku_id_sku_id_fk",
+          "tableFrom": "codigo_barras",
+          "columnsFrom": [
+            "sku_id"
+          ],
+          "tableTo": "sku",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "codigo_barras_created_by_usuario_id_fk": {
+          "name": "codigo_barras_created_by_usuario_id_fk",
+          "tableFrom": "codigo_barras",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "codigo_barras_codigo_unique": {
+          "name": "codigo_barras_codigo_unique",
+          "columns": [
+            "codigo"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "codigo_barras_tipo_valido": {
+          "name": "codigo_barras_tipo_valido",
+          "value": "tipo IN ('ean13', 'interno', 'otro')"
+        },
+        "codigo_barras_formato": {
+          "name": "codigo_barras_formato",
+          "value": "(\"erp\".\"codigo_barras\".\"tipo\" IN ('ean13', 'interno') AND \"erp\".\"codigo_barras\".\"codigo\" ~ '^[0-9]{13}$')\n        OR (\"erp\".\"codigo_barras\".\"tipo\" = 'otro' AND \"erp\".\"codigo_barras\".\"codigo\" ~ '^[0-9A-Za-z-]{4,32}$')"
+        },
+        "codigo_barras_interno_prefijo": {
+          "name": "codigo_barras_interno_prefijo",
+          "value": "\"erp\".\"codigo_barras\".\"tipo\" <> 'interno' OR \"erp\".\"codigo_barras\".\"codigo\" LIKE '29%'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.color": {
+      "name": "color",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "abreviatura": {
+          "name": "abreviatura",
+          "type": "char(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hex": {
+          "name": "hex",
+          "type": "char(7)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "color_created_by_usuario_id_fk": {
+          "name": "color_created_by_usuario_id_fk",
+          "tableFrom": "color",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "color_nombre_unique": {
+          "name": "color_nombre_unique",
+          "columns": [
+            "nombre"
+          ],
+          "nullsNotDistinct": false
+        },
+        "color_abreviatura_unique": {
+          "name": "color_abreviatura_unique",
+          "columns": [
+            "abreviatura"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "color_abreviatura_formato": {
+          "name": "color_abreviatura_formato",
+          "value": "\"erp\".\"color\".\"abreviatura\" ~ '^[A-Z]{3}$'"
+        },
+        "color_hex_formato": {
+          "name": "color_hex_formato",
+          "value": "\"erp\".\"color\".\"hex\" IS NULL OR \"erp\".\"color\".\"hex\" ~ '^#[0-9a-f]{6}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.grupo_talla": {
+      "name": "grupo_talla",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "orden": {
+          "name": "orden",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "grupo_talla_created_by_usuario_id_fk": {
+          "name": "grupo_talla_created_by_usuario_id_fk",
+          "tableFrom": "grupo_talla",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "grupo_talla_codigo_unique": {
+          "name": "grupo_talla_codigo_unique",
+          "columns": [
+            "codigo"
+          ],
+          "nullsNotDistinct": false
+        },
+        "grupo_talla_nombre_unique": {
+          "name": "grupo_talla_nombre_unique",
+          "columns": [
+            "nombre"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "grupo_talla_codigo_formato": {
+          "name": "grupo_talla_codigo_formato",
+          "value": "\"erp\".\"grupo_talla\".\"codigo\" ~ '^[A-Z]{2,10}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.lista_precio": {
+      "name": "lista_precio",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "lista_precio_una_base": {
+          "name": "lista_precio_una_base",
+          "columns": [
+            {
+              "expression": "tipo",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"erp\".\"lista_precio\".\"tipo\" = 'base'",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "lista_precio_created_by_usuario_id_fk": {
+          "name": "lista_precio_created_by_usuario_id_fk",
+          "tableFrom": "lista_precio",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "lista_precio_nombre_unique": {
+          "name": "lista_precio_nombre_unique",
+          "columns": [
+            "nombre"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "lista_precio_tipo_valido": {
+          "name": "lista_precio_tipo_valido",
+          "value": "tipo IN ('base', 'cliente')"
+        },
+        "lista_precio_base_activa": {
+          "name": "lista_precio_base_activa",
+          "value": "\"erp\".\"lista_precio\".\"tipo\" <> 'base' OR \"erp\".\"lista_precio\".\"activo\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.marca": {
+      "name": "marca",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "marca_created_by_usuario_id_fk": {
+          "name": "marca_created_by_usuario_id_fk",
+          "tableFrom": "marca",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "marca_nombre_unique": {
+          "name": "marca_nombre_unique",
+          "columns": [
+            "nombre"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "erp.precio": {
+      "name": "precio",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "lista_precio_id": {
+          "name": "lista_precio_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku_id": {
+          "name": "sku_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cantidad_minima": {
+          "name": "cantidad_minima",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "precio": {
+          "name": "precio",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vigente_desde": {
+          "name": "vigente_desde",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "vigente_hasta": {
+          "name": "vigente_hasta",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "precio_vigente_unico": {
+          "name": "precio_vigente_unico",
+          "columns": [
+            {
+              "expression": "lista_precio_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sku_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "cantidad_minima",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"erp\".\"precio\".\"vigente_hasta\" IS NULL",
+          "concurrently": false
+        },
+        "precio_sku_idx": {
+          "name": "precio_sku_idx",
+          "columns": [
+            {
+              "expression": "sku_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lista_precio_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "precio_lista_precio_id_lista_precio_id_fk": {
+          "name": "precio_lista_precio_id_lista_precio_id_fk",
+          "tableFrom": "precio",
+          "columnsFrom": [
+            "lista_precio_id"
+          ],
+          "tableTo": "lista_precio",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "precio_sku_id_sku_id_fk": {
+          "name": "precio_sku_id_sku_id_fk",
+          "tableFrom": "precio",
+          "columnsFrom": [
+            "sku_id"
+          ],
+          "tableTo": "sku",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "precio_created_by_usuario_id_fk": {
+          "name": "precio_created_by_usuario_id_fk",
+          "tableFrom": "precio",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "precio_cantidad_minima": {
+          "name": "precio_cantidad_minima",
+          "value": "\"erp\".\"precio\".\"cantidad_minima\" >= 1"
+        },
+        "precio_positivo": {
+          "name": "precio_positivo",
+          "value": "\"erp\".\"precio\".\"precio\" > 0"
+        },
+        "precio_vigencia_ordenada": {
+          "name": "precio_vigencia_ordenada",
+          "value": "\"erp\".\"precio\".\"vigente_hasta\" IS NULL OR \"erp\".\"precio\".\"vigente_hasta\" > \"erp\".\"precio\".\"vigente_desde\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.producto": {
+      "name": "producto",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "descripcion": {
+          "name": "descripcion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "categoria_id": {
+          "name": "categoria_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "marca_id": {
+          "name": "marca_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grupo_talla_id": {
+          "name": "grupo_talla_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unidad_medida": {
+          "name": "unidad_medida",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'NIU'"
+        },
+        "afectacion_igv": {
+          "name": "afectacion_igv",
+          "type": "char(2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'10'"
+        },
+        "controla_serie": {
+          "name": "controla_serie",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "producto_categoria_idx": {
+          "name": "producto_categoria_idx",
+          "columns": [
+            {
+              "expression": "categoria_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "producto_categoria_id_categoria_id_fk": {
+          "name": "producto_categoria_id_categoria_id_fk",
+          "tableFrom": "producto",
+          "columnsFrom": [
+            "categoria_id"
+          ],
+          "tableTo": "categoria",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "producto_marca_id_marca_id_fk": {
+          "name": "producto_marca_id_marca_id_fk",
+          "tableFrom": "producto",
+          "columnsFrom": [
+            "marca_id"
+          ],
+          "tableTo": "marca",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "producto_grupo_talla_id_grupo_talla_id_fk": {
+          "name": "producto_grupo_talla_id_grupo_talla_id_fk",
+          "tableFrom": "producto",
+          "columnsFrom": [
+            "grupo_talla_id"
+          ],
+          "tableTo": "grupo_talla",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "producto_created_by_usuario_id_fk": {
+          "name": "producto_created_by_usuario_id_fk",
+          "tableFrom": "producto",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "producto_codigo_unique": {
+          "name": "producto_codigo_unique",
+          "columns": [
+            "codigo"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "producto_codigo_formato": {
+          "name": "producto_codigo_formato",
+          "value": "\"erp\".\"producto\".\"codigo\" ~ '^[A-Z0-9]{2,12}$'"
+        },
+        "producto_unidad_valida": {
+          "name": "producto_unidad_valida",
+          "value": "unidad_medida IN ('NIU', 'ZZ')"
+        },
+        "producto_afectacion_valida": {
+          "name": "producto_afectacion_valida",
+          "value": "afectacion_igv IN ('10', '20', '30')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.sku": {
+      "name": "sku",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "producto_id": {
+          "name": "producto_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "codigo_sku": {
+          "name": "codigo_sku",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "talla_id": {
+          "name": "talla_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "color_id": {
+          "name": "color_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sku_producto_id_producto_id_fk": {
+          "name": "sku_producto_id_producto_id_fk",
+          "tableFrom": "sku",
+          "columnsFrom": [
+            "producto_id"
+          ],
+          "tableTo": "producto",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "sku_talla_id_talla_id_fk": {
+          "name": "sku_talla_id_talla_id_fk",
+          "tableFrom": "sku",
+          "columnsFrom": [
+            "talla_id"
+          ],
+          "tableTo": "talla",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "sku_color_id_color_id_fk": {
+          "name": "sku_color_id_color_id_fk",
+          "tableFrom": "sku",
+          "columnsFrom": [
+            "color_id"
+          ],
+          "tableTo": "color",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "sku_created_by_usuario_id_fk": {
+          "name": "sku_created_by_usuario_id_fk",
+          "tableFrom": "sku",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sku_codigo_sku_unique": {
+          "name": "sku_codigo_sku_unique",
+          "columns": [
+            "codigo_sku"
+          ],
+          "nullsNotDistinct": false
+        },
+        "sku_combinacion_unica": {
+          "name": "sku_combinacion_unica",
+          "columns": [
+            "producto_id",
+            "talla_id",
+            "color_id"
+          ],
+          "nullsNotDistinct": true
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sku_codigo_formato": {
+          "name": "sku_codigo_formato",
+          "value": "\"erp\".\"sku\".\"codigo_sku\" ~ '^[A-Z0-9.-]{2,40}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.talla": {
+      "name": "talla",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "grupo_id": {
+          "name": "grupo_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "orden": {
+          "name": "orden",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "talla_grupo_id_grupo_talla_id_fk": {
+          "name": "talla_grupo_id_grupo_talla_id_fk",
+          "tableFrom": "talla",
+          "columnsFrom": [
+            "grupo_id"
+          ],
+          "tableTo": "grupo_talla",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "talla_created_by_usuario_id_fk": {
+          "name": "talla_created_by_usuario_id_fk",
+          "tableFrom": "talla",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "talla_codigo_por_grupo": {
+          "name": "talla_codigo_por_grupo",
+          "columns": [
+            "grupo_id",
+            "codigo"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "talla_codigo_formato": {
+          "name": "talla_codigo_formato",
+          "value": "\"erp\".\"talla\".\"codigo\" ~ '^[A-Z0-9.]{1,6}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.ajuste_inventario": {
+      "name": "ajuste_inventario",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "numero": {
+          "name": "numero",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'AJ-' || lpad(nextval('erp.ajuste_numero_seq')::text, 6, '0')"
+        },
+        "almacen_id": {
+          "name": "almacen_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "motivo": {
+          "name": "motivo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "estado": {
+          "name": "estado",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'borrador'"
+        },
+        "observacion": {
+          "name": "observacion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "aprobado_por": {
+          "name": "aprobado_por",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "aprobado_en": {
+          "name": "aprobado_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "toma_id": {
+          "name": "toma_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transferencia_id": {
+          "name": "transferencia_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "ajuste_estado": {
+          "name": "ajuste_estado",
+          "columns": [
+            {
+              "expression": "estado",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "ajuste_inventario_almacen_id_almacen_id_fk": {
+          "name": "ajuste_inventario_almacen_id_almacen_id_fk",
+          "tableFrom": "ajuste_inventario",
+          "columnsFrom": [
+            "almacen_id"
+          ],
+          "tableTo": "almacen",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ajuste_inventario_aprobado_por_usuario_id_fk": {
+          "name": "ajuste_inventario_aprobado_por_usuario_id_fk",
+          "tableFrom": "ajuste_inventario",
+          "columnsFrom": [
+            "aprobado_por"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ajuste_inventario_toma_id_toma_inventario_id_fk": {
+          "name": "ajuste_inventario_toma_id_toma_inventario_id_fk",
+          "tableFrom": "ajuste_inventario",
+          "columnsFrom": [
+            "toma_id"
+          ],
+          "tableTo": "toma_inventario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ajuste_inventario_transferencia_id_transferencia_id_fk": {
+          "name": "ajuste_inventario_transferencia_id_transferencia_id_fk",
+          "tableFrom": "ajuste_inventario",
+          "columnsFrom": [
+            "transferencia_id"
+          ],
+          "tableTo": "transferencia",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ajuste_inventario_created_by_usuario_id_fk": {
+          "name": "ajuste_inventario_created_by_usuario_id_fk",
+          "tableFrom": "ajuste_inventario",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ajuste_inventario_numero_unique": {
+          "name": "ajuste_inventario_numero_unique",
+          "columns": [
+            "numero"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ajuste_motivo_valido": {
+          "name": "ajuste_motivo_valido",
+          "value": "motivo IN ('inventario_inicial', 'conteo', 'merma', 'dañado', 'robo', 'diferencia_transferencia', 'otro')"
+        },
+        "ajuste_estado_valido": {
+          "name": "ajuste_estado_valido",
+          "value": "estado IN ('borrador', 'aprobado', 'rechazado')"
+        },
+        "ajuste_aprobado_con_datos": {
+          "name": "ajuste_aprobado_con_datos",
+          "value": "(\"erp\".\"ajuste_inventario\".\"estado\" = 'aprobado') = (\"erp\".\"ajuste_inventario\".\"aprobado_por\" IS NOT NULL AND \"erp\".\"ajuste_inventario\".\"aprobado_en\" IS NOT NULL)"
+        },
+        "ajuste_aprobador_distinto": {
+          "name": "ajuste_aprobador_distinto",
+          "value": "\"erp\".\"ajuste_inventario\".\"aprobado_por\" IS DISTINCT FROM \"erp\".\"ajuste_inventario\".\"created_by\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.ajuste_linea": {
+      "name": "ajuste_linea",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "ajuste_id": {
+          "name": "ajuste_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku_id": {
+          "name": "sku_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cantidad_sistema": {
+          "name": "cantidad_sistema",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cantidad_contada": {
+          "name": "cantidad_contada",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "diferencia": {
+          "name": "diferencia",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "costo_unitario": {
+          "name": "costo_unitario",
+          "type": "numeric(14, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "costo_estimado": {
+          "name": "costo_estimado",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "ajuste_linea_ajuste_id_ajuste_inventario_id_fk": {
+          "name": "ajuste_linea_ajuste_id_ajuste_inventario_id_fk",
+          "tableFrom": "ajuste_linea",
+          "columnsFrom": [
+            "ajuste_id"
+          ],
+          "tableTo": "ajuste_inventario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "ajuste_linea_sku_id_sku_id_fk": {
+          "name": "ajuste_linea_sku_id_sku_id_fk",
+          "tableFrom": "ajuste_linea",
+          "columnsFrom": [
+            "sku_id"
+          ],
+          "tableTo": "sku",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ajuste_linea_sku": {
+          "name": "ajuste_linea_sku",
+          "columns": [
+            "ajuste_id",
+            "sku_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ajuste_linea_contada": {
+          "name": "ajuste_linea_contada",
+          "value": "\"erp\".\"ajuste_linea\".\"cantidad_contada\" IS NULL OR \"erp\".\"ajuste_linea\".\"cantidad_contada\" >= 0"
+        },
+        "ajuste_linea_costo": {
+          "name": "ajuste_linea_costo",
+          "value": "\"erp\".\"ajuste_linea\".\"costo_unitario\" IS NULL OR \"erp\".\"ajuste_linea\".\"costo_unitario\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.existencia": {
+      "name": "existencia",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "almacen_id": {
+          "name": "almacen_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku_id": {
+          "name": "sku_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cantidad": {
+          "name": "cantidad",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "costo_promedio": {
+          "name": "costo_promedio",
+          "type": "numeric(14, 6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "existencia_sku": {
+          "name": "existencia_sku",
+          "columns": [
+            {
+              "expression": "sku_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "existencia_almacen_id_almacen_id_fk": {
+          "name": "existencia_almacen_id_almacen_id_fk",
+          "tableFrom": "existencia",
+          "columnsFrom": [
+            "almacen_id"
+          ],
+          "tableTo": "almacen",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "existencia_sku_id_sku_id_fk": {
+          "name": "existencia_sku_id_sku_id_fk",
+          "tableFrom": "existencia",
+          "columnsFrom": [
+            "sku_id"
+          ],
+          "tableTo": "sku",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "existencia_almacen_sku": {
+          "name": "existencia_almacen_sku",
+          "columns": [
+            "almacen_id",
+            "sku_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "existencia_cantidad_no_negativa": {
+          "name": "existencia_cantidad_no_negativa",
+          "value": "\"erp\".\"existencia\".\"cantidad\" >= 0"
+        },
+        "existencia_costo_no_negativo": {
+          "name": "existencia_costo_no_negativo",
+          "value": "\"erp\".\"existencia\".\"costo_promedio\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.movimiento_kardex": {
+      "name": "movimiento_kardex",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "almacen_id": {
+          "name": "almacen_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku_id": {
+          "name": "sku_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fecha": {
+          "name": "fecha",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cantidad": {
+          "name": "cantidad",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "costo_unitario": {
+          "name": "costo_unitario",
+          "type": "numeric(14, 6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "costo_total": {
+          "name": "costo_total",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saldo_cantidad": {
+          "name": "saldo_cantidad",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saldo_costo_promedio": {
+          "name": "saldo_costo_promedio",
+          "type": "numeric(14, 6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "transferencia_linea_id": {
+          "name": "transferencia_linea_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ajuste_linea_id": {
+          "name": "ajuste_linea_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "kardex_almacen_sku_fecha": {
+          "name": "kardex_almacen_sku_fecha",
+          "columns": [
+            {
+              "expression": "almacen_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sku_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "fecha",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "movimiento_kardex_almacen_id_almacen_id_fk": {
+          "name": "movimiento_kardex_almacen_id_almacen_id_fk",
+          "tableFrom": "movimiento_kardex",
+          "columnsFrom": [
+            "almacen_id"
+          ],
+          "tableTo": "almacen",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "movimiento_kardex_sku_id_sku_id_fk": {
+          "name": "movimiento_kardex_sku_id_sku_id_fk",
+          "tableFrom": "movimiento_kardex",
+          "columnsFrom": [
+            "sku_id"
+          ],
+          "tableTo": "sku",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "movimiento_kardex_transferencia_linea_id_transferencia_linea_id_fk": {
+          "name": "movimiento_kardex_transferencia_linea_id_transferencia_linea_id_fk",
+          "tableFrom": "movimiento_kardex",
+          "columnsFrom": [
+            "transferencia_linea_id"
+          ],
+          "tableTo": "transferencia_linea",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "movimiento_kardex_ajuste_linea_id_ajuste_linea_id_fk": {
+          "name": "movimiento_kardex_ajuste_linea_id_ajuste_linea_id_fk",
+          "tableFrom": "movimiento_kardex",
+          "columnsFrom": [
+            "ajuste_linea_id"
+          ],
+          "tableTo": "ajuste_linea",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "movimiento_kardex_created_by_usuario_id_fk": {
+          "name": "movimiento_kardex_created_by_usuario_id_fk",
+          "tableFrom": "movimiento_kardex",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "kardex_tipo_valido": {
+          "name": "kardex_tipo_valido",
+          "value": "tipo IN ('inventario_inicial', 'ingreso_compra', 'salida_venta', 'ingreso_devolucion', 'salida_transferencia', 'ingreso_transferencia', 'ajuste_ingreso', 'ajuste_salida')"
+        },
+        "kardex_cantidad_no_cero": {
+          "name": "kardex_cantidad_no_cero",
+          "value": "\"erp\".\"movimiento_kardex\".\"cantidad\" <> 0"
+        },
+        "kardex_signo_segun_tipo": {
+          "name": "kardex_signo_segun_tipo",
+          "value": "(\"erp\".\"movimiento_kardex\".\"cantidad\" > 0) = (\"erp\".\"movimiento_kardex\".\"tipo\" IN ('inventario_inicial', 'ingreso_compra', 'ingreso_devolucion', 'ingreso_transferencia', 'ajuste_ingreso'))"
+        },
+        "kardex_costo_no_negativo": {
+          "name": "kardex_costo_no_negativo",
+          "value": "\"erp\".\"movimiento_kardex\".\"costo_unitario\" >= 0"
+        },
+        "kardex_saldo_no_negativo": {
+          "name": "kardex_saldo_no_negativo",
+          "value": "\"erp\".\"movimiento_kardex\".\"saldo_cantidad\" >= 0"
+        },
+        "kardex_un_solo_origen": {
+          "name": "kardex_un_solo_origen",
+          "value": "num_nonnulls(\"erp\".\"movimiento_kardex\".\"transferencia_linea_id\", \"erp\".\"movimiento_kardex\".\"ajuste_linea_id\") = 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.toma_inventario": {
+      "name": "toma_inventario",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "numero": {
+          "name": "numero",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'TI-' || lpad(nextval('erp.toma_numero_seq')::text, 6, '0')"
+        },
+        "almacen_id": {
+          "name": "almacen_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alcance_categoria_ids": {
+          "name": "alcance_categoria_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "alcance_marca_ids": {
+          "name": "alcance_marca_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "estado": {
+          "name": "estado",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'abierta'"
+        },
+        "recuento_terminado": {
+          "name": "recuento_terminado",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "cerrada_en": {
+          "name": "cerrada_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cerrada_por": {
+          "name": "cerrada_por",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ajuste_id": {
+          "name": "ajuste_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "toma_una_abierta_por_almacen": {
+          "name": "toma_una_abierta_por_almacen",
+          "columns": [
+            {
+              "expression": "almacen_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"erp\".\"toma_inventario\".\"estado\" IN ('abierta', 'en_recuento')",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "toma_inventario_almacen_id_almacen_id_fk": {
+          "name": "toma_inventario_almacen_id_almacen_id_fk",
+          "tableFrom": "toma_inventario",
+          "columnsFrom": [
+            "almacen_id"
+          ],
+          "tableTo": "almacen",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "toma_inventario_cerrada_por_usuario_id_fk": {
+          "name": "toma_inventario_cerrada_por_usuario_id_fk",
+          "tableFrom": "toma_inventario",
+          "columnsFrom": [
+            "cerrada_por"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "toma_inventario_ajuste_id_ajuste_inventario_id_fk": {
+          "name": "toma_inventario_ajuste_id_ajuste_inventario_id_fk",
+          "tableFrom": "toma_inventario",
+          "columnsFrom": [
+            "ajuste_id"
+          ],
+          "tableTo": "ajuste_inventario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "toma_inventario_created_by_usuario_id_fk": {
+          "name": "toma_inventario_created_by_usuario_id_fk",
+          "tableFrom": "toma_inventario",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "toma_inventario_numero_unique": {
+          "name": "toma_inventario_numero_unique",
+          "columns": [
+            "numero"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "toma_tipo_valido": {
+          "name": "toma_tipo_valido",
+          "value": "tipo IN ('inicial', 'completa', 'ciclica')"
+        },
+        "toma_estado_valido": {
+          "name": "toma_estado_valido",
+          "value": "estado IN ('abierta', 'en_recuento', 'cerrada', 'anulada')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.toma_lectura": {
+      "name": "toma_lectura",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "toma_id": {
+          "name": "toma_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "zona_id": {
+          "name": "zona_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sku_id": {
+          "name": "sku_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cantidad": {
+          "name": "cantidad",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ronda": {
+          "name": "ronda",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "toma_lectura_toma_ronda": {
+          "name": "toma_lectura_toma_ronda",
+          "columns": [
+            {
+              "expression": "toma_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ronda",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "toma_lectura_toma_id_toma_inventario_id_fk": {
+          "name": "toma_lectura_toma_id_toma_inventario_id_fk",
+          "tableFrom": "toma_lectura",
+          "columnsFrom": [
+            "toma_id"
+          ],
+          "tableTo": "toma_inventario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "toma_lectura_zona_id_toma_zona_id_fk": {
+          "name": "toma_lectura_zona_id_toma_zona_id_fk",
+          "tableFrom": "toma_lectura",
+          "columnsFrom": [
+            "zona_id"
+          ],
+          "tableTo": "toma_zona",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "toma_lectura_sku_id_sku_id_fk": {
+          "name": "toma_lectura_sku_id_sku_id_fk",
+          "tableFrom": "toma_lectura",
+          "columnsFrom": [
+            "sku_id"
+          ],
+          "tableTo": "sku",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "toma_lectura_created_by_usuario_id_fk": {
+          "name": "toma_lectura_created_by_usuario_id_fk",
+          "tableFrom": "toma_lectura",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "toma_lectura_ronda_valida": {
+          "name": "toma_lectura_ronda_valida",
+          "value": "ronda IN ('conteo', 'recuento')"
+        },
+        "toma_lectura_cantidad": {
+          "name": "toma_lectura_cantidad",
+          "value": "\"erp\".\"toma_lectura\".\"cantidad\" BETWEEN 1 AND 999"
+        },
+        "toma_lectura_zona_segun_ronda": {
+          "name": "toma_lectura_zona_segun_ronda",
+          "value": "(\"erp\".\"toma_lectura\".\"ronda\" = 'conteo') = (\"erp\".\"toma_lectura\".\"zona_id\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.toma_resultado": {
+      "name": "toma_resultado",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "toma_id": {
+          "name": "toma_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku_id": {
+          "name": "sku_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sistema": {
+          "name": "sistema",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conteo": {
+          "name": "conteo",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "movido": {
+          "name": "movido",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requiere_recuento": {
+          "name": "requiere_recuento",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recuento": {
+          "name": "recuento",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "final": {
+          "name": "final",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "toma_resultado_toma_id_toma_inventario_id_fk": {
+          "name": "toma_resultado_toma_id_toma_inventario_id_fk",
+          "tableFrom": "toma_resultado",
+          "columnsFrom": [
+            "toma_id"
+          ],
+          "tableTo": "toma_inventario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "toma_resultado_sku_id_sku_id_fk": {
+          "name": "toma_resultado_sku_id_sku_id_fk",
+          "tableFrom": "toma_resultado",
+          "columnsFrom": [
+            "sku_id"
+          ],
+          "tableTo": "sku",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "toma_resultado_sku": {
+          "name": "toma_resultado_sku",
+          "columns": [
+            "toma_id",
+            "sku_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "toma_resultado_no_negativos": {
+          "name": "toma_resultado_no_negativos",
+          "value": "\"erp\".\"toma_resultado\".\"sistema\" >= 0 AND \"erp\".\"toma_resultado\".\"conteo\" >= 0 AND coalesce(\"erp\".\"toma_resultado\".\"recuento\", 0) >= 0 AND coalesce(\"erp\".\"toma_resultado\".\"final\", 0) >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.toma_zona": {
+      "name": "toma_zona",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "toma_id": {
+          "name": "toma_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "estado": {
+          "name": "estado",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pendiente'"
+        },
+        "contada_por": {
+          "name": "contada_por",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "contada_en": {
+          "name": "contada_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "toma_zona_toma_id_toma_inventario_id_fk": {
+          "name": "toma_zona_toma_id_toma_inventario_id_fk",
+          "tableFrom": "toma_zona",
+          "columnsFrom": [
+            "toma_id"
+          ],
+          "tableTo": "toma_inventario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "toma_zona_contada_por_usuario_id_fk": {
+          "name": "toma_zona_contada_por_usuario_id_fk",
+          "tableFrom": "toma_zona",
+          "columnsFrom": [
+            "contada_por"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "toma_zona_nombre": {
+          "name": "toma_zona_nombre",
+          "columns": [
+            "toma_id",
+            "nombre"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "toma_zona_estado_valido": {
+          "name": "toma_zona_estado_valido",
+          "value": "estado IN ('pendiente', 'contada')"
+        },
+        "toma_zona_nombre_largo": {
+          "name": "toma_zona_nombre_largo",
+          "value": "char_length(\"erp\".\"toma_zona\".\"nombre\") BETWEEN 1 AND 40"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.transferencia": {
+      "name": "transferencia",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "numero": {
+          "name": "numero",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'TR-' || lpad(nextval('erp.transferencia_numero_seq')::text, 6, '0')"
+        },
+        "almacen_origen_id": {
+          "name": "almacen_origen_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "almacen_destino_id": {
+          "name": "almacen_destino_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "estado": {
+          "name": "estado",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'borrador'"
+        },
+        "enviada_en": {
+          "name": "enviada_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enviada_por": {
+          "name": "enviada_por",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recibida_en": {
+          "name": "recibida_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recibida_por": {
+          "name": "recibida_por",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "observacion": {
+          "name": "observacion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guia_remision_id": {
+          "name": "guia_remision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "transferencia_estado": {
+          "name": "transferencia_estado",
+          "columns": [
+            {
+              "expression": "estado",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "transferencia_almacen_origen_id_almacen_id_fk": {
+          "name": "transferencia_almacen_origen_id_almacen_id_fk",
+          "tableFrom": "transferencia",
+          "columnsFrom": [
+            "almacen_origen_id"
+          ],
+          "tableTo": "almacen",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "transferencia_almacen_destino_id_almacen_id_fk": {
+          "name": "transferencia_almacen_destino_id_almacen_id_fk",
+          "tableFrom": "transferencia",
+          "columnsFrom": [
+            "almacen_destino_id"
+          ],
+          "tableTo": "almacen",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "transferencia_enviada_por_usuario_id_fk": {
+          "name": "transferencia_enviada_por_usuario_id_fk",
+          "tableFrom": "transferencia",
+          "columnsFrom": [
+            "enviada_por"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "transferencia_recibida_por_usuario_id_fk": {
+          "name": "transferencia_recibida_por_usuario_id_fk",
+          "tableFrom": "transferencia",
+          "columnsFrom": [
+            "recibida_por"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "transferencia_created_by_usuario_id_fk": {
+          "name": "transferencia_created_by_usuario_id_fk",
+          "tableFrom": "transferencia",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "transferencia_numero_unique": {
+          "name": "transferencia_numero_unique",
+          "columns": [
+            "numero"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "transferencia_estado_valido": {
+          "name": "transferencia_estado_valido",
+          "value": "estado IN ('borrador', 'enviada', 'recibida', 'recibida_con_diferencias', 'anulada')"
+        },
+        "transferencia_origen_distinto": {
+          "name": "transferencia_origen_distinto",
+          "value": "\"erp\".\"transferencia\".\"almacen_origen_id\" <> \"erp\".\"transferencia\".\"almacen_destino_id\""
+        },
+        "transferencia_enviada_con_datos": {
+          "name": "transferencia_enviada_con_datos",
+          "value": "(\"erp\".\"transferencia\".\"estado\" IN ('borrador', 'anulada')) = (\"erp\".\"transferencia\".\"enviada_en\" IS NULL)"
+        },
+        "transferencia_recibida_con_datos": {
+          "name": "transferencia_recibida_con_datos",
+          "value": "(\"erp\".\"transferencia\".\"estado\" IN ('recibida', 'recibida_con_diferencias')) = (\"erp\".\"transferencia\".\"recibida_en\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.transferencia_linea": {
+      "name": "transferencia_linea",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "transferencia_id": {
+          "name": "transferencia_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku_id": {
+          "name": "sku_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cantidad_enviada": {
+          "name": "cantidad_enviada",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cantidad_recibida": {
+          "name": "cantidad_recibida",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "transferencia_linea_transferencia_id_transferencia_id_fk": {
+          "name": "transferencia_linea_transferencia_id_transferencia_id_fk",
+          "tableFrom": "transferencia_linea",
+          "columnsFrom": [
+            "transferencia_id"
+          ],
+          "tableTo": "transferencia",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "transferencia_linea_sku_id_sku_id_fk": {
+          "name": "transferencia_linea_sku_id_sku_id_fk",
+          "tableFrom": "transferencia_linea",
+          "columnsFrom": [
+            "sku_id"
+          ],
+          "tableTo": "sku",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "transferencia_linea_sku": {
+          "name": "transferencia_linea_sku",
+          "columns": [
+            "transferencia_id",
+            "sku_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "transferencia_linea_enviada": {
+          "name": "transferencia_linea_enviada",
+          "value": "\"erp\".\"transferencia_linea\".\"cantidad_enviada\" > 0"
+        },
+        "transferencia_linea_recibida": {
+          "name": "transferencia_linea_recibida",
+          "value": "\"erp\".\"transferencia_linea\".\"cantidad_recibida\" IS NULL OR \"erp\".\"transferencia_linea\".\"cantidad_recibida\" BETWEEN 0 AND \"erp\".\"transferencia_linea\".\"cantidad_enviada\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.almacen": {
+      "name": "almacen",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "local_id": {
+          "name": "local_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'normal'"
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "almacen_un_solo_transito": {
+          "name": "almacen_un_solo_transito",
+          "columns": [
+            {
+              "expression": "tipo",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"erp\".\"almacen\".\"tipo\" = 'transito'",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "almacen_local_id_local_id_fk": {
+          "name": "almacen_local_id_local_id_fk",
+          "tableFrom": "almacen",
+          "columnsFrom": [
+            "local_id"
+          ],
+          "tableTo": "local",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "almacen_created_by_usuario_id_fk": {
+          "name": "almacen_created_by_usuario_id_fk",
+          "tableFrom": "almacen",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "almacen_nombre_por_local": {
+          "name": "almacen_nombre_por_local",
+          "columns": [
+            "local_id",
+            "nombre"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "almacen_tipo_valido": {
+          "name": "almacen_tipo_valido",
+          "value": "tipo IN ('normal', 'transito')"
+        },
+        "almacen_local_segun_tipo": {
+          "name": "almacen_local_segun_tipo",
+          "value": "(\"erp\".\"almacen\".\"tipo\" = 'transito') = (\"erp\".\"almacen\".\"local_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.caja": {
+      "name": "caja",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "local_id": {
+          "name": "local_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "caja_local_id_local_id_fk": {
+          "name": "caja_local_id_local_id_fk",
+          "tableFrom": "caja",
+          "columnsFrom": [
+            "local_id"
+          ],
+          "tableTo": "local",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "caja_created_by_usuario_id_fk": {
+          "name": "caja_created_by_usuario_id_fk",
+          "tableFrom": "caja",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "caja_nombre_por_local": {
+          "name": "caja_nombre_por_local",
+          "columns": [
+            "local_id",
+            "nombre"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "erp.empresa": {
+      "name": "empresa",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "unica": {
+          "name": "unica",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "ruc": {
+          "name": "ruc",
+          "type": "char(11)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "razon_social": {
+          "name": "razon_social",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nombre_comercial": {
+          "name": "nombre_comercial",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "direccion_fiscal": {
+          "name": "direccion_fiscal",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ubigeo": {
+          "name": "ubigeo",
+          "type": "char(6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "etiqueta_ancho_mm": {
+          "name": "etiqueta_ancho_mm",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 50
+        },
+        "etiqueta_alto_mm": {
+          "name": "etiqueta_alto_mm",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 25
+        },
+        "etiqueta_columnas": {
+          "name": "etiqueta_columnas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "etiqueta_margen_mm": {
+          "name": "etiqueta_margen_mm",
+          "type": "numeric(3, 1)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "etiqueta_separacion_mm": {
+          "name": "etiqueta_separacion_mm",
+          "type": "numeric(3, 1)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "empresa_created_by_usuario_id_fk": {
+          "name": "empresa_created_by_usuario_id_fk",
+          "tableFrom": "empresa",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "empresa_unica_unique": {
+          "name": "empresa_unica_unique",
+          "columns": [
+            "unica"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "empresa_una_fila": {
+          "name": "empresa_una_fila",
+          "value": "\"erp\".\"empresa\".\"unica\""
+        },
+        "empresa_etiqueta_tamano": {
+          "name": "empresa_etiqueta_tamano",
+          "value": "\"erp\".\"empresa\".\"etiqueta_ancho_mm\" BETWEEN 20 AND 110 AND \"erp\".\"empresa\".\"etiqueta_alto_mm\" BETWEEN 10 AND 150"
+        },
+        "empresa_etiqueta_rollo": {
+          "name": "empresa_etiqueta_rollo",
+          "value": "\"erp\".\"empresa\".\"etiqueta_columnas\" BETWEEN 1 AND 4\n        AND \"erp\".\"empresa\".\"etiqueta_margen_mm\" BETWEEN 0 AND 20\n        AND \"erp\".\"empresa\".\"etiqueta_separacion_mm\" BETWEEN 0 AND 20\n        AND 2 * \"erp\".\"empresa\".\"etiqueta_margen_mm\" + \"erp\".\"empresa\".\"etiqueta_columnas\" * \"erp\".\"empresa\".\"etiqueta_ancho_mm\"\n          + (\"erp\".\"empresa\".\"etiqueta_columnas\" - 1) * \"erp\".\"empresa\".\"etiqueta_separacion_mm\" <= 118"
+        },
+        "empresa_ruc_formato": {
+          "name": "empresa_ruc_formato",
+          "value": "\"erp\".\"empresa\".\"ruc\" ~ '^(10|15|16|17|20)[0-9]{9}$'"
+        },
+        "empresa_ubigeo_formato": {
+          "name": "empresa_ubigeo_formato",
+          "value": "\"erp\".\"empresa\".\"ubigeo\" ~ '^[0-9]{6}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.local": {
+      "name": "local",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "direccion": {
+          "name": "direccion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ubigeo": {
+          "name": "ubigeo",
+          "type": "char(6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "codigo_establecimiento_sunat": {
+          "name": "codigo_establecimiento_sunat",
+          "type": "char(4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "local_created_by_usuario_id_fk": {
+          "name": "local_created_by_usuario_id_fk",
+          "tableFrom": "local",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "local_codigo_unique": {
+          "name": "local_codigo_unique",
+          "columns": [
+            "codigo"
+          ],
+          "nullsNotDistinct": false
+        },
+        "local_establecimiento_unico": {
+          "name": "local_establecimiento_unico",
+          "columns": [
+            "codigo_establecimiento_sunat"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "local_tipo_valido": {
+          "name": "local_tipo_valido",
+          "value": "tipo IN ('tienda', 'almacen')"
+        },
+        "local_ubigeo_formato": {
+          "name": "local_ubigeo_formato",
+          "value": "\"erp\".\"local\".\"ubigeo\" ~ '^[0-9]{6}$'"
+        },
+        "local_establecimiento_formato": {
+          "name": "local_establecimiento_formato",
+          "value": "\"erp\".\"local\".\"codigo_establecimiento_sunat\" ~ '^[0-9]{4}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.serie": {
+      "name": "serie",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "local_id": {
+          "name": "local_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "caja_id": {
+          "name": "caja_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tipo_documento": {
+          "name": "tipo_documento",
+          "type": "char(2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "serie": {
+          "name": "serie",
+          "type": "char(4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ultimo_correlativo": {
+          "name": "ultimo_correlativo",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "serie_local_id_local_id_fk": {
+          "name": "serie_local_id_local_id_fk",
+          "tableFrom": "serie",
+          "columnsFrom": [
+            "local_id"
+          ],
+          "tableTo": "local",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "serie_caja_id_caja_id_fk": {
+          "name": "serie_caja_id_caja_id_fk",
+          "tableFrom": "serie",
+          "columnsFrom": [
+            "caja_id"
+          ],
+          "tableTo": "caja",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "serie_created_by_usuario_id_fk": {
+          "name": "serie_created_by_usuario_id_fk",
+          "tableFrom": "serie",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "serie_unica_por_tipo": {
+          "name": "serie_unica_por_tipo",
+          "columns": [
+            "tipo_documento",
+            "serie"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "serie_tipo_valido": {
+          "name": "serie_tipo_valido",
+          "value": "tipo_documento IN ('01', '03', '07', '09')"
+        },
+        "serie_formato_por_tipo": {
+          "name": "serie_formato_por_tipo",
+          "value": "(\"erp\".\"serie\".\"tipo_documento\" = '01' AND \"erp\".\"serie\".\"serie\" ~ '^F[A-Z0-9]{3}$')\n        OR (\"erp\".\"serie\".\"tipo_documento\" = '03' AND \"erp\".\"serie\".\"serie\" ~ '^B[A-Z0-9]{3}$')\n        OR (\"erp\".\"serie\".\"tipo_documento\" = '07' AND \"erp\".\"serie\".\"serie\" ~ '^[FB][A-Z0-9]{3}$')\n        OR (\"erp\".\"serie\".\"tipo_documento\" = '09' AND \"erp\".\"serie\".\"serie\" ~ '^T[A-Z0-9]{3}$')"
+        },
+        "serie_correlativo_rango": {
+          "name": "serie_correlativo_rango",
+          "value": "\"erp\".\"serie\".\"ultimo_correlativo\" BETWEEN 0 AND 99999999"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.usuario_local": {
+      "name": "usuario_local",
+      "schema": "erp",
+      "columns": {
+        "usuario_id": {
+          "name": "usuario_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "local_id": {
+          "name": "local_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "usuario_local_usuario_id_usuario_id_fk": {
+          "name": "usuario_local_usuario_id_usuario_id_fk",
+          "tableFrom": "usuario_local",
+          "columnsFrom": [
+            "usuario_id"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "usuario_local_local_id_local_id_fk": {
+          "name": "usuario_local_local_id_local_id_fk",
+          "tableFrom": "usuario_local",
+          "columnsFrom": [
+            "local_id"
+          ],
+          "tableTo": "local",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "usuario_local_created_by_usuario_id_fk": {
+          "name": "usuario_local_created_by_usuario_id_fk",
+          "tableFrom": "usuario_local",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "usuario_local_usuario_id_local_id_pk": {
+          "name": "usuario_local_usuario_id_local_id_pk",
+          "columns": [
+            "usuario_id",
+            "local_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "erp.cuenta": {
+      "name": "cuenta",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "cuenta_id": {
+          "name": "cuenta_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proveedor_id": {
+          "name": "proveedor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usuario_id": {
+          "name": "usuario_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_token": {
+          "name": "access_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_token": {
+          "name": "id_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access_token_expira_en": {
+          "name": "access_token_expira_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token_expira_en": {
+          "name": "refresh_token_expira_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "clave_hash": {
+          "name": "clave_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cuenta_usuario_idx": {
+          "name": "cuenta_usuario_idx",
+          "columns": [
+            {
+              "expression": "usuario_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "cuenta_usuario_id_usuario_id_fk": {
+          "name": "cuenta_usuario_id_usuario_id_fk",
+          "tableFrom": "cuenta",
+          "columnsFrom": [
+            "usuario_id"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "erp.sesion": {
+      "name": "sesion",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "expira_en": {
+          "name": "expira_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip": {
+          "name": "ip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "agente": {
+          "name": "agente",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "usuario_id": {
+          "name": "usuario_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contexto": {
+          "name": "contexto",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'erp'"
+        },
+        "ultima_actividad_en": {
+          "name": "ultima_actividad_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sesion_usuario_idx": {
+          "name": "sesion_usuario_idx",
+          "columns": [
+            {
+              "expression": "usuario_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "sesion_usuario_id_usuario_id_fk": {
+          "name": "sesion_usuario_id_usuario_id_fk",
+          "tableFrom": "sesion",
+          "columnsFrom": [
+            "usuario_id"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sesion_token_unique": {
+          "name": "sesion_token_unique",
+          "columns": [
+            "token"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sesion_contexto_valido": {
+          "name": "sesion_contexto_valido",
+          "value": "contexto IN ('erp', 'pos')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.usuario": {
+      "name": "usuario",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "nombre": {
+          "name": "nombre",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email_verificado": {
+          "name": "email_verificado",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "imagen": {
+          "name": "imagen",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "usuario": {
+          "name": "usuario",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usuario_visible": {
+          "name": "usuario_visible",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rol": {
+          "name": "rol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activo": {
+          "name": "activo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "vigente_hasta": {
+          "name": "vigente_hasta",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "debe_cambiar_clave": {
+          "name": "debe_cambiar_clave",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "intentos_fallidos": {
+          "name": "intentos_fallidos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "bloqueado_hasta": {
+          "name": "bloqueado_hasta",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pin_aprobacion_hash": {
+          "name": "pin_aprobacion_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pin_intentos_fallidos": {
+          "name": "pin_intentos_fallidos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "pin_bloqueado_hasta": {
+          "name": "pin_bloqueado_hasta",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "usuario_created_by_usuario_id_fk": {
+          "name": "usuario_created_by_usuario_id_fk",
+          "tableFrom": "usuario",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "usuario_email_unique": {
+          "name": "usuario_email_unique",
+          "columns": [
+            "email"
+          ],
+          "nullsNotDistinct": false
+        },
+        "usuario_usuario_unique": {
+          "name": "usuario_usuario_unique",
+          "columns": [
+            "usuario"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "usuario_rol_valido": {
+          "name": "usuario_rol_valido",
+          "value": "rol IN ('admin', 'operaciones', 'encargada', 'vendedora', 'contador')"
+        },
+        "usuario_formato_usuario": {
+          "name": "usuario_formato_usuario",
+          "value": "\"erp\".\"usuario\".\"usuario\" ~ '^[a-z0-9._]{3,30}$'"
+        },
+        "usuario_intentos_no_negativos": {
+          "name": "usuario_intentos_no_negativos",
+          "value": "\"erp\".\"usuario\".\"intentos_fallidos\" >= 0 AND \"erp\".\"usuario\".\"pin_intentos_fallidos\" >= 0"
+        },
+        "usuario_pin_solo_aprobadores": {
+          "name": "usuario_pin_solo_aprobadores",
+          "value": "\"erp\".\"usuario\".\"pin_aprobacion_hash\" IS NULL OR \"erp\".\"usuario\".\"rol\" IN ('admin', 'encargada')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "erp.verificacion": {
+      "name": "verificacion",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "identificador": {
+          "name": "identificador",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valor": {
+          "name": "valor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expira_en": {
+          "name": "expira_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "verificacion_identificador_idx": {
+          "name": "verificacion_identificador_idx",
+          "columns": [
+            {
+              "expression": "identificador",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "auditoria": "auditoria",
+    "erp": "erp"
+  },
+  "views": {},
+  "sequences": {
+    "erp.codigo_interno_seq": {
+      "name": "codigo_interno_seq",
+      "increment": "1",
+      "minValue": "1",
+      "maxValue": "9999999999",
+      "startWith": "1",
+      "cache": "1",
+      "cycle": false,
+      "schema": "erp"
+    },
+    "erp.ajuste_numero_seq": {
+      "name": "ajuste_numero_seq",
+      "increment": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "startWith": "1",
+      "cache": "1",
+      "cycle": false,
+      "schema": "erp"
+    },
+    "erp.toma_numero_seq": {
+      "name": "toma_numero_seq",
+      "increment": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "startWith": "1",
+      "cache": "1",
+      "cycle": false,
+      "schema": "erp"
+    },
+    "erp.transferencia_numero_seq": {
+      "name": "transferencia_numero_seq",
+      "increment": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "startWith": "1",
+      "cache": "1",
+      "cycle": false,
+      "schema": "erp"
+    }
+  },
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
