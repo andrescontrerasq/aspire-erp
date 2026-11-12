@@ -121,11 +121,14 @@ El contador no ve el catálogo ni los precios de lista.
 Dos formas, con las mismas reglas:
 - **Desde las pantallas:** con la creación por tallas × colores, un modelo con 5 tallas y 3 colores son 15 SKUs en un formulario.
 - **Desde Excel:**
-  1. Se descarga una **plantilla** `.xlsx` con las columnas y una fila de ejemplo: código de producto, nombre, categoría, marca, talla, color, código de barras (vacío = se genera), precio base y escalas (cantidad y precio).
+  1. Se descarga una **plantilla** `.xlsx` con una fila por SKU y una fila de ejemplo. Columnas: código de producto, nombre, categoría (`Fútbol > Pelotas`), marca, grupo de tallas, talla, color, código de barras (vacío = se genera), precio (con IGV, desde 1 unidad) y dos escalas (`desde_2` + `precio_2`, `desde_3` + `precio_3`).
   2. Se sube el archivo y el ERP muestra una **vista previa**: qué productos y SKUs se crean, cuáles ya existen y los errores por fila ("fila 14: la talla XXXL no existe en el grupo Ropa").
-  3. Solo con cero errores se confirma, y se carga **todo o nada** en una sola transacción. Cada producto creado queda en la auditoría.
-  - Es para altas: no modifica productos que ya existen ni cambia precios vigentes. Los cambios masivos de precio van por la pantalla de precios.
-  - Máximo 2 000 filas por archivo.
+  3. Solo con cero errores se confirma, y se carga **todo o nada** en una sola transacción. Cada producto y cada SKU agregado quedan en la auditoría.
+  - Es para altas de productos y de SKUs nuevos. Un SKU que ya existe se **omite y se avisa** (no cambia su precio ni sus códigos). Si el producto existe y la fila trae una combinación nueva (un color nuevo del mismo modelo), se agrega ese SKU; si el nombre, la categoría, la marca o el grupo del archivo no coinciden con los del ERP, se avisa y se mantiene lo del ERP. Nunca modifica datos existentes: eso va por las pantallas.
+  - Importan admin y operaciones. Solo quien puede cambiar precios puede subir filas con precio; sin precio, el SKU se crea sin precio (no se vende hasta tenerlo).
+  - Nombres de categoría, marca, grupo, talla y color se reconocen sin importar mayúsculas ni tildes. El precio acepta coma o punto decimal y hasta 2 decimales.
+  - Máximo 2 000 filas por archivo. Las filas en blanco se ignoran.
+  - El recuento de inventario **no** va por aquí: el stock cambia solo por kardex (toma de inventario en el paso 5).
 
 ## 8. Etiquetas
 - Impresora: **Xprinter XP-TT426B** (térmica de 4"), con su driver de Windows.
@@ -164,7 +167,7 @@ Dos formas, con las mismas reglas:
 - Código de SKU automático con y sin talla o color.
 - `core/dinero`: sumas que con `float` darían error (0.1 + 0.2), redondeo *half up* en .xx5 y conversión texto ↔ monto.
 - Precio del cliente frente a la escala: gana el menor (3 y 12 unidades del ejemplo de la sección 4).
-- Lectura del Excel: fila válida, talla inexistente, código de barras repetido dentro del archivo y contra la base, precio con coma decimal.
+- Lectura del Excel: fila válida, talla inexistente, código de barras repetido dentro del archivo y contra la base, precio con coma decimal, SKU existente omitido, combinación nueva en un producto existente, filas con precio sin permiso y límite de 2 000 filas.
 
 **Extremo a extremo:**
 - Crear un producto con 3 tallas × 2 colores, generar sus códigos y poner precio con escalas.
@@ -182,3 +185,9 @@ Respuestas de Andrés (2026-11-12):
 5. Código interno: EAN-13 de circulación restringida con prefijo `29`, según la práctica del retail (sección 3).
 
 Spec completa: **aprobada** (2026-11-12).
+
+Cambios a la carga por Excel, aprobados por Andrés (2026-11-11), sección 7:
+6. La plantilla lleva la columna **grupo de tallas**: la misma talla (S, M, L, XL) existe en Ropa y en Accesorios.
+7. Lo que ya existe se **omite y se avisa**; una combinación nueva de un producto existente **se agrega** (antes: solo altas de productos).
+8. Importan **admin y operaciones**; las filas con precio solo las sube quien puede cambiar precios.
+9. Cada fila trae el precio desde 1 unidad y **hasta dos escalas**.
