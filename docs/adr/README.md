@@ -1,0 +1,19 @@
+# Decisiones de arquitectura (ADR)
+
+Una ADR por decisión técnica que no se deduce del código y que costaría rehacer. Formato corto: contexto, decisión, alternativas descartadas y consecuencias.
+
+- **Nueva decisión:** archivo `NNNN-titulo-corto.md` con el siguiente número y estado **Propuesta**; pasa a **Aceptada** cuando Andrés la aprueba.
+- **Cambiar una decisión:** no se edita la ADR aceptada; se escribe una nueva que la **reemplaza** y se marca la anterior como **Reemplazada por NNNN**.
+- Las decisiones de negocio (precios, tallas, permisos) viven en la spec del módulo (`docs/modulos/`), en su sección "Revisión", con fecha.
+
+| N.° | Decisión | Estado |
+|---|---|---|
+| [0001](0001-autenticacion-sin-rutas-http.md) | Better Auth sin rutas HTTP: todo pasa por Server Actions | Aceptada |
+| [0002](0002-permisos-en-core.md) | Permisos como lista cerrada en `core`, verificados dentro de cada función | Aceptada |
+| [0003](0003-limite-de-intentos.md) | Bloqueo por usuario (5 seguidos) y límite por IP (20 fallos) | Aceptada |
+| [0004](0004-dinero-con-decimal-js.md) | Dinero con `decimal.js` detrás de `core/dinero`, siempre como texto | Aceptada |
+| [0005](0005-inmutabilidad-en-la-base.md) | Inmutabilidad y reglas críticas también en la base (triggers, CHECK, índices parciales) | Aceptada |
+| [0006](0006-codigo-interno-ean13-29.md) | Código de barras interno EAN-13 con prefijo 29 | Aceptada |
+| [0007](0007-csp-con-nonce.md) | CSP con nonce por solicitud en `proxy.ts` | Aceptada |
+| [0008](0008-fronteras-entre-paquetes.md) | Fronteras entre paquetes: las apps no tocan `@aspire/db`; el navegador usa `@aspire/core/cliente` | Aceptada |
+| [0009](0009-pruebas-e2e.md) | Pruebas e2e con Playwright: 2 workers, tiempos y datos propios | Aceptada |
