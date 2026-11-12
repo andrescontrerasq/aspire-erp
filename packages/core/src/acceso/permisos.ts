@@ -165,3 +165,9 @@ export function localesPermitidos(
   if (!alcance) return [];
   return alcance === "todos" ? "todos" : actor.locales;
 }
+
+/** Si el actor puede hacer la acción en al menos un local (para mostrar menús y botones). */
+export function puedeEnAlgunLocal(actor: Actor, accion: Accion, ahora: Date = new Date()): boolean {
+  const alcance = localesPermitidos(actor, accion, ahora);
+  return alcance === "todos" || alcance.length > 0;
+}

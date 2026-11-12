@@ -18,7 +18,7 @@ export default async function Inicio() {
   }
 
   return (
-    <main className="flex items-center justify-center p-6 pt-16">
+    <div className="flex justify-center pt-10">
       <section className="w-full max-w-md rounded-xl border bg-card p-8 shadow-sm">
         <h1 className="flex items-end gap-3">
           <Logo className="h-11" />{" "}
@@ -55,6 +55,6 @@ export default async function Inicio() {
           </Button>
         </form>
       </section>
-    </main>
+    </div>
   );
 }

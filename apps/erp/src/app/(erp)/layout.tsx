@@ -1,23 +1,28 @@
+import { puedeEnAlgunLocal, type Accion } from "@aspire/core";
 import { Button } from "@aspire/ui/button";
 import { Logo } from "@aspire/ui/logo";
 import type { ReactNode } from "react";
+import { NOMBRE_ROL } from "@/componentes/nombres";
 import { requerirSesion } from "@/servidor/sesion";
 import { cerrarSesion } from "../acciones-sesion";
+import { Menu, type ItemMenu } from "./menu";
 
-const NOMBRE_ROL = {
-  admin: "Admin",
-  operaciones: "Operaciones",
-  encargada: "Encargada",
-  vendedora: "Vendedora",
-  contador: "Contador",
-} as const;
+// Cada entrada se muestra solo si el rol la permite. Es comodidad: la página y la acción
+// vuelven a verificar el permiso en el servidor.
+const MENU: (ItemMenu & { accion?: Accion })[] = [
+  { href: "/", etiqueta: "Inicio" },
+  { href: "/usuarios", etiqueta: "Usuarios", accion: "usuarios.ver" },
+  { href: "/mi-cuenta", etiqueta: "Mi cuenta" },
+];
 
-// Estructura mínima; el menú según permisos llega con las pantallas (entrega D).
 export default async function LayoutErp({ children }: { children: ReactNode }) {
   const { actor } = await requerirSesion();
+  const items = MENU.filter((i) => !i.accion || puedeEnAlgunLocal(actor, i.accion)).map(
+    ({ href, etiqueta }) => ({ href, etiqueta }),
+  );
 
   return (
-    <div className="min-h-dvh bg-secondary">
+    <div className="flex min-h-dvh flex-col bg-secondary">
       <header className="flex items-center justify-between border-b bg-card px-6 py-3">
         <Logo className="h-8" />
         <div className="flex items-center gap-4 text-sm">
@@ -32,7 +37,12 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
           </form>
         </div>
       </header>
-      {children}
+      <div className="flex flex-1">
+        <aside className="w-56 shrink-0 border-r bg-card p-4">
+          <Menu items={items} />
+        </aside>
+        <main className="flex-1 p-6">{children}</main>
+      </div>
     </div>
   );
 }

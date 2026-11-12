@@ -5,6 +5,7 @@ import {
   autorizar,
   ErrorNoAutorizado,
   localesPermitidos,
+  puedeEnAlgunLocal,
   type Accion,
   type Actor,
   type Rol,
@@ -233,5 +234,16 @@ describe("localesPermitidos (para filtrar listados)", () => {
 
   it("devuelve una lista vacía a un usuario desactivado", () => {
     expect(localesPermitidos(actor("admin", { activo: false }), "catalogo.ver")).toEqual([]);
+  });
+});
+
+describe("puedeEnAlgunLocal (menús y botones)", () => {
+  it("es verdadero con alcance total o con algún local, falso sin permiso", () => {
+    expect(puedeEnAlgunLocal(actor("admin"), "usuarios.gestionar", AHORA)).toBe(true);
+    expect(puedeEnAlgunLocal(actor("encargada"), "usuarios.ver", AHORA)).toBe(true);
+    expect(puedeEnAlgunLocal(actor("encargada", { locales: [] }), "usuarios.ver", AHORA)).toBe(
+      false,
+    );
+    expect(puedeEnAlgunLocal(actor("vendedora"), "usuarios.ver", AHORA)).toBe(false);
   });
 });

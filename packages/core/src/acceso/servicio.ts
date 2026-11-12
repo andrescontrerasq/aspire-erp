@@ -19,7 +19,7 @@ import {
   type Credencial,
   type EstadoSesion,
 } from "./politicas";
-import { validarCambioUsuario, type UsuarioResumen } from "./usuarios";
+import { validarCambioUsuario } from "./usuarios";
 
 /** La sesión se marca como usada como mucho una vez por minuto, para no escribir en cada clic. */
 const REFRESCO_ACTIVIDAD_MS = 60_000;
@@ -210,7 +210,8 @@ export interface DatosNuevoUsuario {
   debeCambiarClave?: boolean;
 }
 
-async function contarAdminsActivos(db: Ejecutor): Promise<number> {
+/** Interno del módulo (lo usa gestion-usuarios.ts). */
+export async function contarAdminsActivos(db: Ejecutor): Promise<number> {
   const [fila] = await db
     .select({ total: count() })
     .from(usuario)
@@ -218,7 +219,8 @@ async function contarAdminsActivos(db: Ejecutor): Promise<number> {
   return fila?.total ?? 0;
 }
 
-async function insertarUsuario(
+/** Interno del módulo (lo usa gestion-usuarios.ts). */
+export async function insertarUsuario(
   tx: Ejecutor,
   datos: DatosNuevoUsuario,
   creadoPor: string | null,
@@ -273,23 +275,6 @@ async function insertarUsuario(
     ip,
   });
   return creado.id;
-}
-
-/** Crea un usuario. `quien` ya debe estar autorizado con `usuarios.gestionar`. */
-export async function crearUsuario(
-  quien: UsuarioResumen,
-  datos: DatosNuevoUsuario,
-  ip: string | null,
-): Promise<string> {
-  return obtenerDb().transaction(async (tx) => {
-    validarCambioUsuario({
-      quien,
-      antes: null,
-      despues: { id: "", rol: datos.rol, activo: true, locales: datos.locales },
-      adminsActivos: await contarAdminsActivos(tx),
-    });
-    return insertarUsuario(tx, datos, quien.id, ip);
-  });
 }
 
 /** Solo funciona si no existe ningún admin. Lo usa el comando `pnpm db:crear-admin`. */
@@ -363,6 +348,9 @@ export async function prepararUsuarioDePrueba(
         debeCambiarClave: datos.debeCambiarClave ?? true,
         intentosFallidos: 0,
         bloqueadoHasta: null,
+        pinAprobacionHash: null,
+        pinIntentosFallidos: 0,
+        pinBloqueadoHasta: null,
       })
       .where(eq(usuario.id, existente.id));
     await tx

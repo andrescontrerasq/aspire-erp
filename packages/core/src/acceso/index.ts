@@ -5,6 +5,7 @@ export {
   ErrorNoAutorizado,
   autorizar,
   localesPermitidos,
+  puedeEnAlgunLocal,
   type Accion,
   type Actor,
   type ContextoAutorizacion,
@@ -44,7 +45,6 @@ export {
   buscarUsuarioParaIngreso,
   cerrarSesionesDeUsuario,
   crearPrimerAdmin,
-  crearUsuario,
   marcarClaveCambiada,
   marcarContextoSesion,
   obtenerActor,
@@ -57,3 +57,21 @@ export {
   type UsuarioParaIngreso,
 } from "./servicio";
 export { crearAuth, type Auth, type OpcionesAuth } from "./auth";
+export {
+  borrarPin,
+  cambiarEstadoUsuario,
+  crearUsuario,
+  definirPin,
+  editarUsuario,
+  esquemaDatosUsuario,
+  esquemaNuevoUsuario,
+  listarLocalesAsignables,
+  listarUsuarios,
+  obtenerUsuario,
+  restablecerClave,
+  tienePinDefinido,
+  type DatosUsuario,
+  type FiltrosUsuarios,
+  type NuevoUsuario,
+  type UsuarioListado,
+} from "./gestion-usuarios";

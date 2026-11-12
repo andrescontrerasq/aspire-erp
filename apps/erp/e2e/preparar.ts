@@ -4,11 +4,48 @@ import { cerrarConexion, prepararUsuarioDePrueba } from "@aspire/core";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
+import type { Rol } from "@aspire/core";
+
+interface UsuarioE2E {
+  usuario: string;
+  email: string | null;
+  rol: Rol;
+  locales: string[];
+  debeCambiarClave: boolean;
+}
+
+// Los locales son los del seed demo (pnpm db:seed:demo).
 export const USUARIOS_E2E = {
-  admin: { usuario: "e2e.admin", email: "e2e.admin@aspire.test", debeCambiarClave: false },
-  nueva: { usuario: "e2e.nueva", email: null, debeCambiarClave: true },
-  bloqueo: { usuario: "e2e.bloqueo", email: null, debeCambiarClave: false },
-} as const;
+  admin: {
+    usuario: "e2e.admin",
+    email: "e2e.admin@aspire.test",
+    rol: "admin",
+    locales: [],
+    debeCambiarClave: false,
+  },
+  nueva: { usuario: "e2e.nueva", email: null, rol: "admin", locales: [], debeCambiarClave: true },
+  bloqueo: {
+    usuario: "e2e.bloqueo",
+    email: null,
+    rol: "admin",
+    locales: [],
+    debeCambiarClave: false,
+  },
+  vendedora: {
+    usuario: "e2e.vendedora",
+    email: null,
+    rol: "vendedora",
+    locales: ["TDA1"],
+    debeCambiarClave: false,
+  },
+  encargada: {
+    usuario: "e2e.encargada",
+    email: null,
+    rol: "encargada",
+    locales: ["TDA1"],
+    debeCambiarClave: false,
+  },
+} as const satisfies Record<string, UsuarioE2E>;
 
 export type ClaveUsuarioE2E = keyof typeof USUARIOS_E2E;
 
@@ -31,8 +68,9 @@ export default async function preparar(): Promise<void> {
         nombre: `E2E ${nombre}`,
         usuario: datos.usuario,
         email: datos.email,
-        rol: "admin",
+        rol: datos.rol,
         locales: [],
+        localesPorCodigo: datos.locales,
         claveInicial: clave,
         debeCambiarClave: datos.debeCambiarClave,
       });

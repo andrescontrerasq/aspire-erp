@@ -1,0 +1,12 @@
+// Lo que el navegador puede importar de core: constantes y funciones puras, sin base de datos.
+// Las pantallas cliente ("use client") importan de "@aspire/core/cliente", nunca de "@aspire/core".
+export {
+  ACCIONES,
+  ROLES,
+  ROLES_CON_LOCAL,
+  puedeEnAlgunLocal,
+  type Accion,
+  type Actor,
+  type Rol,
+} from "./acceso/permisos";
+export { TIPOS_DOCUMENTO_SERIE, type TipoDocumentoSerie } from "./maestros/validaciones";
