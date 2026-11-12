@@ -7,6 +7,7 @@ import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
+import { esUnicoDuplicado } from "../errores/bd";
 import { autorizar, localesPermitidos, ROLES, type Actor, type Rol } from "./permisos";
 import {
   correoInterno,
@@ -204,16 +205,6 @@ async function verificarLocalesActivos(tx: Tx, ids: readonly string[]): Promise<
   if (encontrados.length !== new Set(ids).size) {
     throw new ErrorDeNegocio("LOCAL_INVALIDO", "Alguno de los locales no existe o está inactivo.");
   }
-}
-
-function esUnicoDuplicado(error: unknown, restriccion: string): boolean {
-  let actual: unknown = error;
-  while (actual instanceof Error) {
-    const e = actual as Error & { code?: string; constraint_name?: string };
-    if (e.code === "23505" && e.constraint_name === restriccion) return true;
-    actual = e.cause;
-  }
-  return false;
 }
 
 export async function crearUsuario(
