@@ -8,25 +8,23 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 5 (inventario, `docs/modulos/inventario.md`): spec aprobada el 2026-11-12; entregas A (reglas puras) y B (tablas y servicio de kardex) en revisión. Siguen las pantallas (C1 a C4).
+Paso 5 (inventario, `docs/modulos/inventario.md`): spec, entregas A (reglas puras) y B (tablas y servicio de kardex) en `main`; C1 (stock, kardex y valorización) en revisión. Siguen C2 (ajustes), C3 (tomas e inventario inicial) y C4 (transferencias).
 
 ## Hecho (todo en `main`)
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo.
 - **Paso 2:** `docs/modelo-datos.md` aprobado.
 - **Paso 3 — acceso** (`docs/modulos/acceso.md`): permisos en `core`, login con Better Auth sin rutas HTTP, bloqueo por usuario y límite por IP (20 fallos), sesión con inactividad, CSP con nonce, usuarios, Mi cuenta con PIN, empresa, locales, cajas, series SUNAT y auditoría.
 - **Paso 4 — catálogo, A a E3:** `core/dinero` (`decimal.js`), elección de precio con escalas y lista del cliente (gana el menor), EAN-13 y código interno `29…`; tablas con precio inmutable (migraciones 0002–0004); productos por tallas × colores, códigos de barras, búsqueda, categorías, marcas, tallas y colores; precios por SKU con historial, listas especiales y cambio masivo; carga masiva por Excel (plantilla con hoja de ayuda, vista previa con errores por fila, todo o nada; lo existente se omite y los colores nuevos se agregan); etiquetas en rollos de varias columnas (migración 0005).
+- **Paso 5 — inventario, A y B:** reglas puras de kardex, costo promedio, ajustes, transferencias y tomas (89 pruebas); migraciones 0006 y 0007 (kardex de solo inserción); servicio de kardex con candado consultivo y `FOR UPDATE` (ADR 0010); crear, aprobar y rechazar ajustes; `pnpm test:integracion`; `pnpm db:seed:stock`.
 - **Documentación:** decisiones técnicas en `docs/adr/` (0001–0010) y convenciones de trabajo en `CLAUDE.md`.
-- **Pruebas:** 530 unitarias, 11 de integración y 41 e2e en verde (con las entregas A y B de inventario).
+- **Pruebas:** 533 unitarias, 17 de integración y 44 e2e en verde (con C1).
 
 ## En revisión
-- **Spec de inventario** (`docs/inventario-spec`): conteo ciego por zona con recuento, inventario inicial por conteo físico con costo por producto o SKU (costo estimado marcado si no se conoce), transferencias con recepción ciega y faltante «por resolver», cámara en Android y iPhone. Cambios al modelo en `docs/modelo-datos.md`, sección 7.
-- **Entrega A** (`feat/inventario-core`, apilada sobre la spec): `core/inventario` con funciones puras y 89 pruebas: `aplicarMovimiento` (costo promedio con 6 decimales sobre el promedio guardado, stock insuficiente), `resolverCostoIngreso`, `ordenDeBloqueo`, ajustes manuales y su aprobación, costos del inventario inicial, envío y recepción ciega de transferencias, y tomas (apertura, alcance, lecturas, cierre del conteo y recuento). Precisiones aprobadas: alcance cíclico por categoría o marca, sin recuento en la toma inicial, tope de 999 por lectura, costo 0 solo fuera del inventario inicial, recepción vacía rechazada, tránsito sale a su propio promedio.
-
-- **Entrega B** (`feat/inventario-tablas`, apilada sobre A): migraciones 0006 (tablas de kardex, existencia, ajustes, transferencias y tomas) y 0007 (kardex de solo inserción); servicio de kardex (`bloquearExistencias` con candado consultivo y `FOR UPDATE`, `registrarMovimientos`); crear, aprobar y rechazar ajustes con auditoría; `pnpm test:integracion` (11 pruebas: concurrencia, existencia = suma del kardex, triggers y CHECK); `pnpm db:seed:stock` (3 productos demo con stock en CEN, TDA1 y TDA2). ADR 0010 aceptada (2026-11-12).
+- **C1** (`feat/inventario-consultas`): menú «Stock» (por SKU y almacén; columnas solo de los almacenes con stock y el propio; la vendedora ve todas las tiendas, solo cantidades), «Kardex» (por SKU y almacén, con documento de origen y saldo anterior; costos solo con `costos.ver`) y «Valorización» (por almacén a una fecha, detalle por SKU con costo estimado marcado; solo admin y operaciones). Consultas en `core/inventario/consultas.ts`, `valorizar` pura (3 pruebas), 6 de integración y 3 e2e. Ayuda `cargarStockDePrueba` para e2e (se niega en producción).
 
 ## Siguiente paso
-1. Fusionar en orden: spec de inventario, entrega A y entrega B.
-2. **C1 del paso 5:** pantallas de stock por SKU, kardex y valorización.
+1. Fusionar C1.
+2. **C2 del paso 5:** pantallas de ajustes (merma, dañado, robo, otro), lista y aprobación por otra persona.
 3. **Fotos de producto:** redactar su sección en `docs/modulos/catalogo.md` (almacenamiento, miniaturas, borrar metadatos como el GPS, CSP) y aprobarla antes de programar. Es una entrega aparte del catálogo, no del inventario.
 4. **Calibrar con Andrés** la Xprinter XP-TT426B: fila de prueba desde Empresa con su rollo (50 × 38, 2 columnas; medir margen y separación), papel del driver de 110 × 38, que el lector lea el código y si caben más o menos de 22 caracteres por línea (`capacidadNombre` en `core`).
 

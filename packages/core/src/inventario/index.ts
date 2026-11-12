@@ -73,3 +73,31 @@ export {
   rechazarAjuste,
   type DatosAjusteManual,
 } from "./servicio-ajustes";
+export {
+  consultarStock,
+  esquemaFiltrosKardex,
+  esquemaFiltrosStock,
+  esquemaFiltrosValorizacion,
+  kardexDeSku,
+  listarAlmacenes,
+  valorizacionInventario,
+  type AlmacenVista,
+  type DocumentoOrigen,
+  type FilaStock,
+  type FilaValorizada,
+  type FiltrosKardex,
+  type FiltrosStock,
+  type FiltrosValorizacion,
+  type MovimientoVista,
+  type VistaKardex,
+  type VistaStock,
+  type VistaValorizacion,
+} from "./consultas";
+export {
+  valorizar,
+  type LineaValorizada,
+  type ResumenAlmacen,
+  type SaldoValorizable,
+  type Valorizacion,
+} from "./valorizacion";
+export { cargarStockDePrueba } from "./stock-de-prueba";
