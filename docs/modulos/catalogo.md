@@ -15,7 +15,8 @@ Tener el catálogo bien cargado desde el día 1: cada artículo que se vende es 
 - Lista base de precios, listas por cliente y escalas por volumen, con historial (los precios nunca se editan).
 - La función de `core` que elige el precio de una línea de venta.
 - Búsqueda por nombre, código o código de barras (la usará el POS).
-- Aritmética decimal para dinero (sección 9).
+- Carga masiva desde Excel (sección 7) e impresión de etiquetas (sección 8).
+- Aritmética decimal para dinero (sección 10).
 
 **No entra**
 - Fotos y catálogo web (Fase 2).
@@ -32,13 +33,14 @@ Tener el catálogo bien cargado desde el día 1: cada artículo que se vende es 
 - Se desactivan, no se borran. Una categoría con productos activos no se desactiva.
 
 ### Tallas y colores
-- **Tallas por grupo**, con orden propio para que se listen bien:
+- **Tallas por grupo**, con orden propio para que se listen bien. Referencia: la forma de tallar de las marcas deportivas en retail.
 
   | Grupo | Valores iniciales (seed) |
-  |---|---|
-  | Ropa | XS, S, M, L, XL, XXL |
+  | --- | --- |
+  | Ropa | XS, S, M, L, XL, XXL, 3XL |
   | Ropa niño | 4, 6, 8, 10, 12, 14, 16 |
-  | Calzado | 34 a 45 |
+  | Accesorios (rodilleras, tobilleras, taloneras) | S, M, L, XL |
+  | Calzado | 34 a 45, con medias tallas (34, 34.5, 35…) |
   | Pelota | 3, 4, 5 |
   | Guante de box | 8 oz, 10 oz, 12 oz, 14 oz, 16 oz |
   | Única | Única |
@@ -60,7 +62,12 @@ Tener el catálogo bien cargado desde el día 1: cada artículo que se vende es 
 ### Códigos de barras
 - Un SKU puede tener varios. Cada código es **único en toda la empresa**.
 - **EAN-13 de fábrica:** se escanea o se escribe; el ERP verifica el dígito de control.
-- **Código interno:** para lo que no trae EAN. El ERP lo genera como **EAN-13 de uso interno** (empieza con `2`, rango que GS1 reserva para uso dentro de la tienda), con un correlativo y su dígito de control. Así lo leen los mismos lectores y se imprime igual en etiqueta.
+- **Código interno:** para lo que no trae EAN. El ERP lo genera como **EAN-13 de circulación restringida**, la práctica estándar del retail:
+  - Formato: `29` + correlativo de 10 dígitos + dígito de control (por ejemplo `2900000000017`).
+  - Por qué EAN-13: lo leen los mismos lectores y lo imprime cualquier etiquetadora, igual que un código de fábrica.
+  - Por qué empieza con `2`: GS1 reserva los prefijos 20 a 29 para uso dentro de la propia empresa; nunca chocan con un código de fábrica.
+  - Por qué `29`: los prefijos 20 a 28 suelen usarlos las balanzas para productos por peso. Con `29` no hay choque si algún día se agrega una.
+  - Límite: sirve solo dentro de Aspire. Si en el futuro venden productos de marca propia a otras tiendas o marketplaces, necesitarán códigos oficiales de GS1 Perú (prefijo 775), que se obtienen con una membresía. Se cargan como un código más del SKU.
 - Uno es el principal (el que sale en la etiqueta).
 
 ## 4. Precios
@@ -87,10 +94,12 @@ Tener el catálogo bien cargado desde el día 1: cada artículo que se vende es 
 Entrada: SKU, cantidad de la línea, lista del cliente (si tiene) y fecha.
 1. Se toman los precios vigentes en esa fecha.
 2. En cada lista se elige la escala con la mayor cantidad mínima que no supere la cantidad.
-3. Si el cliente tiene lista y esa lista da un precio para el SKU y la cantidad, se usa ese; si no, el de la lista base. *(Ver pregunta 2.)*
+3. Si el cliente tiene lista y esa lista da un precio para el SKU y la cantidad, se cobra **el menor** entre ese y el de la lista base (con su escala). Así, tener precio especial nunca le sale más caro al cliente que a uno común que compra lo mismo. Si su lista no tiene precio para ese SKU, se usa la base.
 4. Si no hay precio en la lista base, el SKU no se puede vender y el POS lo avisa.
 
-Devuelve el precio unitario con IGV, de qué lista y escala salió (`base`, `escala`, `lista_cliente`) y el precio de lista base de cantidad 1, para guardar en la línea de venta.
+Devuelve el precio unitario con IGV, de dónde salió (`base`, `escala` o `lista_cliente`) y el precio de lista base de cantidad 1, para guardar en la línea de venta.
+
+Ejemplo: camiseta a S/ 59.90; desde 12 unidades, S/ 47 para todos. El Club Los Halcones tiene S/ 50. Si el club lleva 3 → S/ 50 (su lista). Si lleva 12 → S/ 47 (la escala general es menor).
 
 ## 5. Permisos (matriz aprobada en `acceso.md`)
 | Acción | Quién |
@@ -108,25 +117,44 @@ El contador no ve el catálogo ni los precios de lista.
 - El código de barras exacto va directo al SKU (es lo que hace el lector en caja).
 - Solo SKUs activos, salvo que se pidan también los inactivos.
 
-## 7. Carga inicial
-- Son 30 a 80 SKUs. Se cargan desde las pantallas; con la creación por tallas × colores, un modelo con 5 tallas y 3 colores son 15 SKUs en un formulario.
-- *(Ver pregunta 3 sobre importar desde Excel.)*
+## 7. Carga inicial y masiva
+Dos formas, con las mismas reglas:
+- **Desde las pantallas:** con la creación por tallas × colores, un modelo con 5 tallas y 3 colores son 15 SKUs en un formulario.
+- **Desde Excel:**
+  1. Se descarga una **plantilla** `.xlsx` con las columnas y una fila de ejemplo: código de producto, nombre, categoría, marca, talla, color, código de barras (vacío = se genera), precio base y escalas (cantidad y precio).
+  2. Se sube el archivo y el ERP muestra una **vista previa**: qué productos y SKUs se crean, cuáles ya existen y los errores por fila ("fila 14: la talla XXXL no existe en el grupo Ropa").
+  3. Solo con cero errores se confirma, y se carga **todo o nada** en una sola transacción. Cada producto creado queda en la auditoría.
+  - Es para altas: no modifica productos que ya existen ni cambia precios vigentes. Los cambios masivos de precio van por la pantalla de precios.
+  - Máximo 2 000 filas por archivo.
 
-## 8. Pantallas
+## 8. Etiquetas
+- Impresora: **Xprinter XP-TT426B** (térmica de 4"), con su driver de Windows.
+- El ERP arma la etiqueta como una página del tamaño exacto del rollo y se imprime desde el navegador. No hace falta instalar nada más en la caja.
+- **Tamaño configurable** (ancho y alto en mm, en Empresa). Por defecto 50 × 25 mm; se ajusta al probar con los rollos reales.
+- Contenido: nombre corto, talla, color, precio con IGV y código de barras principal (EAN-13).
+- Se imprimen desde la ficha del producto (uno o todos sus SKUs, con cantidad de copias) o desde una búsqueda.
+- Más adelante, desde una recepción de compra: una etiqueta por unidad recibida (paso 6).
+
+## 9. Pantallas
 1. **Productos:** lista con búsqueda y filtros (categoría, marca, activos), ficha con datos, SKUs, códigos de barras y precios.
 2. **Nuevo producto:** datos, tallas y colores (crea los SKUs), código de barras de cada SKU (escanear o generar) y precio base, todo en un flujo.
 3. **Precios:** por lista; edición de escalas por SKU; cambio masivo por porcentaje con vista previa.
 4. **Listas de precio:** crear, renombrar, desactivar.
 5. **Categorías, marcas, tallas y colores:** mantenimiento simple.
+6. **Importar desde Excel:** plantilla, subida, vista previa y confirmación.
+7. **Etiquetas:** elegir SKUs y copias, vista previa e imprimir.
 
-## 9. Dinero en el código
+## 10. Dinero en el código
 - **Librería: `decimal.js`** (nueva dependencia de `packages/core`).
   - Por qué: precisión exacta, redondeo configurable (se usa *half up*, el de SUNAT), objetos inmutables, tipos de TypeScript incluidos, lee directo el texto que devuelve PostgreSQL para `numeric`. Muy usada y estable.
   - Descartadas: **big.js** (más liviana, pero necesita un paquete aparte de tipos), **dinero.js** (pensada para montos en céntimos enteros; complica los costos de 6 decimales) y **decimal.js-light** (sin cambios desde 2022).
+- **Otras dependencias nuevas**, con su alternativa descartada:
+  - `read-excel-file` y `write-excel-file` (ERP, servidor): leer el Excel subido y generar la plantilla. Livianas y mantenidas. Descartadas: `exceljs` (sin versión nueva desde 2023 y con 9 dependencias) y CSV (Excel en español guarda con `;` y suele romper las tildes).
+  - `bwip-js` (ERP, servidor): dibuja el código de barras como SVG, sin dependencias y con tipos. Descartada: `jsbarcode` (sin tipos incluidos y pensada para el navegador).
 - Se envuelve en un módulo `core/dinero` (`Monto`, `sumar`, `multiplicar`, `redondear`, `aTexto`), con pruebas. El resto del código no usa `decimal.js` directo ni `number` para dinero.
 - Entre la base y el código el dinero viaja como texto (`"59.90"`), nunca como `number`. Una regla de lint prohíbe `parseFloat` y `Number()` sobre campos de dinero.
 
-## 10. Pruebas
+## 11. Pruebas
 **Unitarias (TDD, se aprueban antes del código):**
 - Selección de precio con escalas 1, 6 y 12 en el límite: 5, 6, 11 y 12 unidades.
 - Lista de cliente con precio para el SKU, sin precio para el SKU, y con precio pero solo desde cierta cantidad.
@@ -135,15 +163,22 @@ El contador no ve el catálogo ni los precios de lista.
 - Dígito de control EAN-13 (válidos e inválidos) y generación del código interno.
 - Código de SKU automático con y sin talla o color.
 - `core/dinero`: sumas que con `float` darían error (0.1 + 0.2), redondeo *half up* en .xx5 y conversión texto ↔ monto.
+- Precio del cliente frente a la escala: gana el menor (3 y 12 unidades del ejemplo de la sección 4).
+- Lectura del Excel: fila válida, talla inexistente, código de barras repetido dentro del archivo y contra la base, precio con coma decimal.
 
 **Extremo a extremo:**
 - Crear un producto con 3 tallas × 2 colores, generar sus códigos y poner precio con escalas.
 - Cambiar un precio y ver el historial.
 - Una vendedora ve precios pero no puede editarlos ni por URL.
+- Importar un Excel con un error (no carga nada) y luego corregido (carga todo).
 
-## 11. Preguntas para la revisión
-1. **Tallas iniciales:** ¿la tabla de la sección 3 cubre lo que venden? ¿Falta algún grupo (por ejemplo tallas de rodilleras o tobilleras: S/M/L)?
-2. **Lista del cliente vs. escala:** si un club tiene precio especial de S/ 50, pero por cantidad la escala de la lista base ya da S/ 47, ¿cuál se cobra? Propuesta: **el menor de los dos**, para que tener lista especial nunca le salga más caro al cliente.
-3. **Carga inicial:** ¿cargar los 30 a 80 SKUs a mano desde las pantallas es suficiente, o quieres importar desde un Excel que ya tengas?
-4. **Etiquetas:** ¿qué impresora de etiquetas tienen (marca y modelo) y de qué tamaño son las etiquetas? Con eso se define si la impresión entra en este paso o en uno aparte.
-5. **Código interno:** ¿apruebas generar los códigos internos como EAN-13 que empiezan con `2`?
+## 12. Revisión
+
+Respuestas de Andrés (2026-11-12):
+1. Tallas: las de referencia retail, con 3XL, accesorios en S/M/L/XL y calzado con medias tallas: **aplicado** (sección 3).
+2. Lista del cliente frente a la escala: **se cobra el menor** (sección 4).
+3. Carga: **desde las pantallas y masiva por Excel** (sección 7).
+4. Etiquetas: Xprinter XP-TT426B; el tamaño del rollo se confirma al probar, por eso es configurable (sección 8).
+5. Código interno: EAN-13 de circulación restringida con prefijo `29`, según la práctica del retail (sección 3).
+
+Pendiente: aprobar la spec completa.
