@@ -1,22 +1,22 @@
-import { obtenerEmpresa, obtenerTamanoEtiqueta, puedeEnAlgunLocal } from "@aspire/core";
+import { anchoFila, obtenerEmpresa, obtenerFormatoEtiqueta, puedeEnAlgunLocal } from "@aspire/core";
 import { variantesBoton } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Campo, Tarjeta } from "@/componentes/campos";
+import { Campo, Selector, Tarjeta } from "@/componentes/campos";
 import { FormularioAccion } from "@/componentes/formulario-accion";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
-import { accionGuardarEmpresa, accionGuardarTamanoEtiqueta } from "../acciones";
+import { accionGuardarEmpresa, accionGuardarFormatoEtiqueta } from "../acciones";
 
 export const metadata: Metadata = { title: "Empresa" };
 
 export default async function PaginaEmpresa() {
   const { actor } = await requerirSesion();
   if (!puedeEnAlgunLocal(actor, "maestros.gestionar")) return <SinPermiso />;
-  const [empresa, tamano] = await Promise.all([
+  const [empresa, formato] = await Promise.all([
     obtenerEmpresa(actor),
-    obtenerTamanoEtiqueta(actor),
+    obtenerFormatoEtiqueta(actor),
   ]);
 
   return (
@@ -69,35 +69,68 @@ export default async function PaginaEmpresa() {
       <Tarjeta titulo="Etiquetas de precio">
         <div className="max-w-xl space-y-5">
           <p className="text-sm text-muted-foreground">
-            Tamaño de cada etiqueta del rollo de la Xprinter, en milímetros. Imprime una de prueba
-            después de cambiarlo: el marco debe calzar justo con la etiqueta.
+            Formato del rollo de la Xprinter, en milímetros. Si el rollo trae etiquetas una al lado
+            de la otra, indica cuántas columnas son, el margen izquierdo (del borde del papel a la
+            primera etiqueta) y la separación entre ellas. Imprime una fila de prueba después de
+            cambiarlo: cada marco debe calzar justo con su etiqueta.
           </p>
           {empresa ? (
             <FormularioAccion
-              accion={accionGuardarTamanoEtiqueta}
-              boton="Guardar tamaño"
+              accion={accionGuardarFormatoEtiqueta}
+              boton="Guardar formato"
               className="grid gap-4"
             >
-              <div className="grid max-w-xs grid-cols-2 gap-4">
-                <Campo id="anchoMm" etiqueta="Ancho (mm)" ayuda="De 20 a 110.">
+              <div className="grid max-w-md grid-cols-2 gap-4 sm:grid-cols-3">
+                <Campo id="anchoMm" etiqueta="Ancho (mm)" ayuda="De cada etiqueta.">
                   <Input
                     id="anchoMm"
                     name="anchoMm"
                     inputMode="numeric"
                     maxLength={3}
-                    defaultValue={tamano.anchoMm}
+                    defaultValue={formato.anchoMm}
                   />
                 </Campo>
-                <Campo id="altoMm" etiqueta="Alto (mm)" ayuda="De 10 a 150.">
+                <Campo id="altoMm" etiqueta="Alto (mm)" ayuda="De cada etiqueta.">
                   <Input
                     id="altoMm"
                     name="altoMm"
                     inputMode="numeric"
                     maxLength={3}
-                    defaultValue={tamano.altoMm}
+                    defaultValue={formato.altoMm}
+                  />
+                </Campo>
+                <Campo id="columnas" etiqueta="Columnas">
+                  <Selector id="columnas" name="columnas" defaultValue={formato.columnas}>
+                    {[1, 2, 3, 4].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </Selector>
+                </Campo>
+                <Campo id="margenMm" etiqueta="Margen (mm)" ayuda="Del borde a la 1.ª etiqueta.">
+                  <Input
+                    id="margenMm"
+                    name="margenMm"
+                    inputMode="decimal"
+                    maxLength={4}
+                    defaultValue={formato.margenMm}
+                  />
+                </Campo>
+                <Campo id="separacionMm" etiqueta="Separación (mm)" ayuda="Entre columnas.">
+                  <Input
+                    id="separacionMm"
+                    name="separacionMm"
+                    inputMode="decimal"
+                    maxLength={4}
+                    defaultValue={formato.separacionMm}
                   />
                 </Campo>
               </div>
+              <p className="text-sm" data-testid="ancho-fila">
+                Ancho de la fila: <strong>{anchoFila(formato)} mm</strong> (debe ser igual al ancho
+                del papel de soporte del rollo).
+              </p>
             </FormularioAccion>
           ) : (
             <p className="text-sm">Guarda primero los datos de la empresa.</p>
@@ -107,7 +140,7 @@ export default async function PaginaEmpresa() {
             target="_blank"
             className={variantesBoton({ variant: "outline" })}
           >
-            Imprimir etiqueta de prueba ({tamano.anchoMm} × {tamano.altoMm} mm)
+            Imprimir fila de prueba ({anchoFila(formato)} × {formato.altoMm} mm)
           </Link>
         </div>
       </Tarjeta>

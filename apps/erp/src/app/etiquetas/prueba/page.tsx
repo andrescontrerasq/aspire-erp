@@ -1,15 +1,16 @@
-import { armarEtiquetas, obtenerTamanoEtiqueta, puedeEnAlgunLocal } from "@aspire/core";
+import { anchoFila, armarEtiquetas, obtenerFormatoEtiqueta, puedeEnAlgunLocal } from "@aspire/core";
 import type { Metadata } from "next";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { BotonImprimir } from "../boton-imprimir";
 import { HojaEtiquetas } from "../hoja";
 
-export const metadata: Metadata = { title: "Etiqueta de prueba" };
+export const metadata: Metadata = { title: "Fila de prueba" };
 
 /**
- * Una etiqueta de ejemplo con un marco 0.6 mm hacia adentro del borde: si el marco sale
- * cortado o corrido, el tamaño en Empresa o la configuración del driver no calzan con el rollo.
+ * Una fila completa del rollo con una etiqueta de ejemplo en cada columna, cada una con un
+ * marco 0.6 mm hacia adentro del borde: si un marco sale cortado o corrido, el formato en
+ * Empresa (ancho, margen, separación) o el papel del driver no calzan con el rollo.
  */
 export default async function PaginaEtiquetaPrueba() {
   const { actor } = await requerirSesion();
@@ -23,14 +24,14 @@ export default async function PaginaEtiquetaPrueba() {
       </main>
     );
   }
-  const tamano = await obtenerTamanoEtiqueta(actor);
+  const formato = await obtenerFormatoEtiqueta(actor);
   const { etiquetas } = armarEtiquetas(
-    [{ skuId: "prueba", copias: 1 }],
+    [{ skuId: "prueba", copias: formato.columnas }],
     [
       {
         id: "prueba",
         codigoSku: "PRUEBA",
-        nombre: `Prueba ${String(tamano.anchoMm)} × ${String(tamano.altoMm)} mm Camiseta Pro Temporada 2026`,
+        nombre: `Prueba ${String(formato.anchoMm)} × ${String(formato.altoMm)} mm Camiseta Pro Temporada 2026`,
         talla: "M",
         color: "Azul",
         activo: true,
@@ -38,7 +39,7 @@ export default async function PaginaEtiquetaPrueba() {
         codigoPrincipal: { codigo: "2900000000018", tipo: "interno" },
       },
     ],
-    tamano,
+    formato,
   );
 
   return (
@@ -46,17 +47,19 @@ export default async function PaginaEtiquetaPrueba() {
       <div className="no-imprimir space-y-3 border-b bg-card p-6">
         <div className="flex flex-wrap items-center gap-4">
           <h1 className="font-display text-xl font-bold text-aspire-azul">
-            Etiqueta de prueba de {tamano.anchoMm} × {tamano.altoMm} mm
+            Fila de prueba: {formato.columnas} × {formato.anchoMm} × {formato.altoMm} mm (
+            {anchoFila(formato)} mm de ancho)
           </h1>
           <BotonImprimir texto="Imprimir prueba" />
         </div>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          El marco debe verse completo y parejo dentro de la etiqueta. Si sale cortado, revisa el
-          tamaño en Empresa y, en el driver de la Xprinter, el tamaño de papel. El nombre muestra
-          cuánto texto cabe por línea.
+          Cada marco debe verse completo y parejo dentro de su etiqueta. Si todos salen corridos
+          hacia un lado, ajusta el margen izquierdo; si solo el de la derecha, la separación entre
+          columnas. En el driver, el papel debe medir lo mismo que la fila. El nombre muestra cuánto
+          texto cabe por línea.
         </p>
       </div>
-      <HojaEtiquetas etiquetas={etiquetas} tamano={tamano} marco />
+      <HojaEtiquetas etiquetas={etiquetas} formato={formato} marco />
     </main>
   );
 }

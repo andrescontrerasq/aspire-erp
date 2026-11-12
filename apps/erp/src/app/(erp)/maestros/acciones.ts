@@ -10,7 +10,7 @@ import {
   crearSerie,
   editarLocal,
   guardarEmpresa,
-  guardarTamanoEtiqueta,
+  guardarFormatoEtiqueta,
 } from "@aspire/core";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -56,14 +56,32 @@ function mm(f: FormData, campo: string): number {
   return valor !== null && /^\d+$/.test(valor) ? Number(valor) : Number.NaN;
 }
 
-export async function accionGuardarTamanoEtiqueta(
+/** Milímetros con decimal, con punto o coma ("3,5"). Vacío = 0 (sin margen o separación). */
+function mmDecimal(f: FormData, campo: string): number {
+  const valor = texto(f, campo);
+  if (valor === null) return 0;
+  return /^\d+([.,]\d+)?$/.test(valor) ? Number(valor.replace(",", ".")) : Number.NaN;
+}
+
+export async function accionGuardarFormatoEtiqueta(
   _previo: ResultadoAccion,
   f: FormData,
 ): Promise<ResultadoAccion> {
   const { actor, ip } = await contexto();
   const resultado = await ejecutar(
-    () => guardarTamanoEtiqueta(actor, { anchoMm: mm(f, "anchoMm"), altoMm: mm(f, "altoMm") }, ip),
-    "Tamaño de la etiqueta guardado.",
+    () =>
+      guardarFormatoEtiqueta(
+        actor,
+        {
+          anchoMm: mm(f, "anchoMm"),
+          altoMm: mm(f, "altoMm"),
+          columnas: mm(f, "columnas"),
+          margenMm: mmDecimal(f, "margenMm"),
+          separacionMm: mmDecimal(f, "separacionMm"),
+        },
+        ip,
+      ),
+    "Formato de las etiquetas guardado.",
   );
   revalidatePath("/maestros/empresa");
   return resultado;

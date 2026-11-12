@@ -26,7 +26,8 @@ test("desde la ficha: copias por SKU, nombre, talla, color, precio y código", a
   await expect(page.getByTestId("total-etiquetas")).toHaveText("4 etiquetas");
 
   await abrirVistaPrevia(page);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("4 etiquetas de");
+  // El número de filas depende del formato del rollo (otra prueba lo cambia en paralelo).
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("4 etiquetas en");
   await expect(page.getByTestId(`etiqueta-${codigo}-S-NEG`)).toHaveCount(3);
   const etiqueta = page.getByTestId(`etiqueta-${codigo}-M-NEG`);
   await expect(etiqueta).toContainText(`Camiseta ${codigo}`);
@@ -65,36 +66,91 @@ test("escanear el código de barras agrega el SKU a la lista", async ({ page }) 
   await expect(page.getByLabel("Nombre, código o código de barras")).toHaveValue("");
 });
 
-test("el admin cambia el tamaño del rollo y la etiqueta de prueba lo usa", async ({ page }) => {
-  await ingresarComo(page, "admin");
+/** Llena el formato del rollo en Empresa y lo guarda. */
+async function guardarFormato(
+  page: Page,
+  f: { ancho: string; alto: string; columnas: string; margen: string; separacion: string },
+) {
   await page.goto("/maestros/empresa");
-  const ancho = page.getByLabel("Ancho (mm)");
-  const alto = page.getByLabel("Alto (mm)");
-  const guardar = page.getByRole("button", { name: "Guardar tamaño" });
+  await page.getByLabel("Ancho (mm)").fill(f.ancho);
+  await page.getByLabel("Alto (mm)").fill(f.alto);
+  await page.getByLabel("Columnas").selectOption(f.columnas);
+  await page.getByLabel("Margen (mm)").fill(f.margen);
+  await page.getByLabel("Separación (mm)").fill(f.separacion);
+  await page.getByRole("button", { name: "Guardar formato" }).click();
+}
 
-  await ancho.fill("19");
-  await guardar.click();
+test("rollo de dos columnas: formato en Empresa, fila de prueba e impresión por filas", async ({
+  page,
+}) => {
+  await ingresarComo(page, "admin");
+
+  await guardarFormato(page, {
+    ancho: "19",
+    alto: "38",
+    columnas: "2",
+    margen: "3",
+    separacion: "4",
+  });
   await expect(page.getByTestId("mensaje-error")).toHaveText(
     "El ancho de la etiqueta va de 20 a 110 mm.",
   );
+  await guardarFormato(page, {
+    ancho: "55",
+    alto: "38",
+    columnas: "2",
+    margen: "3",
+    separacion: "4",
+  });
+  await expect(page.getByTestId("mensaje-error")).toHaveText(
+    "La fila mide 120 mm y la impresora acepta hasta 118 mm: revisa el ancho, las columnas, el margen y la separación.",
+  );
 
   try {
-    await ancho.fill("60");
-    await alto.fill("30");
-    await guardar.click();
-    await expect(page.getByTestId("mensaje-ok")).toHaveText("Tamaño de la etiqueta guardado.");
+    // El rollo de Aspire: 3 + 50 + 4 + 50 + 3 = 110 mm. La coma decimal también vale.
+    await guardarFormato(page, {
+      ancho: "50",
+      alto: "38",
+      columnas: "2",
+      margen: "3,0",
+      separacion: "4",
+    });
+    await expect(page.getByTestId("mensaje-ok")).toHaveText("Formato de las etiquetas guardado.");
+    await page.reload();
+    await expect(page.getByTestId("ancho-fila")).toContainText("110 mm");
+
     await page.goto("/etiquetas/prueba");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Etiqueta de prueba de 60 × 30 mm",
+      "Fila de prueba: 2 × 50 × 38 mm (110 mm de ancho)",
     );
-    await expect(page.locator(".etiqueta.marco")).toHaveCount(1);
+    await expect(page.getByTestId("fila-rollo")).toHaveCount(1);
+    await expect(page.locator(".etiqueta.marco")).toHaveCount(2);
+
+    // 3 etiquetas en 2 columnas: 2 filas y la última con un hueco.
+    const codigo = await crearProducto(page, {
+      tallas: ["S", "M", "L"],
+      colores: ["Blanco"],
+      precio: "29.90",
+    });
+    await page.getByRole("link", { name: "Imprimir etiquetas" }).click();
+    await expect(page.locator('[data-testid^="fila-etiqueta-"]')).toHaveCount(3);
+    await abrirVistaPrevia(page);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "3 etiquetas en 2 filas de 110 × 38 mm",
+    );
+    await expect(page.getByTestId("fila-rollo")).toHaveCount(2);
+    await expect(page.getByTestId("fila-rollo").nth(1).locator(".etiqueta.vacia")).toHaveCount(1);
+    await expect(page.getByTestId(`etiqueta-${codigo}-L-BLA`)).toHaveCount(1);
   } finally {
-    // Las demás pruebas imprimen con el tamaño por defecto.
-    await page.goto("/maestros/empresa");
-    await page.getByLabel("Ancho (mm)").fill("50");
-    await page.getByLabel("Alto (mm)").fill("25");
-    await page.getByRole("button", { name: "Guardar tamaño" }).click();
-    await expect(page.getByTestId("mensaje-ok")).toHaveText("Tamaño de la etiqueta guardado.");
+    // Las demás pruebas imprimen con el formato por defecto.
+    await guardarFormato(page, {
+      ancho: "50",
+      alto: "25",
+      columnas: "1",
+      margen: "0",
+      separacion: "0",
+    });
+    await expect(page.getByTestId("mensaje-ok")).toHaveText("Formato de las etiquetas guardado.");
   }
 });
 

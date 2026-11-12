@@ -1,22 +1,29 @@
-import type { Etiqueta, TamanoEtiqueta } from "@aspire/core";
+import { anchoFila, distribuirEnFilas, type Etiqueta, type FormatoEtiqueta } from "@aspire/core";
 import { headers } from "next/headers";
 import { svgCodigoBarras } from "@/servidor/codigo-barras";
 
 /**
- * Estilos de impresión: una página por etiqueta, del tamaño exacto del rollo y sin márgenes.
- * El tamaño viene de Empresa, por eso va en un <style> con el nonce de la CSP.
+ * Estilos de impresión: una página por **fila del rollo**, de su tamaño exacto y sin márgenes
+ * de página; dentro, las etiquetas van en columnas con el margen y la separación de Empresa.
+ * El formato viene de la base, por eso va en un <style> con el nonce de la CSP.
  */
-function estilos({ anchoMm, altoMm }: TamanoEtiqueta): string {
-  const dosLineas = altoMm >= 25;
+function estilos(f: FormatoEtiqueta): string {
+  const mm = (x: number) => `${String(x)}mm`;
+  const dosLineas = f.altoMm >= 25;
   return `
-@page { size: ${String(anchoMm)}mm ${String(altoMm)}mm; margin: 0; }
+@page { size: ${mm(anchoFila(f))} ${mm(f.altoMm)}; margin: 0; }
+.fila-rollo {
+  width: ${mm(anchoFila(f))}; height: ${mm(f.altoMm)}; box-sizing: border-box;
+  padding-left: ${mm(f.margenMm)}; display: flex; gap: ${mm(f.separacionMm)};
+  break-after: page; page-break-after: always; overflow: hidden;
+}
+.fila-rollo:last-child { break-after: auto; page-break-after: auto; }
 .etiqueta {
-  width: ${String(anchoMm)}mm; height: ${String(altoMm)}mm; box-sizing: border-box;
+  width: ${mm(f.anchoMm)}; height: ${mm(f.altoMm)}; flex: none; box-sizing: border-box;
   padding: 1.2mm 1.6mm; overflow: hidden; display: flex; flex-direction: column;
   background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; line-height: 1.1;
-  break-after: page; page-break-after: always;
 }
-.etiqueta:last-child { break-after: auto; page-break-after: auto; }
+.etiqueta.vacia { visibility: hidden; }
 .etiqueta .nombre { font-size: 7pt; font-weight: 700; }
 .etiqueta .fila { display: flex; justify-content: space-between; align-items: baseline; gap: 1mm; }
 .etiqueta .detalle { font-size: 7pt; white-space: nowrap; overflow: hidden; }
@@ -25,7 +32,8 @@ function estilos({ anchoMm, altoMm }: TamanoEtiqueta): string {
 .etiqueta .codigo svg { width: 100%; height: 100%; }
 .etiqueta.marco { outline: 0.3mm solid #000; outline-offset: -0.6mm; }
 @media screen {
-  .hoja { display: flex; flex-wrap: wrap; gap: 4mm; padding: 6mm; }
+  .hoja { display: flex; flex-direction: column; gap: 4mm; padding: 6mm; }
+  .fila-rollo { background: #e5e7eb; }
   .etiqueta { box-shadow: 0 0 0 1px #9ca3af; }
 }
 @media print {
@@ -36,13 +44,34 @@ function estilos({ anchoMm, altoMm }: TamanoEtiqueta): string {
 `;
 }
 
+function VistaEtiqueta({ e, svg, marco }: { e: Etiqueta; svg: string; marco: boolean }) {
+  return (
+    <div className={marco ? "etiqueta marco" : "etiqueta"} data-testid={`etiqueta-${e.codigoSku}`}>
+      {e.nombre.map((linea, j) => (
+        <div key={j} className="nombre">
+          {linea}
+        </div>
+      ))}
+      <div className="fila">
+        <span className="detalle">{e.detalle}</span>
+        <span className="precio">{e.precio}</span>
+      </div>
+      <div
+        className="codigo"
+        // SVG generado en el servidor por bwip-js a partir del código de la base.
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+    </div>
+  );
+}
+
 export async function HojaEtiquetas({
   etiquetas,
-  tamano,
+  formato,
   marco = false,
 }: {
   etiquetas: Etiqueta[];
-  tamano: TamanoEtiqueta;
+  formato: FormatoEtiqueta;
   marco?: boolean;
 }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
@@ -53,31 +82,21 @@ export async function HojaEtiquetas({
       svgs.set(e.codigoBarras, svgCodigoBarras(e.codigoBarras, e.simbologia));
     }
   }
+  const filas = distribuirEnFilas(etiquetas, formato.columnas);
 
   return (
     <>
-      <style nonce={nonce}>{estilos(tamano)}</style>
+      <style nonce={nonce}>{estilos(formato)}</style>
       <div className="hoja">
-        {etiquetas.map((e, i) => (
-          <div
-            key={`${e.skuId}-${String(i)}`}
-            className={marco ? "etiqueta marco" : "etiqueta"}
-            data-testid={`etiqueta-${e.codigoSku}`}
-          >
-            {e.nombre.map((linea, j) => (
-              <div key={j} className="nombre">
-                {linea}
-              </div>
-            ))}
-            <div className="fila">
-              <span className="detalle">{e.detalle}</span>
-              <span className="precio">{e.precio}</span>
-            </div>
-            <div
-              className="codigo"
-              // SVG generado en el servidor por bwip-js a partir del código de la base.
-              dangerouslySetInnerHTML={{ __html: svgs.get(e.codigoBarras) ?? "" }}
-            />
+        {filas.map((fila, i) => (
+          <div key={i} className="fila-rollo" data-testid="fila-rollo">
+            {fila.map((e, j) =>
+              e ? (
+                <VistaEtiqueta key={j} e={e} svg={svgs.get(e.codigoBarras) ?? ""} marco={marco} />
+              ) : (
+                <div key={j} className="etiqueta vacia" aria-hidden />
+              ),
+            )}
           </div>
         ))}
       </div>

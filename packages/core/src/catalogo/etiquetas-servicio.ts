@@ -18,14 +18,20 @@ import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import {
   armarEtiquetas,
-  esquemaTamanoEtiqueta,
+  esquemaFormatoEtiqueta,
   MAX_ETIQUETAS_POR_IMPRESION,
+  type FormatoEtiqueta,
   type ResultadoEtiquetas,
   type SkuParaEtiqueta,
-  type TamanoEtiqueta,
 } from "./etiquetas";
 
-const TAMANO_POR_DEFECTO: TamanoEtiqueta = { anchoMm: 50, altoMm: 25 };
+const FORMATO_POR_DEFECTO: FormatoEtiqueta = {
+  anchoMm: 50,
+  altoMm: 25,
+  columnas: 1,
+  margenMm: 0,
+  separacionMm: 0,
+};
 
 const esquemaPedido = z
   .array(z.object({ skuId: z.uuid("Uno de los SKUs pedidos no es válido."), copias: z.number() }))
@@ -44,49 +50,69 @@ function autorizarImpresion(actor: Actor): void {
 
 type Lector = Pick<ReturnType<typeof obtenerDb>, "select">;
 
-async function leerTamano(db: Lector): Promise<TamanoEtiqueta> {
-  const [fila] = await db
-    .select({ anchoMm: empresa.etiquetaAnchoMm, altoMm: empresa.etiquetaAltoMm })
-    .from(empresa);
-  return fila ?? TAMANO_POR_DEFECTO;
+const columnasFormato = {
+  anchoMm: empresa.etiquetaAnchoMm,
+  altoMm: empresa.etiquetaAltoMm,
+  columnas: empresa.etiquetaColumnas,
+  margenMm: empresa.etiquetaMargenMm,
+  separacionMm: empresa.etiquetaSeparacionMm,
+};
+
+async function leerFormato(db: Lector): Promise<FormatoEtiqueta> {
+  const [fila] = await db.select(columnasFormato).from(empresa);
+  return fila ?? FORMATO_POR_DEFECTO;
 }
 
-/** Tamaño del rollo configurado en Empresa (50 × 25 mm si aún no hay empresa). */
-export async function obtenerTamanoEtiqueta(actor: Actor): Promise<TamanoEtiqueta> {
+/** Formato del rollo configurado en Empresa (50 × 25 mm, 1 columna si aún no hay empresa). */
+export async function obtenerFormatoEtiqueta(actor: Actor): Promise<FormatoEtiqueta> {
   if (!puedeEnAlgunLocal(actor, "maestros.gestionar")) autorizarImpresion(actor);
-  return leerTamano(obtenerDb());
+  return leerFormato(obtenerDb());
 }
 
-/** Cambia el tamaño del rollo. Solo el admin (maestros); queda en la auditoría. */
-export async function guardarTamanoEtiqueta(
+/** Cambia el formato del rollo. Solo el admin (maestros); queda en la auditoría. */
+export async function guardarFormatoEtiqueta(
   actor: Actor,
-  entrada: TamanoEtiqueta,
+  entrada: FormatoEtiqueta,
   ip: string | null,
 ): Promise<void> {
   autorizar(actor, "maestros.gestionar");
-  const datos = esquemaTamanoEtiqueta.parse(entrada);
+  const datos = esquemaFormatoEtiqueta.parse(entrada);
   await obtenerDb().transaction(async (tx) => {
     const [antes] = await tx
-      .select({ id: empresa.id, anchoMm: empresa.etiquetaAnchoMm, altoMm: empresa.etiquetaAltoMm })
+      .select({ id: empresa.id, ...columnasFormato })
       .from(empresa)
       .for("update");
     if (!antes) {
       throw new ErrorDeNegocio(
         "EMPRESA_REQUERIDA",
-        "Primero guarda los datos de la empresa; luego, el tamaño de la etiqueta.",
+        "Primero guarda los datos de la empresa; luego, el formato de las etiquetas.",
       );
     }
     await tx
       .update(empresa)
-      .set({ etiquetaAnchoMm: datos.anchoMm, etiquetaAltoMm: datos.altoMm })
+      .set({
+        etiquetaAnchoMm: datos.anchoMm,
+        etiquetaAltoMm: datos.altoMm,
+        etiquetaColumnas: datos.columnas,
+        etiquetaMargenMm: datos.margenMm,
+        etiquetaSeparacionMm: datos.separacionMm,
+      })
       .where(eq(empresa.id, antes.id));
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",
       entidad: "empresa",
       entidadId: antes.id,
-      antes: { etiquetaAnchoMm: antes.anchoMm, etiquetaAltoMm: antes.altoMm },
-      despues: { etiquetaAnchoMm: datos.anchoMm, etiquetaAltoMm: datos.altoMm },
+      antes: {
+        etiqueta: {
+          anchoMm: antes.anchoMm,
+          altoMm: antes.altoMm,
+          columnas: antes.columnas,
+          margenMm: antes.margenMm,
+          separacionMm: antes.separacionMm,
+        },
+      },
+      despues: { etiqueta: datos },
       ip,
     });
   });
@@ -96,11 +122,11 @@ export async function guardarTamanoEtiqueta(
 export async function prepararEtiquetas(
   actor: Actor,
   entrada: unknown,
-): Promise<ResultadoEtiquetas & { tamano: TamanoEtiqueta }> {
+): Promise<ResultadoEtiquetas & { formato: FormatoEtiqueta }> {
   autorizarImpresion(actor);
   const pedido = esquemaPedido.parse(entrada);
   const db = obtenerDb();
-  const tamano = await leerTamano(db);
+  const formato = await leerFormato(db);
   const ids = [...new Set(pedido.map((p) => p.skuId))];
 
   const filas = ids.length
@@ -154,5 +180,5 @@ export async function prepararEtiquetas(
     codigoPrincipal: codigoDe.get(f.id) ?? null,
   }));
 
-  return { ...armarEtiquetas(pedido, skus, tamano), tamano };
+  return { ...armarEtiquetas(pedido, skus, formato), formato };
 }
