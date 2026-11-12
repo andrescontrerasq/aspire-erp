@@ -8,27 +8,26 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 4 (catálogo, `docs/modulos/catalogo.md`): entregas A, B, C1 y C2 en `main`; D1 (reglas del Excel en `core`) y D2 (pantalla del Excel) en revisión. Falta E (etiquetas).
+Paso 4 (catálogo, `docs/modulos/catalogo.md`): entregas A a D2 en `main`. Falta E (etiquetas) para cerrar el paso.
 
 ## Hecho (todo en `main`)
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo.
 - **Paso 2:** `docs/modelo-datos.md` aprobado.
 - **Paso 3 — acceso** (`docs/modulos/acceso.md`): permisos en `core`, login con Better Auth sin rutas HTTP, bloqueo por usuario y límite por IP (20 fallos), sesión con inactividad, CSP con nonce, usuarios, Mi cuenta con PIN, empresa, locales, cajas, series SUNAT y auditoría.
-- **Paso 4 — catálogo, A a C2:** `core/dinero` (`decimal.js`), elección de precio con escalas y lista del cliente (gana el menor), EAN-13 y código interno `29…`; tablas con precio inmutable (migraciones 0002–0004); productos por tallas × colores, códigos de barras, búsqueda, categorías, marcas, tallas y colores; precios por SKU con historial, listas especiales y cambio masivo.
+- **Paso 4 — catálogo, A a D2:** `core/dinero` (`decimal.js`), elección de precio con escalas y lista del cliente (gana el menor), EAN-13 y código interno `29…`; tablas con precio inmutable (migraciones 0002–0004); productos por tallas × colores, códigos de barras, búsqueda, categorías, marcas, tallas y colores; precios por SKU con historial, listas especiales y cambio masivo; carga masiva por Excel (plantilla con hoja de ayuda, vista previa con errores por fila, todo o nada; lo existente se omite y los colores nuevos se agregan).
 - **Documentación:** decisiones técnicas en `docs/adr/` (0001–0009) y convenciones de trabajo en `CLAUDE.md`.
-- **Pruebas:** 396 unitarias y 36 e2e en verde (con D1 y D2).
+- **Pruebas:** 396 unitarias y 36 e2e en verde.
 
 ## En revisión
-- **D1** (PR 17, `feat/catalogo-importar-excel-core`): lectura de la hoja y vista previa como funciones puras, servicio que vuelve a validar y carga todo o nada, y cambios de la spec del 2026-11-11.
-- **D2** (apilado sobre D1, `feat/catalogo-importar-excel-pantalla`): `/catalogo/productos/importar` con plantilla (hoja «Productos» vacía + hoja «Ayuda» con ejemplo y valores válidos), subida, vista previa y confirmación; `read-excel-file` y `write-excel-file`; 4 e2e nuevos.
+Nada.
 
 ## Siguiente paso
-1. Fusionar D1 y luego D2, en orden.
-2. **Entrega E:** etiquetas para la Xprinter XP-TT426B (`bwip-js`); probar con Andrés y sus rollos reales para fijar el tamaño.
-3. Luego, paso 5 del roadmap: inventario y kardex (spec primero).
+1. **Entrega E:** etiquetas para la Xprinter XP-TT426B (`bwip-js`); probar con Andrés y sus rollos reales para fijar el tamaño.
+2. Luego, paso 5 del roadmap: inventario y kardex (spec primero).
 
 ## Pendientes que no se olvidan
-- Recuento de inventario: va en el paso 5 como toma de inventario con ajuste por kardex (quizá con carga por lector o Excel); no por la importación del catálogo.
+- Recuento de inventario (paso 5): toma de inventario con conteo ciego por zona, escaneando con lector o celular, recuento de diferencias y ajuste aprobado por kardex; también conteos cíclicos. No va por la importación del catálogo.
+- Fotos de producto: en la spec del paso 5 se decide si entra una versión mínima (por producto y color, miniatura en búsqueda, conteo, ficha y POS). El catálogo web sigue en Fase 2. Hoy la spec del catálogo las deja fuera de la V1.
 - Login: ignora `?desde=` y siempre manda al inicio.
 - Tienda activa (selector) y verificación del PIN con bloqueo: con el POS (paso 7).
 - Asignar una lista de precios a un cliente: con el módulo de clientes.
