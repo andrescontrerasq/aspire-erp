@@ -11,7 +11,7 @@ Lee solo lo que la tarea necesite:
 - `docs/roadmap.md` — fases y alcance.
 - `docs/modelo-datos.md` — tablas y relaciones.
 - `docs/modulos/<modulo>.md` — especificación de cada módulo. Si no existe, se escribe y se aprueba ANTES de programar el módulo.
-- `docs/adr/` — decisiones de arquitectura.
+- `docs/adr/` — decisiones de arquitectura (índice en `docs/adr/README.md`). Léelas antes de tocar autenticación, permisos, dinero, la base o la CSP.
 - `docs/marca/marca.md` — colores, tipografías y tono de la marca. Léelo antes de diseñar o cambiar pantallas.
 - `.claude/rules/` — reglas de datos, seguridad y pruebas (se cargan solas).
 
@@ -53,6 +53,29 @@ El detalle está en `.claude/rules/`.
 - Si una instrucción contradice estas reglas o una spec, avisa antes de proceder.
 - Al cerrar la sesión, actualiza `docs/ESTADO.md`.
 
+## Convenciones acordadas
+**Entregas y PR**
+- Un módulo se construye en entregas chicas, cada una con su rama y su PR: spec → reglas puras en `core` (con TDD) → tablas y seed → pantallas. Si una pantalla es grande, se parte (por ejemplo C1 y C2).
+- Si una entrega depende de otra que aún no se fusiona, su PR se abre **apilado** (base = la rama anterior) y se avisa en la descripción. Se fusionan en orden.
+- Andrés fusiona con **squash** y el título del PR. Las ramas se borran solas en GitHub; en local se borran solo después de comprobar que su contenido ya está en `main`.
+- Descripción del PR: resumen, decisiones, **Revisión manual** (todo lo que toque permisos, contraseñas, dinero, comprobantes o datos personales) y **Pruebas** (qué se corrió y qué no).
+- Auto-fix queda activo en cada PR que se abre: los fallos de CI y conflictos se corrigen sin preguntar; los comentarios de revisión se muestran antes de actuar.
+
+**Decisiones**
+- Las de negocio quedan en la sección "Revisión" de la spec del módulo, con fecha. Si una pregunta no se entiende, se explica con un ejemplo concreto antes de proponer.
+- Las técnicas que no se deducen del código van en una ADR nueva (`docs/adr/`).
+- Cambiar algo aprobado (un número de la spec, una regla) se pide primero y se registra con fecha.
+
+**Antes de dar por terminada una entrega**
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck` y `pnpm test` en verde; `pnpm test:e2e` en verde **dos veces seguidas** (ver ADR 0009).
+- Las pantallas nuevas se revisan a ojo en el navegador (con un usuario demo) y se corrigen los detalles de diseño.
+- Lo que no se pudo probar se dice explícitamente.
+
+**Pendientes que no se olvidan**
+- Tienda activa (selector) y verificación del PIN con bloqueo: con el POS (paso 7).
+- Asignar una lista de precios a un cliente: con el módulo de clientes.
+- Pruebas de integración contra PostgreSQL en la CI (hoy solo e2e local).
+
 ## Comandos
 - Primera vez: copiar `.env.example` a `.env` (raíz), generar `BETTER_AUTH_SECRET` (comando en `.env.example`) y `pnpm install`.
 - `pnpm db:up` · `pnpm db:down` — encender o apagar PostgreSQL local (Docker)
@@ -60,8 +83,8 @@ El detalle está en `.claude/rules/`.
 - `pnpm dev` — levantar todo en local (ERP en http://localhost:3000 y worker)
 - `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm test:e2e` · `pnpm format`
 - `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle
-- `pnpm db:crear-admin` — crear el primer admin (pide los datos en la terminal) · `pnpm db:seed:usuarios` — un usuario demo por rol; contraseñas en `.usuarios-demo.local.txt` (solo desarrollo)
-- `pnpm db:seed` — datos base (almacén de tránsito) · `pnpm db:seed:demo` — además, empresa, locales, cajas y series ficticios (solo desarrollo)
+- `pnpm db:crear-admin` — crear el primer admin, solo con la base sin admins (producción); en desarrollo ya hay admins demo: el usuario propio se crea desde Usuarios · `pnpm db:seed:usuarios` — un usuario demo por rol; contraseñas en `.usuarios-demo.local.txt` (solo desarrollo)
+- `pnpm db:seed` — datos base (almacén de tránsito, tallas, colores, lista base) · `pnpm db:seed:demo` — además, empresa, locales, cajas, series, categorías y marcas ficticios (solo desarrollo; lo necesitan las pruebas e2e)
 
 Versiones fijadas a propósito: TypeScript 6.0 (typescript-eslint aún no soporta TS 7) y ESLint 9 (los plugins de Next aún no soportan ESLint 10). Las versiones viven en el `catalog` de `pnpm-workspace.yaml`. pnpm bloquea paquetes publicados hace menos de un día; no se agregan excepciones.
 
