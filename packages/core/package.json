@@ -16,6 +16,7 @@
   "dependencies": {
     "@aspire/db": "workspace:*",
     "better-auth": "catalog:",
+    "decimal.js": "catalog:",
     "drizzle-orm": "catalog:",
     "zod": "catalog:"
   },
