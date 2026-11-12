@@ -185,6 +185,15 @@ Conteos, mermas y correcciones.
 - Línea: `sku_id`, `cantidad_sistema`, `cantidad_contada`, `diferencia`, `costo_unitario` (solo para inventario inicial; el resto usa el promedio vigente).
 - El kardex se mueve solo al aprobar.
 
+### Aprobado con la spec de inventario (2026-11-12, `docs/modulos/inventario.md`, sección 13)
+- `toma_inventario`: `numero` (`TI-…`), `almacen_id`, `tipo` (`inicial` | `completa` | `ciclica`), alcance de la cíclica (categorías o marcas), `estado` (`abierta` → `en_recuento` → `cerrada` | `anulada`), `ajuste_id`. A lo más una toma abierta por almacén.
+- `toma_zona`: `toma_id`, `nombre`, `estado`, contada por.
+- `toma_lectura`: `zona_id`, `sku_id`, `cantidad`, ronda (`conteo` | `recuento`), quién y cuándo. Solo se inserta, salvo borrar la última lectura propia antes de cerrar la zona.
+- `toma_resultado`: `sku_id`, cantidad del sistema, conteo, recuento y cantidad final.
+- `ajuste_inventario`: estado `rechazado`, `aprobado_en`, `toma_id` y `transferencia_id` (opcionales). Números `AJ-…`.
+- `ajuste_linea.costo_estimado` (booleano, solo en inventario inicial).
+- `transferencia.guia_remision_id` (nulo hasta el paso 8). Números `TR-…`.
+
 ## 8. Compras locales
 
 ### `orden_compra`, `orden_compra_linea`
