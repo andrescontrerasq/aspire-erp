@@ -45,6 +45,13 @@ export const USUARIOS_E2E = {
     locales: ["TDA1"],
     debeCambiarClave: false,
   },
+  operaciones: {
+    usuario: "e2e.operaciones",
+    email: null,
+    rol: "operaciones",
+    locales: [],
+    debeCambiarClave: false,
+  },
   contador: {
     usuario: "e2e.contador",
     email: null,

@@ -1,0 +1,279 @@
+"use server";
+
+import {
+  agregarCodigoBarras,
+  agregarSkus,
+  cambiarEstadoCategoria,
+  cambiarEstadoProducto,
+  cambiarEstadoSku,
+  cambiarEstadoValor,
+  crearCategoria,
+  crearColor,
+  crearMarca,
+  crearProducto,
+  crearTalla,
+  editarProducto,
+  marcarCodigoPrincipal,
+  quitarCodigoBarras,
+} from "@aspire/core";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
+import { obtenerIp, requerirSesion } from "@/servidor/sesion";
+
+// Los id llegan ligados desde el servidor (`.bind`), pero viajan por el cliente: se validan.
+const id = z.uuid();
+const ids = (f: FormData, campo: string) =>
+  f.getAll(campo).filter((v): v is string => typeof v === "string" && v !== "");
+
+async function contexto() {
+  const { actor } = await requerirSesion();
+  return { actor, ip: await obtenerIp() };
+}
+
+// ── Productos ───────────────────────────────────────────────────────────────
+
+export async function accionCrearProducto(
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  let nuevo = "";
+  const resultado = await ejecutar(async () => {
+    nuevo = await crearProducto(
+      actor,
+      {
+        codigo: texto(f, "codigo") ?? "",
+        nombre: texto(f, "nombre") ?? "",
+        descripcion: texto(f, "descripcion"),
+        categoriaId: texto(f, "categoriaId") ?? "",
+        marcaId: texto(f, "marcaId"),
+        grupoTallaId: texto(f, "grupoTallaId"),
+        tallaIds: ids(f, "tallaIds"),
+        colorIds: ids(f, "colorIds"),
+        generarCodigos: f.get("generarCodigos") === "on",
+        precioBase: texto(f, "precioBase"),
+      },
+      ip,
+    );
+  });
+  if (resultado.error) return resultado;
+  revalidatePath("/catalogo/productos");
+  redirect(`/catalogo/productos/${nuevo}?creado=1`);
+}
+
+export async function accionEditarProducto(
+  productoId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () =>
+      editarProducto(
+        actor,
+        id.parse(productoId),
+        {
+          nombre: texto(f, "nombre") ?? "",
+          descripcion: texto(f, "descripcion"),
+          categoriaId: texto(f, "categoriaId") ?? "",
+          marcaId: texto(f, "marcaId"),
+        },
+        ip,
+      ),
+    "Cambios guardados.",
+  );
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  return resultado;
+}
+
+export async function accionAgregarSkus(
+  productoId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  let creados = 0;
+  const resultado = await ejecutar(async () => {
+    creados = await agregarSkus(
+      actor,
+      id.parse(productoId),
+      {
+        tallaIds: ids(f, "tallaIds"),
+        colorIds: ids(f, "colorIds"),
+        generarCodigos: f.get("generarCodigos") === "on",
+      },
+      ip,
+    );
+  });
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  if (resultado.error) return resultado;
+  return { ok: creados ? `${String(creados)} SKU agregados.` : "Esas combinaciones ya existían." };
+}
+
+export async function accionEstadoProducto(
+  productoId: string,
+  activo: boolean,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => cambiarEstadoProducto(actor, id.parse(productoId), z.boolean().parse(activo), ip),
+    activo ? "Producto reactivado." : "Producto y sus SKUs desactivados.",
+  );
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  return resultado;
+}
+
+export async function accionEstadoSku(
+  productoId: string,
+  skuId: string,
+  activo: boolean,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => cambiarEstadoSku(actor, id.parse(skuId), z.boolean().parse(activo), ip),
+    activo ? "SKU reactivado." : "SKU desactivado.",
+  );
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  return resultado;
+}
+
+export async function accionAgregarCodigo(
+  productoId: string,
+  skuId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  let valor = "";
+  const resultado = await ejecutar(async () => {
+    valor = await agregarCodigoBarras(actor, id.parse(skuId), { codigo: texto(f, "codigo") }, ip);
+  });
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  return resultado.error ? resultado : { ok: `Código ${valor} agregado.` };
+}
+
+export async function accionCodigoPrincipal(
+  productoId: string,
+  codigoId: string,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(() => marcarCodigoPrincipal(actor, id.parse(codigoId), ip));
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  return resultado;
+}
+
+export async function accionQuitarCodigo(
+  productoId: string,
+  codigoId: string,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(() => quitarCodigoBarras(actor, id.parse(codigoId), ip));
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  return resultado;
+}
+
+// ── Categorías, marcas, tallas y colores ────────────────────────────────────
+
+const RUTA_VALORES = "/catalogo/valores";
+
+export async function accionCrearCategoria(
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () =>
+      crearCategoria(actor, { nombre: texto(f, "nombre") ?? "", padreId: texto(f, "padreId") }, ip),
+    "Categoría creada.",
+  );
+  revalidatePath(RUTA_VALORES);
+  return resultado;
+}
+
+export async function accionEstadoCategoria(
+  categoriaId: string,
+  activo: boolean,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(() =>
+    cambiarEstadoCategoria(actor, id.parse(categoriaId), z.boolean().parse(activo), ip),
+  );
+  revalidatePath(RUTA_VALORES);
+  return resultado;
+}
+
+export async function accionCrearMarca(
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => crearMarca(actor, { nombre: texto(f, "nombre") ?? "" }, ip),
+    "Marca creada.",
+  );
+  revalidatePath(RUTA_VALORES);
+  return resultado;
+}
+
+export async function accionCrearTalla(
+  grupoId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () =>
+      crearTalla(
+        actor,
+        id.parse(grupoId),
+        { codigo: texto(f, "codigo") ?? "", nombre: texto(f, "nombre") ?? "" },
+        ip,
+      ),
+    "Talla agregada.",
+  );
+  revalidatePath(RUTA_VALORES);
+  return resultado;
+}
+
+export async function accionCrearColor(
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () =>
+      crearColor(
+        actor,
+        {
+          nombre: texto(f, "nombre") ?? "",
+          abreviatura: texto(f, "abreviatura") ?? "",
+          hex: texto(f, "hex"),
+        },
+        ip,
+      ),
+    "Color creado.",
+  );
+  revalidatePath(RUTA_VALORES);
+  return resultado;
+}
+
+export async function accionEstadoValor(
+  tipo: "marca" | "talla" | "color",
+  valorId: string,
+  activo: boolean,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(() =>
+    cambiarEstadoValor(
+      actor,
+      z.enum(["marca", "talla", "color"]).parse(tipo),
+      id.parse(valorId),
+      z.boolean().parse(activo),
+      ip,
+    ),
+  );
+  revalidatePath(RUTA_VALORES);
+  return resultado;
+}

@@ -34,7 +34,7 @@ const global = globalThis as typeof globalThis & {
   __limitadorIngreso?: ReturnType<typeof crearLimitador>;
 };
 const limitadorIp = (global.__limitadorIngreso ??= crearLimitador({
-  maximo: LIMITES_ACCESO.intentosMaximos,
+  maximo: LIMITES_ACCESO.fallosMaximosPorIp,
   ventanaMs: LIMITES_ACCESO.ventanaIpMs,
 }));
 
@@ -54,6 +54,8 @@ export async function ingresar(
   const encontrado = await buscarUsuarioParaIngreso(credencial);
 
   const fallar = async (motivo: MotivoIngresoFallido, mensaje = MENSAJE_CREDENCIALES) => {
+    // Solo los fallos cuentan para el límite por IP.
+    if (ip && motivo !== "limite_ip") limitadorIp.registrarFallo(ip, ahora);
     const { bloqueado } = await anotarIngresoFallido({
       usuarioId: encontrado?.id ?? null,
       motivo,
@@ -63,9 +65,9 @@ export async function ingresar(
     return { error: bloqueado ? MENSAJE_BLOQUEO : mensaje };
   };
 
-  // En producción Caddy siempre envía la IP del cliente. Sin IP (desarrollo local) no se
-  // limita por IP; el bloqueo por usuario sigue activo.
-  if (ip && !limitadorIp.intentar(ip, ahora)) return fallar("limite_ip", MENSAJE_BLOQUEO);
+  // En producción Caddy envía la IP del cliente. Sin IP no se limita por IP; el bloqueo
+  // por usuario sigue activo.
+  if (ip && limitadorIp.bloqueado(ip, ahora)) return fallar("limite_ip", MENSAJE_BLOQUEO);
   if (!encontrado) return fallar("credenciales");
   if (usuarioBloqueado(encontrado, ahora)) return fallar("bloqueado", MENSAJE_BLOQUEO);
   // Inactivo o vencido: mismo mensaje que credenciales, para no revelar qué cuentas existen.
@@ -91,7 +93,6 @@ export async function ingresar(
     throw error;
   }
 
-  if (ip) limitadorIp.limpiar(ip);
   await anotarIngresoExitoso(encontrado.id, ip);
   redirect("/");
 }

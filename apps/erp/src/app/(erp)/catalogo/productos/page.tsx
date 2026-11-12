@@ -1,0 +1,161 @@
+import {
+  listarCategorias,
+  listarMarcas,
+  listarProductos,
+  permisosCatalogo,
+  puedeEnAlgunLocal,
+} from "@aspire/core";
+import { Button, variantesBoton } from "@aspire/ui/button";
+import { Input } from "@aspire/ui/input";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { z } from "zod";
+import { Selector } from "@/componentes/campos";
+import { SinPermiso } from "@/componentes/sin-permiso";
+import { requerirSesion } from "@/servidor/sesion";
+
+export const metadata: Metadata = { title: "Productos" };
+
+const esquemaFiltros = z.object({
+  texto: z.string().trim().max(80).nullable().catch(null),
+  categoriaId: z.uuid().nullable().catch(null),
+  marcaId: z.uuid().nullable().catch(null),
+  estado: z.enum(["activos", "inactivos"]).nullable().catch("activos"),
+});
+
+function valor(v: string | string[] | undefined): string | null {
+  const x = Array.isArray(v) ? v[0] : v;
+  return x && x.trim() !== "" ? x : null;
+}
+
+export default async function PaginaProductos({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { actor } = await requerirSesion();
+  if (!puedeEnAlgunLocal(actor, "catalogo.ver")) return <SinPermiso />;
+
+  const crudo = await searchParams;
+  const filtros = esquemaFiltros.parse({
+    texto: valor(crudo.texto),
+    categoriaId: valor(crudo.categoriaId),
+    marcaId: valor(crudo.marcaId),
+    estado: crudo.estado === undefined ? "activos" : valor(crudo.estado),
+  });
+  const [productos, categorias, marcas] = await Promise.all([
+    listarProductos(actor, filtros),
+    listarCategorias(actor),
+    listarMarcas(actor),
+  ]);
+  const { gestiona } = permisosCatalogo(actor);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="font-display text-2xl font-bold text-aspire-azul">Productos</h1>
+        {gestiona && (
+          <Link href="/catalogo/productos/nuevo" className={variantesBoton()}>
+            Nuevo producto
+          </Link>
+        )}
+      </div>
+
+      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-semibold">Buscar</span>
+          <Input
+            name="texto"
+            defaultValue={filtros.texto ?? ""}
+            placeholder="Nombre, código o código de barras"
+            className="w-72"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-semibold">Categoría</span>
+          <Selector name="categoriaId" defaultValue={filtros.categoriaId ?? ""} className="w-48">
+            <option value="">Todas</option>
+            {categorias.flatMap((c) => [
+              <option key={c.id} value={c.id}>
+                {c.nombre}
+              </option>,
+              ...c.hijas.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {"  "}
+                  {h.nombre}
+                </option>
+              )),
+            ])}
+          </Selector>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-semibold">Marca</span>
+          <Selector name="marcaId" defaultValue={filtros.marcaId ?? ""} className="w-40">
+            <option value="">Todas</option>
+            {marcas.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nombre}
+              </option>
+            ))}
+          </Selector>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-semibold">Estado</span>
+          <Selector name="estado" defaultValue={filtros.estado ?? ""} className="w-36">
+            <option value="activos">Activos</option>
+            <option value="inactivos">Inactivos</option>
+            <option value="">Todos</option>
+          </Selector>
+        </label>
+        <Button type="submit" variant="outline">
+          Buscar
+        </Button>
+      </form>
+
+      <div className="overflow-x-auto rounded-xl border bg-card">
+        <table className="w-full text-sm">
+          <thead className="border-b text-left text-muted-foreground">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Código</th>
+              <th className="px-4 py-3 font-semibold">Nombre</th>
+              <th className="px-4 py-3 font-semibold">Categoría</th>
+              <th className="px-4 py-3 font-semibold">Marca</th>
+              <th className="px-4 py-3 text-right font-semibold">SKUs</th>
+              <th className="px-4 py-3 font-semibold">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {productos.map((p) => (
+              <tr
+                key={p.id}
+                className="border-b last:border-0"
+                data-testid={`producto-${p.codigo}`}
+              >
+                <td className="px-4 py-3 font-medium">
+                  <Link
+                    href={`/catalogo/productos/${p.id}`}
+                    className="text-aspire-indigo hover:underline"
+                  >
+                    {p.codigo}
+                  </Link>
+                </td>
+                <td className="px-4 py-3">{p.nombre}</td>
+                <td className="px-4 py-3">{p.categoria}</td>
+                <td className="px-4 py-3">{p.marca ?? "—"}</td>
+                <td className="px-4 py-3 text-right">{p.skus}</td>
+                <td className="px-4 py-3">{p.activo ? "Activo" : "Inactivo"}</td>
+              </tr>
+            ))}
+            {productos.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                  No hay productos con esos filtros.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

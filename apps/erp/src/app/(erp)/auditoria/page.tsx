@@ -36,6 +36,15 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   local: "Local",
   caja: "Caja",
   serie: "Serie",
+  categoria: "Categoría",
+  marca: "Marca",
+  talla: "Talla",
+  color: "Color",
+  producto: "Producto",
+  sku: "SKU",
+  codigo_barras: "Código de barras",
+  lista_precio: "Lista de precio",
+  precio: "Precio",
 };
 
 function primero(valor: string | string[] | undefined): string | null {
@@ -93,15 +102,15 @@ export default async function PaginaAuditoria({
       <h1 className="font-display text-2xl font-bold text-aspire-azul">Auditoría</h1>
 
       <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
-        <label className="space-y-1 text-sm">
+        <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Desde</span>
           <Input type="date" name="desde" defaultValue={filtros.desde ?? ""} className="w-40" />
         </label>
-        <label className="space-y-1 text-sm">
+        <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Hasta</span>
           <Input type="date" name="hasta" defaultValue={filtros.hasta ?? ""} className="w-40" />
         </label>
-        <label className="space-y-1 text-sm">
+        <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Qué</span>
           <Selector name="entidad" defaultValue={filtros.entidad ?? ""} className="w-40">
             <option value="">Todo</option>
@@ -112,7 +121,7 @@ export default async function PaginaAuditoria({
             ))}
           </Selector>
         </label>
-        <label className="space-y-1 text-sm">
+        <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Quién</span>
           <Selector name="usuarioId" defaultValue={filtros.usuarioId ?? ""} className="w-56">
             <option value="">Todos</option>
