@@ -44,6 +44,7 @@ export interface AlmacenVista {
   nombre: string;
   /** Código del local (CEN, TDA1…); `null` en el de tránsito. */
   local: string | null;
+  localId: string | null;
   tipo: "normal" | "transito";
 }
 
@@ -51,7 +52,13 @@ export interface AlmacenVista {
 export async function listarAlmacenes(actor: Actor): Promise<AlmacenVista[]> {
   autorizar(actor, "stock.ver");
   const filas = await obtenerDb()
-    .select({ id: almacen.id, nombre: almacen.nombre, local: local.codigo, tipo: almacen.tipo })
+    .select({
+      id: almacen.id,
+      nombre: almacen.nombre,
+      local: local.codigo,
+      localId: almacen.localId,
+      tipo: almacen.tipo,
+    })
     .from(almacen)
     .leftJoin(local, eq(local.id, almacen.localId))
     .where(eq(almacen.activo, true))
@@ -255,7 +262,13 @@ export async function kardexDeSku(
     .leftJoin(color, eq(color.id, sku.colorId))
     .where(eq(sku.id, filtros.skuId));
   const [datosAlmacen] = await db
-    .select({ id: almacen.id, nombre: almacen.nombre, local: local.codigo, tipo: almacen.tipo })
+    .select({
+      id: almacen.id,
+      nombre: almacen.nombre,
+      local: local.codigo,
+      localId: almacen.localId,
+      tipo: almacen.tipo,
+    })
     .from(almacen)
     .leftJoin(local, eq(local.id, almacen.localId))
     .where(eq(almacen.id, filtros.almacenId));

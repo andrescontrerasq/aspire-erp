@@ -1,4 +1,4 @@
-import type { Rol } from "@aspire/core";
+import type { Rol, TipoMovimiento } from "@aspire/core";
 
 export const NOMBRE_ROL: Record<Rol, string> = {
   admin: "Admin",
@@ -23,4 +23,22 @@ export function formatoFecha(fecha: string): string {
 /** Instante → fecha y hora en Lima. */
 export function formatoFechaHora(fecha: Date): string {
   return fechaHoraLima.format(fecha);
+}
+
+export const NOMBRE_MOVIMIENTO: Record<TipoMovimiento, string> = {
+  inventario_inicial: "Inventario inicial",
+  ingreso_compra: "Compra",
+  salida_venta: "Venta",
+  ingreso_devolucion: "Devolución",
+  salida_transferencia: "Transferencia (salida)",
+  ingreso_transferencia: "Transferencia (ingreso)",
+  ajuste_ingreso: "Ajuste (ingreso)",
+  ajuste_salida: "Ajuste (salida)",
+};
+
+const fechaCalendarioLima = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" });
+
+/** Hoy en Lima como `YYYY-MM-DD`. */
+export function hoyLima(ahora: Date = new Date()): string {
+  return fechaCalendarioLima.format(ahora);
 }
