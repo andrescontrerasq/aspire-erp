@@ -1,6 +1,7 @@
 import type {
   EstadoAjuste,
   EstadoToma,
+  EstadoTransferencia,
   MotivoAjuste,
   Rol,
   TipoMovimiento,
@@ -81,5 +82,13 @@ export const NOMBRE_ESTADO_TOMA: Record<EstadoToma, string> = {
   abierta: "Contando",
   en_recuento: "En recuento",
   cerrada: "Cerrada",
+  anulada: "Anulada",
+};
+
+export const NOMBRE_ESTADO_TRANSFERENCIA: Record<EstadoTransferencia, string> = {
+  borrador: "Borrador",
+  enviada: "En camino",
+  recibida: "Recibida",
+  recibida_con_diferencias: "Recibida con diferencias",
   anulada: "Anulada",
 };
