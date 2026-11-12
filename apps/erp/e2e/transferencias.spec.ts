@@ -21,6 +21,8 @@ async function agregarSku(page: Page, codigoSku: string, cantidad: number) {
 test("central → tienda 1: envío, recepción ciega de otra persona y faltante por resolver", async ({
   page,
 }) => {
+  // Flujo largo (varias personas y pantallas): más de los 60 s por prueba (ADR 0009).
+  test.slow();
   await ingresarComo(page, "admin");
   const codigo = await crearProducto(page, { tallas: ["M"], colores: ["Verde"], precio: "49.90" });
   const codigoSku = `${codigo}-M-VER`;
