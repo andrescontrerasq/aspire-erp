@@ -7,6 +7,8 @@ const MINUTO = 60_000;
 export const LIMITES_ACCESO = {
   intentosMaximos: 5,
   bloqueoMs: 15 * MINUTO,
+  /** Por IP: más alto que por usuario, porque una tienda entera comparte la IP. */
+  fallosMaximosPorIp: 20,
   ventanaIpMs: 15 * MINUTO,
   inactividadMs: { erp: 120 * MINUTO, pos: 15 * MINUTO },
   duracionMaximaMs: 12 * 60 * MINUTO,
@@ -83,14 +85,18 @@ export function registrarFallo(
 // ── Límite por IP ───────────────────────────────────────────────────────────
 
 export interface Limitador {
-  /** Registra un intento. Devuelve `false` si la clave ya agotó sus intentos en la ventana. */
-  intentar(clave: string, ahora: Date): boolean;
-  limpiar(clave: string): void;
+  /** Si la clave ya acumuló el máximo de fallos dentro de la ventana. */
+  bloqueado(clave: string, ahora: Date): boolean;
+  /** Suma un fallo. Los aciertos no cuentan ni borran fallos (si no, una cuenta válida
+   * serviría para "limpiar" la IP y seguir probando contraseñas de otras). */
+  registrarFallo(clave: string, ahora: Date): void;
 }
 
 /**
- * Ventana deslizante en memoria. Suficiente para un solo servidor (VPS); se pierde al reiniciar,
- * y el bloqueo por usuario (en la base) sigue cubriendo ese caso.
+ * Fallos por clave (IP) en una ventana deslizante, en memoria. Suficiente para un solo
+ * servidor (VPS); se pierde al reiniciar, y el bloqueo por usuario (en la base) sigue
+ * cubriendo ese caso. Solo cuentan los fallos: quien escribe bien su contraseña nunca
+ * queda bloqueado por errores de otros que comparten la IP (todas las cajas de una tienda).
  */
 export function crearLimitador({
   maximo,
@@ -99,21 +105,20 @@ export function crearLimitador({
   maximo: number;
   ventanaMs: number;
 }): Limitador {
-  const intentos = new Map<string, number[]>();
+  const fallos = new Map<string, number[]>();
+  const recientes = (clave: string, ahora: Date) => {
+    const desde = ahora.getTime() - ventanaMs;
+    const lista = (fallos.get(clave) ?? []).filter((t) => t > desde);
+    if (lista.length) fallos.set(clave, lista);
+    else fallos.delete(clave);
+    return lista;
+  };
   return {
-    intentar(clave, ahora) {
-      const desde = ahora.getTime() - ventanaMs;
-      const recientes = (intentos.get(clave) ?? []).filter((t) => t > desde);
-      if (recientes.length >= maximo) {
-        intentos.set(clave, recientes);
-        return false;
-      }
-      recientes.push(ahora.getTime());
-      intentos.set(clave, recientes);
-      return true;
+    bloqueado(clave, ahora) {
+      return recientes(clave, ahora).length >= maximo;
     },
-    limpiar(clave) {
-      intentos.delete(clave);
+    registrarFallo(clave, ahora) {
+      fallos.set(clave, [...recientes(clave, ahora), ahora.getTime()]);
     },
   };
 }

@@ -113,32 +113,37 @@ describe("bloqueo por intentos fallidos", () => {
   });
 });
 
-describe("crearLimitador (intentos por IP)", () => {
-  it("permite 5 intentos en 15 minutos y rechaza el 6.º", () => {
-    const limitador = crearLimitador({ maximo: 5, ventanaMs: minutos(15) });
-    for (let i = 0; i < 5; i++) expect(limitador.intentar("1.2.3.4", AHORA)).toBe(true);
-    expect(limitador.intentar("1.2.3.4", AHORA)).toBe(false);
+describe("crearLimitador (fallos por IP)", () => {
+  it("bloquea al llegar al máximo de fallos en la ventana", () => {
+    const limitador = crearLimitador({ maximo: 3, ventanaMs: minutos(15) });
+    for (let i = 0; i < 2; i++) limitador.registrarFallo("1.2.3.4", AHORA);
+    expect(limitador.bloqueado("1.2.3.4", AHORA)).toBe(false);
+    limitador.registrarFallo("1.2.3.4", AHORA);
+    expect(limitador.bloqueado("1.2.3.4", AHORA)).toBe(true);
+  });
+
+  it("consultar no cuenta como fallo (los ingresos correctos no suman)", () => {
+    const limitador = crearLimitador({ maximo: 1, ventanaMs: minutos(15) });
+    for (let i = 0; i < 10; i++) expect(limitador.bloqueado("1.2.3.4", AHORA)).toBe(false);
   });
 
   it("cada IP cuenta por separado", () => {
     const limitador = crearLimitador({ maximo: 1, ventanaMs: minutos(15) });
-    expect(limitador.intentar("1.1.1.1", AHORA)).toBe(true);
-    expect(limitador.intentar("2.2.2.2", AHORA)).toBe(true);
-    expect(limitador.intentar("1.1.1.1", AHORA)).toBe(false);
+    limitador.registrarFallo("1.1.1.1", AHORA);
+    expect(limitador.bloqueado("1.1.1.1", AHORA)).toBe(true);
+    expect(limitador.bloqueado("2.2.2.2", AHORA)).toBe(false);
   });
 
-  it("los intentos salen de la ventana a los 15 minutos", () => {
+  it("los fallos salen de la ventana a los 15 minutos", () => {
     const limitador = crearLimitador({ maximo: 1, ventanaMs: minutos(15) });
-    expect(limitador.intentar("1.1.1.1", AHORA)).toBe(true);
-    expect(limitador.intentar("1.1.1.1", despues(minutos(15) - 1))).toBe(false);
-    expect(limitador.intentar("1.1.1.1", despues(minutos(15)))).toBe(true);
+    limitador.registrarFallo("1.1.1.1", AHORA);
+    expect(limitador.bloqueado("1.1.1.1", despues(minutos(15) - 1))).toBe(true);
+    expect(limitador.bloqueado("1.1.1.1", despues(minutos(15)))).toBe(false);
   });
 
-  it("limpiar borra los intentos de una IP (login exitoso)", () => {
-    const limitador = crearLimitador({ maximo: 1, ventanaMs: minutos(15) });
-    limitador.intentar("1.1.1.1", AHORA);
-    limitador.limpiar("1.1.1.1");
-    expect(limitador.intentar("1.1.1.1", AHORA)).toBe(true);
+  it("el límite por IP es más alto que el de usuario: una tienda comparte la IP", () => {
+    expect(LIMITES_ACCESO.fallosMaximosPorIp).toBe(20);
+    expect(LIMITES_ACCESO.fallosMaximosPorIp).toBeGreaterThan(LIMITES_ACCESO.intentosMaximos);
   });
 });
 
