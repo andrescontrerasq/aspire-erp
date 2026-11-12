@@ -85,3 +85,21 @@ export {
   previsualizarImportacion,
   type ResultadoImportacion,
 } from "./importacion-servicio";
+export {
+  MAX_COPIAS_POR_SKU,
+  MAX_ETIQUETAS_POR_IMPRESION,
+  armarEtiquetas,
+  capacidadNombre,
+  esquemaTamanoEtiqueta,
+  recortarNombre,
+  type Etiqueta,
+  type PedidoEtiqueta,
+  type ResultadoEtiquetas,
+  type SkuParaEtiqueta,
+  type TamanoEtiqueta,
+} from "./etiquetas";
+export {
+  guardarTamanoEtiqueta,
+  obtenerTamanoEtiqueta,
+  prepararEtiquetas,
+} from "./etiquetas-servicio";

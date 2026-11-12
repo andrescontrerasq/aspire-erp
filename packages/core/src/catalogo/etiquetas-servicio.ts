@@ -1,0 +1,158 @@
+// Etiquetas contra la base (docs/modulos/catalogo.md, sección 8). Las reglas están en
+// `etiquetas.ts` (puras); aquí se leen los SKUs, su precio base, su código y el tamaño.
+import { obtenerDb } from "@aspire/db";
+import {
+  codigoBarras,
+  color,
+  empresa,
+  listaPrecio,
+  precio,
+  producto,
+  sku,
+  talla,
+} from "@aspire/db/schema";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { autorizar, ErrorNoAutorizado, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
+import { registrarAuditoria } from "../auditoria";
+import { ErrorDeNegocio } from "../errores";
+import {
+  armarEtiquetas,
+  esquemaTamanoEtiqueta,
+  MAX_ETIQUETAS_POR_IMPRESION,
+  type ResultadoEtiquetas,
+  type SkuParaEtiqueta,
+  type TamanoEtiqueta,
+} from "./etiquetas";
+
+const TAMANO_POR_DEFECTO: TamanoEtiqueta = { anchoMm: 50, altoMm: 25 };
+
+const esquemaPedido = z
+  .array(z.object({ skuId: z.uuid("Uno de los SKUs pedidos no es válido."), copias: z.number() }))
+  .max(MAX_ETIQUETAS_POR_IMPRESION, "Demasiados SKUs en una impresión.");
+
+/**
+ * Imprimir etiquetas: admin y operaciones en todas las tiendas, la encargada en la suya.
+ * La etiqueta no depende de la tienda (el precio es el mismo en todas): basta con tener
+ * el permiso en algún local.
+ */
+function autorizarImpresion(actor: Actor): void {
+  if (!puedeEnAlgunLocal(actor, "etiquetas.imprimir")) {
+    throw new ErrorNoAutorizado("etiquetas.imprimir", "rol");
+  }
+}
+
+type Lector = Pick<ReturnType<typeof obtenerDb>, "select">;
+
+async function leerTamano(db: Lector): Promise<TamanoEtiqueta> {
+  const [fila] = await db
+    .select({ anchoMm: empresa.etiquetaAnchoMm, altoMm: empresa.etiquetaAltoMm })
+    .from(empresa);
+  return fila ?? TAMANO_POR_DEFECTO;
+}
+
+/** Tamaño del rollo configurado en Empresa (50 × 25 mm si aún no hay empresa). */
+export async function obtenerTamanoEtiqueta(actor: Actor): Promise<TamanoEtiqueta> {
+  if (!puedeEnAlgunLocal(actor, "maestros.gestionar")) autorizarImpresion(actor);
+  return leerTamano(obtenerDb());
+}
+
+/** Cambia el tamaño del rollo. Solo el admin (maestros); queda en la auditoría. */
+export async function guardarTamanoEtiqueta(
+  actor: Actor,
+  entrada: TamanoEtiqueta,
+  ip: string | null,
+): Promise<void> {
+  autorizar(actor, "maestros.gestionar");
+  const datos = esquemaTamanoEtiqueta.parse(entrada);
+  await obtenerDb().transaction(async (tx) => {
+    const [antes] = await tx
+      .select({ id: empresa.id, anchoMm: empresa.etiquetaAnchoMm, altoMm: empresa.etiquetaAltoMm })
+      .from(empresa)
+      .for("update");
+    if (!antes) {
+      throw new ErrorDeNegocio(
+        "EMPRESA_REQUERIDA",
+        "Primero guarda los datos de la empresa; luego, el tamaño de la etiqueta.",
+      );
+    }
+    await tx
+      .update(empresa)
+      .set({ etiquetaAnchoMm: datos.anchoMm, etiquetaAltoMm: datos.altoMm })
+      .where(eq(empresa.id, antes.id));
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: "modificar",
+      entidad: "empresa",
+      entidadId: antes.id,
+      antes: { etiquetaAnchoMm: antes.anchoMm, etiquetaAltoMm: antes.altoMm },
+      despues: { etiquetaAnchoMm: datos.anchoMm, etiquetaAltoMm: datos.altoMm },
+      ip,
+    });
+  });
+}
+
+/** Etiquetas listas para imprimir, más el tamaño del rollo y lo que no se puede imprimir. */
+export async function prepararEtiquetas(
+  actor: Actor,
+  entrada: unknown,
+): Promise<ResultadoEtiquetas & { tamano: TamanoEtiqueta }> {
+  autorizarImpresion(actor);
+  const pedido = esquemaPedido.parse(entrada);
+  const db = obtenerDb();
+  const tamano = await leerTamano(db);
+  const ids = [...new Set(pedido.map((p) => p.skuId))];
+
+  const filas = ids.length
+    ? await db
+        .select({
+          id: sku.id,
+          codigoSku: sku.codigoSku,
+          nombre: producto.nombre,
+          talla: talla.nombre,
+          color: color.nombre,
+          skuActivo: sku.activo,
+          productoActivo: producto.activo,
+        })
+        .from(sku)
+        .innerJoin(producto, eq(producto.id, sku.productoId))
+        .leftJoin(talla, eq(talla.id, sku.tallaId))
+        .leftJoin(color, eq(color.id, sku.colorId))
+        .where(inArray(sku.id, ids))
+    : [];
+  const precios = ids.length
+    ? await db
+        .select({ skuId: precio.skuId, precio: precio.precio })
+        .from(precio)
+        .innerJoin(listaPrecio, eq(listaPrecio.id, precio.listaPrecioId))
+        .where(
+          and(
+            eq(listaPrecio.tipo, "base"),
+            inArray(precio.skuId, ids),
+            eq(precio.cantidadMinima, 1),
+            isNull(precio.vigenteHasta),
+          ),
+        )
+    : [];
+  const codigos = ids.length
+    ? await db
+        .select({ skuId: codigoBarras.skuId, codigo: codigoBarras.codigo, tipo: codigoBarras.tipo })
+        .from(codigoBarras)
+        .where(and(inArray(codigoBarras.skuId, ids), eq(codigoBarras.principal, true)))
+    : [];
+
+  const precioDe = new Map(precios.map((p) => [p.skuId, p.precio]));
+  const codigoDe = new Map(codigos.map((c) => [c.skuId, { codigo: c.codigo, tipo: c.tipo }]));
+  const skus: SkuParaEtiqueta[] = filas.map((f) => ({
+    id: f.id,
+    codigoSku: f.codigoSku,
+    nombre: f.nombre,
+    talla: f.talla,
+    color: f.color,
+    activo: f.skuActivo && f.productoActivo,
+    precioBase: precioDe.get(f.id) ?? null,
+    codigoPrincipal: codigoDe.get(f.id) ?? null,
+  }));
+
+  return { ...armarEtiquetas(pedido, skus, tamano), tamano };
+}
