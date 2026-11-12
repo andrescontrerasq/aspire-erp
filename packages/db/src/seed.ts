@@ -1,7 +1,8 @@
 /**
  * Datos iniciales.
- * - Siempre: el almacén de tránsito (lo necesitan las transferencias).
- * - Con `--demo` y fuera de producción: empresa, locales, almacenes, cajas y series ficticios.
+ * - Siempre: el almacén de tránsito, las tallas, los colores y la lista base de precios.
+ * - Con `--demo` y fuera de producción: empresa, locales, almacenes, cajas, series,
+ *   categorías y marcas ficticios.
  *
  * Es idempotente: se puede correr varias veces sin duplicar nada.
  * Los usuarios de prueba y el primer admin se crean con Better Auth (entrega C del paso 3).
@@ -9,6 +10,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { cerrarDb, obtenerDb, type BaseDatos } from "./client";
 import { almacen, caja, empresa, local, serie } from "./schema";
+import { sembrarCatalogoBase, sembrarCatalogoDemo } from "./seed-catalogo";
 
 type Transaccion = Parameters<Parameters<BaseDatos["transaction"]>[0]>[0];
 
@@ -23,6 +25,7 @@ async function sembrarBase(tx: Transaccion): Promise<void> {
     .insert(almacen)
     .values({ nombre: "En tránsito", tipo: "transito" })
     .onConflictDoNothing();
+  await sembrarCatalogoBase(tx);
 }
 
 interface LocalDemo {
@@ -141,7 +144,10 @@ async function main(): Promise<void> {
   try {
     await db.transaction(async (tx) => {
       await sembrarBase(tx);
-      if (demo) await sembrarDemo(tx);
+      if (demo) {
+        await sembrarDemo(tx);
+        await sembrarCatalogoDemo(tx);
+      }
     });
 
     const transito = await db
