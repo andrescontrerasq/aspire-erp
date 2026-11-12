@@ -132,12 +132,14 @@ Dos formas, con las mismas reglas:
 
 ## 8. Etiquetas
 - Impresora: **Xprinter XP-TT426B** (térmica de 4"), con su driver de Windows.
-- El ERP arma la etiqueta como una página del tamaño exacto del rollo y se imprime desde el navegador. No hace falta instalar nada más en la caja.
-- **Tamaño configurable** (ancho y alto en mm, en Empresa). Por defecto 50 × 25 mm; se ajusta al probar con los rollos reales.
+- El ERP arma cada **fila del rollo** como una página de su tamaño exacto y se imprime desde el navegador. No hace falta instalar nada más en la caja.
+- **Formato del rollo configurable en Empresa:** ancho y alto de cada etiqueta (mm enteros), **columnas** (etiquetas una al lado de la otra, de 1 a 4), **margen izquierdo** y **separación entre columnas** (mm, con un decimal). Por defecto 50 × 25 mm, 1 columna, sin margen ni separación.
+  - Ancho de la fila = 2 × margen + columnas × ancho + (columnas − 1) × separación. Debe ser como mucho 118 mm (el ancho máximo de papel de la XP-TT426B). Ejemplo, rollo de Aspire: 3 + 50 + 4 + 50 + 3 = 110 mm.
+  - Las etiquetas llenan las filas de izquierda a derecha; si el total no completa la última fila, las posiciones que sobran quedan en blanco (la fila avanza entera).
 - Contenido: nombre corto, talla, color, precio con IGV (lista base, desde 1 unidad) y código de barras principal (EAN-13; un código «otro» sale como Code 128).
 - **Nombre corto:** el nombre del producto recortado sin partir palabras, en hasta dos líneas según el tamaño de la etiqueta. No hay un campo aparte.
 - No se imprime un SKU desactivado, sin precio base o sin código de barras: se avisa cuál y por qué, y se imprimen los demás. De 1 a 100 copias por SKU y hasta 500 etiquetas por impresión.
-- En Empresa, un botón imprime una etiqueta de prueba con un marco y sus medidas, para calibrar con el rollo real.
+- En Empresa, un botón imprime una **fila de prueba**: una etiqueta con marco en cada columna, para calibrar el margen y la separación con el rollo real.
 - Se imprimen desde la ficha del producto (uno o todos sus SKUs, con cantidad de copias) o desde una búsqueda.
 - Más adelante, desde una recepción de compra: una etiqueta por unidad recibida (paso 6).
 
@@ -200,3 +202,6 @@ Aprobado por Andrés (2026-11-12), sección 7:
 
 Etiquetas, aprobado por Andrés (2026-11-12), sección 8:
 11. **Nombre corto = nombre del producto recortado** (sin campo nuevo en el producto).
+
+Rollos de varias columnas, aprobado por Andrés (2026-11-12), sección 8:
+12. El rollo de Aspire trae **dos etiquetas de 50 × 38 mm por fila** en 110 mm de ancho. Se imprime por filas: columnas, margen izquierdo y separación en Empresa (antes: una etiqueta por página).
