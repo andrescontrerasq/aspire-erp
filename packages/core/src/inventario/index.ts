@@ -100,7 +100,7 @@ export {
   type SaldoValorizable,
   type Valorizacion,
 } from "./valorizacion";
-export { cargarStockDePrueba } from "./stock-de-prueba";
+export { cargarStockDePrueba, crearLocalDePrueba } from "./stock-de-prueba";
 export {
   almacenesParaAjustar,
   esquemaFiltrosAjustes,
@@ -111,3 +111,33 @@ export {
   type FiltrosAjustes,
   type LineaAjusteVista,
 } from "./consultas-ajustes";
+export {
+  abrirToma,
+  anularToma,
+  borrarUltimaLectura,
+  cerrarConteoDeToma,
+  cerrarTomaDeInventario,
+  esquemaAbrirToma,
+  esquemaCostosIniciales,
+  esquemaLectura,
+  guardarCostosIniciales,
+  marcarZonaContada,
+  registrarLectura,
+  type DatosAbrirToma,
+  type DatosCostosIniciales,
+  type DatosLectura,
+  type LecturaRegistrada,
+} from "./servicio-tomas";
+export {
+  costosDeInventarioInicial,
+  listarTomas,
+  obtenerToma,
+  vistaConteo,
+  type EstadoToma,
+  type ProductoConCosto,
+  type ResultadoVista,
+  type TomaDetalle,
+  type TomaListada,
+  type VistaConteo,
+  type ZonaVista,
+} from "./consultas-tomas";

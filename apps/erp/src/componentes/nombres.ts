@@ -1,4 +1,11 @@
-import type { EstadoAjuste, MotivoAjuste, Rol, TipoMovimiento } from "@aspire/core";
+import type {
+  EstadoAjuste,
+  EstadoToma,
+  MotivoAjuste,
+  Rol,
+  TipoMovimiento,
+  TipoToma,
+} from "@aspire/core";
 
 export const NOMBRE_ROL: Record<Rol, string> = {
   admin: "Admin",
@@ -62,4 +69,17 @@ export const NOMBRE_ESTADO_AJUSTE: Record<EstadoAjuste, string> = {
   borrador: "Pendiente",
   aprobado: "Aprobado",
   rechazado: "Rechazado",
+};
+
+export const NOMBRE_TIPO_TOMA: Record<TipoToma, string> = {
+  inicial: "Inicial",
+  completa: "Completa",
+  ciclica: "Cíclica",
+};
+
+export const NOMBRE_ESTADO_TOMA: Record<EstadoToma, string> = {
+  abierta: "Contando",
+  en_recuento: "En recuento",
+  cerrada: "Cerrada",
+  anulada: "Anulada",
 };

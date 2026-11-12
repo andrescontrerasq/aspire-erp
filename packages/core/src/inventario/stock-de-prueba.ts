@@ -4,6 +4,7 @@ import { obtenerDb } from "@aspire/db";
 import { almacen, local, sku, usuario } from "@aspire/db/schema";
 import { eq } from "drizzle-orm";
 import { obtenerActor } from "../acceso/servicio";
+import { esUnicoDuplicado } from "../errores/bd";
 import { aprobarAjuste, crearAjusteEn } from "./servicio-ajustes";
 
 export async function cargarStockDePrueba(datos: {
@@ -63,4 +64,60 @@ export async function cargarStockDePrueba(datos: {
     }),
   );
   await aprobarAjuste(aprobador, id, null);
+}
+
+/** Solo pruebas: un local tienda con su almacén, con el primer código de establecimiento libre. */
+export async function crearLocalDePrueba(datos: {
+  codigo: string;
+  creadoPor: string;
+}): Promise<void> {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("crearLocalDePrueba no se usa en producción.");
+  }
+  const db = obtenerDb();
+  const [creador] = await db
+    .select({ id: usuario.id })
+    .from(usuario)
+    .where(eq(usuario.username, datos.creadoPor));
+  if (!creador) throw new Error(`No existe el usuario ${datos.creadoPor}.`);
+  // Dos pruebas en paralelo pueden elegir el mismo código libre: se reintenta con otro.
+  for (let intento = 0; ; intento++) {
+    try {
+      await insertarLocal(datos.codigo, creador.id);
+      return;
+    } catch (error) {
+      if (intento >= 4 || !esUnicoDuplicado(error, "local_establecimiento_unico")) throw error;
+    }
+  }
+}
+
+async function insertarLocal(codigo: string, creadorId: string): Promise<void> {
+  const db = obtenerDb();
+  const usados = new Set(
+    (await db.select({ c: local.codigoEstablecimientoSunat }).from(local)).map((f) => f.c),
+  );
+  const libres: string[] = [];
+  for (let n = 9999; n >= 1000 && libres.length < 50; n--) {
+    if (!usados.has(String(n))) libres.push(String(n));
+  }
+  // Uno al azar entre los primeros libres, para no chocar siempre con el mismo.
+  const establecimiento = libres[Math.floor(Math.random() * libres.length)] ?? "";
+  const datos = { codigo };
+  const creador = { id: creadorId };
+  await db.transaction(async (tx) => {
+    const [l] = await tx
+      .insert(local)
+      .values({
+        codigo: datos.codigo,
+        nombre: `Local ${datos.codigo}`,
+        tipo: "tienda",
+        direccion: "Dirección de prueba",
+        ubigeo: "150101",
+        codigoEstablecimientoSunat: establecimiento,
+        createdBy: creador.id,
+      })
+      .returning({ id: local.id });
+    if (!l) throw new Error("No se pudo crear el local de prueba.");
+    await tx.insert(almacen).values({ localId: l.id, nombre: "Principal", createdBy: creador.id });
+  });
 }
