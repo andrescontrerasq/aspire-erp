@@ -45,6 +45,7 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   codigo_barras: "Código de barras",
   lista_precio: "Lista de precio",
   precio: "Precio",
+  ajuste_inventario: "Ajuste de inventario",
 };
 
 function primero(valor: string | string[] | undefined): string | null {

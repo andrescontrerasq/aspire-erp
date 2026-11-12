@@ -66,3 +66,10 @@ export {
   type PedidoRecepcion,
   type ResultadoRecepcion,
 } from "./transferencias";
+export {
+  aprobarAjuste,
+  crearAjusteManual,
+  esquemaAjusteManual,
+  rechazarAjuste,
+  type DatosAjusteManual,
+} from "./servicio-ajustes";
