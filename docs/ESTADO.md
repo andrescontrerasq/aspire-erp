@@ -26,7 +26,8 @@ Nada.
 2. Luego, paso 5 del roadmap: inventario y kardex (spec primero).
 
 ## Pendientes que no se olvidan
-- Recuento de inventario: va en el paso 5 como toma de inventario con ajuste por kardex (quizá con carga por lector o Excel); no por la importación del catálogo.
+- Recuento de inventario (paso 5): toma de inventario con conteo ciego por zona, escaneando con lector o celular, recuento de diferencias y ajuste aprobado por kardex; también conteos cíclicos. No va por la importación del catálogo.
+- Fotos de producto: en la spec del paso 5 se decide si entra una versión mínima (por producto y color, miniatura en búsqueda, conteo, ficha y POS). El catálogo web sigue en Fase 2. Hoy la spec del catálogo las deja fuera de la V1.
 - Login: ignora `?desde=` y siempre manda al inicio.
 - Tienda activa (selector) y verificación del PIN con bloqueo: con el POS (paso 7).
 - Asignar una lista de precios a un cliente: con el módulo de clientes.
