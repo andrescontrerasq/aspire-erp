@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ACCIONES,
   ROLES,
+  ROLES_CON_LOCAL,
   autorizar,
   ErrorNoAutorizado,
   localesPermitidos,
@@ -11,7 +12,8 @@ import {
   type Rol,
 } from ".";
 
-// Matriz aprobada en docs/modulos/acceso.md, sección 4. Esta tabla ES la especificación:
+// Matriz aprobada en docs/modulos/acceso.md, sección 4 (roles `compras` y `gerente` y
+// `compras.liberar`: docs/modulos/compras.md, sección 9, 2026-11-12). Esta tabla ES la especificación:
 // si la matriz cambia, cambia primero el documento y luego esta prueba.
 // "todos" = cualquier local · "local" = solo sus locales · "no" = nunca.
 type Alcance = "todos" | "local" | "no";
@@ -21,52 +23,54 @@ type Fila = [
   encargada: Alcance,
   vendedora: Alcance,
   contador: Alcance,
+  compras: Alcance,
+  gerente: Alcance,
 ];
 
 const MATRIZ: Record<Accion, Fila> = {
   // Acceso
-  "usuarios.ver": ["todos", "no", "local", "no", "no"],
-  "usuarios.gestionar": ["todos", "no", "no", "no", "no"],
-  "maestros.gestionar": ["todos", "no", "no", "no", "no"],
-  "auditoria.ver": ["todos", "no", "no", "no", "todos"],
+  "usuarios.ver": ["todos", "no", "local", "no", "no", "no", "no"],
+  "usuarios.gestionar": ["todos", "no", "no", "no", "no", "no", "no"],
+  "maestros.gestionar": ["todos", "no", "no", "no", "no", "no", "no"],
+  "auditoria.ver": ["todos", "no", "no", "no", "todos", "no", "no"],
   // Catálogo
-  "catalogo.ver": ["todos", "todos", "todos", "todos", "no"],
-  "catalogo.gestionar": ["todos", "todos", "no", "no", "no"],
-  "etiquetas.imprimir": ["todos", "todos", "local", "no", "no"],
-  "precios.gestionar": ["todos", "no", "no", "no", "no"],
-  "costos.ver": ["todos", "todos", "no", "no", "no"],
+  "catalogo.ver": ["todos", "todos", "todos", "todos", "no", "todos", "todos"],
+  "catalogo.gestionar": ["todos", "todos", "no", "no", "no", "no", "no"],
+  "etiquetas.imprimir": ["todos", "todos", "local", "no", "no", "todos", "no"],
+  "precios.gestionar": ["todos", "no", "no", "no", "no", "no", "no"],
+  "costos.ver": ["todos", "todos", "no", "no", "no", "todos", "todos"],
   // Clientes
-  "clientes.gestionar": ["todos", "no", "local", "local", "no"],
-  "clientes.asignar_lista": ["todos", "no", "no", "no", "no"],
-  "clientes.exportar": ["todos", "no", "no", "no", "no"],
+  "clientes.gestionar": ["todos", "no", "local", "local", "no", "no", "no"],
+  "clientes.asignar_lista": ["todos", "no", "no", "no", "no", "no", "no"],
+  "clientes.exportar": ["todos", "no", "no", "no", "no", "no", "no"],
   // Proveedores
-  "proveedores.gestionar": ["todos", "todos", "no", "no", "no"],
+  "proveedores.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no"],
   // Inventario
-  "stock.ver": ["todos", "todos", "todos", "todos", "no"],
-  "inventario.contar": ["todos", "todos", "local", "local", "no"],
-  "inventario.ajustar": ["todos", "todos", "local", "no", "no"],
-  "inventario.aprobar_ajuste": ["todos", "todos", "no", "no", "no"],
-  "transferencias.gestionar": ["todos", "todos", "local", "no", "no"],
-  "transferencias.recibir": ["todos", "todos", "local", "no", "no"],
+  "stock.ver": ["todos", "todos", "todos", "todos", "no", "todos", "todos"],
+  "inventario.contar": ["todos", "todos", "local", "local", "no", "no", "no"],
+  "inventario.ajustar": ["todos", "todos", "local", "no", "no", "no", "no"],
+  "inventario.aprobar_ajuste": ["todos", "todos", "no", "no", "no", "no", "no"],
+  "transferencias.gestionar": ["todos", "todos", "local", "no", "no", "no", "no"],
+  "transferencias.recibir": ["todos", "todos", "local", "no", "no", "no", "no"],
   // Compras
-  "compras.gestionar": ["todos", "todos", "no", "no", "no"],
-  "compras.aprobar": ["todos", "no", "no", "no", "no"],
-  "compras.recibir": ["todos", "todos", "local", "no", "no"],
-  "compras.ver_documentos": ["todos", "todos", "no", "no", "todos"],
+  "compras.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no"],
+  "compras.liberar": ["todos", "todos", "no", "no", "no", "no", "todos"],
+  "compras.recibir": ["todos", "todos", "local", "no", "no", "no", "no"],
+  "compras.ver_documentos": ["todos", "todos", "no", "no", "todos", "todos", "todos"],
   // Caja y POS
-  "caja.abrir_cerrar": ["todos", "no", "local", "no", "no"],
-  "caja.movimientos": ["todos", "no", "local", "no", "no"],
-  "ventas.vender": ["todos", "no", "local", "local", "no"],
-  "ventas.aprobar": ["todos", "no", "local", "no", "no"],
-  "ventas.aprobar_bajo_costo": ["todos", "no", "no", "no", "no"],
-  "ventas.devolver": ["todos", "no", "local", "no", "no"],
+  "caja.abrir_cerrar": ["todos", "no", "local", "no", "no", "no", "no"],
+  "caja.movimientos": ["todos", "no", "local", "no", "no", "no", "no"],
+  "ventas.vender": ["todos", "no", "local", "local", "no", "no", "no"],
+  "ventas.aprobar": ["todos", "no", "local", "no", "no", "no", "no"],
+  "ventas.aprobar_bajo_costo": ["todos", "no", "no", "no", "no", "no", "no"],
+  "ventas.devolver": ["todos", "no", "local", "no", "no", "no", "no"],
   // Comprobantes
-  "comprobantes.ver": ["todos", "no", "local", "local", "todos"],
-  "comprobantes.reintentar": ["todos", "no", "no", "no", "todos"],
+  "comprobantes.ver": ["todos", "no", "local", "local", "todos", "no", "no"],
+  "comprobantes.reintentar": ["todos", "no", "no", "no", "todos", "no", "no"],
   // Reportes
-  "reportes.ventas": ["todos", "todos", "local", "no", "todos"],
-  "reportes.margen": ["todos", "todos", "no", "no", "no"],
-  "reportes.stock": ["todos", "todos", "local", "no", "no"],
+  "reportes.ventas": ["todos", "todos", "local", "no", "todos", "no", "todos"],
+  "reportes.margen": ["todos", "todos", "no", "no", "no", "no", "todos"],
+  "reportes.stock": ["todos", "todos", "local", "no", "no", "todos", "todos"],
 };
 
 const TIENDA_1 = "local-tienda-1";
@@ -101,7 +105,15 @@ const creadoPorOtro = { creadoPor: "otro-usuario" };
 describe("matriz de permisos", () => {
   it("cubre exactamente las acciones y los roles definidos", () => {
     expect([...ACCIONES].sort()).toEqual(Object.keys(MATRIZ).sort());
-    expect([...ROLES]).toEqual(["admin", "operaciones", "encargada", "vendedora", "contador"]);
+    expect([...ROLES]).toEqual([
+      "admin",
+      "operaciones",
+      "encargada",
+      "vendedora",
+      "contador",
+      "compras",
+      "gerente",
+    ]);
   });
 
   for (const accion of ACCIONES) {
@@ -128,17 +140,17 @@ describe("matriz de permisos", () => {
   }
 });
 
-describe("autorizar · motivos de rechazo", () => {
-  function motivo(...args: Parameters<typeof autorizar>): string | undefined {
-    try {
-      autorizar(...args);
-      return undefined;
-    } catch (error) {
-      if (error instanceof ErrorNoAutorizado) return error.motivo;
-      throw error;
-    }
+function motivo(...args: Parameters<typeof autorizar>): string | undefined {
+  try {
+    autorizar(...args);
+    return undefined;
+  } catch (error) {
+    if (error instanceof ErrorNoAutorizado) return error.motivo;
+    throw error;
   }
+}
 
+describe("autorizar · motivos de rechazo", () => {
   it("rechaza por rol con código NO_AUTORIZADO y la acción en el error", () => {
     let capturado: unknown;
     try {
@@ -193,7 +205,7 @@ describe("separación de funciones", () => {
   const ACCIONES_CON_SEPARACION: Accion[] = [
     "inventario.aprobar_ajuste",
     "transferencias.recibir",
-    "compras.aprobar",
+    "compras.liberar",
   ];
 
   for (const accion of ACCIONES_CON_SEPARACION) {
@@ -214,6 +226,71 @@ describe("separación de funciones", () => {
 
   it("el resto de acciones no exige creador", () => {
     expect(permitido(actor("admin"), "inventario.ajustar", { ahora: AHORA })).toBe(true);
+  });
+});
+
+describe("roles compras y gerente", () => {
+  it("compras y gerente ven todos los locales sin tener locales asignados", () => {
+    expect(ROLES_CON_LOCAL).toEqual(["encargada", "vendedora"]);
+    expect(localesPermitidos(actor("compras"), "compras.gestionar")).toBe("todos");
+    expect(localesPermitidos(actor("gerente"), "reportes.ventas")).toBe("todos");
+  });
+
+  it("compras crea compras y ve costos, pero no las libera ni las recibe contra una orden", () => {
+    const a = actor("compras");
+    expect(permitido(a, "compras.gestionar", { ahora: AHORA })).toBe(true);
+    expect(permitido(a, "costos.ver", { ahora: AHORA })).toBe(true);
+    expect(motivo(a, "compras.liberar", { ahora: AHORA, ...creadoPorOtro })).toBe("rol");
+    expect(motivo(a, "compras.recibir", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
+  });
+
+  it("compras no vende, no maneja caja, no cambia precios ni toca inventario", () => {
+    const a = actor("compras");
+    const prohibidas: Accion[] = [
+      "ventas.vender",
+      "caja.abrir_cerrar",
+      "precios.gestionar",
+      "catalogo.gestionar",
+      "inventario.ajustar",
+      "transferencias.gestionar",
+      "usuarios.gestionar",
+    ];
+    for (const accion of prohibidas) {
+      expect(motivo(a, accion, { localId: TIENDA_1, ahora: AHORA }), accion).toBe("rol");
+    }
+  });
+
+  it("gerente libera compras de otros y consulta, pero no registra compras ni administra", () => {
+    const a = actor("gerente");
+    expect(permitido(a, "compras.liberar", { ahora: AHORA, ...creadoPorOtro })).toBe(true);
+    expect(permitido(a, "reportes.margen", { ahora: AHORA })).toBe(true);
+    const prohibidas: Accion[] = [
+      "compras.gestionar",
+      "proveedores.gestionar",
+      "usuarios.gestionar",
+      "maestros.gestionar",
+      "precios.gestionar",
+      "auditoria.ver",
+      "ventas.vender",
+    ];
+    for (const accion of prohibidas) {
+      expect(motivo(a, accion, { localId: TIENDA_1, ahora: AHORA }), accion).toBe("rol");
+    }
+  });
+
+  it("operaciones ahora libera compras (antes solo aprobaba admin), nunca las suyas", () => {
+    const a = actor("operaciones");
+    expect(permitido(a, "compras.liberar", { ahora: AHORA, ...creadoPorOtro })).toBe(true);
+    expect(motivo(a, "compras.liberar", { ahora: AHORA, creadoPor: a.id })).toBe(
+      "separacion_funciones",
+    );
+  });
+
+  it("gerente tampoco libera una compra que él mismo creó", () => {
+    const a = actor("gerente");
+    expect(motivo(a, "compras.liberar", { ahora: AHORA, creadoPor: a.id })).toBe(
+      "separacion_funciones",
+    );
   });
 });
 

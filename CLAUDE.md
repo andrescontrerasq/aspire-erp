@@ -41,7 +41,7 @@ Si alguno de estos archivos aún no existe, dilo y propón crearlo; no inventes 
 El detalle está en `.claude/rules/`.
 
 ## Roles
-`admin` (todo) · `operaciones` (compras, almacén, transferencias, despacho; todas las tiendas) · `encargada` (su tienda, caja, aprobaciones) · `vendedora` (POS y stock de su tienda) · `contador` (finanzas y contabilidad; sin precios ni stock).
+`admin` (todo) · `operaciones` (compras, almacén, transferencias, despacho; todas las tiendas) · `encargada` (su tienda, caja, aprobaciones) · `vendedora` (POS y stock de su tienda) · `contador` (finanzas y contabilidad; sin precios ni stock) · `compras` (proveedores, órdenes y facturas de compra; no libera ni recibe contra una orden) · `gerente` (libera compras y consulta costos y reportes; no administra).
 
 ## Forma de trabajar
 - Tarea no trivial: primero un plan, y espera aprobación.

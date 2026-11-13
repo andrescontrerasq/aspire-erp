@@ -47,13 +47,13 @@ Al cerrar el turno de caja se cierra la sesión (lo implementa el módulo POS, p
 ### Principios (práctica de retail)
 - **Mínimo privilegio:** cada rol tiene solo lo que su trabajo diario necesita.
 - **Separación de funciones:** quien crea un documento que mueve stock o dinero no lo aprueba. Una orden de compra, un ajuste de inventario o una transferencia los aprueba o recibe otra persona. Lo verifica `core` (aprobador distinto del creador), no solo la matriz.
-- **Costos y márgenes reservados:** solo `admin` y `operaciones` ven costos por SKU. En tienda se ve precio y stock, no costo. Si una venta queda bajo costo, el POS solo dice que requiere aprobación de `admin`.
+- **Costos y márgenes reservados:** solo `admin`, `operaciones`, `compras` y `gerente` ven costos por SKU. En tienda se ve precio y stock, no costo. Si una venta queda bajo costo, el POS solo dice que requiere aprobación de `admin`.
 - **Precios con un dueño:** solo el `admin` cambia precios y listas. Así hay una sola fuente de verdad para las dos tiendas y la web.
 - **Vender en una tienda, consultar en todas:** la vendedora ve el stock de las otras tiendas (solo cantidades) para no perder la venta: "lo tenemos en la otra tienda".
 - **Datos personales de clientes (Ley 29733):** en tienda se registran y consultan los clientes al vender; exportar listas de clientes es solo del `admin`.
 
 ### Alcance por local
-- `admin`, `operaciones` y `contador` ven todos los locales; no necesitan filas en `usuario_local`.
+- `admin`, `operaciones`, `contador`, `compras` y `gerente` ven todos los locales; no necesitan filas en `usuario_local`.
 - `encargada` y `vendedora` operan los locales asignados en `usuario_local` (al menos uno). Una vendedora puede tener las dos tiendas si rota.
 
 ### Matriz de V1
@@ -61,46 +61,47 @@ Leyenda: **✔** todos los locales · **L** solo sus locales · **—** no.
 
 Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la matriz completa de V1 para aprobarla de una vez; cada módulo implementa las suyas cuando se construye.
 
-| Área | Acción | admin | operaciones | encargada | vendedora | contador |
-|---|---|:-:|:-:|:-:|:-:|:-:|
-| Acceso | `usuarios.ver` | ✔ | — | L | — | — |
-| | `usuarios.gestionar` (crear, editar, desactivar, restablecer clave) | ✔ | — | — | — | — |
-| | `maestros.gestionar` (empresa, locales, almacenes, cajas, series) | ✔ | — | — | — | — |
-| | `auditoria.ver` | ✔ | — | — | — | ✔ |
-| Catálogo | `catalogo.ver` (productos, SKUs, precio de venta) | ✔ | ✔ | ✔ | ✔ | — |
-| | `catalogo.gestionar` (productos, SKUs, códigos de barras) | ✔ | ✔ | — | — | — |
-| | `etiquetas.imprimir` | ✔ | ✔ | L | — | — |
-| | `precios.gestionar` (lista base, escalas, listas por cliente) | ✔ | — | — | — | — |
-| | `costos.ver` (costo por SKU, margen, valorización) | ✔ | ✔ | — | — | — |
-| Clientes | `clientes.gestionar` (registrar y editar al vender) | ✔ | — | L | L | — |
-| | `clientes.asignar_lista` (lista de precio del cliente) | ✔ | — | — | — | — |
-| | `clientes.exportar` | ✔ | — | — | — | — |
-| Proveedores | `proveedores.gestionar` | ✔ | ✔ | — | — | — |
-| Inventario | `stock.ver` (cantidades) | ✔ | ✔ | ✔ | ✔ | — |
-| | `inventario.contar` (registrar conteo) | ✔ | ✔ | L | L | — |
-| | `inventario.ajustar` (crear ajuste) | ✔ | ✔ | L | — | — |
-| | `inventario.aprobar_ajuste` (distinto de quien lo creó) | ✔ | ✔ | — | — | — |
-| | `transferencias.gestionar` (crear y enviar) | ✔ | ✔ | L | — | — |
-| | `transferencias.recibir` (distinto de quien envió) | ✔ | ✔ | L | — | — |
-| Compras | `compras.gestionar` (orden de compra y recepción) | ✔ | ✔ | — | — | — |
-| | `compras.aprobar` (orden de compra; distinto de quien la creó) | ✔ | — | — | — | — |
-| | `compras.recibir` (mercadería en el local) | ✔ | ✔ | L | — | — |
-| | `compras.ver_documentos` (facturas de proveedor: montos e IGV) | ✔ | ✔ | — | — | ✔ |
-| Caja y POS | `caja.abrir_cerrar` (incluye arqueo) | ✔ | — | L | — | — |
-| | `caja.movimientos` (retiros y pagos menores) | ✔ | — | L | — | — |
-| | `ventas.vender` | ✔ | — | L | L | — |
-| | `ventas.aprobar` (descuento sobre tope, anulación) | ✔ | — | L | — | — |
-| | `ventas.aprobar_bajo_costo` | ✔ | — | — | — | — |
-| | `ventas.devolver` | ✔ | — | L | — | — |
-| Comprobantes | `comprobantes.ver` | ✔ | — | L | L | ✔ |
-| | `comprobantes.reintentar` (reenvío al proveedor SUNAT) | ✔ | — | — | — | ✔ |
-| Reportes | `reportes.ventas` (montos, sin costos) | ✔ | ✔ | L | — | ✔ |
-| | `reportes.margen` (con costos) | ✔ | ✔ | — | — | — |
-| | `reportes.stock` | ✔ | ✔ | L | — | — |
+| Área | Acción | admin | operaciones | encargada | vendedora | contador | compras | gerente |
+|---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| Acceso | `usuarios.ver` | ✔ | — | L | — | — | — | — |
+| | `usuarios.gestionar` (crear, editar, desactivar, restablecer clave) | ✔ | — | — | — | — | — | — |
+| | `maestros.gestionar` (empresa, locales, almacenes, cajas, series) | ✔ | — | — | — | — | — | — |
+| | `auditoria.ver` | ✔ | — | — | — | ✔ | — | — |
+| Catálogo | `catalogo.ver` (productos, SKUs, precio de venta) | ✔ | ✔ | ✔ | ✔ | — | ✔ | ✔ |
+| | `catalogo.gestionar` (productos, SKUs, códigos de barras) | ✔ | ✔ | — | — | — | — | — |
+| | `etiquetas.imprimir` | ✔ | ✔ | L | — | — | ✔ | — |
+| | `precios.gestionar` (lista base, escalas, listas por cliente) | ✔ | — | — | — | — | — | — |
+| | `costos.ver` (costo por SKU, margen, valorización) | ✔ | ✔ | — | — | — | ✔ | ✔ |
+| Clientes | `clientes.gestionar` (registrar y editar al vender) | ✔ | — | L | L | — | — | — |
+| | `clientes.asignar_lista` (lista de precio del cliente) | ✔ | — | — | — | — | — | — |
+| | `clientes.exportar` | ✔ | — | — | — | — | — | — |
+| Proveedores | `proveedores.gestionar` | ✔ | ✔ | — | — | — | ✔ | — |
+| Inventario | `stock.ver` (cantidades) | ✔ | ✔ | ✔ | ✔ | — | ✔ | ✔ |
+| | `inventario.contar` (registrar conteo) | ✔ | ✔ | L | L | — | — | — |
+| | `inventario.ajustar` (crear ajuste) | ✔ | ✔ | L | — | — | — | — |
+| | `inventario.aprobar_ajuste` (distinto de quien lo creó) | ✔ | ✔ | — | — | — | — | — |
+| | `transferencias.gestionar` (crear y enviar) | ✔ | ✔ | L | — | — | — | — |
+| | `transferencias.recibir` (distinto de quien envió) | ✔ | ✔ | L | — | — | — | — |
+| Compras | `compras.gestionar` (orden de compra y recepción) | ✔ | ✔ | — | — | — | ✔ | — |
+| | `compras.liberar` (liberación por monto; distinto de quien creó la compra) | ✔ | ✔ | — | — | — | — | ✔ |
+| | `compras.recibir` (mercadería en el local) | ✔ | ✔ | L | — | — | — | — |
+| | `compras.ver_documentos` (facturas de proveedor: montos e IGV) | ✔ | ✔ | — | — | ✔ | ✔ | ✔ |
+| Caja y POS | `caja.abrir_cerrar` (incluye arqueo) | ✔ | — | L | — | — | — | — |
+| | `caja.movimientos` (retiros y pagos menores) | ✔ | — | L | — | — | — | — |
+| | `ventas.vender` | ✔ | — | L | L | — | — | — |
+| | `ventas.aprobar` (descuento sobre tope, anulación) | ✔ | — | L | — | — | — | — |
+| | `ventas.aprobar_bajo_costo` | ✔ | — | — | — | — | — | — |
+| | `ventas.devolver` | ✔ | — | L | — | — | — | — |
+| Comprobantes | `comprobantes.ver` | ✔ | — | L | L | ✔ | — | — |
+| | `comprobantes.reintentar` (reenvío al proveedor SUNAT) | ✔ | — | — | — | ✔ | — | — |
+| Reportes | `reportes.ventas` (montos, sin costos) | ✔ | ✔ | L | — | ✔ | — | ✔ |
+| | `reportes.margen` (con costos) | ✔ | ✔ | — | — | — | — | ✔ |
+| | `reportes.stock` | ✔ | ✔ | L | — | — | ✔ | ✔ |
 
 Notas:
 - El `contador` no ve precios de lista, costos por SKU ni stock (regla de `CLAUDE.md`). Ve montos de documentos: ventas, comprobantes y facturas de proveedor. El costo de ventas para la contabilidad le llegará como asiento en Fase 2, no como costo por SKU.
 - `operaciones` no vende ni maneja caja: la caja es responsabilidad de la tienda.
+- `compras` (área de compras) registra compras, proveedores y facturas, y no las libera ni las recibe contra una orden. `gerente` libera compras y consulta costos y reportes, pero no administra el sistema (usuarios, maestros, precios) ni ve la auditoría. Los niveles de liberación por monto están en `docs/modulos/compras.md`, sección 5.
 - Una vendedora no devuelve ni anula: lo hace o lo aprueba la encargada con su PIN.
 - Los topes de descuento por rol se definen en la spec del POS (paso 7).
 
@@ -207,8 +208,8 @@ Matriz de la sección 4: **aprobada** (2026-11-11).
 
 Cambio aprobado el 2026-11-12: el límite por IP cuenta solo fallos y sube a **20 en 15 minutos** (antes 5), porque todas las cajas de una tienda comparten la IP pública.
 
-Cambio pedido el 2026-11-12: **rol nuevo `compras`** (área de compras). Su columna en la matriz (`docs/modulos/compras.md`, sección 9) fue **aprobada el 2026-11-12**; pasa a la matriz de la sección 4 con la entrega A0 de compras.
+Cambio pedido el 2026-11-12: **rol nuevo `compras`** (área de compras). Su columna en la matriz (`docs/modulos/compras.md`, sección 9) fue **aprobada el 2026-11-12** y ya está en la matriz de la sección 4.
 
 Cambio pedido el 2026-11-12: **liberación de compras por monto** (1, 2 o 3 personas, por cargo). `compras.aprobar` pasa a ser `compras.liberar`, para `admin` y `operaciones` (`docs/modulos/compras.md`, sección 5). Aprobada el 2026-11-12.
 
-Cambio pedido el 2026-11-12: **rol nuevo `gerente`** (el otro gerente), que da la 2.ª y la 3.ª liberación junto con `admin`. Su columna (`docs/modulos/compras.md`, sección 9) fue **aprobada el 2026-11-12**; pasa a la matriz de la sección 4 con la entrega A0 de compras.
+Cambio pedido el 2026-11-12: **rol nuevo `gerente`** (el otro gerente), que da la 2.ª y la 3.ª liberación junto con `admin`. Su columna (`docs/modulos/compras.md`, sección 9) fue **aprobada el 2026-11-12** y ya está en la matriz de la sección 4.

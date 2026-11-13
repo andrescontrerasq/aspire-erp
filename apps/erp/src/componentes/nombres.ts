@@ -14,6 +14,8 @@ export const NOMBRE_ROL: Record<Rol, string> = {
   encargada: "Encargada",
   vendedora: "Vendedora",
   contador: "Contador",
+  compras: "Compras",
+  gerente: "Gerente",
 };
 
 const fechaLima = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeZone: "UTC" });

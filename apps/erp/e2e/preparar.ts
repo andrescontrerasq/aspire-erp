@@ -59,6 +59,20 @@ export const USUARIOS_E2E = {
     locales: [],
     debeCambiarClave: false,
   },
+  compras: {
+    usuario: "e2e.compras",
+    email: null,
+    rol: "compras",
+    locales: [],
+    debeCambiarClave: false,
+  },
+  gerente: {
+    usuario: "e2e.gerente",
+    email: null,
+    rol: "gerente",
+    locales: [],
+    debeCambiarClave: false,
+  },
 } as const satisfies Record<string, UsuarioE2E>;
 
 export type ClaveUsuarioE2E = keyof typeof USUARIOS_E2E;

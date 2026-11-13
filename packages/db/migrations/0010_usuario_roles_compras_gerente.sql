@@ -1,0 +1,2 @@
+ALTER TABLE "erp"."usuario" DROP CONSTRAINT "usuario_rol_valido";--> statement-breakpoint
+ALTER TABLE "erp"."usuario" ADD CONSTRAINT "usuario_rol_valido" CHECK (rol IN ('admin', 'operaciones', 'encargada', 'vendedora', 'contador', 'compras', 'gerente'));
