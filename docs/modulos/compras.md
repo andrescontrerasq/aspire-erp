@@ -33,7 +33,10 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
 
 ## 4. Montos de compra (funciones puras de `core`, con TDD)
 - Cada línea guarda `valor_unitario` **sin IGV** en `numeric(14,6)`, y `base_imponible`, `igv` y `total` en `numeric(14,2)`.
-- `base = cantidad × valor_unitario` (redondeada a 2), `igv = base × 18 %` (redondeado a 2), `total = base + igv`. Los totales del documento son la **suma de sus líneas**.
+- **Precio escrito sin IGV:** `base = cantidad × valor_unitario` (redondeada a 2), `igv = base × 18 %` (redondeado a 2), `total = base + igv`.
+- **Precio escrito con IGV o total de la línea:** el total es lo que se paga y no cambia ni un céntimo; `base = total ÷ 1.18` (redondeada a 2) e `igv = total − base`. Ejemplo: 3 unidades a S/ 25.00 → total 75.00, base 63.56, IGV 11.44.
+- Los totales del documento son la **suma de sus líneas** (no se recalcula el IGV sobre la base total).
+- El precio debe ser mayor que cero: la mercadería de regalo se registra con el total de la línea.
 - **Al digitar** se puede escribir el precio sin IGV, con IGV, o el **total de la línea** (lo que suele traer la factura del mayorista); el sistema calcula el valor unitario con 6 decimales. Así una promoción «12 al precio de 11» se registra como 12 unidades con el total de 11, y el costo unitario sale solo.
 - Afectación del IGV por línea (por defecto `10`, gravado). Una línea exonerada o inafecta no lleva IGV.
 - **Costo que entra al kardex**, según el comprobante con que se compra (se marca en la orden o en la recepción sin orden):
@@ -64,7 +67,7 @@ Toda compra se libera antes de valer: la orden, antes de emitirse; la compra sin
 - Los montos viven en una tabla que el `admin` puede cambiar (queda en auditoría). Un cambio rige para las compras que se envíen a liberación después; las que ya están en curso conservan los niveles con que entraron.
 - **En orden:** la 2.ª no se puede dar antes que la 1.ª.
 - **Nadie libera lo suyo ni libera dos veces:** quien creó la compra no la libera, y cada nivel lo da una persona distinta. Lo verifica `core` y lo refuerza la base.
-- **Un cargo mayor puede dar un nivel menor:** alguien de gerencia puede dar la 1.ª liberación si `operaciones` no puede (porque creó la compra o no está). Al revés no.
+- **La 1.ª es de operaciones.** Gerencia la da **solo si la compra la creó alguien de operaciones** (que no puede liberar lo suyo). Si gerencia se adelantara en otros casos, la compra podría quedar sin nadie para el nivel siguiente. `operaciones` nunca da la 2.ª ni la 3.ª.
 - **Rechazar:** cualquiera a quien le toque liberar puede rechazar, con motivo. La compra queda `rechazada` y no sigue; quien la creó puede copiarla a un borrador nuevo.
 - Quien libera ve la compra completa: proveedor, líneas, costos, total y, como referencia, el último costo de compra de cada SKU.
 - Pantalla **«Por liberar»**: lo que espera la liberación de quien está mirando.
@@ -73,7 +76,7 @@ Toda compra se libera antes de valer: la orden, antes de emitirse; la compra sin
 
 | Compra | Creada por compras | Creada por operaciones | Creada por Andrés |
 |---|---|---|---|
-| Hasta S/ 1,000 | operaciones | Andrés o el gerente | operaciones o el gerente |
+| Hasta S/ 1,000 | operaciones | Andrés o el gerente | operaciones |
 | S/ 1,000.01 a S/ 5,000 | operaciones y uno de gerencia | Andrés y el gerente | operaciones y el gerente |
 | Más de S/ 5,000 | operaciones, Andrés y el gerente | **no se puede** (falta una tercera persona) | **no se puede** (falta una tercera persona) |
 
@@ -165,7 +168,7 @@ Andrés indicó (2026-11-12) que la tercera persona no será otro `admin` sino *
 - Compra con boleta o sin comprobante: el costo es el total de la línea entre la cantidad; con factura, el valor sin IGV.
 - Rol `compras`: cada fila de su columna en la matriz; no recibe contra una orden, no aprueba, no vende.
 - Liberación por monto en los límites: S/ 1,000.00 (1), S/ 1,000.01 (2), S/ 5,000.00 (2) y S/ 5,000.01 (3); el monto es el total con IGV.
-- Liberación: por quien creó la compra (rechazada); la misma persona en dos niveles (rechazada); la 2.ª antes que la 1.ª (rechazada); `operaciones` en el nivel 2 (rechazada); `admin` o `gerente` en el nivel 1 (permitida); `admin` y `gerente` en los niveles 2 y 3 en cualquier orden (permitida); `compras` en cualquier nivel (rechazada).
+- Liberación: por quien creó la compra (rechazada); la misma persona en dos niveles (rechazada); la 2.ª antes que la 1.ª (rechazada); `operaciones` en el nivel 2 (rechazada); `admin` o `gerente` en el nivel 1 (permitida solo si la compra la creó operaciones); `admin` y `gerente` en los niveles 2 y 3 en cualquier orden (permitida); `compras` en cualquier nivel (rechazada).
 - Rol `gerente`: cada fila de su columna; libera, pero no crea compras ni gestiona usuarios o precios.
 - Rechazo con motivo: la compra no sigue. Retirar a borrador borra las liberaciones. Cambio de montos: no afecta a una compra ya enviada a liberación.
 - Compra sin orden: no entra al kardex hasta la última liberación; rechazada, no entra.
@@ -193,7 +196,7 @@ Andrés indicó (2026-11-12) que la tercera persona no será otro `admin` sino *
 Aprobados el 2026-11-12 (nueva versión de `docs/modelo-datos.md` y migración nueva, la 0011):
 - **`orden_compra`:** estados `por_liberar`, `rechazada` y `cerrada`; `niveles_requeridos` (1 a 3, fijado al enviar a liberación). Número `OC-000001`.
 - **`recepcion`:** `estado` (`por_liberar` → `liberada` | `rechazada`; la que va contra una orden nace `liberada`), `niveles_requeridos`. Número `RC-000001`.
-- **Nueva `politica_liberacion_compra`:** `nivel` (2 o 3) y `monto_desde` (`numeric(14,2)`). Seed: 1,000.00 y 5,000.00.
+- **Nueva `politica_liberacion_compra`:** `nivel` (1 o 2) y `monto_hasta` (`numeric(14,2)`): hasta qué total alcanza con ese número de liberaciones. Seed: 1,000.00 y 5,000.00.
 - **Nueva `liberacion_compra`** (solo se inserta): `orden_compra_id` o `recepcion_id` (exactamente uno), `nivel`, `decision` (`liberada` | `rechazada`), `motivo`, `usuario_id`, `fecha`. Único por documento y nivel, y por documento y usuario; un trigger rechaza al creador del documento.
 - **`recepcion_linea`:** `costo_origen` (`orden` | `manual`), para saber de dónde salió el costo.
 - **`movimiento_kardex`:** llave `recepcion_linea_id` y el `CHECK` de «exactamente un origen» ampliado.
@@ -231,6 +234,12 @@ Tercera ronda (2026-11-12):
 15. Permisos del rol `gerente` (sección 9): **aprobados**.
 
 Spec completa, con los cambios al modelo de la sección 12: **aprobada** (2026-11-12).
+
+Cuarta ronda (2026-11-12), ajustes aprobados al revisar las pruebas de la entrega A:
+16. La 1.ª liberación la da gerencia **solo si la compra la creó operaciones** (sección 5). Una compra de Andrés de hasta S/ 1,000 la libera solo operaciones.
+17. Precio con IGV o total de la línea: **el total no cambia**; la base sale de dividir entre 1.18 y el IGV es la resta (sección 4).
+18. **No se acepta precio cero** (sección 4).
+19. La tabla de montos guarda **hasta cuánto** alcanza cada nivel (`monto_hasta`), no desde cuánto (sección 12).
 
 **Para tener presente:**
 - Las compras de más de S/ 5,000 las debe registrar la persona de compras (tabla de la sección 5). Si eso no sirve en la práctica, se revisa con un cambio fechado.

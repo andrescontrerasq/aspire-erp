@@ -17,15 +17,16 @@ Paso 6 (compras locales): **spec aprobada el 2026-11-12** (`docs/modulos/compras
 - **Paso 4 — catálogo:** dinero con `decimal.js`, precios con escalas y listas, EAN-13 interno `29…`, productos por tallas × colores, carga por Excel y etiquetas en rollos de varias columnas.
 - **Paso 5 — inventario, A a C4:** kardex con costo promedio y candado consultivo (ADR 0010), migraciones 0006–0007; Stock, Kardex y Valorización; Ajustes con aprobación de otra persona; Tomas con conteo ciego por zona, recuento e inventario inicial con costos por producto o SKU; escaneo con la cámara (ADR 0011, `barcode-detector` con `.wasm` servido por el ERP); el ERP se usa en celular (menú plegable). Transferencias con recepción ciega por otra persona, faltante en tránsito con ajuste por aprobar, sobrante con ajuste aparte y hoja A4 (`/hojas/transferencia/[id]`, no es la guía); migraciones 0008–0009. `pnpm test:integracion`, `pnpm db:seed:stock`.
 - **Documentación:** `docs/adr/` (0001–0011) y convenciones en `CLAUDE.md`.
-- **Pruebas:** 539 unitarias, 24 de integración y 52 e2e en verde.
+- **Pruebas:** 770 unitarias en `core`, 24 de integración y 54 e2e en verde.
 
 ## En revisión
 - **Spec de compras** (`docs/compras-spec`, PR 32): proveedores, orden de compra, recepción ciega contra la orden o sin orden (`ingreso_compra`), etiquetas por unidad recibida y factura del proveedor con IGV. Costo según el comprobante (con factura, sin IGV; con boleta o sin comprobante, todo lo pagado). Liberación por monto: 1, 2 o 3 personas (límites S/ 1,000 y S/ 5,000; operaciones y luego gerencia, que son `admin` y `gerente`); la compra sin orden no entra al stock hasta liberarse.
 - **A0 de compras** (`feat/acceso-roles-compras-gerente`, apilado sobre la spec): roles `compras` y `gerente`, `compras.liberar` en lugar de `compras.aprobar`, migración 0010, usuarios demo y e2e de los dos roles.
+- **A de compras** (`feat/compras-reglas`, apilado sobre la A0): reglas puras en `packages/core/src/compras` con TDD: montos e IGV de compra, costo según el comprobante, liberación por monto, estados de la orden, recepción ciega y cuadre de la factura. 158 pruebas.
 
 ## Siguiente paso
-1. Fusionar, en orden, la spec de compras (PR 32) y la A0. El costo de las compras sin factura conviene confirmarlo con el contador.
-2. Entrega A de compras (reglas puras en `core`, con TDD; las pruebas se muestran antes del código).
+1. Fusionar, en orden, la spec de compras (PR 32), la A0 (PR 33) y la A. El costo de las compras sin factura conviene confirmarlo con el contador.
+2. Entrega B de compras: migración 0011 (tablas de compras, liberaciones y política), servicios de orden, recepción y factura, pruebas de integración (factura duplicada, recepciones simultáneas, ingreso al kardex) y proveedores demo.
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel (la spec lo permite; hoy solo por pantalla).
 5. **Fotos de producto:** su sección en `docs/modulos/catalogo.md`, aprobada antes de programar.
