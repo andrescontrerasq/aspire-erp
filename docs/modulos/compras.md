@@ -1,6 +1,6 @@
 # Módulo: compras locales (proveedores, orden de compra, recepción y factura del proveedor)
 
-**Estado:** borrador con las respuestas de Andrés del 2026-11-12 (sección 14). Falta aprobar los permisos del rol nuevo `compras` (sección 9) y la spec completa.
+**Estado:** aprobada por Andrés el 2026-11-12, incluido el rol `compras`, **salvo la liberación por monto** (sección 5), que se escribió con sus respuestas y tiene dos puntos por confirmar (sección 14).
 **Roadmap:** V1, paso 6. **Tablas:** `docs/modelo-datos.md`, secciones 6 (`proveedor`) y 8 (con los cambios de la sección 12 de esta spec).
 
 ## 1. Objetivo
@@ -10,8 +10,8 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
 
 **Entra en V1 (este paso)**
 - Maestro de **proveedores**.
-- **Orden de compra** (OC): borrador, aprobación por otra persona, recepción parcial o total, cierre y anulación.
-- **Recepción** de mercadería, con o sin orden: es lo único que mueve el kardex (`ingreso_compra`) y recalcula el costo promedio.
+- **Orden de compra** (OC): borrador, **liberación por monto** (1, 2 o 3 personas), recepción parcial o total, cierre y anulación.
+- **Recepción** de mercadería, con o sin orden (la compra sin orden también pasa por liberación): es lo único que mueve el kardex (`ingreso_compra`) y recalcula el costo promedio.
 - **Etiquetas** desde la recepción: una por unidad recibida.
 - **Factura del proveedor**: registro con base, IGV y total por línea, ligada a una o varias recepciones.
 - Consultas: órdenes por estado, pendiente por recibir, recepciones sin factura y diferencias de costo entre recepción y factura.
@@ -41,13 +41,41 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
   - **Con boleta o sin comprobante:** no hay crédito fiscal, así que el costo es **todo lo pagado** (`total de la línea ÷ cantidad`). 10 pelotas a S/ 23.60 → costo S/ 23.60.
   - Lo normal será comprar con factura; las compras sin factura se listan en un reporte para que no crezcan sin que nadie lo note.
 
-## 5. Orden de compra
-- Estados: `borrador` → `emitida` (al aprobarla) → `recibida_parcial` → `recibida`; `cerrada` (se recibió una parte y el resto ya no llegará); `anulada` (solo sin recepciones).
+## 5. Orden de compra y liberación por monto
+- Estados: `borrador` → `por_liberar` → `emitida` (con todas sus liberaciones) → `recibida_parcial` → `recibida`; `rechazada` (alguien no la liberó); `cerrada` (se recibió una parte y el resto ya no llegará); `anulada` (solo sin recepciones).
 - **Crear** (`compras.gestionar`): proveedor, almacén de destino, fecha, **comprobante esperado** (factura, por defecto; o boleta / sin comprobante) y líneas (SKU, cantidad, precio). Se buscan SKUs por nombre o código, o escaneando. Muestra el último costo de compra y el promedio vigente como referencia.
-- **Aprobar** (`compras.aprobar`, **nunca quien la creó**; lo verifica `core` y un `CHECK` en la base): pasa a `emitida`. Desde ahí no se edita: si cambió algo, se anula y se hace otra (o se recibe lo que llegó y se cierra).
-- **Hoja de la orden** (A4) para imprimir o enviar al proveedor por WhatsApp como PDF del navegador.
+- **Enviar a liberación:** quien la creó la pasa a `por_liberar`. Desde ahí no se edita; para cambiarla, la retira a `borrador` y se borran las liberaciones que tuviera.
+- **Emitida:** tampoco se edita. Si cambió algo, se anula y se hace otra (o se recibe lo que llegó y se cierra).
+- **Hoja de la orden** (A4) para imprimir o enviar al proveedor por WhatsApp como PDF del navegador; solo desde `emitida`.
 - El estado de recepción se calcula con lo recibido por línea: algo pendiente → `recibida_parcial`; nada pendiente → `recibida`.
-- Auditoría: crear, aprobar, cerrar y anular.
+- Auditoría: crear, enviar a liberación, liberar, rechazar, cerrar y anular.
+
+### Liberación por monto (regla de `core`, con TDD)
+Toda compra se libera antes de valer: la orden, antes de emitirse; la compra sin orden, antes de entrar al stock (sección 6). El número de liberaciones depende del **total con IGV** (lo que se va a pagar):
+
+| Total de la compra | Liberaciones | Quién, en orden |
+|---|:-:|---|
+| Hasta S/ 1,000.00 | 1 | 1.ª: `operaciones` |
+| De S/ 1,000.01 a S/ 5,000.00 | 2 | 1.ª: `operaciones` · 2.ª: `admin` |
+| Más de S/ 5,000.00 | 3 | 1.ª: `operaciones` · 2.ª: `admin` · 3.ª: **otro** `admin` |
+
+- Los montos viven en una tabla que el `admin` puede cambiar (queda en auditoría). Un cambio rige para las compras que se envíen a liberación después; las que ya están en curso conservan los niveles con que entraron.
+- **En orden:** la 2.ª no se puede dar antes que la 1.ª.
+- **Nadie libera lo suyo ni libera dos veces:** quien creó la compra no la libera, y cada nivel lo da una persona distinta. Lo verifica `core` y lo refuerza la base.
+- **Un cargo mayor puede dar un nivel menor:** un `admin` puede dar la 1.ª liberación si `operaciones` no puede (porque creó la compra o no está). Al revés no.
+- **Rechazar:** cualquiera a quien le toque liberar puede rechazar, con motivo. La compra queda `rechazada` y no sigue; quien la creó puede copiarla a un borrador nuevo.
+- Quien libera ve la compra completa: proveedor, líneas, costos, total y, como referencia, el último costo de compra de cada SKU.
+- Pantalla **«Por liberar»**: lo que espera la liberación de quien está mirando.
+
+**Qué pasa con las personas de hoy** (un solo `admin`, Andrés; un solo `operaciones`, su hermano):
+
+| Compra | Creada por compras | Creada por operaciones | Creada por Andrés |
+|---|---|---|---|
+| Hasta S/ 1,000 | libera operaciones | libera Andrés | libera operaciones |
+| S/ 1,000.01 a S/ 5,000 | operaciones y Andrés | **no se puede** (falta otro admin) | **no se puede** (falta otro admin) |
+| Más de S/ 5,000 | **no se puede** (falta otro admin) | **no se puede** | **no se puede** |
+
+Mientras no exista un segundo `admin`, las compras de más de S/ 5,000 no se pueden liberar, ni las de más de S/ 1,000 creadas por operaciones o por Andrés. Ver los pendientes de la sección 14.
 
 ## 6. Recepción
 - **Con orden** (`compras.recibir`, en el local del almacén de destino): se elige una OC `emitida` o `recibida_parcial` y se registra lo que llegó, escaneando o buscando y escribiendo la cantidad (mucha mercadería llega sin código de barras).
@@ -55,10 +83,12 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
   - **Llegó menos:** la orden queda `recibida_parcial` y puede haber otra recepción después.
   - **Llegó más de lo pedido o un SKU que no estaba en la orden:** no entra en esta recepción; se avisa y lo resuelve compras u operaciones con una recepción sin orden (necesita un costo) o devolviéndolo.
   - El **costo** de cada línea sale de la orden (según su comprobante esperado, sección 4).
-- **Sin orden** (`compras.gestionar`): para la compra que se hace en el momento en el mayorista. Se escribe proveedor, almacén, si es con factura o no, SKUs, cantidades y precio. No es ciega (quien la registra es quien compró).
+- **Sin orden** (`compras.gestionar`): para la compra que se hace en el momento en el mayorista. Se escribe proveedor, almacén, si es con factura o no, SKUs, cantidades y precio. No es ciega (quien la registra es quien compró). Queda **`por_liberar`** y la mercadería **no entra al stock** (no se puede vender ni transferir) hasta tener las liberaciones que le tocan por su monto (sección 5). Si se rechaza, no entra.
 - Se anota la **guía o el comprobante del proveedor** con el que llegó (serie y número, opcional).
-- Al confirmar, en **una sola transacción**: se crea la recepción, entra al kardex como `ingreso_compra` con su costo (recalcula el promedio del almacén), y se actualiza el estado de la orden.
-- Una recepción confirmada **no se edita ni se anula**. Un error de cantidad se corrige con un ajuste de inventario aprobado (sección 6 de `inventario.md`).
+- **Cuándo entra al stock**, siempre en **una sola transacción** con el kardex (`ingreso_compra` con su costo, recalcula el promedio del almacén):
+  - Contra una orden: al confirmar la recepción (la orden ya fue liberada); también se actualiza el estado de la orden.
+  - Sin orden: al darse la última liberación.
+- Una recepción que ya entró al stock **no se edita ni se anula**. Un error de cantidad se corrige con un ajuste de inventario aprobado (sección 6 de `inventario.md`).
 - **Etiquetas:** desde la recepción, botón para imprimir una etiqueta por unidad recibida (usa la impresión de etiquetas del catálogo; `etiquetas.imprimir`).
 - Si el SKU tenía costo **estimado** del inventario inicial, la compra lo va diluyendo por el promedio ponderado; no hay nada más que hacer.
 
@@ -80,13 +110,13 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
 - **Último costo de compra** por SKU (solo con `costos.ver`).
 
 ## 9. Permisos y rol nuevo `compras`
-Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, para la persona dedicada a comprar. Cambia la matriz aprobada en `acceso.md`; la columna propuesta es esta y **falta aprobarla**:
+Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, para la persona dedicada a comprar. Cambia la matriz aprobada en `acceso.md`; esta columna fue **aprobada el 2026-11-12**:
 
 | Acción | admin | operaciones | **compras** | encargada | contador |
 |---|:-:|:-:|:-:|:-:|:-:|
 | `proveedores.gestionar` | ✔ | ✔ | **✔** | — | — |
 | `compras.gestionar` (órdenes, recepción sin orden, facturas) | ✔ | ✔ | **✔** | — | — |
-| `compras.aprobar` (distinto de quien creó la orden) | ✔ | — | **—** | — | — |
+| `compras.liberar` (reemplaza a `compras.aprobar`; niveles de la sección 5) | ✔ | ✔ | **—** | — | — |
 | `compras.recibir` (contra una orden) | ✔ | ✔ | **—** | L | — |
 | `compras.ver_documentos` | ✔ | ✔ | **✔** | — | ✔ |
 | `costos.ver` | ✔ | ✔ | **✔** | — | — |
@@ -97,13 +127,14 @@ Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, pa
 - `compras` ve todos los locales (no necesita `usuario_local`). **No** vende, no maneja caja, no cambia precios, no crea productos, no ajusta inventario ni mueve transferencias.
 - **Quien compra no recibe contra su orden:** por eso `compras` no tiene `compras.recibir`; recibe la tienda u operaciones. La excepción es la recepción sin orden (la compra hecha en el momento), que registra quien compró.
 - `operaciones` conserva `compras.gestionar`: un usuario tiene un solo rol y hoy quien compra es el hermano de Andrés, que es `operaciones`. Cuando exista una persona de compras, se puede retirar con un cambio fechado.
-- Las órdenes las aprueba `admin`. Una orden creada por un `admin` no la puede aprobar nadie más, así que la compra que hace Andrés en el momento entra como recepción sin orden.
+- `compras` no libera: compra, y otros autorizan. `operaciones` gana la 1.ª liberación (antes solo aprobaba `admin`): es un cambio a la matriz de `acceso.md`.
+- Cambiar los montos de liberación: solo `admin` (`maestros.gestionar`).
 - La encargada recibe cantidades y no ve costos. La vendedora no participa.
 - El rol se agrega a `usuario.rol` (migración nueva), a la lista de roles de `core` con sus pruebas, a la pantalla de Usuarios, a los usuarios demo y a `CLAUDE.md`.
 
 ## 10. Pantallas
 1. **Proveedores:** lista, nuevo y editar.
-2. **Órdenes de compra:** lista, nueva, detalle con aprobar, cerrar, anular e imprimir.
+2. **Órdenes de compra:** lista, nueva, detalle con enviar a liberación, liberar o rechazar, cerrar, anular e imprimir.
 3. **Recepciones:** lista, recibir contra una orden (ciega, sirve en celular), recibir sin orden, imprimir etiquetas.
 4. **Facturas de proveedor:** lista, registrar, detalle.
 5. **Diferencias de costo.**
@@ -115,7 +146,11 @@ Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, pa
 - Línea exonerada: sin IGV.
 - Compra con boleta o sin comprobante: el costo es el total de la línea entre la cantidad; con factura, el valor sin IGV.
 - Rol `compras`: cada fila de su columna en la matriz; no recibe contra una orden, no aprueba, no vende.
-- Orden aprobada por quien la creó: rechazada. Orden emitida: no se edita.
+- Liberación por monto en los límites: S/ 1,000.00 (1), S/ 1,000.01 (2), S/ 5,000.00 (2) y S/ 5,000.01 (3); el monto es el total con IGV.
+- Liberación: por quien creó la compra (rechazada); la misma persona en dos niveles (rechazada); la 2.ª antes que la 1.ª (rechazada); `operaciones` en el nivel 2 (rechazada); `admin` en el nivel 1 (permitida); `compras` en cualquier nivel (rechazada).
+- Rechazo con motivo: la compra no sigue. Retirar a borrador borra las liberaciones. Cambio de montos: no afecta a una compra ya enviada a liberación.
+- Compra sin orden: no entra al kardex hasta la última liberación; rechazada, no entra.
+- Orden en liberación o emitida: no se edita.
 - Estados de la orden: recepción parcial, segunda recepción que completa, cierre con pendiente, anular con recepciones (rechazado).
 - Recepción: más de lo pedido y SKU fuera de la orden (no entran); contra orden en borrador o anulada (rechazada).
 - Costo promedio después de una compra sobre stock con otro costo (usa la función de kardex existente).
@@ -125,17 +160,21 @@ Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, pa
 **Integración (contra PostgreSQL):**
 - La recepción crea el movimiento `ingreso_compra`, `existencia` coincide con el kardex y la orden cambia de estado, todo o nada.
 - Dos recepciones simultáneas de la misma orden no reciben dos veces lo mismo.
-- El `CHECK` rechaza una orden aprobada por su creador.
+- La base rechaza una liberación de quien creó la compra y dos liberaciones de la misma persona en la misma compra.
+- La última liberación de una compra sin orden y su ingreso al kardex ocurren juntos, todo o nada.
 
 **Extremo a extremo:**
-- Orden creada por operaciones, aprobada por admin, recibida en parte por la encargada (sin ver costos), completada después; stock y costo visibles.
+- Orden de S/ 3,000 creada por compras, liberada por operaciones y luego por admin, recibida en parte por la encargada (sin ver costos), completada después; stock y costo visibles.
+- Compra sin orden de S/ 800: no hay stock hasta que operaciones la libera.
 - Compra sin orden con factura registrada; el contador la ve y no ve costos por SKU.
 - La encargada no puede crear órdenes ni ver facturas, ni por URL.
 
 ## 12. Cambios al modelo de datos
-Requieren aprobación (nueva versión de `docs/modelo-datos.md` y migración nueva, la 0010):
-- **`orden_compra`:** `aprobada_por`, `aprobada_en` y `CHECK` de separación de funciones; estado `cerrada`. Número `OC-000001`.
-- **`recepcion`:** número `RC-000001`.
+Aprobados el 2026-11-12, salvo lo que dependa de los puntos por confirmar de la liberación (nueva versión de `docs/modelo-datos.md` y migración nueva, la 0010):
+- **`orden_compra`:** estados `por_liberar`, `rechazada` y `cerrada`; `niveles_requeridos` (1 a 3, fijado al enviar a liberación). Número `OC-000001`.
+- **`recepcion`:** `estado` (`por_liberar` → `liberada` | `rechazada`; la que va contra una orden nace `liberada`), `niveles_requeridos`. Número `RC-000001`.
+- **Nueva `politica_liberacion_compra`:** `nivel` (2 o 3) y `monto_desde` (`numeric(14,2)`). Seed: 1,000.00 y 5,000.00.
+- **Nueva `liberacion_compra`** (solo se inserta): `orden_compra_id` o `recepcion_id` (exactamente uno), `nivel`, `decision` (`liberada` | `rechazada`), `motivo`, `usuario_id`, `fecha`. Único por documento y nivel, y por documento y usuario; un trigger rechaza al creador del documento.
 - **`recepcion_linea`:** `costo_origen` (`orden` | `manual`), para saber de dónde salió el costo.
 - **`movimiento_kardex`:** llave `recepcion_linea_id` y el `CHECK` de «exactamente un origen» ampliado.
 - **`factura_proveedor`:** `total_impreso` (el del papel) y `percepcion` (opcional).
@@ -143,15 +182,15 @@ Requieren aprobación (nueva versión de `docs/modelo-datos.md` y migración nue
 - **`usuario.rol`:** se agrega `compras` al `CHECK`.
 
 ## 13. Entregas
-- **A0:** rol `compras` (matriz en `core` con sus pruebas, migración del `CHECK`, pantalla de Usuarios, usuario demo, `acceso.md` y `CLAUDE.md`).
-- **A:** reglas puras en `core` (montos, estados de la orden, comparación de la recepción, cuadre de factura, RUC), con TDD.
+- **A0:** rol `compras` y acción `compras.liberar` en lugar de `compras.aprobar` (matriz en `core` con sus pruebas, migración del `CHECK`, pantalla de Usuarios, usuario demo, `acceso.md` y `CLAUDE.md`).
+- **A:** reglas puras en `core` (montos, liberación por monto, estados de la orden, comparación de la recepción, cuadre de factura, RUC), con TDD.
 - **B:** migración 0010, servicios de orden, recepción y factura, pruebas de integración y proveedores demo en el seed.
-- **C1:** proveedores y órdenes de compra. **C2:** recepciones (contra orden y sin orden) y etiquetas. **C3:** facturas de proveedor y consultas.
+- **C1:** proveedores, órdenes de compra y pantalla «Por liberar». **C2:** recepciones (contra orden y sin orden) y etiquetas. **C3:** facturas de proveedor y consultas.
 
 ## 14. Revisión
 Respuestas de Andrés (2026-11-12):
 1. Comprobante del mayorista: **hay de todo** (factura, solo boleta e incluso sin comprobante), aunque se tratará de que la mayoría entre con factura. Se aplica el costo según el comprobante (sección 4) y un reporte de compras sin crédito fiscal.
-2. Aprobación de órdenes: **debe haber un área de compras**, como **rol nuevo `compras`** (sección 9). Los permisos de ese rol son una propuesta **pendiente de aprobación**.
+2. Aprobación de órdenes: **debe haber un área de compras**, como **rol nuevo `compras`** (sección 9). Sus permisos se aprobaron en la segunda ronda (punto 9).
 3. Orden de compra o compra en el momento: **habrá los dos casos**. Se mantienen la recepción contra orden y la recepción sin orden, las dos en la entrega C2.
 4. Llegó más de lo pedido: **entra solo lo pedido**; el resto lo decide compras u operaciones (sección 6).
 5. Percepción del IGV: no se sabe si algún mayorista la cobra; **se agrega el campo opcional** (sección 7).
@@ -159,4 +198,14 @@ Respuestas de Andrés (2026-11-12):
 7. Recepción ciega para la encargada: **de acuerdo** (sección 6).
 8. Tolerancia del cuadre de la factura: **S/ 0.10** (sección 7).
 
-Pendiente: aprobar la columna del rol `compras` (sección 9) y la spec completa con los cambios al modelo de la sección 12. Conviene confirmar con el contador el tratamiento de las compras sin factura.
+Segunda ronda (2026-11-12):
+9. Permisos del rol `compras` (sección 9): **aprobados**.
+10. **Toda compra pasa por liberación según su monto**, con 1, 2 o 3 liberaciones (sección 5). Montos iniciales: **S/ 1,000 y S/ 5,000**, sobre el total con IGV.
+11. Quién libera: **por cargo y en orden** (1.ª operaciones, 2.ª admin, 3.ª otro admin).
+12. La compra sin orden **también se libera, antes de entrar al stock** (sección 6).
+13. El resto de la spec y los cambios al modelo de la sección 12: **aprobados**.
+
+**Por confirmar antes de programar la liberación:**
+- **¿Quién será la tercera persona?** La 3.ª liberación pide un segundo `admin`, y hoy solo está Andrés. Hasta que exista, ninguna compra de más de S/ 5,000 se puede liberar.
+- **Compras de más de S/ 1,000 creadas por operaciones o por Andrés:** tampoco se pueden liberar sin un segundo `admin` (tabla de la sección 5). Si no habrá un segundo `admin` pronto, hay que elegir una salida: que esas compras las registre siempre la persona de compras, o subir el primer límite.
+- Conviene confirmar con el contador el costo de las compras sin factura (sección 4).

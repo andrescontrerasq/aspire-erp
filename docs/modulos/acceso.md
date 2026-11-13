@@ -207,4 +207,6 @@ Matriz de la sección 4: **aprobada** (2026-11-11).
 
 Cambio aprobado el 2026-11-12: el límite por IP cuenta solo fallos y sube a **20 en 15 minutos** (antes 5), porque todas las cajas de una tienda comparten la IP pública.
 
-Cambio pedido el 2026-11-12: **rol nuevo `compras`** (área de compras). Su columna en la matriz está propuesta en `docs/modulos/compras.md`, sección 9, y **falta aprobarla**; al aprobarse se pasa a la matriz de la sección 4 y se implementa en la entrega A0 de compras.
+Cambio pedido el 2026-11-12: **rol nuevo `compras`** (área de compras). Su columna en la matriz (`docs/modulos/compras.md`, sección 9) fue **aprobada el 2026-11-12**; pasa a la matriz de la sección 4 con la entrega A0 de compras.
+
+Cambio pedido el 2026-11-12: **liberación de compras por monto** (1, 2 o 3 personas, por cargo). `compras.aprobar` pasa a ser `compras.liberar`, para `admin` y `operaciones` (`docs/modulos/compras.md`, sección 5). Tiene dos puntos por confirmar en la sección 14 de esa spec.
