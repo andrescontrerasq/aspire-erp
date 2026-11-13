@@ -1,6 +1,6 @@
 # Módulo: compras locales (proveedores, orden de compra, recepción y factura del proveedor)
 
-**Estado:** aprobada por Andrés el 2026-11-12, incluidos el rol `compras` y la liberación por monto. Falta aprobar los permisos del rol nuevo `gerente` (sección 9).
+**Estado:** aprobada por Andrés el 2026-11-12, con los roles nuevos `compras` y `gerente` y la liberación por monto.
 **Roadmap:** V1, paso 6. **Tablas:** `docs/modelo-datos.md`, secciones 6 (`proveedor`) y 8 (con los cambios de la sección 12 de esta spec).
 
 ## 1. Objetivo
@@ -133,7 +133,7 @@ Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, pa
 - Cambiar los montos de liberación: solo `admin` (`maestros.gestionar`).
 
 ### Rol nuevo `gerente`
-Andrés indicó (2026-11-12) que la tercera persona no será otro `admin` sino **otro gerente**. Se propone un séptimo rol, `gerente`: autoriza y consulta, pero no administra el sistema. Su columna **falta aprobarla**:
+Andrés indicó (2026-11-12) que la tercera persona no será otro `admin` sino **otro gerente**. Se propone un séptimo rol, `gerente`: autoriza y consulta, pero no administra el sistema. Su columna fue **aprobada el 2026-11-12**:
 
 | Acción | gerente |
 |---|:-:|
@@ -228,7 +228,10 @@ Segunda ronda (2026-11-12):
 Tercera ronda (2026-11-12):
 14. La tercera liberación no la da otro `admin`: **habrá otro gerente**. Se agrega el rol `gerente` y, para liberar, `admin` y `gerente` valen lo mismo (secciones 5 y 9). Con esto la liberación por monto queda **aprobada**.
 
-**Pendiente:**
-- Aprobar la columna del rol `gerente` (sección 9): qué más puede ver o hacer además de liberar compras.
+15. Permisos del rol `gerente` (sección 9): **aprobados**.
+
+Spec completa, con los cambios al modelo de la sección 12: **aprobada** (2026-11-12).
+
+**Para tener presente:**
 - Las compras de más de S/ 5,000 las debe registrar la persona de compras (tabla de la sección 5). Si eso no sirve en la práctica, se revisa con un cambio fechado.
 - Conviene confirmar con el contador el costo de las compras sin factura (sección 4).
