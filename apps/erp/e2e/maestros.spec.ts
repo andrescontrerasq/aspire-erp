@@ -48,7 +48,18 @@ test("el admin crea un local con caja y series, y queda en la auditoría", async
   await page.getByLabel("Ubigeo").fill("150101");
   await page.getByLabel("Establecimiento SUNAT").fill(establecimiento);
   await page.getByRole("button", { name: "Crear local" }).click();
-  await expect(page.getByText("Local creado, con su almacén principal.")).toBeVisible();
+  // El código de establecimiento es de 4 dígitos al azar y la base local guarda los locales de
+  // corridas anteriores: si justo cae en uno usado, se prueba una vez más con otro.
+  const creado = page.getByText("Local creado, con su almacén principal.");
+  const repetido = page.getByText("Ese código de establecimiento SUNAT ya lo usa otro local.");
+  await expect(creado.or(repetido)).toBeVisible();
+  if (await repetido.isVisible()) {
+    await page
+      .getByLabel("Establecimiento SUNAT")
+      .fill(String(1000 + Math.floor(Math.random() * 9000)));
+    await page.getByRole("button", { name: "Crear local" }).click();
+  }
+  await expect(creado).toBeVisible();
 
   // Caja.
   await page.getByLabel("Nueva caja").fill("Caja 1");

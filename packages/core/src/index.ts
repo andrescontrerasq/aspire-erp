@@ -3,6 +3,7 @@
 export * from "./acceso";
 export * from "./auditoria";
 export * from "./catalogo";
+export * from "./compras";
 export * from "./dinero";
 export * from "./errores";
 export * from "./inventario";
