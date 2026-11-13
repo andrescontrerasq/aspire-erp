@@ -8,24 +8,24 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 5 (inventario, `docs/modulos/inventario.md`): todo en `main` salvo **C4 (transferencias), en revisión**. Con C4 se cierra el paso 5, salvo probar la cámara en celulares reales y los costos iniciales por Excel.
+Paso 6 (compras locales): **spec en borrador** (`docs/modulos/compras.md`), con 8 preguntas para Andrés en su sección 14. El paso 5 (inventario) está completo en `main`, salvo probar la cámara en celulares reales y los costos iniciales por Excel.
 
 ## Hecho (todo en `main`)
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo.
 - **Paso 2:** `docs/modelo-datos.md` aprobado.
 - **Paso 3 — acceso** (`docs/modulos/acceso.md`): permisos en `core`, login con Better Auth sin rutas HTTP, bloqueos y límite por IP, sesión con inactividad, CSP con nonce, usuarios, PIN, empresa, locales, cajas, series SUNAT y auditoría.
 - **Paso 4 — catálogo:** dinero con `decimal.js`, precios con escalas y listas, EAN-13 interno `29…`, productos por tallas × colores, carga por Excel y etiquetas en rollos de varias columnas.
-- **Paso 5 — inventario, A a C3b:** kardex con costo promedio y candado consultivo (ADR 0010), migraciones 0006–0007; Stock, Kardex y Valorización; Ajustes con aprobación de otra persona; Tomas con conteo ciego por zona, recuento e inventario inicial con costos por producto o SKU; escaneo con la cámara (ADR 0011, `barcode-detector` con `.wasm` servido por el ERP); el ERP se usa en celular (menú plegable). `pnpm test:integracion`, `pnpm db:seed:stock`.
+- **Paso 5 — inventario, A a C4:** kardex con costo promedio y candado consultivo (ADR 0010), migraciones 0006–0007; Stock, Kardex y Valorización; Ajustes con aprobación de otra persona; Tomas con conteo ciego por zona, recuento e inventario inicial con costos por producto o SKU; escaneo con la cámara (ADR 0011, `barcode-detector` con `.wasm` servido por el ERP); el ERP se usa en celular (menú plegable). Transferencias con recepción ciega por otra persona, faltante en tránsito con ajuste por aprobar, sobrante con ajuste aparte y hoja A4 (`/hojas/transferencia/[id]`, no es la guía); migraciones 0008–0009. `pnpm test:integracion`, `pnpm db:seed:stock`.
 - **Documentación:** `docs/adr/` (0001–0011) y convenciones en `CLAUDE.md`.
-- **Pruebas:** 539 unitarias, 24 de integración y 52 e2e en verde (con C4).
+- **Pruebas:** 539 unitarias, 24 de integración y 52 e2e en verde.
 
 ## En revisión
-- **C4** (`feat/inventario-transferencias`): menú «Transferencias». Nueva (origen donde se puede enviar, destino, escanear o buscar SKUs, también con cámara) en borrador; enviar (sale del origen y entra a tránsito al mismo costo) o anular; recibir en el destino, otra persona y a ciegas (no ve lo enviado hasta recibir); faltante en tránsito con ajuste `diferencia_transferencia` por aprobar y sobrante con ajuste aparte en el destino; hoja A4 para imprimir y firmar (`/hojas/transferencia/[id]`, no es la guía). Migraciones 0008 y 0009: quien envió no recibe (la 0009 corrige la 0008, que rechazaba los borradores). 3 pruebas de integración y 2 e2e.
+- **Spec de compras** (`docs/compras-spec`): proveedores, orden de compra con aprobación de otra persona, recepción ciega contra la orden o sin orden (`ingreso_compra`), etiquetas por unidad recibida y factura del proveedor con IGV. Propone cambios al modelo (su sección 12, migración 0010). Nada de código todavía.
 
 ## Siguiente paso
-1. Fusionar C4.
-2. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
-3. **Paso 6 del roadmap: compras locales** (spec primero): orden de compra, recepción que mueve el kardex (`ingreso_compra`) con etiquetas por unidad recibida, factura del proveedor con IGV.
+1. **Andrés responde las preguntas de `docs/modulos/compras.md` (sección 14)** y aprueba la spec; la 1 (compras sin factura) y la 5 (percepción) conviene verlas con el contador.
+2. Con la spec aprobada: entrega A de compras (reglas puras en `core`, con TDD; las pruebas se muestran antes del código).
+3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel (la spec lo permite; hoy solo por pantalla).
 5. **Fotos de producto:** su sección en `docs/modulos/catalogo.md`, aprobada antes de programar.
 
@@ -36,6 +36,7 @@ Paso 5 (inventario, `docs/modulos/inventario.md`): todo en `main` salvo **C4 (tr
 - Devolución: que vuelva a entrar al costo de la venta original (sugerido al revisar las pruebas del paso 5): decidir en la spec del POS.
 - Guía de remisión electrónica de las transferencias (motivo 04): con la facturación (paso 8); desde entonces será obligatoria para enviar.
 - Andrés debe crear su propio usuario admin desde Usuarios (en local ya hay admins demo).
+- El PR de C4 (#31) se fusionó con *merge commit*, no con squash: revisar el botón por defecto en GitHub.
 
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa; confirmar guía de remisión por API.
