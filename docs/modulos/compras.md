@@ -190,7 +190,7 @@ Andrés indicó (2026-11-12) que la tercera persona no será otro `admin` sino *
 - La encargada no puede crear órdenes ni ver facturas, ni por URL.
 
 ## 12. Cambios al modelo de datos
-Aprobados el 2026-11-12, salvo lo que dependa de los puntos por confirmar de la liberación (nueva versión de `docs/modelo-datos.md` y migración nueva, la 0010):
+Aprobados el 2026-11-12 (nueva versión de `docs/modelo-datos.md` y migración nueva, la 0011):
 - **`orden_compra`:** estados `por_liberar`, `rechazada` y `cerrada`; `niveles_requeridos` (1 a 3, fijado al enviar a liberación). Número `OC-000001`.
 - **`recepcion`:** `estado` (`por_liberar` → `liberada` | `rechazada`; la que va contra una orden nace `liberada`), `niveles_requeridos`. Número `RC-000001`.
 - **Nueva `politica_liberacion_compra`:** `nivel` (2 o 3) y `monto_desde` (`numeric(14,2)`). Seed: 1,000.00 y 5,000.00.
@@ -199,12 +199,12 @@ Aprobados el 2026-11-12, salvo lo que dependa de los puntos por confirmar de la 
 - **`movimiento_kardex`:** llave `recepcion_linea_id` y el `CHECK` de «exactamente un origen» ampliado.
 - **`factura_proveedor`:** `total_impreso` (el del papel) y `percepcion` (opcional).
 - **`orden_compra` y `recepcion`:** `con_credito_fiscal` (booleano; la recepción contra orden lo copia de la orden).
-- **`usuario.rol`:** se agregan `compras` y `gerente` al `CHECK`.
+- **`usuario.rol`:** se agregan `compras` y `gerente` al `CHECK` (migración 0010, entrega A0).
 
 ## 13. Entregas
 - **A0:** roles `compras` y `gerente`, y acción `compras.liberar` en lugar de `compras.aprobar` (matriz en `core` con sus pruebas, migración del `CHECK`, pantalla de Usuarios, usuario demo, `acceso.md` y `CLAUDE.md`).
 - **A:** reglas puras en `core` (montos, liberación por monto, estados de la orden, comparación de la recepción, cuadre de factura, RUC), con TDD.
-- **B:** migración 0010, servicios de orden, recepción y factura, pruebas de integración y proveedores demo en el seed.
+- **B:** migración 0011, servicios de orden, recepción y factura, pruebas de integración y proveedores demo en el seed.
 - **C1:** proveedores, órdenes de compra y pantalla «Por liberar». **C2:** recepciones (contra orden y sin orden) y etiquetas. **C3:** facturas de proveedor y consultas.
 
 ## 14. Revisión

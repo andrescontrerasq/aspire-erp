@@ -17,6 +17,8 @@ const USUARIOS: { usuario: string; nombre: string; rol: Rol; locales?: string[] 
   { usuario: "demo.encargada", nombre: "Encargada Demo", rol: "encargada", locales: ["TDA1"] },
   { usuario: "demo.vendedora", nombre: "Vendedora Demo", rol: "vendedora", locales: ["TDA1"] },
   { usuario: "demo.contador", nombre: "Contador Demo", rol: "contador" },
+  { usuario: "demo.compras", nombre: "Compras Demo", rol: "compras" },
+  { usuario: "demo.gerente", nombre: "Gerente Demo", rol: "gerente" },
 ];
 
 const ARCHIVO = path.resolve(import.meta.dirname, "../../../../.usuarios-demo.local.txt");

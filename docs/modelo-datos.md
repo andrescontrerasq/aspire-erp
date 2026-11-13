@@ -77,6 +77,7 @@ Donde vive el stock. Hoy cada local tiene uno; mañana una tienda podría separa
 Las tablas de sesión, cuenta y verificación las crea Better Auth (paso 3). Encima se agrega:
 - `nombre`, `rol` (`admin` | `operaciones` | `encargada` | `vendedora` | `contador`), `activo`, `vigente_hasta` (fin de contrato de temporales: después de esa fecha no puede entrar).
 - `pin_aprobacion_hash`: PIN de la encargada para aprobar descuentos, guardado con hash (nunca en texto).
+- Roles agregados el 2026-11-12 (migración 0010, `docs/modulos/compras.md`, sección 9): `compras` y `gerente`.
 - Agregado al implementar el paso 3: `debe_cambiar_clave`, `intentos_fallidos` y `bloqueado_hasta` (login), `pin_intentos_fallidos` y `pin_bloqueado_hasta` (PIN). La sesión guarda `contexto` (`erp` | `pos`) y `ultima_actividad_en` para expirar por inactividad.
 
 ### `usuario_local`

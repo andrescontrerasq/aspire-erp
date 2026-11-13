@@ -71,6 +71,13 @@
       "when": 1794517566452,
       "tag": "0009_transferencia_receptor_distinto_corregido",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794534967889,
+      "tag": "0010_usuario_roles_compras_gerente",
+      "breakpoints": true
     }
   ]
 }

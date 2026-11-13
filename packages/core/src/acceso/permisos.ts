@@ -1,7 +1,15 @@
 import { ErrorDeNegocio } from "../errores";
 import { estaVigente } from "./vigencia";
 
-export const ROLES = ["admin", "operaciones", "encargada", "vendedora", "contador"] as const;
+export const ROLES = [
+  "admin",
+  "operaciones",
+  "encargada",
+  "vendedora",
+  "contador",
+  "compras",
+  "gerente",
+] as const;
 export type Rol = (typeof ROLES)[number];
 
 /** Roles que operan solo los locales asignados en `usuario_local`. El resto ve todos. */
@@ -16,6 +24,7 @@ const L = "local";
 
 /**
  * Matriz de permisos aprobada en docs/modulos/acceso.md, sección 4.
+ * `compras` compra y no libera; `gerente` libera y consulta, pero no administra.
  * Cambiarla exige cambiar primero el documento y la prueba `permisos.test.ts`.
  */
 const PERMISOS = {
@@ -25,29 +34,30 @@ const PERMISOS = {
   "maestros.gestionar": { admin: T },
   "auditoria.ver": { admin: T, contador: T },
   // Catálogo
-  "catalogo.ver": { admin: T, operaciones: T, encargada: T, vendedora: T },
+  "catalogo.ver": { admin: T, operaciones: T, encargada: T, vendedora: T, compras: T, gerente: T },
   "catalogo.gestionar": { admin: T, operaciones: T },
-  "etiquetas.imprimir": { admin: T, operaciones: T, encargada: L },
+  "etiquetas.imprimir": { admin: T, operaciones: T, encargada: L, compras: T },
   "precios.gestionar": { admin: T },
-  "costos.ver": { admin: T, operaciones: T },
+  "costos.ver": { admin: T, operaciones: T, compras: T, gerente: T },
   // Clientes
   "clientes.gestionar": { admin: T, encargada: L, vendedora: L },
   "clientes.asignar_lista": { admin: T },
   "clientes.exportar": { admin: T },
   // Proveedores
-  "proveedores.gestionar": { admin: T, operaciones: T },
+  "proveedores.gestionar": { admin: T, operaciones: T, compras: T },
   // Inventario
-  "stock.ver": { admin: T, operaciones: T, encargada: T, vendedora: T },
+  "stock.ver": { admin: T, operaciones: T, encargada: T, vendedora: T, compras: T, gerente: T },
   "inventario.contar": { admin: T, operaciones: T, encargada: L, vendedora: L },
   "inventario.ajustar": { admin: T, operaciones: T, encargada: L },
   "inventario.aprobar_ajuste": { admin: T, operaciones: T },
   "transferencias.gestionar": { admin: T, operaciones: T, encargada: L },
   "transferencias.recibir": { admin: T, operaciones: T, encargada: L },
   // Compras
-  "compras.gestionar": { admin: T, operaciones: T },
-  "compras.aprobar": { admin: T },
+  "compras.gestionar": { admin: T, operaciones: T, compras: T },
+  // Los niveles (quién da la 1.ª, 2.ª y 3.ª según el monto) son reglas del módulo de compras.
+  "compras.liberar": { admin: T, operaciones: T, gerente: T },
   "compras.recibir": { admin: T, operaciones: T, encargada: L },
-  "compras.ver_documentos": { admin: T, operaciones: T, contador: T },
+  "compras.ver_documentos": { admin: T, operaciones: T, contador: T, compras: T, gerente: T },
   // Caja y POS
   "caja.abrir_cerrar": { admin: T, encargada: L },
   "caja.movimientos": { admin: T, encargada: L },
@@ -59,9 +69,9 @@ const PERMISOS = {
   "comprobantes.ver": { admin: T, encargada: L, vendedora: L, contador: T },
   "comprobantes.reintentar": { admin: T, contador: T },
   // Reportes
-  "reportes.ventas": { admin: T, operaciones: T, encargada: L, contador: T },
-  "reportes.margen": { admin: T, operaciones: T },
-  "reportes.stock": { admin: T, operaciones: T, encargada: L },
+  "reportes.ventas": { admin: T, operaciones: T, encargada: L, contador: T, gerente: T },
+  "reportes.margen": { admin: T, operaciones: T, gerente: T },
+  "reportes.stock": { admin: T, operaciones: T, encargada: L, compras: T, gerente: T },
 } as const satisfies Record<string, Permiso>;
 
 export type Accion = keyof typeof PERMISOS;
@@ -71,7 +81,7 @@ export const ACCIONES = Object.keys(PERMISOS) as readonly Accion[];
 const CON_SEPARACION_DE_FUNCIONES: ReadonlySet<Accion> = new Set<Accion>([
   "inventario.aprobar_ajuste",
   "transferencias.recibir",
-  "compras.aprobar",
+  "compras.liberar",
 ]);
 
 /** Quién actúa. Se arma en el servidor a partir de la sesión, nunca con datos del cliente. */

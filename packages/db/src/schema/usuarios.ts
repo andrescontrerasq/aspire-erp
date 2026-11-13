@@ -21,6 +21,8 @@ export const ROLES_USUARIO = [
   "encargada",
   "vendedora",
   "contador",
+  "compras",
+  "gerente",
 ] as const;
 export const CONTEXTOS_SESION = ["erp", "pos"] as const;
 
