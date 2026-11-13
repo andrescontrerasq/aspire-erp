@@ -1,6 +1,6 @@
 # Módulo: compras locales (proveedores, orden de compra, recepción y factura del proveedor)
 
-**Estado:** aprobada por Andrés el 2026-11-12, incluido el rol `compras`, **salvo la liberación por monto** (sección 5), que se escribió con sus respuestas y tiene dos puntos por confirmar (sección 14).
+**Estado:** aprobada por Andrés el 2026-11-12, incluidos el rol `compras` y la liberación por monto. Falta aprobar los permisos del rol nuevo `gerente` (sección 9).
 **Roadmap:** V1, paso 6. **Tablas:** `docs/modelo-datos.md`, secciones 6 (`proveedor`) y 8 (con los cambios de la sección 12 de esta spec).
 
 ## 1. Objetivo
@@ -56,26 +56,28 @@ Toda compra se libera antes de valer: la orden, antes de emitirse; la compra sin
 | Total de la compra | Liberaciones | Quién, en orden |
 |---|:-:|---|
 | Hasta S/ 1,000.00 | 1 | 1.ª: `operaciones` |
-| De S/ 1,000.01 a S/ 5,000.00 | 2 | 1.ª: `operaciones` · 2.ª: `admin` |
-| Más de S/ 5,000.00 | 3 | 1.ª: `operaciones` · 2.ª: `admin` · 3.ª: **otro** `admin` |
+| De S/ 1,000.01 a S/ 5,000.00 | 2 | 1.ª: `operaciones` · 2.ª: gerencia |
+| Más de S/ 5,000.00 | 3 | 1.ª: `operaciones` · 2.ª: gerencia · 3.ª: gerencia (otra persona) |
+
+**Gerencia** son los roles `admin` (Andrés) y `gerente` (el otro gerente; rol nuevo, sección 9). Para liberar valen lo mismo: la 2.ª y la 3.ª las dan dos personas distintas de gerencia, en cualquier orden entre ellas.
 
 - Los montos viven en una tabla que el `admin` puede cambiar (queda en auditoría). Un cambio rige para las compras que se envíen a liberación después; las que ya están en curso conservan los niveles con que entraron.
 - **En orden:** la 2.ª no se puede dar antes que la 1.ª.
 - **Nadie libera lo suyo ni libera dos veces:** quien creó la compra no la libera, y cada nivel lo da una persona distinta. Lo verifica `core` y lo refuerza la base.
-- **Un cargo mayor puede dar un nivel menor:** un `admin` puede dar la 1.ª liberación si `operaciones` no puede (porque creó la compra o no está). Al revés no.
+- **Un cargo mayor puede dar un nivel menor:** alguien de gerencia puede dar la 1.ª liberación si `operaciones` no puede (porque creó la compra o no está). Al revés no.
 - **Rechazar:** cualquiera a quien le toque liberar puede rechazar, con motivo. La compra queda `rechazada` y no sigue; quien la creó puede copiarla a un borrador nuevo.
 - Quien libera ve la compra completa: proveedor, líneas, costos, total y, como referencia, el último costo de compra de cada SKU.
 - Pantalla **«Por liberar»**: lo que espera la liberación de quien está mirando.
 
-**Qué pasa con las personas de hoy** (un solo `admin`, Andrés; un solo `operaciones`, su hermano):
+**Qué pasa con las personas previstas** (Andrés como `admin`, el otro gerente como `gerente` y un solo `operaciones`, el hermano de Andrés):
 
 | Compra | Creada por compras | Creada por operaciones | Creada por Andrés |
 |---|---|---|---|
-| Hasta S/ 1,000 | libera operaciones | libera Andrés | libera operaciones |
-| S/ 1,000.01 a S/ 5,000 | operaciones y Andrés | **no se puede** (falta otro admin) | **no se puede** (falta otro admin) |
-| Más de S/ 5,000 | **no se puede** (falta otro admin) | **no se puede** | **no se puede** |
+| Hasta S/ 1,000 | operaciones | Andrés o el gerente | operaciones o el gerente |
+| S/ 1,000.01 a S/ 5,000 | operaciones y uno de gerencia | Andrés y el gerente | operaciones y el gerente |
+| Más de S/ 5,000 | operaciones, Andrés y el gerente | **no se puede** (falta una tercera persona) | **no se puede** (falta una tercera persona) |
 
-Mientras no exista un segundo `admin`, las compras de más de S/ 5,000 no se pueden liberar, ni las de más de S/ 1,000 creadas por operaciones o por Andrés. Ver los pendientes de la sección 14.
+Las compras de más de S/ 5,000 las registra la persona de compras: si las crea operaciones o Andrés, no quedan tres personas distintas para liberarlas. Mientras el usuario del gerente no exista, tampoco se pueden liberar las compras de más de S/ 5,000 ni las de más de S/ 1,000 creadas por operaciones o por Andrés.
 
 ## 6. Recepción
 - **Con orden** (`compras.recibir`, en el local del almacén de destino): se elige una OC `emitida` o `recibida_parcial` y se registra lo que llegó, escaneando o buscando y escribiendo la cantidad (mucha mercadería llega sin código de barras).
@@ -116,7 +118,7 @@ Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, pa
 |---|:-:|:-:|:-:|:-:|:-:|
 | `proveedores.gestionar` | ✔ | ✔ | **✔** | — | — |
 | `compras.gestionar` (órdenes, recepción sin orden, facturas) | ✔ | ✔ | **✔** | — | — |
-| `compras.liberar` (reemplaza a `compras.aprobar`; niveles de la sección 5) | ✔ | ✔ | **—** | — | — |
+| `compras.liberar` (reemplaza a `compras.aprobar`; niveles de la sección 5; también `gerente`) | ✔ | ✔ | **—** | — | — |
 | `compras.recibir` (contra una orden) | ✔ | ✔ | **—** | L | — |
 | `compras.ver_documentos` | ✔ | ✔ | **✔** | — | ✔ |
 | `costos.ver` | ✔ | ✔ | **✔** | — | — |
@@ -129,6 +131,22 @@ Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, pa
 - `operaciones` conserva `compras.gestionar`: un usuario tiene un solo rol y hoy quien compra es el hermano de Andrés, que es `operaciones`. Cuando exista una persona de compras, se puede retirar con un cambio fechado.
 - `compras` no libera: compra, y otros autorizan. `operaciones` gana la 1.ª liberación (antes solo aprobaba `admin`): es un cambio a la matriz de `acceso.md`.
 - Cambiar los montos de liberación: solo `admin` (`maestros.gestionar`).
+
+### Rol nuevo `gerente`
+Andrés indicó (2026-11-12) que la tercera persona no será otro `admin` sino **otro gerente**. Se propone un séptimo rol, `gerente`: autoriza y consulta, pero no administra el sistema. Su columna **falta aprobarla**:
+
+| Acción | gerente |
+|---|:-:|
+| `compras.liberar` (2.ª y 3.ª liberación; también la 1.ª) | ✔ |
+| `compras.ver_documentos` | ✔ |
+| `costos.ver` | ✔ |
+| `catalogo.ver`, `stock.ver` | ✔ |
+| `reportes.ventas`, `reportes.margen`, `reportes.stock` | ✔ |
+| Todo lo demás (usuarios, maestros, precios, crear compras, inventario, caja y ventas, auditoría) | — |
+
+- Ve todos los locales (no necesita `usuario_local`).
+- Para liberar, `admin` y `gerente` valen lo mismo (sección 5). La diferencia es que `gerente` no crea usuarios, no cambia precios ni maestros y no registra compras.
+- Se agrega junto con `compras` en la entrega A0 (migración del `CHECK` del rol, matriz en `core`, pantalla de Usuarios, usuario demo, `acceso.md` y `CLAUDE.md`).
 - La encargada recibe cantidades y no ve costos. La vendedora no participa.
 - El rol se agrega a `usuario.rol` (migración nueva), a la lista de roles de `core` con sus pruebas, a la pantalla de Usuarios, a los usuarios demo y a `CLAUDE.md`.
 
@@ -147,7 +165,8 @@ Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, pa
 - Compra con boleta o sin comprobante: el costo es el total de la línea entre la cantidad; con factura, el valor sin IGV.
 - Rol `compras`: cada fila de su columna en la matriz; no recibe contra una orden, no aprueba, no vende.
 - Liberación por monto en los límites: S/ 1,000.00 (1), S/ 1,000.01 (2), S/ 5,000.00 (2) y S/ 5,000.01 (3); el monto es el total con IGV.
-- Liberación: por quien creó la compra (rechazada); la misma persona en dos niveles (rechazada); la 2.ª antes que la 1.ª (rechazada); `operaciones` en el nivel 2 (rechazada); `admin` en el nivel 1 (permitida); `compras` en cualquier nivel (rechazada).
+- Liberación: por quien creó la compra (rechazada); la misma persona en dos niveles (rechazada); la 2.ª antes que la 1.ª (rechazada); `operaciones` en el nivel 2 (rechazada); `admin` o `gerente` en el nivel 1 (permitida); `admin` y `gerente` en los niveles 2 y 3 en cualquier orden (permitida); `compras` en cualquier nivel (rechazada).
+- Rol `gerente`: cada fila de su columna; libera, pero no crea compras ni gestiona usuarios o precios.
 - Rechazo con motivo: la compra no sigue. Retirar a borrador borra las liberaciones. Cambio de montos: no afecta a una compra ya enviada a liberación.
 - Compra sin orden: no entra al kardex hasta la última liberación; rechazada, no entra.
 - Orden en liberación o emitida: no se edita.
@@ -164,6 +183,7 @@ Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, pa
 - La última liberación de una compra sin orden y su ingreso al kardex ocurren juntos, todo o nada.
 
 **Extremo a extremo:**
+- Orden de S/ 6,000 creada por compras: no se emite hasta que la liberan operaciones, admin y gerente.
 - Orden de S/ 3,000 creada por compras, liberada por operaciones y luego por admin, recibida en parte por la encargada (sin ver costos), completada después; stock y costo visibles.
 - Compra sin orden de S/ 800: no hay stock hasta que operaciones la libera.
 - Compra sin orden con factura registrada; el contador la ve y no ve costos por SKU.
@@ -179,10 +199,10 @@ Aprobados el 2026-11-12, salvo lo que dependa de los puntos por confirmar de la 
 - **`movimiento_kardex`:** llave `recepcion_linea_id` y el `CHECK` de «exactamente un origen» ampliado.
 - **`factura_proveedor`:** `total_impreso` (el del papel) y `percepcion` (opcional).
 - **`orden_compra` y `recepcion`:** `con_credito_fiscal` (booleano; la recepción contra orden lo copia de la orden).
-- **`usuario.rol`:** se agrega `compras` al `CHECK`.
+- **`usuario.rol`:** se agregan `compras` y `gerente` al `CHECK`.
 
 ## 13. Entregas
-- **A0:** rol `compras` y acción `compras.liberar` en lugar de `compras.aprobar` (matriz en `core` con sus pruebas, migración del `CHECK`, pantalla de Usuarios, usuario demo, `acceso.md` y `CLAUDE.md`).
+- **A0:** roles `compras` y `gerente`, y acción `compras.liberar` en lugar de `compras.aprobar` (matriz en `core` con sus pruebas, migración del `CHECK`, pantalla de Usuarios, usuario demo, `acceso.md` y `CLAUDE.md`).
 - **A:** reglas puras en `core` (montos, liberación por monto, estados de la orden, comparación de la recepción, cuadre de factura, RUC), con TDD.
 - **B:** migración 0010, servicios de orden, recepción y factura, pruebas de integración y proveedores demo en el seed.
 - **C1:** proveedores, órdenes de compra y pantalla «Por liberar». **C2:** recepciones (contra orden y sin orden) y etiquetas. **C3:** facturas de proveedor y consultas.
@@ -205,7 +225,10 @@ Segunda ronda (2026-11-12):
 12. La compra sin orden **también se libera, antes de entrar al stock** (sección 6).
 13. El resto de la spec y los cambios al modelo de la sección 12: **aprobados**.
 
-**Por confirmar antes de programar la liberación:**
-- **¿Quién será la tercera persona?** La 3.ª liberación pide un segundo `admin`, y hoy solo está Andrés. Hasta que exista, ninguna compra de más de S/ 5,000 se puede liberar.
-- **Compras de más de S/ 1,000 creadas por operaciones o por Andrés:** tampoco se pueden liberar sin un segundo `admin` (tabla de la sección 5). Si no habrá un segundo `admin` pronto, hay que elegir una salida: que esas compras las registre siempre la persona de compras, o subir el primer límite.
+Tercera ronda (2026-11-12):
+14. La tercera liberación no la da otro `admin`: **habrá otro gerente**. Se agrega el rol `gerente` y, para liberar, `admin` y `gerente` valen lo mismo (secciones 5 y 9). Con esto la liberación por monto queda **aprobada**.
+
+**Pendiente:**
+- Aprobar la columna del rol `gerente` (sección 9): qué más puede ver o hacer además de liberar compras.
+- Las compras de más de S/ 5,000 las debe registrar la persona de compras (tabla de la sección 5). Si eso no sirve en la práctica, se revisa con un cambio fechado.
 - Conviene confirmar con el contador el costo de las compras sin factura (sección 4).
