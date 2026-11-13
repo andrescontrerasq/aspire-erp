@@ -118,6 +118,9 @@ test("cambio masivo por marca: vista previa, .90 y confirmación", async ({ page
   await expect(fila).toContainText("S/ 59.90");
   await expect(fila).toContainText("S/ 65.90"); // 65.89 → .90
   await expect(page.getByRole("heading", { name: "2. Vista previa: 2 precios" })).toBeVisible();
+  // La vista previa es otra URL: un clic antes de que la página termine de cargar se perdía.
+  await page.waitForURL(/porcentaje=10/);
+  await page.waitForLoadState("networkidle");
 
   await page.getByRole("button", { name: "Confirmar y aplicar" }).click();
   await expect(page.getByText("Precios actualizados en 2 SKU.")).toBeVisible();

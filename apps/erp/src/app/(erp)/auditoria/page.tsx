@@ -47,6 +47,7 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   precio: "Precio",
   ajuste_inventario: "Ajuste de inventario",
   toma_inventario: "Toma de inventario",
+  transferencia: "Transferencia",
 };
 
 function primero(valor: string | string[] | undefined): string | null {

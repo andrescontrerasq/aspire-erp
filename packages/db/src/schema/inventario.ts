@@ -245,6 +245,12 @@ export const transferencia = erp.table(
       "transferencia_recibida_con_datos",
       sql`(${t.estado} IN ('recibida', 'recibida_con_diferencias')) = (${t.recibidaEn} IS NOT NULL)`,
     ),
+    // Separación de funciones también en la base: quien envió no recibe. Solo aplica con la
+    // recepción (la 0008 exigía distintos también dos nulos y rechazaba los borradores).
+    check(
+      "transferencia_receptor_distinto_v2",
+      sql`${t.recibidaPor} IS NULL OR ${t.recibidaPor} IS DISTINCT FROM ${t.enviadaPor}`,
+    ),
     index("transferencia_estado").on(t.estado),
   ],
 );

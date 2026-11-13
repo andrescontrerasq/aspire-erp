@@ -47,6 +47,8 @@ async function contarZona(page: Page, urlToma: string, zona: string, lecturas: [
 }
 
 test("toma completa: conteo ciego, recuento y ajuste de conteo", async ({ page }) => {
+  // Flujo largo (varias personas y pantallas): más de los 60 s por prueba (ADR 0009).
+  test.slow();
   const codigoLocal = await localNuevo();
   await ingresarComo(page, "admin");
   const codigo = await crearProducto(page, {
@@ -104,6 +106,8 @@ test("toma completa: conteo ciego, recuento y ajuste de conteo", async ({ page }
 test("toma inicial: lo contado entra con el costo por producto, aprobado por otra persona", async ({
   page,
 }) => {
+  // Flujo largo (varias personas y pantallas): más de los 60 s por prueba (ADR 0009).
+  test.slow();
   const codigoLocal = await localNuevo();
   await ingresarComo(page, "admin");
   const codigo = await crearProducto(page, {

@@ -201,6 +201,7 @@ Conteos, mermas y correcciones.
 - `toma_inventario`: el alcance va en `alcance_categoria_ids` y `alcance_marca_ids` (arreglos). Índice único parcial: una toma abierta o en recuento por almacén.
 - `toma_lectura`: las del recuento no tienen zona (`CHECK`); no se editan (trigger), solo se borra la última propia.
 - Los números legibles salen de secuencias (`AJ-000001`, `TR-000001`, `TI-000001`).
+- `transferencia`: `CHECK` de separación de funciones (quien envió no recibe), migración 0009 (corrige la 0008, que también rechazaba los borradores).
 
 ## 8. Compras locales
 
