@@ -8,7 +8,7 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 6 (compras locales): **spec en borrador** (`docs/modulos/compras.md`), con 8 preguntas para Andrés en su sección 14. El paso 5 (inventario) está completo en `main`, salvo probar la cámara en celulares reales y los costos iniciales por Excel.
+Paso 6 (compras locales): **spec en borrador** (`docs/modulos/compras.md`), con las respuestas de Andrés; falta aprobar los permisos del rol nuevo `compras` (su sección 9). El paso 5 (inventario) está completo en `main`, salvo probar la cámara en celulares reales y los costos iniciales por Excel.
 
 ## Hecho (todo en `main`)
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo.
@@ -20,11 +20,11 @@ Paso 6 (compras locales): **spec en borrador** (`docs/modulos/compras.md`), con 
 - **Pruebas:** 539 unitarias, 24 de integración y 52 e2e en verde.
 
 ## En revisión
-- **Spec de compras** (`docs/compras-spec`): proveedores, orden de compra con aprobación de otra persona, recepción ciega contra la orden o sin orden (`ingreso_compra`), etiquetas por unidad recibida y factura del proveedor con IGV. Propone cambios al modelo (su sección 12, migración 0010). Nada de código todavía.
+- **Spec de compras** (`docs/compras-spec`): proveedores, orden de compra con aprobación de otra persona, recepción ciega contra la orden o sin orden (`ingreso_compra`), etiquetas por unidad recibida y factura del proveedor con IGV. Costo según el comprobante (con factura, sin IGV; con boleta o sin comprobante, todo lo pagado). Rol nuevo `compras`. Propone cambios al modelo (su sección 12, migración 0010). Nada de código todavía.
 
 ## Siguiente paso
-1. **Andrés responde las preguntas de `docs/modulos/compras.md` (sección 14)** y aprueba la spec; la 1 (compras sin factura) y la 5 (percepción) conviene verlas con el contador.
-2. Con la spec aprobada: entrega A de compras (reglas puras en `core`, con TDD; las pruebas se muestran antes del código).
+1. **Andrés aprueba la columna del rol `compras`** (`docs/modulos/compras.md`, sección 9) y la spec; el costo de las compras sin factura conviene confirmarlo con el contador.
+2. Con la spec aprobada: entrega A0 (rol `compras`) y luego la A (reglas puras en `core`, con TDD; las pruebas se muestran antes del código).
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel (la spec lo permite; hoy solo por pantalla).
 5. **Fotos de producto:** su sección en `docs/modulos/catalogo.md`, aprobada antes de programar.

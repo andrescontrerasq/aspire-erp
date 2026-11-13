@@ -206,3 +206,5 @@ Respuestas de Andrés (2026-11-11):
 Matriz de la sección 4: **aprobada** (2026-11-11).
 
 Cambio aprobado el 2026-11-12: el límite por IP cuenta solo fallos y sube a **20 en 15 minutos** (antes 5), porque todas las cajas de una tienda comparten la IP pública.
+
+Cambio pedido el 2026-11-12: **rol nuevo `compras`** (área de compras). Su columna en la matriz está propuesta en `docs/modulos/compras.md`, sección 9, y **falta aprobarla**; al aprobarse se pasa a la matriz de la sección 4 y se implementa en la entrega A0 de compras.

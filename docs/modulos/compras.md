@@ -1,6 +1,6 @@
 # Módulo: compras locales (proveedores, orden de compra, recepción y factura del proveedor)
 
-**Estado:** borrador, pendiente de las respuestas de la sección 14 y de la aprobación de Andrés.
+**Estado:** borrador con las respuestas de Andrés del 2026-11-12 (sección 14). Falta aprobar los permisos del rol nuevo `compras` (sección 9) y la spec completa.
 **Roadmap:** V1, paso 6. **Tablas:** `docs/modelo-datos.md`, secciones 6 (`proveedor`) y 8 (con los cambios de la sección 12 de esta spec).
 
 ## 1. Objetivo
@@ -20,7 +20,7 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
 - Importaciones y prorrateo de gastos (flete, seguro, ad valorem, agente) al costo: Fase 2. Un flete en la factura local se registra como línea de gasto y **no** entra al costo del SKU.
 - Cuentas por pagar, pagos al proveedor y conciliación: Fase 2. Aquí solo queda la fecha de vencimiento.
 - Asientos contables y registro de compras electrónico: Fase 2 (los datos quedan listos por línea).
-- Devolución de mercadería al proveedor y notas de crédito del proveedor (ver pregunta 6).
+- Devolución de mercadería al proveedor y notas de crédito del proveedor: se revisa después del piloto. Si la mercadería fallada no vuelve, sale con un ajuste `dañado`.
 - Corrección del costo ya ingresado cuando la factura trae otro valor (solo se reporta la diferencia; ver sección 7).
 - Stock mínimo y sugerencias de compra.
 - Otra moneda que no sea soles.
@@ -36,11 +36,14 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
 - `base = cantidad × valor_unitario` (redondeada a 2), `igv = base × 18 %` (redondeado a 2), `total = base + igv`. Los totales del documento son la **suma de sus líneas**.
 - **Al digitar** se puede escribir el precio sin IGV, con IGV, o el **total de la línea** (lo que suele traer la factura del mayorista); el sistema calcula el valor unitario con 6 decimales. Así una promoción «12 al precio de 11» se registra como 12 unidades con el total de 11, y el costo unitario sale solo.
 - Afectación del IGV por línea (por defecto `10`, gravado). Una línea exonerada o inafecta no lleva IGV.
-- **Costo que entra al kardex:** el valor unitario sin IGV (el IGV es crédito fiscal). Si la compra no da crédito fiscal (boleta o sin comprobante), el costo es el precio completo; ver pregunta 1.
+- **Costo que entra al kardex**, según el comprobante con que se compra (se marca en la orden o en la recepción sin orden):
+  - **Con factura:** el valor unitario sin IGV (el IGV es crédito fiscal). 10 pelotas a S/ 23.60 → costo S/ 20.00.
+  - **Con boleta o sin comprobante:** no hay crédito fiscal, así que el costo es **todo lo pagado** (`total de la línea ÷ cantidad`). 10 pelotas a S/ 23.60 → costo S/ 23.60.
+  - Lo normal será comprar con factura; las compras sin factura se listan en un reporte para que no crezcan sin que nadie lo note.
 
 ## 5. Orden de compra
 - Estados: `borrador` → `emitida` (al aprobarla) → `recibida_parcial` → `recibida`; `cerrada` (se recibió una parte y el resto ya no llegará); `anulada` (solo sin recepciones).
-- **Crear** (`compras.gestionar`): proveedor, almacén de destino, fecha y líneas (SKU, cantidad, precio). Se buscan SKUs por nombre o código, o escaneando. Muestra el último costo de compra y el promedio vigente como referencia.
+- **Crear** (`compras.gestionar`): proveedor, almacén de destino, fecha, **comprobante esperado** (factura, por defecto; o boleta / sin comprobante) y líneas (SKU, cantidad, precio). Se buscan SKUs por nombre o código, o escaneando. Muestra el último costo de compra y el promedio vigente como referencia.
 - **Aprobar** (`compras.aprobar`, **nunca quien la creó**; lo verifica `core` y un `CHECK` en la base): pasa a `emitida`. Desde ahí no se edita: si cambió algo, se anula y se hace otra (o se recibe lo que llegó y se cierra).
 - **Hoja de la orden** (A4) para imprimir o enviar al proveedor por WhatsApp como PDF del navegador.
 - El estado de recepción se calcula con lo recibido por línea: algo pendiente → `recibida_parcial`; nada pendiente → `recibida`.
@@ -50,9 +53,9 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
 - **Con orden** (`compras.recibir`, en el local del almacén de destino): se elige una OC `emitida` o `recibida_parcial` y se registra lo que llegó, escaneando o buscando y escribiendo la cantidad (mucha mercadería llega sin código de barras).
   - Es **ciega**, como la recepción de transferencias: quien recibe no ve la cantidad pedida ni los costos. Al confirmar, el sistema compara.
   - **Llegó menos:** la orden queda `recibida_parcial` y puede haber otra recepción después.
-  - **Llegó más de lo pedido o un SKU que no estaba en la orden:** no entra en esta recepción; se avisa y lo resuelve operaciones con una recepción sin orden (necesita un costo). Ver pregunta 4.
-  - El **costo** de cada línea es el de la orden.
-- **Sin orden** (`compras.gestionar`): para la compra que se hace en el momento en el mayorista. Se escribe proveedor, almacén, SKUs, cantidades y costo. No es ciega (quien la registra es quien compró).
+  - **Llegó más de lo pedido o un SKU que no estaba en la orden:** no entra en esta recepción; se avisa y lo resuelve compras u operaciones con una recepción sin orden (necesita un costo) o devolviéndolo.
+  - El **costo** de cada línea sale de la orden (según su comprobante esperado, sección 4).
+- **Sin orden** (`compras.gestionar`): para la compra que se hace en el momento en el mayorista. Se escribe proveedor, almacén, si es con factura o no, SKUs, cantidades y precio. No es ciega (quien la registra es quien compró).
 - Se anota la **guía o el comprobante del proveedor** con el que llegó (serie y número, opcional).
 - Al confirmar, en **una sola transacción**: se crea la recepción, entra al kardex como `ingreso_compra` con su costo (recalcula el promedio del almacén), y se actualiza el estado de la orden.
 - Una recepción confirmada **no se edita ni se anula**. Un error de cantidad se corrige con un ajuste de inventario aprobado (sección 6 de `inventario.md`).
@@ -65,27 +68,38 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
 - **Líneas de gasto** (flete, embalaje): sin SKU, con descripción. No entran al costo.
 - **Cuadre con el papel:** se escribe también el total impreso en la factura. Si la suma de las líneas difiere del total impreso en más de S/ 0.10, no se guarda hasta corregir; una diferencia menor (redondeo del proveedor) se acepta y queda anotada.
 - **Diferencia de costo:** si el valor unitario de la factura no coincide con el costo con que se recibió, la factura se guarda igual y la diferencia aparece en un reporte («recibido a S/ 21.50, facturado a S/ 22.00»). El kardex **no** se corrige en V1 (decisión del modelo de datos, sección 8). Para evitarlo, lo recomendable es registrar la recepción con la factura en la mano.
+- **Percepción del IGV** (opcional): si el mayorista la cobra, se anota su monto. No es costo ni IGV; se suma al total a pagar.
 - Estados: `registrada` | `anulada` (por error de digitación; queda en auditoría). No mueve stock.
 - **Verla** (`compras.ver_documentos`): admin, operaciones y contador. El contador ve montos e IGV del documento, **no** el costo promedio ni el stock.
 
 ## 8. Consultas
 - **Órdenes de compra** por estado y proveedor; detalle con lo pedido, lo recibido y lo pendiente por línea.
-- **Recepciones** por fecha, almacén y proveedor; marca de «sin factura».
+- **Recepciones** por fecha, almacén y proveedor; marca de «sin factura registrada» y filtro de compras sin crédito fiscal.
 - **Facturas de proveedor** por periodo, con base, IGV y total (lo que usará el contador para el registro de compras).
 - **Diferencias de costo** entre recepción y factura.
 - **Último costo de compra** por SKU (solo con `costos.ver`).
 
-## 9. Permisos (matriz aprobada en `acceso.md`, sin cambios)
-| Acción | Quién |
-|---|---|
-| Gestionar proveedores | admin, operaciones |
-| Crear órdenes, recibir sin orden, registrar facturas (`compras.gestionar`) | admin, operaciones |
-| Aprobar una orden (distinto de quien la creó) | admin |
-| Recibir contra una orden (`compras.recibir`) | admin, operaciones; encargada en su tienda |
-| Ver facturas de proveedor | admin, operaciones, contador |
-| Ver costos | admin, operaciones |
+## 9. Permisos y rol nuevo `compras`
+Andrés pidió un **área de compras** (2026-11-12): un sexto rol, `compras`, para la persona dedicada a comprar. Cambia la matriz aprobada en `acceso.md`; la columna propuesta es esta y **falta aprobarla**:
 
-La encargada recibe cantidades y no ve costos. La vendedora no participa.
+| Acción | admin | operaciones | **compras** | encargada | contador |
+|---|:-:|:-:|:-:|:-:|:-:|
+| `proveedores.gestionar` | ✔ | ✔ | **✔** | — | — |
+| `compras.gestionar` (órdenes, recepción sin orden, facturas) | ✔ | ✔ | **✔** | — | — |
+| `compras.aprobar` (distinto de quien creó la orden) | ✔ | — | **—** | — | — |
+| `compras.recibir` (contra una orden) | ✔ | ✔ | **—** | L | — |
+| `compras.ver_documentos` | ✔ | ✔ | **✔** | — | ✔ |
+| `costos.ver` | ✔ | ✔ | **✔** | — | — |
+| `catalogo.ver`, `stock.ver` | ✔ | ✔ | **✔** | ✔ | — |
+| `reportes.stock` | ✔ | ✔ | **✔** | L | — |
+| `etiquetas.imprimir` | ✔ | ✔ | **✔** | L | — |
+
+- `compras` ve todos los locales (no necesita `usuario_local`). **No** vende, no maneja caja, no cambia precios, no crea productos, no ajusta inventario ni mueve transferencias.
+- **Quien compra no recibe contra su orden:** por eso `compras` no tiene `compras.recibir`; recibe la tienda u operaciones. La excepción es la recepción sin orden (la compra hecha en el momento), que registra quien compró.
+- `operaciones` conserva `compras.gestionar`: un usuario tiene un solo rol y hoy quien compra es el hermano de Andrés, que es `operaciones`. Cuando exista una persona de compras, se puede retirar con un cambio fechado.
+- Las órdenes las aprueba `admin`. Una orden creada por un `admin` no la puede aprobar nadie más, así que la compra que hace Andrés en el momento entra como recepción sin orden.
+- La encargada recibe cantidades y no ve costos. La vendedora no participa.
+- El rol se agrega a `usuario.rol` (migración nueva), a la lista de roles de `core` con sus pruebas, a la pantalla de Usuarios, a los usuarios demo y a `CLAUDE.md`.
 
 ## 10. Pantallas
 1. **Proveedores:** lista, nuevo y editar.
@@ -99,7 +113,8 @@ La encargada recibe cantidades y no ve costos. La vendedora no participa.
 - Montos de línea: base, IGV y total con valores que no dividen exacto; entrada por precio sin IGV, con IGV y por total de línea; suma de líneas frente al total del documento.
 - Promoción «12 al precio de 11»: costo unitario con 6 decimales y total exacto.
 - Línea exonerada: sin IGV.
-- Compra sin crédito fiscal: el costo incluye el IGV (si se aprueba la pregunta 1).
+- Compra con boleta o sin comprobante: el costo es el total de la línea entre la cantidad; con factura, el valor sin IGV.
+- Rol `compras`: cada fila de su columna en la matriz; no recibe contra una orden, no aprueba, no vende.
 - Orden aprobada por quien la creó: rechazada. Orden emitida: no se edita.
 - Estados de la orden: recepción parcial, segunda recepción que completa, cierre con pendiente, anular con recepciones (rechazado).
 - Recepción: más de lo pedido y SKU fuera de la orden (no entran); contra orden en borrador o anulada (rechazada).
@@ -123,22 +138,25 @@ Requieren aprobación (nueva versión de `docs/modelo-datos.md` y migración nue
 - **`recepcion`:** número `RC-000001`.
 - **`recepcion_linea`:** `costo_origen` (`orden` | `manual`), para saber de dónde salió el costo.
 - **`movimiento_kardex`:** llave `recepcion_linea_id` y el `CHECK` de «exactamente un origen» ampliado.
-- **`factura_proveedor`:** `total_impreso` (el del papel) y, si se aprueba la pregunta 5, `percepcion`.
-- Si se aprueba la pregunta 1: `recepcion.con_credito_fiscal` (booleano).
+- **`factura_proveedor`:** `total_impreso` (el del papel) y `percepcion` (opcional).
+- **`orden_compra` y `recepcion`:** `con_credito_fiscal` (booleano; la recepción contra orden lo copia de la orden).
+- **`usuario.rol`:** se agrega `compras` al `CHECK`.
 
 ## 13. Entregas
+- **A0:** rol `compras` (matriz en `core` con sus pruebas, migración del `CHECK`, pantalla de Usuarios, usuario demo, `acceso.md` y `CLAUDE.md`).
 - **A:** reglas puras en `core` (montos, estados de la orden, comparación de la recepción, cuadre de factura, RUC), con TDD.
 - **B:** migración 0010, servicios de orden, recepción y factura, pruebas de integración y proveedores demo en el seed.
-- **C1:** proveedores y órdenes de compra. **C2:** recepciones y etiquetas. **C3:** facturas de proveedor y consultas.
+- **C1:** proveedores y órdenes de compra. **C2:** recepciones (contra orden y sin orden) y etiquetas. **C3:** facturas de proveedor y consultas.
 
 ## 14. Revisión
-Preguntas para Andrés (cada una con un ejemplo y una propuesta):
+Respuestas de Andrés (2026-11-12):
+1. Comprobante del mayorista: **hay de todo** (factura, solo boleta e incluso sin comprobante), aunque se tratará de que la mayoría entre con factura. Se aplica el costo según el comprobante (sección 4) y un reporte de compras sin crédito fiscal.
+2. Aprobación de órdenes: **debe haber un área de compras**, como **rol nuevo `compras`** (sección 9). Los permisos de ese rol son una propuesta **pendiente de aprobación**.
+3. Orden de compra o compra en el momento: **habrá los dos casos**. Se mantienen la recepción contra orden y la recepción sin orden, las dos en la entrega C2.
+4. Llegó más de lo pedido: **entra solo lo pedido**; el resto lo decide compras u operaciones (sección 6).
+5. Percepción del IGV: no se sabe si algún mayorista la cobra; **se agrega el campo opcional** (sección 7).
+6. Devoluciones al proveedor: **fuera de V1** (sección 2).
+7. Recepción ciega para la encargada: **de acuerdo** (sección 6).
+8. Tolerancia del cuadre de la factura: **S/ 0.10** (sección 7).
 
-1. **¿Todos los mayoristas dan factura?** Ejemplo: compras 10 pelotas a S/ 23.60 cada una. Con factura, el costo es S/ 20.00 y los S/ 3.60 de IGV se recuperan. Con boleta o sin comprobante, no se recupera nada y el costo real es S/ 23.60. *Propuesta:* al recibir se marca si la compra es «con factura»; si no lo es, el costo incluye el IGV. Conviene confirmarlo con el contador.
-2. **¿Quién aprueba las órdenes cuando las crea Andrés?** Hoy solo `admin` aprueba y nadie aprueba lo suyo. Ejemplo: el hermano (operaciones) crea la orden y Andrés la aprueba: funciona. Pero si Andrés la crea, nadie puede aprobarla. *Propuesta:* dejarlo así (las órdenes las crea operaciones) y que la compra hecha por Andrés en el momento entre como recepción sin orden. Alternativa: que operaciones apruebe las órdenes creadas por admin (cambia la matriz de `acceso.md`).
-3. **¿Se usará de verdad la orden de compra, o casi todo es «voy al mayorista y traigo»?** Si es lo segundo, la entrega C2 (recepción sin orden) va antes que la C1 y la orden queda para pedidos grandes.
-4. **Llegó más de lo pedido.** Ejemplo: se pidieron 12 camisetas y llegaron 14. *Propuesta:* entran 12 por la orden; las 2 de más se avisan y operaciones decide (recepción sin orden con su costo, o se devuelven). Alternativa: que entren las 14 al costo de la orden.
-5. **¿Algún mayorista cobra percepción del IGV?** (un 2 % adicional que aparece en la factura). *Propuesta:* un campo opcional `percepcion` en la factura, que no toca el costo. Si ninguno la cobra, no se agrega.
-6. **Devoluciones al proveedor.** Ejemplo: llegan 3 pelotas falladas y el mayorista las cambia. *Propuesta:* fuera de V1; si el cambio es por el mismo producto no se registra nada, y si no vuelve, sale con un ajuste `dañado`. Se revisa después del piloto.
-7. **Recepción ciega para la encargada** (no ve lo pedido ni los costos): ¿de acuerdo, igual que en las transferencias?
-8. **Tolerancia del cuadre de la factura:** S/ 0.10 entre la suma de líneas y el total impreso. ¿Está bien?
+Pendiente: aprobar la columna del rol `compras` (sección 9) y la spec completa con los cambios al modelo de la sección 12. Conviene confirmar con el contador el tratamiento de las compras sin factura.
