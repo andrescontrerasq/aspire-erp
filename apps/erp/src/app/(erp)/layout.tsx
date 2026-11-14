@@ -24,9 +24,15 @@ const MENU: (ItemMenu & { accion?: Accion })[] = [
   },
   { href: "/inventario/ajustes", etiqueta: "Ajustes", accion: "inventario.ajustar" },
   { href: "/inventario/valorizacion", etiqueta: "Valorización", accion: "costos.ver" },
+  { href: "/compras/proveedores", etiqueta: "Proveedores", accion: "proveedores.gestionar" },
   { href: "/usuarios", etiqueta: "Usuarios", accion: "usuarios.ver" },
   { href: "/maestros/empresa", etiqueta: "Empresa", accion: "maestros.gestionar" },
   { href: "/maestros/locales", etiqueta: "Locales", accion: "maestros.gestionar" },
+  {
+    href: "/maestros/liberacion",
+    etiqueta: "Liberación de compras",
+    accion: "maestros.gestionar",
+  },
   { href: "/auditoria", etiqueta: "Auditoría", accion: "auditoria.ver" },
   { href: "/mi-cuenta", etiqueta: "Mi cuenta" },
 ];
