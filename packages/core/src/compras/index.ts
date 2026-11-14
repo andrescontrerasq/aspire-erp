@@ -1,8 +1,9 @@
 // Compras locales (docs/modulos/compras.md): reglas puras (entrega A), proveedores y montos de
-// liberación (entrega B1).
+// liberación (entrega B1), y órdenes, liberación y recepciones (entrega B2).
 export {
   calcularLineaCompra,
   costoUnitarioCompra,
+  montosRecepcionDeOrden,
   totalesCompra,
   type AfectacionIgvCompra,
   type EntradaPrecio,
@@ -49,3 +50,48 @@ export {
   type ProveedorResumen,
 } from "./servicio-proveedores";
 export { cambiarPoliticaLiberacion, obtenerPoliticaLiberacion } from "./servicio-politica";
+export { esquemaLineaCompra, type DatosLineaCompra } from "./servicio-comun";
+export {
+  anularOrden,
+  cerrarOrden,
+  copiarOrden,
+  crearOrden,
+  editarOrden,
+  enviarOrdenALiberacion,
+  esquemaOrden,
+  liberarOrden,
+  rechazarOrden,
+  retirarOrdenABorrador,
+  type DatosOrden,
+} from "./servicio-ordenes";
+export {
+  crearRecepcionSinOrden,
+  esquemaRecepcionDeOrden,
+  esquemaRecepcionSinOrden,
+  liberarRecepcion,
+  rechazarRecepcion,
+  recibirOrden,
+  type DatosRecepcionDeOrden,
+  type DatosRecepcionSinOrden,
+  type ResultadoRecepcionDeOrden,
+} from "./servicio-recepciones";
+export {
+  esquemaFiltrosOrdenes,
+  esquemaFiltrosRecepciones,
+  listarOrdenes,
+  listarPorLiberar,
+  listarRecepciones,
+  obtenerOrden,
+  obtenerOrdenParaRecibir,
+  obtenerRecepcion,
+  type CompraPorLiberarVista,
+  type FiltrosOrdenes,
+  type FiltrosRecepciones,
+  type LiberacionVista,
+  type LineaOrdenVista,
+  type OrdenDetalle,
+  type OrdenParaRecibir,
+  type OrdenResumen,
+  type RecepcionDetalle,
+  type RecepcionResumen,
+} from "./consultas-compras";

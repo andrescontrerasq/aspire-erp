@@ -66,6 +66,26 @@ export async function crearSkuDePrueba(actorId: string): Promise<string> {
   return fila.id;
 }
 
+const PESOS_RUC = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+
+/** RUC ficticio al azar con dígito verificador válido (los datos de prueba se acumulan). */
+export function rucAlAzar(): string {
+  const base = `20${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+  const suma = PESOS_RUC.reduce((acc, peso, i) => acc + Number(base[i]) * peso, 0);
+  const resto = 11 - (suma % 11);
+  return `${base}${resto === 10 ? 0 : resto === 11 ? 1 : resto}`;
+}
+
+/** El código del error de negocio con que falló la promesa (o `undefined` si no falló). */
+export async function codigoDe(promesa: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await promesa;
+    return undefined;
+  } catch (error) {
+    return (error as { codigo?: string }).codigo ?? String(error);
+  }
+}
+
 export function esperar(ms: number): Promise<void> {
   return new Promise((resolver) => setTimeout(resolver, ms));
 }

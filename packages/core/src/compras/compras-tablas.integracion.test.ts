@@ -11,7 +11,14 @@ import {
 import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
-import { almacenDeLocal, actorDemo } from "../pruebas/integracion";
+import {
+  actorDemo,
+  almacenDeLocal,
+  codigoDe,
+  crearSkuDePrueba,
+  rucAlAzar,
+} from "../pruebas/integracion";
+import { crearOrden, enviarOrdenALiberacion, liberarOrden } from ".";
 import { cambiarPoliticaLiberacion, obtenerPoliticaLiberacion } from "./servicio-politica";
 import {
   cambiarEstadoProveedor,
@@ -41,16 +48,6 @@ afterAll(async () => {
   await cerrarDb();
 });
 
-const PESOS_RUC = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
-
-/** RUC ficticio al azar con dígito verificador válido (los datos de prueba se acumulan). */
-function rucAlAzar(): string {
-  const base = `20${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
-  const suma = PESOS_RUC.reduce((acc, peso, i) => acc + Number(base[i]) * peso, 0);
-  const resto = 11 - (suma % 11);
-  return `${base}${resto === 10 ? 0 : resto === 11 ? 1 : resto}`;
-}
-
 function datosProveedor(ruc = rucAlAzar()) {
   return {
     ruc,
@@ -60,15 +57,6 @@ function datosProveedor(ruc = rucAlAzar()) {
     email: null,
     direccion: null,
   };
-}
-
-async function codigoDe(promesa: Promise<unknown>): Promise<string | undefined> {
-  try {
-    await promesa;
-    return undefined;
-  } catch (error) {
-    return (error as { codigo?: string }).codigo ?? String(error);
-  }
 }
 
 /** La restricción de PostgreSQL que rechazó la operación, buscando en las causas del error. */
@@ -180,6 +168,47 @@ describe("montos de liberación", () => {
       await cambiarPoliticaLiberacion(admin, original, null);
     }
     expect(await obtenerPoliticaLiberacion(admin)).toEqual(original);
+  });
+
+  // Va en este archivo, junto a la otra prueba que cambia los montos: los archivos corren en
+  // paralelo y dos que los cambien a la vez se pisarían.
+  it("un cambio de montos no altera una orden que ya está en liberación", async () => {
+    const original = await obtenerPoliticaLiberacion(admin);
+    const { id: proveedorId } = await crearProveedor(admin, datosProveedor(), null);
+    // 50 × S/ 20.00 + IGV = S/ 1,180.00: dos liberaciones con los montos del seed.
+    const datos = {
+      proveedorId,
+      almacenDestinoId: await almacenDeLocal("CEN"),
+      fecha: "2026-11-14",
+      conCreditoFiscal: true,
+      observacion: "",
+      lineas: [
+        {
+          skuId: await crearSkuDePrueba(admin.id),
+          cantidad: 50,
+          afectacionIgv: "10" as const,
+          precio: { tipo: "valor_unitario" as const, monto: "20.00" },
+        },
+      ],
+    };
+    const { id: antes } = await crearOrden(compras, datos, null);
+    expect(await enviarOrdenALiberacion(compras, antes, null)).toEqual({ nivelesRequeridos: 2 });
+    try {
+      await cambiarPoliticaLiberacion(
+        admin,
+        { limiteNivel1: "1500", limiteNivel2: "8000.50" },
+        null,
+      );
+      // La que ya estaba en curso conserva sus dos niveles.
+      expect(await liberarOrden(operaciones, antes, null)).toEqual({ nivel: 1, completa: false });
+      // Una igual enviada después del cambio necesita solo una.
+      const { id: despues } = await crearOrden(compras, datos, null);
+      expect(await enviarOrdenALiberacion(compras, despues, null)).toEqual({
+        nivelesRequeridos: 1,
+      });
+    } finally {
+      await cambiarPoliticaLiberacion(admin, original, null);
+    }
   });
 
   it("no los cambia nadie más, ni con montos inválidos", async () => {
