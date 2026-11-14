@@ -4,6 +4,8 @@
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
+  facturaProveedor,
+  facturaProveedorRecepcion,
   local,
   ordenCompra,
   ordenCompraLinea,
@@ -14,7 +16,7 @@ import {
   sku,
   usuario,
 } from "@aspire/db/schema";
-import { and, asc, desc, eq, isNull, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, not, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
@@ -263,6 +265,8 @@ export interface RecepcionResumen {
   total: string;
   creadoPorId: string;
   creadoPor: string;
+  /** Tiene al menos una factura del proveedor registrada (las anuladas no cuentan). */
+  conFactura: boolean;
 }
 
 export interface RecepcionDetalle extends RecepcionResumen {
@@ -270,23 +274,37 @@ export interface RecepcionDetalle extends RecepcionResumen {
   observacion: string | null;
   baseImponible: string;
   igv: string;
-  lineas: {
-    id: string;
-    skuId: string;
-    codigoSku: string;
-    producto: string;
-    cantidad: number;
-    valorUnitario: string;
-    afectacionIgv: string;
-    baseImponible: string;
-    igv: string;
-    total: string;
-    /** El costo que entró al kardex. Solo con `costos.ver`; si no, `null`. */
-    costoUnitario: string | null;
-    costoOrigen: "orden" | "manual";
-  }[];
+  /**
+   * Las líneas por SKU. Solo con `costos.ver`; si no (el contador), `null`: el valor unitario
+   * por SKU ya es un costo (sección 14, punto 34). Los totales del documento sí se ven.
+   */
+  lineas:
+    | {
+        id: string;
+        skuId: string;
+        codigoSku: string;
+        producto: string;
+        cantidad: number;
+        valorUnitario: string;
+        afectacionIgv: string;
+        baseImponible: string;
+        igv: string;
+        total: string;
+        /** El costo que entró al kardex. */
+        costoUnitario: string;
+        costoOrigen: "orden" | "manual";
+      }[]
+    | null;
   liberaciones: LiberacionVista[];
 }
+
+/** La recepción tiene alguna factura registrada (sección 8: «sin factura registrada»). */
+const recepcionConFactura = sql<boolean>`exists (
+  select 1 from ${facturaProveedorRecepcion}
+  inner join ${facturaProveedor} on ${facturaProveedor.id} = ${facturaProveedorRecepcion.facturaProveedorId}
+  where ${facturaProveedorRecepcion.recepcionId} = ${recepcion.id}
+    and ${facturaProveedor.estado} = 'registrada'
+)`;
 
 const columnasRecepcion = {
   id: recepcion.id,
@@ -304,6 +322,7 @@ const columnasRecepcion = {
   total: recepcion.total,
   creadoPorId: recepcion.createdBy,
   creadoPor: usuario.name,
+  conFactura: recepcionConFactura,
 };
 
 function recepcionesCon(columnas: typeof columnasRecepcion) {
@@ -320,31 +339,46 @@ export const esquemaFiltrosRecepciones = z.object({
   estado: z.enum(["por_liberar", "liberada", "rechazada"]).nullable().catch(null),
   proveedorId: z.uuid().nullable().catch(null),
   almacenId: z.uuid().nullable().catch(null),
+  /** Solo las que ya entraron al stock y no tienen factura registrada. */
+  sinFactura: z.boolean().catch(false),
+  /** Solo las compras con boleta o sin comprobante (sin crédito fiscal). */
+  sinCreditoFiscal: z.boolean().catch(false),
 });
 export type FiltrosRecepciones = Partial<z.infer<typeof esquemaFiltrosRecepciones>>;
 
-/** Recepciones por estado, proveedor y almacén, de la más nueva a la más antigua. */
+/**
+ * Recepciones por estado, proveedor y almacén, de la más nueva a la más antigua. Con
+ * `sinFactura`, las ingresadas que aún no tienen factura; con `sinCreditoFiscal`, las compras
+ * con boleta o sin comprobante.
+ */
 export async function listarRecepciones(
   actor: Actor,
   filtros: FiltrosRecepciones = {},
 ): Promise<RecepcionResumen[]> {
   autorizar(actor, "compras.ver_documentos");
-  const { estado, proveedorId, almacenId } = esquemaFiltrosRecepciones.parse({
-    estado: filtros.estado ?? null,
-    proveedorId: filtros.proveedorId ?? null,
-    almacenId: filtros.almacenId ?? null,
-  });
+  const { estado, proveedorId, almacenId, sinFactura, sinCreditoFiscal } =
+    esquemaFiltrosRecepciones.parse({
+      estado: filtros.estado ?? null,
+      proveedorId: filtros.proveedorId ?? null,
+      almacenId: filtros.almacenId ?? null,
+      sinFactura: filtros.sinFactura ?? false,
+      sinCreditoFiscal: filtros.sinCreditoFiscal ?? false,
+    });
   const condiciones: SQL[] = [];
   if (estado) condiciones.push(eq(recepcion.estado, estado));
   if (proveedorId) condiciones.push(eq(recepcion.proveedorId, proveedorId));
   if (almacenId) condiciones.push(eq(recepcion.almacenId, almacenId));
+  if (sinFactura) {
+    condiciones.push(eq(recepcion.estado, "liberada"), not(recepcionConFactura));
+  }
+  if (sinCreditoFiscal) condiciones.push(eq(recepcion.conCreditoFiscal, false));
   return recepcionesCon(columnasRecepcion)
     .where(and(...condiciones))
     .orderBy(desc(recepcion.id))
     .limit(LIMITE_LISTA);
 }
 
-/** La recepción con sus líneas y liberaciones. El costo por SKU, solo con `costos.ver`. */
+/** La recepción con sus liberaciones. Las líneas por SKU, solo con `costos.ver`. */
 export async function obtenerRecepcion(
   actor: Actor,
   recepcionId: string,
@@ -367,32 +401,34 @@ export async function obtenerRecepcion(
     throw new ErrorDeNegocio("RECEPCION_NO_EXISTE", "La recepción no existe.");
   }
 
-  const lineas = await db
-    .select({
-      id: recepcionLinea.id,
-      skuId: recepcionLinea.skuId,
-      codigoSku: sku.codigoSku,
-      producto: producto.nombre,
-      cantidad: recepcionLinea.cantidad,
-      valorUnitario: recepcionLinea.valorUnitario,
-      afectacionIgv: recepcionLinea.afectacionIgv,
-      baseImponible: recepcionLinea.baseImponible,
-      igv: recepcionLinea.igv,
-      total: recepcionLinea.total,
-      costoUnitario: recepcionLinea.costoUnitario,
-      costoOrigen: recepcionLinea.costoOrigen,
-    })
-    .from(recepcionLinea)
-    .innerJoin(sku, eq(sku.id, recepcionLinea.skuId))
-    .innerJoin(producto, eq(producto.id, sku.productoId))
-    .where(eq(recepcionLinea.recepcionId, id))
-    .orderBy(asc(recepcionLinea.id));
+  const lineas = !conCostos
+    ? null
+    : await db
+        .select({
+          id: recepcionLinea.id,
+          skuId: recepcionLinea.skuId,
+          codigoSku: sku.codigoSku,
+          producto: producto.nombre,
+          cantidad: recepcionLinea.cantidad,
+          valorUnitario: recepcionLinea.valorUnitario,
+          afectacionIgv: recepcionLinea.afectacionIgv,
+          baseImponible: recepcionLinea.baseImponible,
+          igv: recepcionLinea.igv,
+          total: recepcionLinea.total,
+          costoUnitario: recepcionLinea.costoUnitario,
+          costoOrigen: recepcionLinea.costoOrigen,
+        })
+        .from(recepcionLinea)
+        .innerJoin(sku, eq(sku.id, recepcionLinea.skuId))
+        .innerJoin(producto, eq(producto.id, sku.productoId))
+        .where(eq(recepcionLinea.recepcionId, id))
+        .orderBy(asc(recepcionLinea.id));
   const liberaciones = await leerLiberaciones(db, { tipo: "recepcion", id });
 
   return {
     ...cabecera,
     ...resto,
-    lineas: lineas.map((l) => ({ ...l, costoUnitario: conCostos ? l.costoUnitario : null })),
+    lineas,
     liberaciones: liberaciones.map((l) => ({ ...l, vigente: true })),
   };
 }

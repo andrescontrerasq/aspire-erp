@@ -9,6 +9,11 @@ const fechaEnLima = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
+/** El día de calendario en Lima, `YYYY-MM-DD`. */
+export function diaEnLima(ahora: Date): string {
+  return fechaEnLima.format(ahora);
+}
+
 function esFechaValida(texto: string): boolean {
   if (!FORMATO_FECHA.test(texto)) return false;
   const fecha = new Date(`${texto}T00:00:00Z`);

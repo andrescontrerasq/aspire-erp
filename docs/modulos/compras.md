@@ -256,6 +256,15 @@ Sexta ronda (2026-11-14), ajustes aprobados al planear la entrega B2:
 27. **Operaciones puede recibir contra una orden que creó** (sección 9): solo el rol `compras` no recibe.
 28. **Solo quien creó la orden la edita, la envía a liberación y la retira a borrador.** Si otra persona pudiera editar el borrador, podría después liberar una compra que en la práctica armó ella.
 
+Séptima ronda (2026-11-14), ajustes aprobados al planear la entrega B3:
+29. **Lo facturado no coincide con lo recibido** (otra cantidad, o un SKU que no llegó): la factura se guarda como está en el papel y la diferencia de cantidad aparece en el reporte, junto con la de costo. Se compara con lo que aún falta facturar de las recepciones ligadas, así una entrega con dos facturas deja de mostrar diferencia cuando llega la segunda.
+30. **El costo facturado sale del documento real:** con factura (`01`), el valor sin IGV; con boleta (`03`), el total entre la cantidad. Si la compra se recibió «con factura» y llegó una boleta (o al revés), la diferencia sale sola en el reporte.
+31. **El contador** ve de la factura la cabecera, los totales (base, IGV, total, percepción y diferencia de redondeo), las líneas de gasto y las recepciones ligadas; **no** ve las líneas por SKU ni las diferencias de costo (necesitan `costos.ver`).
+32. **Anular una factura:** con motivo obligatorio, lo puede hacer quien tiene `compras.gestionar` y queda en auditoría. Sus recepciones vuelven a figurar «sin factura» si no tienen otra.
+33. **Registrar:** al menos una recepción; todas `liberada` y del proveedor de la factura; la fecha de emisión no puede ser futura (en Lima). Un proveedor desactivado admite la factura de una entrega anterior.
+34. **El contador tampoco ve las líneas por SKU de la recepción** (2026-11-14): el valor unitario por SKU ya es un costo. Ve los totales del documento (base, IGV y total).
+35. **La orden de compra sí muestra sus líneas al contador** (2026-11-14): Andrés prefirió dejarla así; solo la recepción y la factura las ocultan.
+
 **Para tener presente:**
 - Las compras de más de S/ 5,000 las debe registrar la persona de compras (tabla de la sección 5). Si eso no sirve en la práctica, se revisa con un cambio fechado.
 - Conviene confirmar con el contador el costo de las compras sin factura (sección 4).
