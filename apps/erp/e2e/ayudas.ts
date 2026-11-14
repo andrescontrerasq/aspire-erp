@@ -44,3 +44,12 @@ export async function crearProducto(
   await expect(page.getByText("Producto creado con sus SKUs.")).toBeVisible();
   return codigo;
 }
+
+/** RUC válido al azar (empresa, prefijo 20), con su dígito verificador. */
+export function rucAlAzar(): string {
+  const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  const base = `20${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+  const suma = pesos.reduce((acc, peso, i) => acc + Number(base[i]) * peso, 0);
+  const resto = 11 - (suma % 11);
+  return `${base}${resto === 10 ? 0 : resto === 11 ? 1 : resto}`;
+}

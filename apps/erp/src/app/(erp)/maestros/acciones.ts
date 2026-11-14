@@ -5,6 +5,7 @@ import {
   cambiarEstadoCaja,
   cambiarEstadoLocal,
   cambiarEstadoSerie,
+  cambiarPoliticaLiberacion,
   crearCaja,
   crearLocal,
   crearSerie,
@@ -215,5 +216,32 @@ export async function accionEstadoSerie(
     activo ? "Serie reactivada." : "Serie desactivada.",
   );
   revalidatePath(`/maestros/locales/${localId}`);
+  return resultado;
+}
+
+/**
+ * Montos en soles: acepta "S/ 1,000.00" o "1000" y deja que `core` valide el formato. La coma
+ * se quita solo si separa miles: "1000,50" llega tal cual y `core` lo rechaza (no 100050).
+ */
+function soles(f: FormData, campo: string): string {
+  const valor = (texto(f, campo) ?? "").replace(/^S\/\s*/i, "");
+  return /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(valor) ? valor.replaceAll(",", "") : valor;
+}
+
+export async function accionGuardarLiberacion(
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () =>
+      cambiarPoliticaLiberacion(
+        actor,
+        { limiteNivel1: soles(f, "limiteNivel1"), limiteNivel2: soles(f, "limiteNivel2") },
+        ip,
+      ),
+    "Montos guardados. Rigen para las compras que se envíen a liberación desde ahora.",
+  );
+  revalidatePath("/maestros/liberacion");
   return resultado;
 }
