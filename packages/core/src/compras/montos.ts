@@ -121,3 +121,43 @@ export function costoUnitarioCompra(
   if (opciones.conCreditoFiscal) return aTexto(monto(datos.valorUnitario), 6);
   return aTexto(dividir(monto(datos.total), monto(String(datos.cantidad))), 6);
 }
+
+/**
+ * Montos y costo de lo que se recibe de una línea de la orden, en una o en varias entregas
+ * (sección 14, punto 24).
+ * - Todas las unidades entran al costo unitario de la orden.
+ * - Una entrega parcial: valor unitario por la cantidad recibida.
+ * - La entrega que completa la línea lleva el saldo, para que las recepciones sumen lo mismo
+ *   que la orden.
+ */
+export function montosRecepcionDeOrden(datos: {
+  linea: MontosLinea & {
+    cantidad: number;
+    afectacionIgv: AfectacionIgvCompra;
+    valorUnitario: string;
+  };
+  /** La suma de lo que ya entró de esta línea en recepciones anteriores. */
+  recibidoAntes: MontosLinea & { cantidad: number };
+  cantidad: number;
+  conCreditoFiscal: boolean;
+}): LineaCompraCalculada & { costoUnitario: string } {
+  const { linea: pedida, recibidoAntes, cantidad } = datos;
+  validarCantidadCompra(cantidad);
+  const pendiente = pedida.cantidad - recibidoAntes.cantidad;
+  if (cantidad > pendiente) {
+    // Error de programación: `compararRecepcion` ya separó lo que llegó de más.
+    throw new Error(`Se reciben ${cantidad} y solo hay ${pendiente} pendientes en la línea.`);
+  }
+  const costoUnitario = costoUnitarioCompra(pedida, { conCreditoFiscal: datos.conCreditoFiscal });
+  if (cantidad < pendiente) {
+    const parcial = calcularLineaCompra({
+      cantidad,
+      afectacionIgv: pedida.afectacionIgv,
+      entrada: { tipo: "valor_unitario", monto: pedida.valorUnitario },
+    });
+    return { ...parcial, costoUnitario };
+  }
+  const base = restar(monto(pedida.baseImponible), monto(recibidoAntes.baseImponible));
+  const igv = restar(monto(pedida.igv), monto(recibidoAntes.igv));
+  return { ...linea(monto(pedida.valorUnitario), base, igv), costoUnitario };
+}

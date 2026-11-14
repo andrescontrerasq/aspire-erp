@@ -209,7 +209,7 @@ Aprobados el 2026-11-12 (nueva versión de `docs/modelo-datos.md` y migración n
 ## 13. Entregas
 - **A0:** roles `compras` y `gerente`, y acción `compras.liberar` en lugar de `compras.aprobar` (matriz en `core` con sus pruebas, migración del `CHECK`, pantalla de Usuarios, usuario demo, `acceso.md` y `CLAUDE.md`).
 - **A:** reglas puras en `core` (montos, liberación por monto, estados de la orden, comparación de la recepción, cuadre de factura, RUC), con TDD.
-- **B:** migración 0011, servicios de orden, recepción y factura, pruebas de integración y proveedores demo en el seed.
+- **B1:** migración 0011, proveedores, montos de liberación y proveedores demo en el seed. **B2:** servicios de orden, liberación y recepción (con su ingreso al kardex) y sus pruebas de integración. **B3:** servicio de la factura del proveedor.
 - **C1:** proveedores, órdenes de compra y pantalla «Por liberar». **C2:** recepciones (contra orden y sin orden) y etiquetas. **C3:** facturas de proveedor y consultas.
 
 ## 14. Revisión
@@ -247,6 +247,14 @@ Quinta ronda (2026-11-12), ajustes aprobados al planear la entrega B:
 20. **Las liberaciones no se borran:** `liberacion_compra` y `orden_compra` llevan una `ronda`. Retirar una orden a borrador sube la ronda; las liberaciones de la ronda anterior quedan como historial y no cuentan (secciones 5 y 12).
 21. **`recepcion_linea` guarda sus montos** (`valor_unitario`, `afectacion_igv`, `base_imponible`, `igv`, `total`), siempre: la compra sin orden los necesita para su liberación y para proponer la factura; en la recepción contra orden salen del precio de la orden por la cantidad recibida (sección 12).
 22. **Auditoría:** acciones nuevas `liberar`, `rechazar` y `cerrar`. Enviar a liberación y retirar a borrador se registran como `modificar`, con el estado antes y después.
+
+Sexta ronda (2026-11-14), ajustes aprobados al planear la entrega B2:
+23. **La entrega B se parte en tres:** B1 (tablas, ya fusionada), B2 (servicios de orden, liberación y recepción) y B3 (factura del proveedor).
+24. **Montos de una recepción parcial contra orden:** todas las unidades de una línea entran al **mismo costo unitario de la orden**, llegue en una o en varias entregas. Los montos de una recepción parcial salen del valor unitario por la cantidad recibida; la recepción que **completa** la línea lleva el **saldo**, para que las recepciones sumen lo mismo que la orden. Ejemplo: 7 unidades con total de línea S/ 100.00; llegan 3 (S/ 42.86) y luego 4, que llevan S/ 57.14 (y no S/ 57.15).
+25. **Una compra sin orden mal digitada no se anula:** quien libera la rechaza con motivo y se registra de nuevo.
+26. **La factura del proveedor solo se liga a recepciones `liberada`** (las que ya entraron al stock).
+27. **Operaciones puede recibir contra una orden que creó** (sección 9): solo el rol `compras` no recibe.
+28. **Solo quien creó la orden la edita, la envía a liberación y la retira a borrador.** Si otra persona pudiera editar el borrador, podría después liberar una compra que en la práctica armó ella.
 
 **Para tener presente:**
 - Las compras de más de S/ 5,000 las debe registrar la persona de compras (tabla de la sección 5). Si eso no sirve en la práctica, se revisa con un cambio fechado.

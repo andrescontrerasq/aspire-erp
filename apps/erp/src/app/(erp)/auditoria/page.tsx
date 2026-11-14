@@ -53,6 +53,8 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   transferencia: "Transferencia",
   proveedor: "Proveedor",
   politica_liberacion_compra: "Montos de liberación de compras",
+  orden_compra: "Orden de compra",
+  recepcion: "Recepción de compra",
 };
 
 function primero(valor: string | string[] | undefined): string | null {

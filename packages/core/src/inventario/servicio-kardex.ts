@@ -72,7 +72,8 @@ export async function bloquearExistencias(
 }
 
 /** De qué documento sale el movimiento: exactamente uno. */
-export type OrigenMovimiento = { ajusteLineaId: string } | { transferenciaLineaId: string };
+export type OrigenMovimiento =
+  { ajusteLineaId: string } | { transferenciaLineaId: string } | { recepcionLineaId: string };
 
 export interface MovimientoARegistrar extends ParAlmacenSku {
   pedido: MovimientoPedido;
@@ -130,6 +131,7 @@ export async function registrarMovimientos(
         ajusteLineaId: origen && "ajusteLineaId" in origen ? origen.ajusteLineaId : null,
         transferenciaLineaId:
           origen && "transferenciaLineaId" in origen ? origen.transferenciaLineaId : null,
+        recepcionLineaId: origen && "recepcionLineaId" in origen ? origen.recepcionLineaId : null,
         createdBy: entrada.actorId,
       };
     }),
@@ -152,6 +154,45 @@ export async function registrarMovimientos(
       });
   }
   return registrados;
+}
+
+export interface LineaIngresoCompra {
+  recepcionLineaId: string;
+  skuId: string;
+  cantidad: number;
+  /** El costo que entra (docs/modulos/compras.md, sección 4), 6 decimales. */
+  costoUnitario: string;
+}
+
+/**
+ * Ingreso por compra: la puerta que usa el módulo de compras para entrar al stock. Bloquea las
+ * existencias, registra un `ingreso_compra` por línea y recalcula el costo promedio, dentro de
+ * la transacción de la recepción.
+ */
+export async function ingresarCompraEn(
+  tx: Tx,
+  entrada: {
+    actorId: string;
+    almacenId: string;
+    lineas: readonly LineaIngresoCompra[];
+    fecha: Date;
+  },
+): Promise<void> {
+  const existencias = await bloquearExistencias(
+    tx,
+    entrada.lineas.map((l) => ({ almacenId: entrada.almacenId, skuId: l.skuId })),
+  );
+  await registrarMovimientos(tx, {
+    actorId: entrada.actorId,
+    existencias,
+    fecha: entrada.fecha,
+    movimientos: entrada.lineas.map((l) => ({
+      almacenId: entrada.almacenId,
+      skuId: l.skuId,
+      pedido: { tipo: "ingreso_compra", cantidad: l.cantidad, costoUnitario: l.costoUnitario },
+      origen: { recepcionLineaId: l.recepcionLineaId },
+    })),
+  });
 }
 
 /**
