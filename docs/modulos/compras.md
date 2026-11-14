@@ -263,6 +263,7 @@ Séptima ronda (2026-11-14), ajustes aprobados al planear la entrega B3:
 32. **Anular una factura:** con motivo obligatorio, lo puede hacer quien tiene `compras.gestionar` y queda en auditoría. Sus recepciones vuelven a figurar «sin factura» si no tienen otra.
 33. **Registrar:** al menos una recepción; todas `liberada` y del proveedor de la factura; la fecha de emisión no puede ser futura (en Lima). Un proveedor desactivado admite la factura de una entrega anterior.
 34. **El contador tampoco ve las líneas por SKU de la recepción** (2026-11-14): el valor unitario por SKU ya es un costo. Ve los totales del documento (base, IGV y total).
+35. **La orden de compra sí muestra sus líneas al contador** (2026-11-14): Andrés prefirió dejarla así; solo la recepción y la factura las ocultan.
 
 **Para tener presente:**
 - Las compras de más de S/ 5,000 las debe registrar la persona de compras (tabla de la sección 5). Si eso no sirve en la práctica, se revisa con un cambio fechado.

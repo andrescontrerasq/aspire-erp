@@ -21,7 +21,7 @@ Paso 6 (compras locales): spec, A0, A, B1 y B2 en `main`. **Entrega B3 (factura 
 - **Pruebas:** 800 unitarias en `core`, 89 de integración y 54 e2e en verde (con la B3).
 
 ## En revisión
-- **B3 de compras** (`feat/compras-facturas`), sin pantallas ni migración: `registrarFactura` (ligada a recepciones `liberada` del mismo proveedor, cuadre en S/ 0.10, percepción, líneas de gasto, duplicado rechazado también a la vez, serie y número normalizados, fecha no futura), `proponerFactura`, `anularFactura` (con motivo), `listarFacturas`, `obtenerFactura` (el contador no ve líneas por SKU ni diferencias), `listarDiferenciasDeFacturas` (costo según el documento real y cantidad frente a lo que falta facturar) y en `listarRecepciones` la marca `conFactura` y los filtros «sin factura» y «sin crédito fiscal». Decisiones en la spec (sección 14, séptima ronda, puntos 29 a 34; el 34 oculta al contador las líneas por SKU de la recepción).
+- **B3 de compras** (`feat/compras-facturas`), sin pantallas ni migración: `registrarFactura` (ligada a recepciones `liberada` del mismo proveedor, cuadre en S/ 0.10, percepción, líneas de gasto, duplicado rechazado también a la vez, serie y número normalizados, fecha no futura), `proponerFactura`, `anularFactura` (con motivo), `listarFacturas`, `obtenerFactura` (el contador no ve líneas por SKU ni diferencias), `listarDiferenciasDeFacturas` (costo según el documento real y cantidad frente a lo que falta facturar) y en `listarRecepciones` la marca `conFactura` y los filtros «sin factura» y «sin crédito fiscal». Decisiones en la spec (sección 14, séptima ronda, puntos 29 a 35; el 34 oculta al contador las líneas por SKU de la recepción y el 35 deja visibles las de la orden).
 
 ## Siguiente paso
 1. Fusionar la B3 de compras. El costo de las compras sin factura conviene confirmarlo con el contador.
@@ -38,7 +38,6 @@ Paso 6 (compras locales): spec, A0, A, B1 y B2 en `main`. **Entrega B3 (factura 
 - Guía de remisión electrónica de las transferencias (motivo 04): con la facturación (paso 8); desde entonces será obligatoria para enviar.
 - Andrés debe crear su propio usuario admin desde Usuarios (en local ya hay admins demo).
 - El PR de C4 (#31) y el de la B1 de compras se fusionaron con *merge commit*, no con squash: revisar el botón por defecto en GitHub.
-- El detalle de la orden de compra (`obtenerOrden`, B2) aún le muestra al contador el valor unitario por SKU. Decidir si se oculta como en la recepción y la factura (punto 34).
 - Compras de más de S/ 5,000 creadas por operaciones o por el admin: hoy se pueden enviar a liberación aunque no haya tres personas para liberarlas (tabla de la sección 5 de `compras.md`). Decidir si se avisa al enviar.
 
 ## Decisiones abiertas (las toma Andrés)
