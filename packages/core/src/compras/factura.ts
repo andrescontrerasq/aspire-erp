@@ -1,6 +1,12 @@
 // Reglas de la factura del proveedor (docs/modulos/compras.md, sección 7). Funciones puras.
 import { absoluto, aTexto, comparar, esCero, monto, restar, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
+import {
+  costoUnitarioCompra,
+  type AfectacionIgvCompra,
+  type EntradaPrecio,
+  type MontosLinea,
+} from "./montos";
 
 const CERO = monto("0");
 /** Diferencia máxima entre la suma de líneas y el total impreso (redondeo del proveedor). */
@@ -73,6 +79,108 @@ export function diferenciasDeCosto(datos: {
         costoRecibido: aTexto(monto(recepcion.costoUnitario), 6),
         costoFacturado: aTexto(monto(factura.costoUnitario), 6),
         diferencia: aTexto(diferencia, 6),
+      });
+    }
+  }
+  return resultado;
+}
+
+export interface LineaRecibidaParaFactura extends MontosLinea {
+  skuId: string;
+  afectacionIgv: AfectacionIgvCompra;
+  cantidad: number;
+}
+
+export interface LineaPropuestaFactura extends MontosLinea {
+  skuId: string;
+  afectacionIgv: AfectacionIgvCompra;
+  cantidad: number;
+  /** Se propone como total de la línea, que es lo que trae el papel. */
+  precio: EntradaPrecio & { tipo: "total_linea" };
+}
+
+/**
+ * Líneas sugeridas para la factura a partir de las recepciones elegidas: junta el mismo SKU
+ * con la misma afectación y suma cantidades y montos. Quien registra las corrige para que
+ * queden como en el papel.
+ */
+export function proponerLineasFactura(
+  recibidas: readonly LineaRecibidaParaFactura[],
+): LineaPropuestaFactura[] {
+  const grupos = new Map<string, LineaRecibidaParaFactura[]>();
+  for (const linea of recibidas) {
+    const clave = `${linea.skuId}|${linea.afectacionIgv}`;
+    grupos.set(clave, [...(grupos.get(clave) ?? []), linea]);
+  }
+  return [...grupos.values()].map((grupo) => {
+    const [primera] = grupo;
+    if (!primera) throw new Error("Grupo vacío.");
+    const suma = (campo: keyof MontosLinea) =>
+      aTexto(sumar(CERO, ...grupo.map((l) => monto(l[campo]))));
+    const total = suma("total");
+    return {
+      skuId: primera.skuId,
+      afectacionIgv: primera.afectacionIgv,
+      cantidad: grupo.reduce((acumulado, l) => acumulado + l.cantidad, 0),
+      precio: { tipo: "total_linea", monto: total },
+      baseImponible: suma("baseImponible"),
+      igv: suma("igv"),
+      total,
+    };
+  });
+}
+
+/**
+ * Costo unitario según el documento que llegó (sección 14, punto 30): con factura (`01`), el
+ * valor sin IGV; con boleta (`03`), todo lo pagado entre la cantidad.
+ */
+export function costoFacturado(
+  linea: { cantidad: number; valorUnitario: string; total: string },
+  tipoDocumento: "01" | "03",
+): string {
+  return costoUnitarioCompra(linea, { conCreditoFiscal: tipoDocumento === "01" });
+}
+
+export interface DiferenciaDeCantidad {
+  skuId: string;
+  /** Lo recibido en las recepciones ligadas menos lo que ya facturaron otras facturas. */
+  porFacturar: number;
+  facturado: number;
+  /** Facturado menos por facturar. */
+  diferencia: number;
+}
+
+function sumarPorSku(lineas: readonly { skuId: string | null; cantidad: number }[]) {
+  const totales = new Map<string, number>();
+  for (const l of lineas) {
+    if (l.skuId === null) continue;
+    totales.set(l.skuId, (totales.get(l.skuId) ?? 0) + l.cantidad);
+  }
+  return totales;
+}
+
+/**
+ * Lista los SKUs cuya cantidad facturada no coincide con lo que falta facturar de las
+ * recepciones ligadas (sección 14, punto 29). Solo avisa: la factura se guarda como el papel.
+ * Las líneas de gasto (sin SKU) no se comparan.
+ */
+export function diferenciasDeCantidad(datos: {
+  recibido: readonly { skuId: string; cantidad: number }[];
+  facturadoEnOtras: readonly { skuId: string; cantidad: number }[];
+  facturado: readonly { skuId: string | null; cantidad: number }[];
+}): DiferenciaDeCantidad[] {
+  const recibido = sumarPorSku(datos.recibido);
+  const enOtras = sumarPorSku(datos.facturadoEnOtras);
+  const facturado = sumarPorSku(datos.facturado);
+  const resultado: DiferenciaDeCantidad[] = [];
+  for (const [skuId, cantidad] of facturado) {
+    const porFacturar = Math.max(0, (recibido.get(skuId) ?? 0) - (enOtras.get(skuId) ?? 0));
+    if (cantidad !== porFacturar) {
+      resultado.push({
+        skuId,
+        porFacturar,
+        facturado: cantidad,
+        diferencia: cantidad - porFacturar,
       });
     }
   }

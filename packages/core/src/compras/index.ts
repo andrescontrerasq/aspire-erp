@@ -1,5 +1,6 @@
 // Compras locales (docs/modulos/compras.md): reglas puras (entrega A), proveedores y montos de
-// liberación (entrega B1), y órdenes, liberación y recepciones (entrega B2).
+// liberación (entrega B1), órdenes, liberación y recepciones (entrega B2) y factura del
+// proveedor (entrega B3).
 export {
   calcularLineaCompra,
   costoUnitarioCompra,
@@ -34,11 +35,17 @@ export {
   type ResultadoRecepcionCompra,
 } from "./orden";
 export {
+  costoFacturado,
   cuadrarFactura,
+  diferenciasDeCantidad,
   diferenciasDeCosto,
+  proponerLineasFactura,
   TOLERANCIA_CUADRE_FACTURA,
   type CuadreFactura,
+  type DiferenciaDeCantidad,
   type DiferenciaDeCosto,
+  type LineaPropuestaFactura,
+  type LineaRecibidaParaFactura,
 } from "./factura";
 export { esquemaPoliticaLiberacion, esquemaProveedor, type DatosProveedor } from "./proveedores";
 export {
@@ -95,3 +102,24 @@ export {
   type RecepcionDetalle,
   type RecepcionResumen,
 } from "./consultas-compras";
+export {
+  anularFactura,
+  esquemaFactura,
+  esquemaLineaFactura,
+  proponerFactura,
+  registrarFactura,
+  type DatosFactura,
+} from "./servicio-facturas";
+export {
+  esquemaFiltrosFacturas,
+  listarDiferenciasDeFacturas,
+  listarFacturas,
+  obtenerFactura,
+  type DiferenciasFactura,
+  type FacturaDetalle,
+  type FacturaResumen,
+  type FilaDiferenciaFactura,
+  type FiltrosFacturas,
+  type LineaFacturaVista,
+  type LineaGastoVista,
+} from "./consultas-facturas";

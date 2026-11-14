@@ -4,6 +4,8 @@
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
+  facturaProveedor,
+  facturaProveedorRecepcion,
   local,
   ordenCompra,
   ordenCompraLinea,
@@ -14,7 +16,7 @@ import {
   sku,
   usuario,
 } from "@aspire/db/schema";
-import { and, asc, desc, eq, isNull, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, not, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
@@ -263,6 +265,8 @@ export interface RecepcionResumen {
   total: string;
   creadoPorId: string;
   creadoPor: string;
+  /** Tiene al menos una factura del proveedor registrada (las anuladas no cuentan). */
+  conFactura: boolean;
 }
 
 export interface RecepcionDetalle extends RecepcionResumen {
@@ -288,6 +292,14 @@ export interface RecepcionDetalle extends RecepcionResumen {
   liberaciones: LiberacionVista[];
 }
 
+/** La recepción tiene alguna factura registrada (sección 8: «sin factura registrada»). */
+const recepcionConFactura = sql<boolean>`exists (
+  select 1 from ${facturaProveedorRecepcion}
+  inner join ${facturaProveedor} on ${facturaProveedor.id} = ${facturaProveedorRecepcion.facturaProveedorId}
+  where ${facturaProveedorRecepcion.recepcionId} = ${recepcion.id}
+    and ${facturaProveedor.estado} = 'registrada'
+)`;
+
 const columnasRecepcion = {
   id: recepcion.id,
   numero: recepcion.numero,
@@ -304,6 +316,7 @@ const columnasRecepcion = {
   total: recepcion.total,
   creadoPorId: recepcion.createdBy,
   creadoPor: usuario.name,
+  conFactura: recepcionConFactura,
 };
 
 function recepcionesCon(columnas: typeof columnasRecepcion) {
@@ -320,24 +333,39 @@ export const esquemaFiltrosRecepciones = z.object({
   estado: z.enum(["por_liberar", "liberada", "rechazada"]).nullable().catch(null),
   proveedorId: z.uuid().nullable().catch(null),
   almacenId: z.uuid().nullable().catch(null),
+  /** Solo las que ya entraron al stock y no tienen factura registrada. */
+  sinFactura: z.boolean().catch(false),
+  /** Solo las compras con boleta o sin comprobante (sin crédito fiscal). */
+  sinCreditoFiscal: z.boolean().catch(false),
 });
 export type FiltrosRecepciones = Partial<z.infer<typeof esquemaFiltrosRecepciones>>;
 
-/** Recepciones por estado, proveedor y almacén, de la más nueva a la más antigua. */
+/**
+ * Recepciones por estado, proveedor y almacén, de la más nueva a la más antigua. Con
+ * `sinFactura`, las ingresadas que aún no tienen factura; con `sinCreditoFiscal`, las compras
+ * con boleta o sin comprobante.
+ */
 export async function listarRecepciones(
   actor: Actor,
   filtros: FiltrosRecepciones = {},
 ): Promise<RecepcionResumen[]> {
   autorizar(actor, "compras.ver_documentos");
-  const { estado, proveedorId, almacenId } = esquemaFiltrosRecepciones.parse({
-    estado: filtros.estado ?? null,
-    proveedorId: filtros.proveedorId ?? null,
-    almacenId: filtros.almacenId ?? null,
-  });
+  const { estado, proveedorId, almacenId, sinFactura, sinCreditoFiscal } =
+    esquemaFiltrosRecepciones.parse({
+      estado: filtros.estado ?? null,
+      proveedorId: filtros.proveedorId ?? null,
+      almacenId: filtros.almacenId ?? null,
+      sinFactura: filtros.sinFactura ?? false,
+      sinCreditoFiscal: filtros.sinCreditoFiscal ?? false,
+    });
   const condiciones: SQL[] = [];
   if (estado) condiciones.push(eq(recepcion.estado, estado));
   if (proveedorId) condiciones.push(eq(recepcion.proveedorId, proveedorId));
   if (almacenId) condiciones.push(eq(recepcion.almacenId, almacenId));
+  if (sinFactura) {
+    condiciones.push(eq(recepcion.estado, "liberada"), not(recepcionConFactura));
+  }
+  if (sinCreditoFiscal) condiciones.push(eq(recepcion.conCreditoFiscal, false));
   return recepcionesCon(columnasRecepcion)
     .where(and(...condiciones))
     .orderBy(desc(recepcion.id))
