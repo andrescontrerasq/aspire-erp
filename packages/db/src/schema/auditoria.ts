@@ -15,6 +15,9 @@ export const ACCIONES_AUDITORIA = [
   "salir",
   "ingreso_fallido",
   "bloquear",
+  "liberar",
+  "rechazar",
+  "cerrar",
 ] as const;
 
 export const registroAuditoria = auditoriaSchema.table(

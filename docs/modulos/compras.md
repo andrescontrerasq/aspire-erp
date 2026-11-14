@@ -47,7 +47,7 @@ Que toda la mercadería comprada a mayoristas locales entre al stock por un docu
 ## 5. Orden de compra y liberación por monto
 - Estados: `borrador` → `por_liberar` → `emitida` (con todas sus liberaciones) → `recibida_parcial` → `recibida`; `rechazada` (alguien no la liberó); `cerrada` (se recibió una parte y el resto ya no llegará); `anulada` (solo sin recepciones).
 - **Crear** (`compras.gestionar`): proveedor, almacén de destino, fecha, **comprobante esperado** (factura, por defecto; o boleta / sin comprobante) y líneas (SKU, cantidad, precio). Se buscan SKUs por nombre o código, o escaneando. Muestra el último costo de compra y el promedio vigente como referencia.
-- **Enviar a liberación:** quien la creó la pasa a `por_liberar`. Desde ahí no se edita; para cambiarla, la retira a `borrador` y se borran las liberaciones que tuviera.
+- **Enviar a liberación:** quien la creó la pasa a `por_liberar`. Desde ahí no se edita; para cambiarla, la retira a `borrador` y las liberaciones que tuviera dejan de contar (quedan como historial; al enviarla de nuevo empieza otra ronda).
 - **Emitida:** tampoco se edita. Si cambió algo, se anula y se hace otra (o se recibe lo que llegó y se cierra).
 - **Hoja de la orden** (A4) para imprimir o enviar al proveedor por WhatsApp como PDF del navegador; solo desde `emitida`.
 - El estado de recepción se calcula con lo recibido por línea: algo pendiente → `recibida_parcial`; nada pendiente → `recibida`.
@@ -197,8 +197,10 @@ Aprobados el 2026-11-12 (nueva versión de `docs/modelo-datos.md` y migración n
 - **`orden_compra`:** estados `por_liberar`, `rechazada` y `cerrada`; `niveles_requeridos` (1 a 3, fijado al enviar a liberación). Número `OC-000001`.
 - **`recepcion`:** `estado` (`por_liberar` → `liberada` | `rechazada`; la que va contra una orden nace `liberada`), `niveles_requeridos`. Número `RC-000001`.
 - **Nueva `politica_liberacion_compra`:** `nivel` (1 o 2) y `monto_hasta` (`numeric(14,2)`): hasta qué total alcanza con ese número de liberaciones. Seed: 1,000.00 y 5,000.00.
-- **Nueva `liberacion_compra`** (solo se inserta): `orden_compra_id` o `recepcion_id` (exactamente uno), `nivel`, `decision` (`liberada` | `rechazada`), `motivo`, `usuario_id`, `fecha`. Único por documento y nivel, y por documento y usuario; un trigger rechaza al creador del documento.
-- **`recepcion_linea`:** `costo_origen` (`orden` | `manual`), para saber de dónde salió el costo.
+- **Nueva `liberacion_compra`** (solo se inserta): `orden_compra_id` o `recepcion_id` (exactamente uno), `nivel`, `decision` (`liberada` | `rechazada`), `motivo`, `usuario_id`, `fecha`. Lleva la `ronda` del documento (ronda 20 de la revisión): único por documento, ronda y nivel, y por documento, ronda y usuario; un trigger rechaza al creador del documento.
+- **`recepcion_linea`:** `costo_origen` (`orden` | `manual`), para saber de dónde salió el costo; y sus montos (`valor_unitario`, `afectacion_igv`, `base_imponible`, `igv`, `total`).
+- **`orden_compra`:** `ronda` (sube al retirar a borrador).
+- **`auditoria.registro`:** acciones `liberar`, `rechazar` y `cerrar`.
 - **`movimiento_kardex`:** llave `recepcion_linea_id` y el `CHECK` de «exactamente un origen» ampliado.
 - **`factura_proveedor`:** `total_impreso` (el del papel) y `percepcion` (opcional).
 - **`orden_compra` y `recepcion`:** `con_credito_fiscal` (booleano; la recepción contra orden lo copia de la orden).
@@ -240,6 +242,11 @@ Cuarta ronda (2026-11-12), ajustes aprobados al revisar las pruebas de la entreg
 17. Precio con IGV o total de la línea: **el total no cambia**; la base sale de dividir entre 1.18 y el IGV es la resta (sección 4).
 18. **No se acepta precio cero** (sección 4).
 19. La tabla de montos guarda **hasta cuánto** alcanza cada nivel (`monto_hasta`), no desde cuánto (sección 12).
+
+Quinta ronda (2026-11-12), ajustes aprobados al planear la entrega B:
+20. **Las liberaciones no se borran:** `liberacion_compra` y `orden_compra` llevan una `ronda`. Retirar una orden a borrador sube la ronda; las liberaciones de la ronda anterior quedan como historial y no cuentan (secciones 5 y 12).
+21. **`recepcion_linea` guarda sus montos** (`valor_unitario`, `afectacion_igv`, `base_imponible`, `igv`, `total`), siempre: la compra sin orden los necesita para su liberación y para proponer la factura; en la recepción contra orden salen del precio de la orden por la cantidad recibida (sección 12).
+22. **Auditoría:** acciones nuevas `liberar`, `rechazar` y `cerrar`. Enviar a liberación y retirar a borrador se registran como `modificar`, con el estado antes y después.
 
 **Para tener presente:**
 - Las compras de más de S/ 5,000 las debe registrar la persona de compras (tabla de la sección 5). Si eso no sirve en la práctica, se revisa con un cambio fechado.

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgSchema, timestamp, uuid } from "drizzle-orm/pg-core";
+import { numeric, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /** Esquema operativo del ERP. */
 export const erp = pgSchema("erp");
@@ -23,6 +23,20 @@ export const tiempos = () => ({
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
+
+/** Costos y valores unitarios: `numeric(14,6)`. */
+export const costo = (nombre: string) => numeric(nombre, { precision: 14, scale: 6 });
+
+/** Montos: `numeric(14,2)`. */
+export const dinero = (nombre: string) => numeric(nombre, { precision: 14, scale: 2 });
+
+/** Número legible con prefijo y 6 dígitos (`AJ-000001`), tomado de su secuencia. */
+export function numeroLegible(prefijo: string, secuencia: string) {
+  return text("numero")
+    .notNull()
+    .unique()
+    .default(sql.raw(`'${prefijo}-' || lpad(nextval('erp.${secuencia}')::text, 6, '0')`));
+}
 
 /** Arma `col IN ('a', 'b')` para un CHECK a partir de una lista cerrada de valores. */
 export function enLista(columna: string, valores: readonly string[]) {

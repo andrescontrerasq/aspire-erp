@@ -25,6 +25,8 @@ export const ENTIDADES_AUDITADAS = [
   "ajuste_inventario",
   "toma_inventario",
   "transferencia",
+  "proveedor",
+  "politica_liberacion_compra",
 ] as const;
 
 const LIMA_UTC_OFFSET_HORAS = 5; // Lima no tiene horario de verano.
