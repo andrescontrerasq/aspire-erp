@@ -274,21 +274,27 @@ export interface RecepcionDetalle extends RecepcionResumen {
   observacion: string | null;
   baseImponible: string;
   igv: string;
-  lineas: {
-    id: string;
-    skuId: string;
-    codigoSku: string;
-    producto: string;
-    cantidad: number;
-    valorUnitario: string;
-    afectacionIgv: string;
-    baseImponible: string;
-    igv: string;
-    total: string;
-    /** El costo que entró al kardex. Solo con `costos.ver`; si no, `null`. */
-    costoUnitario: string | null;
-    costoOrigen: "orden" | "manual";
-  }[];
+  /**
+   * Las líneas por SKU. Solo con `costos.ver`; si no (el contador), `null`: el valor unitario
+   * por SKU ya es un costo (sección 14, punto 34). Los totales del documento sí se ven.
+   */
+  lineas:
+    | {
+        id: string;
+        skuId: string;
+        codigoSku: string;
+        producto: string;
+        cantidad: number;
+        valorUnitario: string;
+        afectacionIgv: string;
+        baseImponible: string;
+        igv: string;
+        total: string;
+        /** El costo que entró al kardex. */
+        costoUnitario: string;
+        costoOrigen: "orden" | "manual";
+      }[]
+    | null;
   liberaciones: LiberacionVista[];
 }
 
@@ -372,7 +378,7 @@ export async function listarRecepciones(
     .limit(LIMITE_LISTA);
 }
 
-/** La recepción con sus líneas y liberaciones. El costo por SKU, solo con `costos.ver`. */
+/** La recepción con sus liberaciones. Las líneas por SKU, solo con `costos.ver`. */
 export async function obtenerRecepcion(
   actor: Actor,
   recepcionId: string,
@@ -395,32 +401,34 @@ export async function obtenerRecepcion(
     throw new ErrorDeNegocio("RECEPCION_NO_EXISTE", "La recepción no existe.");
   }
 
-  const lineas = await db
-    .select({
-      id: recepcionLinea.id,
-      skuId: recepcionLinea.skuId,
-      codigoSku: sku.codigoSku,
-      producto: producto.nombre,
-      cantidad: recepcionLinea.cantidad,
-      valorUnitario: recepcionLinea.valorUnitario,
-      afectacionIgv: recepcionLinea.afectacionIgv,
-      baseImponible: recepcionLinea.baseImponible,
-      igv: recepcionLinea.igv,
-      total: recepcionLinea.total,
-      costoUnitario: recepcionLinea.costoUnitario,
-      costoOrigen: recepcionLinea.costoOrigen,
-    })
-    .from(recepcionLinea)
-    .innerJoin(sku, eq(sku.id, recepcionLinea.skuId))
-    .innerJoin(producto, eq(producto.id, sku.productoId))
-    .where(eq(recepcionLinea.recepcionId, id))
-    .orderBy(asc(recepcionLinea.id));
+  const lineas = !conCostos
+    ? null
+    : await db
+        .select({
+          id: recepcionLinea.id,
+          skuId: recepcionLinea.skuId,
+          codigoSku: sku.codigoSku,
+          producto: producto.nombre,
+          cantidad: recepcionLinea.cantidad,
+          valorUnitario: recepcionLinea.valorUnitario,
+          afectacionIgv: recepcionLinea.afectacionIgv,
+          baseImponible: recepcionLinea.baseImponible,
+          igv: recepcionLinea.igv,
+          total: recepcionLinea.total,
+          costoUnitario: recepcionLinea.costoUnitario,
+          costoOrigen: recepcionLinea.costoOrigen,
+        })
+        .from(recepcionLinea)
+        .innerJoin(sku, eq(sku.id, recepcionLinea.skuId))
+        .innerJoin(producto, eq(producto.id, sku.productoId))
+        .where(eq(recepcionLinea.recepcionId, id))
+        .orderBy(asc(recepcionLinea.id));
   const liberaciones = await leerLiberaciones(db, { tipo: "recepcion", id });
 
   return {
     ...cabecera,
     ...resto,
-    lineas: lineas.map((l) => ({ ...l, costoUnitario: conCostos ? l.costoUnitario : null })),
+    lineas,
     liberaciones: liberaciones.map((l) => ({ ...l, vigente: true })),
   };
 }

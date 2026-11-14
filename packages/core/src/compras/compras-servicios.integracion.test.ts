@@ -548,7 +548,7 @@ describe("recepción contra una orden", () => {
 
     // La que completa la línea lleva el saldo: 42.86 + 57.14 = 100.00.
     const lineaDe = async (recepcionId: string) =>
-      (await obtenerRecepcion(admin, recepcionId)).lineas.find((l) => l.skuId === camiseta);
+      (await obtenerRecepcion(admin, recepcionId)).lineas?.find((l) => l.skuId === camiseta);
     expect(await lineaDe(primera.id)).toMatchObject({
       cantidad: 3,
       baseImponible: "36.32",

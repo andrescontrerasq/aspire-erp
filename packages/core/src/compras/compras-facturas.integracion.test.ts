@@ -32,6 +32,7 @@ import {
   listarFacturas,
   listarRecepciones,
   obtenerFactura,
+  obtenerRecepcion,
   proponerFactura,
   rechazarRecepcion,
   recibirOrden,
@@ -755,6 +756,21 @@ describe("quién ve y quién registra", () => {
       ),
     ).toBe("NO_AUTORIZADO");
     expect(await codigoDe(anularFactura(contador, id, "No me toca", null))).toBe("NO_AUTORIZADO");
+  });
+
+  it("el contador ve los totales de la recepción, pero no sus líneas por SKU", async () => {
+    const proveedorId = await proveedorNuevo();
+    const pelota = await crearSkuDePrueba(admin.id);
+    const recepcionId = await recepcionIngresada(proveedorId, pelota);
+    expect(await obtenerRecepcion(contador, recepcionId)).toMatchObject({
+      baseImponible: "200.00",
+      igv: "36.00",
+      total: "236.00",
+      lineas: null,
+    });
+    expect((await obtenerRecepcion(compras, recepcionId)).lineas).toMatchObject([
+      { skuId: pelota, valorUnitario: "20.000000", costoUnitario: "20.000000" },
+    ]);
   });
 
   it("la encargada no ve ni registra facturas", async () => {
