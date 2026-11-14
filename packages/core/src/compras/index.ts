@@ -1,4 +1,5 @@
-// Compras locales (docs/modulos/compras.md). Por ahora, solo las reglas puras (entrega A).
+// Compras locales (docs/modulos/compras.md): reglas puras (entrega A), proveedores y montos de
+// liberación (entrega B1).
 export {
   calcularLineaCompra,
   costoUnitarioCompra,
@@ -38,3 +39,13 @@ export {
   type CuadreFactura,
   type DiferenciaDeCosto,
 } from "./factura";
+export { esquemaPoliticaLiberacion, esquemaProveedor, type DatosProveedor } from "./proveedores";
+export {
+  cambiarEstadoProveedor,
+  crearProveedor,
+  editarProveedor,
+  listarProveedores,
+  obtenerProveedor,
+  type ProveedorResumen,
+} from "./servicio-proveedores";
+export { cambiarPoliticaLiberacion, obtenerPoliticaLiberacion } from "./servicio-politica";

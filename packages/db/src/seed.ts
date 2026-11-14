@@ -1,15 +1,24 @@
 /**
  * Datos iniciales.
- * - Siempre: el almacén de tránsito, las tallas, los colores y la lista base de precios.
+ * - Siempre: el almacén de tránsito, las tallas, los colores, la lista base de precios y los
+ *   montos de liberación de compras (si aún no existen).
  * - Con `--demo` y fuera de producción: empresa, locales, almacenes, cajas, series,
- *   categorías y marcas ficticios.
+ *   categorías, marcas y proveedores ficticios.
  *
  * Es idempotente: se puede correr varias veces sin duplicar nada.
  * Los usuarios de prueba y el primer admin se crean con Better Auth (entrega C del paso 3).
  */
 import { and, eq, isNull } from "drizzle-orm";
 import { cerrarDb, obtenerDb, type BaseDatos } from "./client";
-import { almacen, caja, empresa, local, serie } from "./schema";
+import {
+  almacen,
+  caja,
+  empresa,
+  local,
+  politicaLiberacionCompra,
+  proveedor,
+  serie,
+} from "./schema";
 import { sembrarCatalogoBase, sembrarCatalogoDemo } from "./seed-catalogo";
 
 type Transaccion = Parameters<Parameters<BaseDatos["transaction"]>[0]>[0];
@@ -26,6 +35,14 @@ async function sembrarBase(tx: Transaccion): Promise<void> {
     .values({ nombre: "En tránsito", tipo: "transito" })
     .onConflictDoNothing();
   await sembrarCatalogoBase(tx);
+  // docs/modulos/compras.md, sección 5. Si el admin ya los cambió, no se tocan.
+  await tx
+    .insert(politicaLiberacionCompra)
+    .values([
+      { nivel: 1, montoHasta: "1000.00" },
+      { nivel: 2, montoHasta: "5000.00" },
+    ])
+    .onConflictDoNothing();
 }
 
 interface LocalDemo {
@@ -73,6 +90,13 @@ const LOCALES_DEMO: LocalDemo[] = [
 ];
 
 const UBIGEO_LIMA = "150101";
+
+/** Ficticios: RUC con dígito verificador válido que no corresponde a ninguna empresa real. */
+const PROVEEDORES_DEMO = [
+  { numeroDocumento: "20999999914", razonSocial: "MAYORISTA DEPORTIVO DEMO S.A.C." },
+  { numeroDocumento: "20999999922", razonSocial: "DISTRIBUIDORA GAMARRA DEMO E.I.R.L." },
+  { numeroDocumento: "10999999919", razonSocial: "PELOTAS Y ACCESORIOS DEMO" },
+];
 
 async function sembrarDemo(tx: Transaccion): Promise<void> {
   await tx
@@ -132,6 +156,13 @@ async function sembrarDemo(tx: Transaccion): Promise<void> {
         .onConflictDoNothing();
     }
   }
+
+  await tx
+    .insert(proveedor)
+    .values(
+      PROVEEDORES_DEMO.map((p) => ({ ...p, direccion: "Dirección ficticia del proveedor, Lima" })),
+    )
+    .onConflictDoNothing();
 }
 
 async function main(): Promise<void> {

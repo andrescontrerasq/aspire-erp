@@ -27,6 +27,9 @@ const NOMBRE_ACCION: Record<string, string> = {
   salir: "Salió",
   ingreso_fallido: "Ingreso fallido",
   bloquear: "Bloqueo",
+  liberar: "Liberó",
+  rechazar: "Rechazó",
+  cerrar: "Cerró",
 };
 
 const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
@@ -48,6 +51,8 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   ajuste_inventario: "Ajuste de inventario",
   toma_inventario: "Toma de inventario",
   transferencia: "Transferencia",
+  proveedor: "Proveedor",
+  politica_liberacion_compra: "Montos de liberación de compras",
 };
 
 function primero(valor: string | string[] | undefined): string | null {

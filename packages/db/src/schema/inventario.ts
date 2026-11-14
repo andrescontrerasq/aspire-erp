@@ -12,7 +12,8 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sku } from "./catalogo";
-import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import { recepcionLinea } from "./compras";
+import { costo, enLista, erp, idPrimario, marcaTiempo, numeroLegible, tiempos } from "./comunes";
 import { almacen } from "./organizacion";
 import { usuario } from "./usuarios";
 
@@ -55,15 +56,6 @@ const creadoPor = () =>
     .notNull()
     .references(() => usuario.id);
 const refUsuario = (nombre: string) => uuid(nombre).references(() => usuario.id);
-const costo = (nombre: string) => numeric(nombre, { precision: 14, scale: 6 });
-
-/** Número legible con prefijo y 6 dígitos (`AJ-000001`), tomado de su secuencia. */
-function numeroLegible(prefijo: string, secuencia: string) {
-  return text("numero")
-    .notNull()
-    .unique()
-    .default(sql.raw(`'${prefijo}-' || lpad(nextval('erp.${secuencia}')::text, 6, '0')`));
-}
 
 export const ajusteNumeroSecuencia = erp.sequence("ajuste_numero_seq", { startWith: 1 });
 export const transferenciaNumeroSecuencia = erp.sequence("transferencia_numero_seq", {
@@ -341,8 +333,8 @@ export const ajusteLinea = erp.table(
 
 /**
  * La única forma en que cambia el stock. Inmutable: un trigger rechaza UPDATE, DELETE y TRUNCATE.
- * Cada movimiento apunta a exactamente un documento de origen; los de compras y ventas se
- * agregan con sus tablas (pasos 6 y 7).
+ * Cada movimiento apunta a exactamente un documento de origen; los de ventas se agregan con
+ * sus tablas (paso 7).
  */
 export const movimientoKardex = erp.table(
   "movimiento_kardex",
@@ -365,6 +357,7 @@ export const movimientoKardex = erp.table(
     saldoCostoPromedio: costo("saldo_costo_promedio").notNull(),
     transferenciaLineaId: uuid("transferencia_linea_id").references(() => transferenciaLinea.id),
     ajusteLineaId: uuid("ajuste_linea_id").references(() => ajusteLinea.id),
+    recepcionLineaId: uuid("recepcion_linea_id").references(() => recepcionLinea.id),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
     createdBy: creadoPor(),
   },
@@ -380,7 +373,8 @@ export const movimientoKardex = erp.table(
     check("kardex_saldo_no_negativo", sql`${t.saldoCantidad} >= 0`),
     check(
       "kardex_un_solo_origen",
-      sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}) = 1`,
+      sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}, ${t.recepcionLineaId}) = 1`,
     ),
+    index("kardex_recepcion_linea").on(t.recepcionLineaId),
   ],
 );

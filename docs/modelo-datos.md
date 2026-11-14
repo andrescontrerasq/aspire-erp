@@ -222,6 +222,18 @@ La mercadería que llega; es lo que mueve el kardex.
 - Línea: `sku_id` (nulo si es un gasto, como flete), `descripcion`, `cantidad`, `valor_unitario`, `afectacion_igv`, `base_imponible`, `igv`, `total`.
 - `factura_proveedor_recepcion` une facturas con recepciones (una factura puede cubrir varias recepciones y al revés).
 
+### Aprobado con la spec de compras (2026-11-12, `docs/modulos/compras.md`, secciones 12 y 14) e implementado en la migración 0011
+- `proveedor`: único por (`tipo_documento`, `numero_documento`); por ahora solo RUC (`CHECK` de 11 dígitos; el dígito verificador lo valida `core`). `created_by` nulo solo en los del seed.
+- `orden_compra`: estados `por_liberar`, `rechazada` y `cerrada`; `con_credito_fiscal`; `niveles_requeridos` (1 a 3, fijado al enviar a liberación); `ronda` (sube al retirar a borrador). Números `OC-…`.
+- `orden_compra_linea`: `afectacion_igv` y `cantidad_recibida` (un `CHECK` impide recibir más de lo pedido). Un SKU por orden.
+- `recepcion`: `estado` (`por_liberar` → `liberada` | `rechazada`; contra una orden nace `liberada`), `con_credito_fiscal`, `niveles_requeridos` (solo sin orden), `ingresada_en` (cuándo entró al stock) y totales. Quien recibió es `created_by`. Números `RC-…`.
+- `recepcion_linea`: sus montos (`valor_unitario`, `afectacion_igv`, `base_imponible`, `igv`, `total`), `costo_unitario` (lo que entra al kardex) y `costo_origen` (`orden` | `manual`). Un SKU por recepción.
+- `politica_liberacion_compra`: `nivel` (1 o 2) y `monto_hasta`. Seed: 1,000.00 y 5,000.00.
+- `liberacion_compra` (solo se inserta, trigger): `orden_compra_id` o `recepcion_id` (exactamente uno), `ronda`, `nivel`, `decision`, `motivo` (obligatorio al rechazar), `usuario_id`, `fecha`. Único por documento, ronda y nivel, y por documento, ronda y usuario. Un trigger rechaza al creador del documento y una ronda que no sea la vigente.
+- `factura_proveedor`: `total_impreso` y `percepcion`. El único por (`proveedor_id`, `tipo_documento`, `serie`, `numero`) rige solo para las `registrada`: una anulada por error de digitación no impide registrar bien el mismo documento.
+- `movimiento_kardex`: llave `recepcion_linea_id`; el `CHECK` de un solo origen ahora cuenta tres (`ajuste_linea_id`, `transferencia_linea_id`, `recepcion_linea_id`).
+- `auditoria.registro`: acciones `liberar`, `rechazar` y `cerrar`.
+
 ## 9. Caja y ventas (POS)
 
 ### `turno_caja`
