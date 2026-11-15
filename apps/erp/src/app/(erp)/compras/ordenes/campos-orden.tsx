@@ -29,6 +29,12 @@ export interface CabeceraOrden {
   observacion: string;
 }
 
+/**
+ * `orden`: la orden de compra (fecha y comprobante esperado). `sin_orden`: la compra hecha en el
+ * momento (sección 6), sin fecha (es la del registro), con el comprobante que trajo y su guía.
+ */
+export type ModoCompra = "orden" | "sin_orden";
+
 const NOMBRE_TIPO: Record<TipoPrecio, string> = {
   valor_unitario: "Unitario sin IGV",
   precio_unitario: "Unitario con IGV",
@@ -61,7 +67,7 @@ function aDigitada(l: LineaFormulario): LineaDigitada {
 }
 
 /**
- * Cabecera y líneas de la orden de compra. Los montos los calcula `core` en el servidor mientras
+ * Cabecera y líneas de la orden de compra o de la compra sin orden. Los montos los calcula `core` en el servidor mientras
  * se digita; el navegador no hace cuentas de dinero. Deja las líneas en el campo oculto `lineas`.
  */
 export function CamposOrden({
@@ -69,12 +75,15 @@ export function CamposOrden({
   almacenes,
   cabecera,
   lineasIniciales,
+  modo = "orden",
 }: {
   proveedores: { id: string; nombre: string }[];
   almacenes: { id: string; nombre: string }[];
   cabecera: CabeceraOrden;
   lineasIniciales: LineaInicial[];
+  modo?: ModoCompra;
 }) {
+  const sinOrden = modo === "sin_orden";
   const [almacenId, setAlmacenId] = useState(cabecera.almacenDestinoId);
   const [lineas, setLineas] = useState<LineaFormulario[]>(() =>
     lineasIniciales.map((l) => ({ ...l, cantidad: String(l.cantidad) })),
@@ -172,14 +181,17 @@ export function CamposOrden({
             ))}
           </Selector>
         </Campo>
-        <Campo id="almacenDestinoId" etiqueta="Almacén de destino">
+        <Campo
+          id="almacenDestinoId"
+          etiqueta={sinOrden ? "Almacén donde entra" : "Almacén de destino"}
+        >
           <Selector
             id="almacenDestinoId"
             name="almacenDestinoId"
             value={almacenId}
             onChange={(e) => setAlmacenId(e.currentTarget.value)}
           >
-            <option value="">Elige dónde se recibirá</option>
+            <option value="">{sinOrden ? "Elige dónde entra" : "Elige dónde se recibirá"}</option>
             {almacenes.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.nombre}
@@ -187,12 +199,18 @@ export function CamposOrden({
             ))}
           </Selector>
         </Campo>
-        <Campo id="fecha" etiqueta="Fecha">
-          <Input id="fecha" name="fecha" type="date" defaultValue={cabecera.fecha} />
-        </Campo>
+        {sinOrden ? (
+          <Campo id="guiaProveedor" etiqueta="Guía o comprobante del proveedor (opcional)">
+            <Input id="guiaProveedor" name="guiaProveedor" maxLength={40} placeholder="F001-1234" />
+          </Campo>
+        ) : (
+          <Campo id="fecha" etiqueta="Fecha">
+            <Input id="fecha" name="fecha" type="date" defaultValue={cabecera.fecha} />
+          </Campo>
+        )}
         <Campo
           id="comprobante"
-          etiqueta="Comprobante esperado"
+          etiqueta={sinOrden ? "Comprobante" : "Comprobante esperado"}
           ayuda="Con factura, el IGV es crédito fiscal y el costo es sin IGV. Sin factura, el costo es todo lo pagado."
         >
           <Selector
@@ -218,7 +236,7 @@ export function CamposOrden({
 
       <section
         className="min-w-0 space-y-3 rounded-xl border p-4"
-        aria-label="Productos de la orden"
+        aria-label={sinOrden ? "Productos de la compra" : "Productos de la orden"}
       >
         <div className="flex max-w-xl flex-wrap items-end gap-3">
           <label className="flex flex-1 flex-col gap-1 text-sm">
