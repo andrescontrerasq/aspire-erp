@@ -439,7 +439,7 @@ describe("venta", () => {
     ]);
     expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const rechazo = resultados.find((r) => r.status === "rejected");
-    expect((rechazo)?.reason).toMatchObject({
+    expect(rechazo?.reason).toMatchObject({
       codigo: "STOCK_INSUFICIENTE",
     });
     expect(await stockDe(skuId)).toBe(0);
