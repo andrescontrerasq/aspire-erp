@@ -274,6 +274,19 @@ Registro de cada excepción autorizada.
 - El kardex reingresa al **costo original de la venta**, no al promedio de hoy, para que el margen quede bien.
 - Genera una nota de crédito.
 
+### Aprobado con la spec del POS (2026-11-15, `docs/modulos/pos.md`, secciones 14 y 17)
+El detalle está en la sección 14 de la spec. En resumen:
+- **Nueva `equipo_caja`:** laptop vinculada a una caja con un token (guardado con hash). Solo el `admin` vincula.
+- **`caja.fondo_fijo`** (S/ 100.00) y **`turno_caja`:** `fondo_queda` y `observacion_apertura`.
+- **`venta`:** `tipo_comprobante`; `vendedora_id` (quién atendió) puede ser distinta de `created_by` (quién cobró); anulación con quién, cuándo y motivo.
+- **`venta_linea`:** `descuento_motivo` de una lista corta (incluye `liquidacion`) más texto.
+- **`venta_pago`:** medio `nota_credito` con el `comprobante_id` de la nota; único por nota (se usa entera una sola vez).
+- **`aprobacion`:** tipos `correccion_pago` y `devolucion`; aprobación remota con `estado`, `vence_en`, `canal` y lo aprobado (SKU, cantidad, precio, cliente).
+- **`devolucion`:** `saldo_vence_en`, `condiciones_confirmadas` y motivo `falla` (el único con reembolso en dinero). **`devolucion_linea.costo_unitario`** copiado de la venta.
+- **`movimiento_kardex`:** llaves `venta_linea_id` y `devolucion_linea_id`; el `CHECK` de un solo origen cuenta cinco.
+- **`comprobante` y `comprobante_linea`** se crean en el paso 7, en estado `pendiente` y con marca `por_dar_de_baja`; el envío es del paso 8.
+- **Catálogo:** `precio` múltiplo de S/ 0.10 (`CHECK`) y `producto.admite_cambio` (`catalogo.md`, puntos 13 y 14).
+
 ## 10. Comprobantes electrónicos y guías
 
 ### `comprobante` (inmutable una vez emitido)
