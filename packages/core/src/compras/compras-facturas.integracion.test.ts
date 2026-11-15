@@ -773,6 +773,35 @@ describe("quién ve y quién registra", () => {
     ]);
   });
 
+  it("la recepción lista sus facturas, también las anuladas", async () => {
+    const proveedorId = await proveedorNuevo();
+    const pelota = await crearSkuDePrueba(admin.id);
+    const recepcionId = await recepcionIngresada(proveedorId, pelota);
+    expect((await obtenerRecepcion(contador, recepcionId)).facturas).toEqual([]);
+    const { id: mal } = await registrarFactura(
+      compras,
+      datosFactura(proveedorId, [recepcionId], [lineaFactura(pelota)], { numero: "000123" }),
+      null,
+      AHORA,
+    );
+    await anularFactura(compras, mal, "Número mal digitado", null);
+    const { id: bien } = await registrarFactura(
+      compras,
+      datosFactura(proveedorId, [recepcionId], [lineaFactura(pelota)], { numero: "124" }),
+      null,
+      AHORA,
+    );
+    const { facturas, conFactura } = await obtenerRecepcion(contador, recepcionId);
+    expect(conFactura).toBe(true);
+    expect(facturas).toHaveLength(2);
+    expect(facturas).toEqual(
+      expect.arrayContaining([
+        { id: mal, tipoDocumento: "01", documento: "F001-123", estado: "anulada" },
+        { id: bien, tipoDocumento: "01", documento: "F001-124", estado: "registrada" },
+      ]),
+    );
+  });
+
   it("la encargada no ve ni registra facturas", async () => {
     const proveedorId = await proveedorNuevo();
     const pelota = await crearSkuDePrueba(admin.id);

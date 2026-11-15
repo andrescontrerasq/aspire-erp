@@ -32,6 +32,14 @@ const MENU: (ItemMenu & { accion?: Accion })[] = [
   { href: "/compras/por-liberar", etiqueta: "Por liberar", accion: "compras.liberar" },
   { href: "/compras/por-recibir", etiqueta: "Por recibir", accion: "compras.recibir" },
   { href: "/compras/recepciones", etiqueta: "Recepciones", accion: "compras.ver_documentos" },
+  {
+    href: "/compras/facturas",
+    etiqueta: "Facturas de proveedor",
+    accion: "compras.ver_documentos",
+  },
+  // Quien tiene `costos.ver` también tiene `compras.ver_documentos`; la página verifica ambos.
+  { href: "/compras/diferencias", etiqueta: "Diferencias de costo", accion: "costos.ver" },
+  { href: "/compras/ultimo-costo", etiqueta: "Último costo", accion: "costos.ver" },
   { href: "/compras/proveedores", etiqueta: "Proveedores", accion: "proveedores.gestionar" },
   { href: "/usuarios", etiqueta: "Usuarios", accion: "usuarios.ver" },
   { href: "/maestros/empresa", etiqueta: "Empresa", accion: "maestros.gestionar" },

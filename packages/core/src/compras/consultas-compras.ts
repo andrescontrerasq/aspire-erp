@@ -20,7 +20,7 @@ import {
   talla,
   usuario,
 } from "@aspire/db/schema";
-import { and, asc, desc, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
   autorizar,
@@ -463,6 +463,13 @@ export interface RecepcionDetalle extends RecepcionResumen {
       }[]
     | null;
   liberaciones: LiberacionVista[];
+  /** Las facturas o boletas del proveedor ligadas, también las anuladas. */
+  facturas: {
+    id: string;
+    tipoDocumento: "01" | "03";
+    documento: string;
+    estado: "registrada" | "anulada";
+  }[];
 }
 
 /** La recepción tiene alguna factura registrada (sección 8: «sin factura registrada»). */
@@ -591,12 +598,31 @@ export async function obtenerRecepcion(
         .where(eq(recepcionLinea.recepcionId, id))
         .orderBy(asc(recepcionLinea.id));
   const liberaciones = await leerLiberaciones(db, { tipo: "recepcion", id });
+  const facturas = await db
+    .select({
+      id: facturaProveedor.id,
+      tipoDocumento: facturaProveedor.tipoDocumento,
+      serie: facturaProveedor.serie,
+      numero: facturaProveedor.numero,
+      estado: facturaProveedor.estado,
+    })
+    .from(facturaProveedorRecepcion)
+    .innerJoin(
+      facturaProveedor,
+      eq(facturaProveedor.id, facturaProveedorRecepcion.facturaProveedorId),
+    )
+    .where(eq(facturaProveedorRecepcion.recepcionId, id))
+    .orderBy(asc(facturaProveedor.fechaEmision), asc(facturaProveedor.createdAt));
 
   return {
     ...cabecera,
     ...resto,
     lineas,
     liberaciones: liberaciones.map((l) => ({ ...l, vigente: true })),
+    facturas: facturas.map(({ serie, numero, ...f }) => ({
+      ...f,
+      documento: `${serie}-${numero}`,
+    })),
   };
 }
 
@@ -733,6 +759,86 @@ export async function referenciasCostoCompra(
     ultimoCosto: ultimo.get(skuId) ?? null,
     costoPromedio: promedio.get(skuId) ?? null,
   }));
+}
+
+export interface UltimoCostoCompra {
+  skuId: string;
+  codigoSku: string;
+  producto: string;
+  talla: string | null;
+  color: string | null;
+  /** Costo con que entró al kardex (6 decimales): sin IGV con factura; todo lo pagado sin ella. */
+  costo: string;
+  /** Cuándo entró al stock esa compra. */
+  fecha: Date;
+  proveedor: string;
+  recepcionId: string;
+  recepcion: string;
+  conCreditoFiscal: boolean;
+}
+
+export const esquemaFiltrosUltimoCosto = z.object({
+  /** Nombre o código del producto, o código del SKU. */
+  buscar: z.string().trim().min(2).max(60).nullable().catch(null),
+  proveedorId: z.uuid().nullable().catch(null),
+});
+export type FiltrosUltimoCosto = Partial<z.infer<typeof esquemaFiltrosUltimoCosto>>;
+
+/** Hasta cuántos SKUs devuelve la consulta del último costo. */
+export const LIMITE_ULTIMO_COSTO = 500;
+
+/**
+ * Último costo de compra por SKU (sección 8): la última recepción que entró al stock, en
+ * cualquier almacén. Con `proveedorId`, la última compra a ese proveedor. Ordenado por producto.
+ * Solo con `costos.ver`.
+ */
+export async function listarUltimosCostosCompra(
+  actor: Actor,
+  filtros: FiltrosUltimoCosto = {},
+): Promise<UltimoCostoCompra[]> {
+  autorizar(actor, "costos.ver");
+  const { buscar, proveedorId } = esquemaFiltrosUltimoCosto.parse({
+    buscar: filtros.buscar ?? null,
+    proveedorId: filtros.proveedorId ?? null,
+  });
+  const condiciones: SQL[] = [eq(recepcion.estado, "liberada")];
+  if (proveedorId) condiciones.push(eq(recepcion.proveedorId, proveedorId));
+  if (buscar) {
+    const p = `%${buscar.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const texto = or(ilike(producto.nombre, p), ilike(producto.codigo, p), ilike(sku.codigoSku, p));
+    if (texto) condiciones.push(texto);
+  }
+  // DISTINCT ON se queda con la primera fila de cada SKU: la que entró al stock más tarde.
+  const filas = await obtenerDb()
+    .selectDistinctOn([recepcionLinea.skuId], {
+      skuId: recepcionLinea.skuId,
+      codigoSku: sku.codigoSku,
+      producto: producto.nombre,
+      talla: talla.nombre,
+      color: color.nombre,
+      costo: recepcionLinea.costoUnitario,
+      fecha: recepcion.ingresadaEn,
+      proveedor: proveedor.razonSocial,
+      recepcionId: recepcion.id,
+      recepcion: recepcion.numero,
+      conCreditoFiscal: recepcion.conCreditoFiscal,
+    })
+    .from(recepcionLinea)
+    .innerJoin(recepcion, eq(recepcion.id, recepcionLinea.recepcionId))
+    .innerJoin(proveedor, eq(proveedor.id, recepcion.proveedorId))
+    .innerJoin(sku, eq(sku.id, recepcionLinea.skuId))
+    .innerJoin(producto, eq(producto.id, sku.productoId))
+    .leftJoin(talla, eq(talla.id, sku.tallaId))
+    .leftJoin(color, eq(color.id, sku.colorId))
+    .where(and(...condiciones))
+    .orderBy(recepcionLinea.skuId, desc(recepcion.ingresadaEn), desc(recepcionLinea.id));
+  return filas
+    .flatMap((f) => (f.fecha === null ? [] : [{ ...f, fecha: f.fecha }]))
+    .sort(
+      (a, b) =>
+        a.producto.localeCompare(b.producto, "es") || a.codigoSku.localeCompare(b.codigoSku, "es"),
+    )
+    .slice(0, LIMITE_ULTIMO_COSTO);
 }
 
 export interface HojaOrden {
