@@ -239,7 +239,8 @@ Propuestos (nueva versión de `docs/modelo-datos.md` y migraciones nuevas):
 
 ## 15. Preguntas para Andrés
 Respondidas: 1 a 9, 11 y el vencimiento del saldo (revisión). Siguen abiertas:
-10. **Fondo inicial:** ¿hay un monto fijo de sencillo (por ejemplo S/ 200) o varía? Mientras tanto, se propone el que quedó al cerr12. **Lo que sobra del saldo** si compra menos (devuelve S/ 120 y compra S/ 80): ¿los S/ 40 quedan como saldo hasta el mismo vencimiento (los 15 días de la devolución), o se le pide que complete los S/ 120? Propongo lo primero.to, o se le pide que complete los S/ 120?
+10. **Fondo inicial:** ¿hay un monto fijo de sencillo (por ejemplo S/ 200) o varía? Mientras tanto, se propone el que quedó al cerrar el turno anterior y se puede cambiar.
+12. **Lo que sobra del saldo** si compra menos (devuelve S/ 120 y compra S/ 80): ¿los S/ 40 quedan como saldo hasta el mismo vencimiento (los 15 días de la devolución), o se le pide que complete los S/ 120? Propongo lo primero.
 13. **Para el contador:** cómo se registra un saldo de nota de crédito que vence sin usarse, y si el cambio de talla con nota de crédito + venta nueva le parece bien (o prefiere otra forma).
 
 ## 16. Entregas
