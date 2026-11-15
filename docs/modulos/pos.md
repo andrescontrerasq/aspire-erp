@@ -265,8 +265,15 @@ Respondidas: 1 a 12 (revisión). Sigue abierta:
 - **La solicitud remota es solo para lo que aprueba el admin** (bajo costo y descuento sobre el 15 % o sin otra encargada). El vencimiento se calcula al leer (no hay trabajo programado); cancelar la venta deja las pendientes en `vencida`.
 - **Un solo pago en efectivo por venta:** si se registran dos montos en efectivo, se suman en una fila con lo recibido, el vuelto y lo que queda en la caja.
 - **`comprobante_linea.precio_unitario`** es el precio por unidad antes del descuento (el de la línea de venta); el descuento es `precio × cantidad − total`. El paso 8 lo declara así a SUNAT.
-- **Candados de la venta, siempre en este orden:** turno (compartido: el cierre esperará a las ventas en curso) → existencias (ADR 0010) → serie → aprobaciones.
+- **Candados de la venta, siempre en este orden:** turno (compartido: el cierre esperará a las ventas en curso) → nota de crédito usada como pago (desde la B3) → existencias (ADR 0010) → aprobaciones → serie.
 - **Un SKU no se repite en dos líneas** (`LINEA_REPETIDA`): la caja lo suma en una sola, así la escala se aplica.
+
+### Agregado al implementar la B3 (2026-11-15)
+- **Servicios:** `ventas/servicio-devolucion.ts` (buscar la venta por su comprobante con lo que queda por devolver, y registrar la devolución), `ventas/servicio-nota-credito.ts` (consultar la nota que trae el cliente y bloquearla al cobrar), `ventas/servicio-anulacion.ts` (anular y corregir el medio de pago) y `ventas/servicio-correlativo.ts` (el correlativo de la serie, compartido por la venta y la nota). Reglas puras nuevas en `ventas/anulacion.ts`.
+- **La devolución se hace en una caja** de la tienda de la venta, con el turno abierto: la nota sale de la serie 07 de esa caja con la letra del comprobante original (B para boletas, F para facturas), y el reembolso por falla es una salida de ese turno. Candados: turno → venta (dos devoluciones de la misma venta se esperan) → existencias → serie.
+- **Una sola nota de crédito por venta** (`UNA_NOTA_POR_VENTA`); el pago con ella debe ser exactamente su total (`NOTA_SE_USA_ENTERA`). Una nota con reembolso no deja saldo (`NOTA_SIN_SALDO`). La nota se revisa antes que los demás pagos, para que el error diga cuánto falta para completar el saldo.
+- **Anulación:** la venta queda con `anulada_por` = quien aprobó con su PIN; quien la pidió queda en la aprobación (`anulacion`). El stock vuelve con `ingreso_devolucion` al costo de cada línea, con origen en la línea de venta (no hay devolución). El comprobante queda `por_dar_de_baja`.
+- **Corrección del medio de pago:** crea un pago nuevo por el mismo monto, con `reemplaza_a_id` y su aprobación (`correccion_pago`), y marca `reemplazado_en` en el anterior. En efectivo, lo recibido es el monto y el vuelto, cero (el vuelto ya se dio al cobrar). **El arqueo (C4) debe contar solo los pagos sin `reemplazado_en`.**
 
 ## 17. Revisión
 Primera ronda (2026-11-15), respuestas de Andrés:
