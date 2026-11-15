@@ -38,7 +38,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 - Las pantallas del POS usan el contexto de sesión `pos` (15 minutos de inactividad, `acceso.md` sección 3). Si la sesión expira a la mitad de una venta, el carrito se conserva en la pantalla y se pide volver a ingresar.
 
 ## 4. Turno de caja
-- **Abrir:** quien tiene `caja.abrir_cerrar` en la tienda (encargada o admin), en un equipo vinculado a esa caja. Se declara el **fondo inicial** en efectivo (se propone el que quedó al cerrar el turno anterior). Una caja no puede tener dos turnos abiertos (índice único parcial).
+- **Abrir:** quien tiene `caja.abrir_cerrar` en la tienda (encargada o admin), en un equipo vinculado a esa caja. Se cuenta y declara el **fondo inicial** en efectivo: **S/ 100.00 fijo** por caja (punto 20 de la revisión; se guarda en la caja y el admin lo puede cambiar en Maestros → Cajas). Si lo contado no es S/ 100.00 (el turno anterior dejó otro monto), se registra lo contado con observación obligatoria y la diferencia sale en el reporte de turnos. Una caja no puede tener dos turnos abiertos (índice único parcial).
 - **Vender en el turno:** cualquier usuario con `ventas.vender` en esa tienda, en ese equipo. La venta guarda **quién cobró** (`created_by`, el usuario con sesión en la caja) y **quién atendió** (`vendedora_id`). Por defecto atendió quien cobra (lo de hoy); un campo «Atendió» permite elegir a otra vendedora de la tienda cuando una atiende en el piso y otra cobra (punto 1 de la revisión). Solo se eligen usuarios activos con `ventas.vender` en esa tienda.
 - **Movimientos de efectivo** (`caja.movimientos`): retiro a bóveda (egreso), pago menor con motivo (egreso), ingreso de sencillo (ingreso). Siempre con motivo; quedan en auditoría.
 - **Cerrar:** quien tiene `caja.abrir_cerrar`. No se cierra con una venta a medio cobrar. Ver sección 10.
@@ -157,7 +157,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
   - Nota de crédito: no es dinero, no se cuenta. El reporte de cierre muestra cuánto se pagó con saldos.
 - Toda diferencia distinta de cero pide **observación**. No se bloquea el cierre: la diferencia se registra, no se esconde.
 - Al cerrar se cierra la sesión del POS en ese equipo (`acceso.md` sección 3) y se imprime el **reporte de cierre** (ticket): fondo, ventas por medio, movimientos, esperado, contado y diferencias.
-- El efectivo que queda para el siguiente turno se declara como **fondo que queda**; el resto, retiro a bóveda.
+- Al cerrar, en la caja **quedan S/ 100.00 de fondo** para el siguiente turno y el resto sale como **retiro a bóveda** (el POS calcula cuánto retirar sobre lo contado). Si no alcanza para dejar S/ 100.00, se deja lo que hay y se anota.
 
 ## 11. Permisos (matriz aprobada en `acceso.md`, sin cambios)
 | Acción | Uso en este módulo |
@@ -177,7 +177,7 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 
 ## 12. Pantallas
 1. **Vincular este equipo** (y desvincular desde Maestros → Cajas).
-2. **Abrir turno:** fondo inicial.
+2. **Abrir turno:** conteo del fondo (S/ 100.00).
 3. **Vender:** carrito a pantalla completa, foco siempre en el campo del lector, atajos de teclado (F2 cliente, F4 cobrar, Esc cancelar línea). Pensada para la laptop de caja, no para celular.
 4. **Cobrar:** medios, vuelto, imprimir ticket.
 5. **Ventas del turno:** lista, ticket de nuevo, anular, corregir medio de pago.
@@ -205,6 +205,7 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 - Devolución: parcial, total, segunda parcial que completa, más de lo vendido (rechazada), en el día 15 (permitida) y el 16 (rechazada); costo de reingreso = costo de la venta original.
 - Devolución: producto sin cambio (rechazada) y el mismo con motivo falla (permitida); sin confirmar condiciones (rechazada); línea vendida en liquidación: saldo que vence ese mismo día.
 - Saldo de nota de crédito: compra igual (sin diferencia), mayor (paga la diferencia), menor (rechazada: debe completar), usado por segunda vez (rechazado), vencido (rechazado), en otra tienda (rechazado), dos cajas a la vez (solo una); reembolso en efectivo sin motivo «falla» (rechazado).
+- Fondo: apertura con S/ 100.00 (sin observación) y con S/ 90.00 (pide observación); al cerrar con S/ 640.00 contados, retiro a bóveda de S/ 540.00; con S/ 80.00 contados, queda todo y se anota.
 - Arqueo esperado con diferencia en cada medio de pago, con movimientos, reembolsos y una anulación.
 - PIN: correcto, erróneo, quinto erróneo que bloquea, bloqueado aunque ahora sea el correcto, desbloqueo a los 15 minutos.
 - Permisos: cada acción de la sección 11 por rol.
@@ -231,7 +232,8 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 ## 14. Cambios al modelo de datos
 Propuestos (nueva versión de `docs/modelo-datos.md` y migraciones nuevas):
 - **Nueva `equipo_caja`:** `caja_id`, `token_hash`, `nombre` (por ejemplo «Laptop mostrador»), `vinculado_por`, `vinculado_en`, `desvinculado_en`. Un token vigente por equipo.
-- **`turno_caja`:** `fondo_queda` (lo que se deja al cerrar).
+- **`caja`:** `fondo_fijo` (`numeric(14,2)`, S/ 100.00 por defecto).
+- **`turno_caja`:** `fondo_queda` (lo que se deja al cerrar) y `observacion_apertura` (si el fondo contado no es el fijo).
 - **`venta`:** `numero` no hace falta (la identifica su comprobante); se agrega `tipo_comprobante` (`01` | `03`). `vendedora_id` (quién atendió) puede ser distinta de `created_by` (quién cobró). Estado `anulada` con `anulada_por`, `anulada_en` y `motivo_anulacion`.
 - **`venta_pago`:** medio `nota_credito` con `comprobante_id` de la nota usada.
 - **`producto.admite_cambio`** (booleano, por defecto `true`): `false` para medias, ropa interior y personalizados. Se cambia en la ficha del producto y en la carga por Excel (`catalogo.md`, punto 14).
@@ -247,8 +249,7 @@ Propuestos (nueva versión de `docs/modelo-datos.md` y migraciones nuevas):
 - **`auditoria.registro`:** entidades nuevas (turno, movimiento de caja, arqueo, venta anulada, aprobación, equipo).
 
 ## 15. Preguntas para Andrés
-Respondidas: 1 a 9, 11, 12 y el vencimiento del saldo (revisión). Siguen abiertas:
-10. **Fondo inicial:** ¿hay un monto fijo de sencillo (por ejemplo S/ 200) o varía? Mientras tanto, se propone el que quedó al cerrar el turno anterior y se puede cambiar.
+Respondidas: 1 a 12 (revisión). Sigue abierta:
 13. **Para el contador:** cómo se registra un saldo de nota de crédito que vence sin usarse, y si el cambio de talla con nota de crédito + venta nueva le parece bien (o prefiere otra forma).
 
 ## 16. Entregas
@@ -281,3 +282,4 @@ Tercera ronda (2026-11-15), práctica de retail aprobada por Andrés (sección 9
 17. **Reporte de devoluciones** por vendedora, SKU y motivo.
 18. **Ticket de cambio o de regalo:** para después del piloto.
 19. La falla de fábrica nunca queda excluida (garantía legal). El texto de la política del ticket se revisa con el contador antes del piloto.
+20. **Fondo inicial:** **S/ 100.00 fijo** por caja (2026-11-15, secciones 4 y 10). Al cerrar quedan S/ 100.00 y el resto va a bóveda.
