@@ -6,6 +6,7 @@ import { startTransition, useActionState, useState, useTransition } from "react"
 import { Selector } from "@/componentes/campos";
 import { Mensaje } from "@/componentes/mensaje";
 import { accionBuscarParaAjuste, accionCrearAjuste } from "../acciones";
+import { usePaginaLista } from "@/componentes/use-pagina-lista";
 
 type Motivo = "merma" | "dañado" | "robo" | "otro";
 type Sentido = "sale" | "entra";
@@ -38,6 +39,7 @@ function descripcion(e: Encontrado): string {
 }
 
 export function FormularioAjuste({ almacenes }: { almacenes: { id: string; nombre: string }[] }) {
+  const lista = usePaginaLista();
   const [estado, enviar, enviando] = useActionState(accionCrearAjuste, {});
   const [motivo, setMotivo] = useState<Motivo>("merma");
   const [lineas, setLineas] = useState<Linea[]>([]);
@@ -275,7 +277,7 @@ export function FormularioAjuste({ almacenes }: { almacenes: { id: string; nombr
       <input type="hidden" name="lineas" value={json} />
       <Mensaje estado={estado} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={enviando}>
+        <Button type="submit" disabled={!lista || enviando}>
           {enviando ? "Guardando…" : "Crear ajuste"}
         </Button>
         <p className="text-sm text-muted-foreground">

@@ -13,6 +13,7 @@ import {
   accionRegistrarLectura,
   type ResultadoLectura,
 } from "../../acciones";
+import { usePaginaLista } from "@/componentes/use-pagina-lista";
 
 /** Pitido corto: agudo si la lectura entró, grave si no. Sin archivos ni librerías. */
 function pitar(ok: boolean) {
@@ -44,6 +45,7 @@ export function Contador({
   contado: { skuId: string; codigoSku: string; producto: string; cantidad: number }[];
   ultima: { codigoSku: string; producto: string; cantidad: number } | null;
 }) {
+  const lista = usePaginaLista();
   const router = useRouter();
   const [codigo, setCodigo] = useState("");
   const [cantidad, setCantidad] = useState("1");
@@ -105,7 +107,7 @@ export function Contador({
               className="h-12 w-24 text-lg"
             />
           </label>
-          <Button type="submit" className="h-12 flex-1 text-base" disabled={enviando}>
+          <Button type="submit" className="h-12 flex-1 text-base" disabled={!lista || enviando}>
             {enviando ? "Sumando…" : "Sumar"}
           </Button>
         </div>

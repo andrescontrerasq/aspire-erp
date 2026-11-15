@@ -7,6 +7,7 @@ import { startTransition, useActionState, useRef, useState } from "react";
 import { Tarjeta } from "@/componentes/campos";
 import { Mensaje } from "@/componentes/mensaje";
 import { accionImportar, type EstadoImportacion } from "./acciones";
+import { usePaginaLista } from "@/componentes/use-pagina-lista";
 
 function textoMensaje(m: MensajeImportacion): string {
   return m.fila === null ? m.mensaje : `Fila ${String(m.fila)}: ${m.mensaje}`;
@@ -18,6 +19,7 @@ function plural(n: number, uno: string, varios: string): string {
 
 /** Sube el archivo, muestra la vista previa y confirma con el mismo archivo. */
 export function Importador({ cambiaPrecios }: { cambiaPrecios: boolean }) {
+  const lista = usePaginaLista();
   const [estado, enviar, enviando] = useActionState<EstadoImportacion, FormData>(
     accionImportar,
     {},
@@ -80,7 +82,7 @@ export function Importador({ cambiaPrecios }: { cambiaPrecios: boolean }) {
           )}
           {!vigente.vista && !vigente.resultado && <Mensaje estado={{ error: vigente.error }} />}
           <div>
-            <Button type="submit" variant="outline" disabled={!archivo || enviando}>
+            <Button type="submit" variant="outline" disabled={!lista || !archivo || enviando}>
               {enviando ? "Revisando…" : "Ver vista previa"}
             </Button>
           </div>

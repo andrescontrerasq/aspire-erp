@@ -4,6 +4,7 @@ import { Button } from "@aspire/ui/button";
 import { useActionState, useRef, useEffect, startTransition, type ReactNode } from "react";
 import { Mensaje } from "@/componentes/mensaje";
 import type { ResultadoAccion } from "@/servidor/acciones";
+import { usePaginaLista } from "@/componentes/use-pagina-lista";
 
 type Accion = (previo: ResultadoAccion, formulario: FormData) => Promise<ResultadoAccion>;
 
@@ -30,6 +31,7 @@ export function FormularioAccion({
   className?: string;
   children?: ReactNode;
 }) {
+  const lista = usePaginaLista();
   const [estado, enviar, enviando] = useActionState(accion, {});
   const formulario = useRef<HTMLFormElement>(null);
 
@@ -51,7 +53,7 @@ export function FormularioAccion({
       {children}
       <Mensaje estado={estado} />
       <div>
-        <Button type="submit" variant={variante} size={tamano} disabled={enviando}>
+        <Button type="submit" variant={variante} size={tamano} disabled={!lista || enviando}>
           {enviando ? "Guardando…" : boton}
         </Button>
       </div>
