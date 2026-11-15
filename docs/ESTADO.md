@@ -19,7 +19,7 @@ Paso 7 (POS y caja por turno): spec en `main`. **Entrega A** (reglas puras en `c
 - **Documentación:** `docs/adr/` (0001–0011) y convenciones en `CLAUDE.md`.
 - **Paso 6 — compras, completo:** spec aprobada, roles `compras` y `gerente` (migración 0010), reglas puras en `packages/core/src/compras`, migración 0011 (proveedores, montos de liberación, candados), servicios de orden, liberación y recepción con su ingreso al kardex (`ingresarCompraEn`) y servicio de la factura del proveedor (cuadre, percepción, diferencias de costo y cantidad; el contador no ve líneas por SKU de la recepción). Pantallas: proveedores, montos de liberación, órdenes de compra, «Por liberar» y hoja A4 de la orden. C2a: «Por recibir», «Recibir orden» ciega para celular, «Recepción registrada» y etiquetas desde la recepción (`/catalogo/etiquetas?recepcion=<id>`). C2b: «Compra sin orden» y «Recepciones» con filtros y detalle. C3: «Facturas de proveedor» (lista, registrar en tres pasos, detalle y anular), «Diferencias de costo» y «Último costo».
 - **Paso 7 — POS:** spec aprobada (`docs/modulos/pos.md`, cuatro rondas de revisión).
-- **Pruebas:** 922 unitarias en `core`, 103 de integración y 3 unitarias del ERP en verde (con la entrega A del POS). e2e: 73 y 72 de 74 en dos pasadas; los fallos son de tiempos y también ocurren en `main` (ver «Problemas conocidos»).
+- **Pruebas:** 922 unitarias en `core`, 103 de integración y 3 unitarias del ERP en verde (con la entrega A del POS). 74 e2e en verde dos veces seguidas (con la corrección de los formularios que se enviaban antes de cargar la página, PR #44).
 
 ## En revisión
 - **POS, entrega A** (`feat/pos-reglas`): `packages/core/src/ventas` (montos con descuento y redondeo hacia arriba a S/ 0.10, descuento sobre el total, topes y aprobadores, bajo costo y vigencia de la aprobación, quién atendió, cliente y comprobante, pagos y vuelto, devolución con saldo, nota de crédito y reembolso por falla), `packages/core/src/caja` (fondo y arqueo), `acceso/pin.ts` (PIN con bloqueo) y precios en múltiplos de S/ 0.10 (`validarEscalas`, carga por Excel y cambio masivo, que sin `.90` sube a S/ 0.10). Decisiones nuevas en `pos.md`, revisión, puntos 21 a 25.
@@ -55,5 +55,4 @@ Paso 7 (POS y caja por turno): spec en `main`. **Entrega A** (reglas puras en `c
 - Usuarios de PostgreSQL con mínimo privilegio (app, migraciones, analytics): con la infraestructura del VPS.
 
 ## Problemas conocidos
-- **e2e inestable:** «compra sin orden rechazada» falla 2 de cada 3 veces también en `main`: el clic en «Rechazar» llega antes de que la página cargue su JavaScript y `FormularioAccion` (envía con `onSubmit`, sin `action`) se envía como GET. Bajo carga también se vio el ingreso colgado en «Ingresando…». Pendiente de corregir en su propia rama.
 - `pnpm audit`: 2 avisos moderados solo en herramientas de desarrollo (esbuild dentro de drizzle-kit; minimatch dentro de eslint-config-next). No afectan a la app.
