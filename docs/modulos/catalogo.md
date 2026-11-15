@@ -84,11 +84,12 @@ Tener el catálogo bien cargado desde el día 1: cada artículo que se vende es 
   - Toda lista base con precio para un SKU tiene la escala de cantidad 1.
   - Una escala mayor nunca tiene un precio más alto que una menor.
   - El precio es mayor que cero.
+  - El precio es **múltiplo de S/ 0.10** (S/ 59.90 sí; S/ 59.95 no), en todas las listas y escalas, también en la carga por Excel (punto 13 de la revisión).
 
 ### Historial
 - Un precio **nunca se edita**. Cambiarlo cierra el vigente (`vigente_hasta = ahora`) y crea uno nuevo desde ahora. Así se sabe qué precio tenía cada SKU en cualquier fecha.
 - Cada cambio queda en la auditoría: quién, cuándo, antes y después.
-- Cambio masivo: subir o bajar un porcentaje a una categoría o marca, con vista previa antes de confirmar y redondeo a `.90` opcional.
+- Cambio masivo: subir o bajar un porcentaje a una categoría o marca, con vista previa antes de confirmar y redondeo a `.90` opcional. Sin esa opción, el resultado se redondea hacia arriba a S/ 0.10.
 
 ### Cómo se elige el precio de una línea (función pura de `core`, con TDD)
 Entrada: SKU, cantidad de la línea, lista del cliente (si tiene) y fecha.
@@ -205,3 +206,6 @@ Etiquetas, aprobado por Andrés (2026-11-12), sección 8:
 
 Rollos de varias columnas, aprobado por Andrés (2026-11-12), sección 8:
 12. El rollo de Aspire trae **dos etiquetas de 50 × 38 mm por fila** en 110 mm de ancho. Se imprime por filas: columnas, margen izquierdo y separación en Empresa (antes: una etiqueta por página).
+
+Cambio aprobado por Andrés (2026-11-15), al revisar la spec del POS (`pos.md`, revisión, puntos 3 y 4), sección 4:
+13. **Precios en múltiplos de S/ 0.10:** antes se aceptaba cualquier céntimo. Como el POS redondea hacia arriba a S/ 0.10 el total con descuento, un precio como S/ 59.95 volvería a dejar céntimos sueltos en una venta sin descuento. Se valida en `core` al guardar y en la carga por Excel, y en la base con un `CHECK` (migración nueva, después de revisar que ningún precio vigente lo incumpla).

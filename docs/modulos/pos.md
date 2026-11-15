@@ -30,7 +30,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 - Gaveta de dinero conectada a la ticketera.
 
 ## 3. Caja del equipo y tienda activa
-- **Vincular el equipo:** el `admin` (o la encargada en su tienda) abre «Vincular este equipo» en la laptop de caja y elige la caja. El servidor guarda un **token aleatorio** (con hash) y el navegador lo recibe en una cookie `HttpOnly` de larga duración. Sin ese token, nadie puede abrir turno ni vender desde ese navegador: así no se vende desde la casa ni desde un celular cualquiera.
+- **Vincular el equipo:** **solo el `admin`** (punto 7 de la revisión) abre «Vincular este equipo» en la laptop de caja y elige la caja. El servidor guarda un **token aleatorio** (con hash) y el navegador lo recibe en una cookie `HttpOnly` de larga duración. Sin ese token, nadie puede abrir turno ni vender desde ese navegador: así no se vende desde la casa ni desde un celular cualquiera.
 - Un equipo se puede **desvincular** desde Maestros → Cajas (por ejemplo, si se pierde la laptop). Queda en auditoría.
 - **Tienda activa del POS:** la del local de la caja vinculada. El servidor la saca del token, nunca de lo que mande el formulario.
 - **Tienda activa del ERP:** quien tiene más de un local (`admin`, `operaciones` o una encargada de dos tiendas) elige la tienda en un selector arriba; filtra las pantallas por defecto, pero **no es un permiso**: la autorización sigue siendo rol × local del recurso.
@@ -67,15 +67,24 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 - Ejemplo: 3 medias a S/ 12.90 con 10 % de descuento → bruto 38.70; 38.70 − 3.87 = 34.83 sube a **total 34.90**, descuento real 3.80; base 29.58, IGV 5.32.
 - Ejemplo: una camiseta de S/ 59.90 con 5 % → 59.90 − 2.995 = 56.905 sube a **total 57.00**, descuento real 2.90.
 
-### Precios en múltiplos de S/ 0.10 (cambio al catálogo, por aprobar)
-- Para que ningún total termine en céntimos sueltos, los precios de las listas (base, escalas y listas por cliente) deben ser múltiplos de S/ 0.10 (S/ 59.90 sí; S/ 59.95 no). Es una validación nueva en `validarEscalas` y en la carga por Excel (`catalogo.md`, sección 4), pregunta 11.
+### Precios en múltiplos de S/ 0.10 (cambio al catálogo, aprobado)
+- Para que ningún total termine en céntimos sueltos, los precios de las listas (base, escalas y listas por cliente) deben ser múltiplos de S/ 0.10 (S/ 59.90 sí; S/ 59.95 no). Es una validación nueva en `validarEscalas` y en la carga por Excel (`catalogo.md`, sección 4, punto 13), aprobada en el punto 10 de la revisión.
 - Con eso, toda venta suma un múltiplo de S/ 0.10 y el efectivo cuadra sin redondeo en el cobro.
 
 ### Descuento manual con tope por rol
-- `politica_descuento` guarda el tope por rol en porcentaje del bruto de la línea. Propuesta inicial (pregunta 1): **vendedora 5 %, encargada 15 %, admin sin tope**.
+- `politica_descuento` guarda el tope por rol en porcentaje del bruto de la línea: **vendedora 5 %, encargada 15 %, admin sin tope** (punto 4 de la revisión).
 - Hasta el tope, la vendedora lo da con un **motivo** de una lista corta (cliente frecuente, producto con falla, ajuste de precio, otro con texto).
-- **Sobre el tope:** aparece «Requiere aprobación»; la encargada escribe su PIN en esa misma pantalla (sin iniciar sesión). Se registra la `aprobacion` (`descuento_sobre_tope`) y la línea guarda `descuento_autorizado_por`. Una encargada puede aprobar hasta su propio tope; por encima, solo `admin`.
-- El tope se mide sobre cada línea, con el descuento real (después del redondeo hacia arriba del total). El descuento es por línea (no hay descuento sobre el total en V1: pregunta 2).
+- **Quien vende tiene el tope de vendedora (5 %), sea cual sea su rol** (punto 6 de la revisión). El tope de la encargada (15 %) es **lo que puede aprobar** en la venta de otra persona, no lo que se da a sí misma. Así ningún descuento grande lo decide una sola persona.
+- **Sobre el 5 %:** aparece «Requiere aprobación». Hasta el 15 %, la aprueba una encargada de la tienda **distinta de quien vende**, con su PIN en esa misma pantalla (sin iniciar sesión). Sobre el 15 %, o si la que vende es la única encargada en la tienda, la aprueba el `admin`: con su PIN si está, o **desde su celular en «Por aprobar»**, igual que la venta bajo costo.
+- Se registra la `aprobacion` (`descuento_sobre_tope`) y la línea guarda `descuento_autorizado_por`. La aprobación vale solo para esa línea tal como se pidió.
+- El tope se mide sobre cada línea, con el descuento real (después del redondeo hacia arriba del total).
+
+### Descuento sobre el total (punto 5 de la revisión)
+- Para «te dejo las tres prendas en S/ 200»: se escribe el **total final** de la venta (se sube a múltiplo de S/ 0.10 si hace falta) y el sistema **reparte el descuento entre las líneas** en proporción a su monto, porque el comprobante, el IGV y el margen van por línea.
+- El reparto (función pura de `core`, con TDD) deja cada línea en múltiplo de S/ 0.10 y hace que **las líneas sumen exactamente el total pedido**: se reparte en unidades de S/ 0.10 y los décimos que sobran van a las líneas con mayor resto, y si empatan, a la de mayor monto.
+- Ejemplo: S/ 90.00 + S/ 70.00 + S/ 59.90 = S/ 219.90 → total S/ 200.00 (descuento S/ 19.90, 9.05 %): en décimos, 818.55, 636.65 y 544.79 se truncan a 818, 636 y 544 (suman 1,998); los dos décimos que faltan van a los mayores restos (0.79 y 0.65), y las líneas quedan en **S/ 81.80, S/ 63.70 y S/ 54.50** (suman S/ 200.00).
+- Reemplaza los descuentos por línea que hubiera. Como cada línea queda con el mismo porcentaje (más o menos un décimo), el tope y las aprobaciones se revisan por línea igual que arriba; en la práctica, una sola aprobación por la venta.
+- Si una línea queda bajo costo, se bloquea como cualquier otra.
 
 ### Venta bajo costo
 - Si el valor unitario sin IGV de una línea queda **por debajo del costo promedio** del SKU en el almacén de la tienda, la línea se bloquea con «Requiere aprobación de admin», **sin mostrar el costo** (`acceso.md` sección 4).
@@ -100,7 +109,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 5. Si algo falla, no queda nada: ni venta, ni número de comprobante usado, ni stock movido.
 
 ## 6. Cobro
-- Medios: `efectivo`, `yape`, `plin`, `tarjeta`, `transferencia`. Se puede pagar con varios (por ejemplo S/ 50 en efectivo y el resto con Yape).
+- Medios: `efectivo`, `yape`, `plin`, `tarjeta`, `transferencia` y `nota_credito` (saldo de una devolución, sección 9: se escanea o busca la nota y el POS muestra su saldo y vencimiento). Se puede pagar con varios (por ejemplo S/ 50 en efectivo y el resto con Yape).
 - **Efectivo:** se escribe lo recibido y el POS calcula el vuelto. Botones rápidos de billetes (S/ 20, 50, 100, 200).
 - **Los demás:** número de operación obligatorio (para conciliar). En tarjeta, el número del voucher del POS del banco.
 - La suma de los pagos debe ser exactamente el total (el vuelto solo sale del efectivo).
@@ -110,7 +119,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 
 ## 7. Aprobaciones con PIN
 - El PIN (6 dígitos, `acceso.md` sección 5) se escribe en la pantalla de la caja, sin cerrar la sesión de la vendedora.
-- El servidor verifica: rol y local de quien aprueba (`ventas.aprobar` en esa tienda o `ventas.aprobar_bajo_costo`), que no sea quien pide (una encargada que vende no se aprueba a sí misma: pregunta 6) y el PIN.
+- El servidor verifica: rol y local de quien aprueba (`ventas.aprobar` en esa tienda o `ventas.aprobar_bajo_costo`), que no sea quien pide (una encargada que vende no se aprueba a sí misma: punto 6 de la revisión) y el PIN.
 - **5 PIN erróneos seguidos bloquean el PIN de esa persona 15 minutos**, con auditoría (pendiente del paso 3; las columnas ya existen).
 - Cada aprobación queda en `aprobacion` con tipo, quién pidió, quién aprobó, motivo y venta.
 
@@ -125,15 +134,22 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 - Parcial o total: por línea y cantidad, nunca más de lo vendido menos lo ya devuelto.
 - **Costo:** el stock reingresa (`ingreso_devolucion`) al **costo unitario de la línea de venta original**, no al promedio de hoy. Así la devolución deshace exactamente la venta y el margen queda bien. Esto **reemplaza** para las devoluciones la regla general de `inventario.md` sección 4 («ingreso sin documento de costo al promedio vigente»): aquí sí hay documento de costo, la venta. Ejemplo: se vendió a costo S/ 20.00, hoy el promedio es S/ 25.00; vuelve a S/ 20.00 y el promedio se recalcula con ese costo.
 - **Producto fallado:** se devuelve igual y luego se saca con un ajuste `dañado` (así el reingreso y la merma quedan separados).
-- **Reembolso:** en efectivo desde el turno abierto (egreso del arqueo) o por el mismo medio de la venta (Yape, tarjeta), con su número de operación. Ver pregunta 7 para cambios de talla.
+- **Plazo: 15 días** desde la venta, para cambio o devolución (punto 9 de la revisión). Pasado el plazo, el POS no la registra.
 - Genera una **nota de crédito** (`07`) sobre el comprobante original, con motivo SUNAT `06` (devolución total) o `07` (devolución por ítem), serie de la caja y correlativo en la misma transacción.
-- Plazo: propuesta de **30 días** desde la venta (pregunta 8).
+- **El dinero no se devuelve: queda como saldo para comprar en la tienda** (punto 9). El saldo es el total de la nota de crédito y se usa como medio de pago `nota_credito` en una venta nueva.
+  - **Lo normal es usarlo en la misma visita** (otra talla u otro modelo). Si el cliente no encuentra nada ese día, el saldo **vence a los N días** (pregunta 12) y solo se puede usar en la tienda de la venta original.
+  - Si la compra nueva cuesta más, se paga la diferencia con cualquier medio. Si cuesta menos, lo que sobra sigue como saldo con el mismo vencimiento (pregunta 12).
+  - Un saldo vencido ya no se acepta y aparece en un reporte para el contador (qué se hace con él contablemente: pregunta 13).
+- **Cambio de talla** (punto 8 de la revisión): es este mismo flujo en una sola pantalla: devolución con nota de crédito y venta nueva pagada con ella.
+- **Excepción, producto con falla de fábrica:** la ley de protección al consumidor da derecho a reparación, cambio o **devolución del dinero**. Solo en ese caso la encargada puede reembolsar en efectivo desde el turno abierto (egreso del arqueo) o por el mismo medio de la venta, con motivo «falla» y su número de operación.
+- La política (15 días, sin devolución de dinero salvo falla) **debe estar impresa en el ticket y a la vista en la tienda**: si no se informa antes de la compra, no se puede aplicar.
 
 ## 10. Cierre y arqueo
 - **Arqueo ciego:** la encargada escribe lo contado por cada medio **sin ver lo esperado** (práctica de retail: si ve el número, tiende a cuadrarlo). Después de guardar, ve la diferencia.
 - **Esperado** (función pura de `core`, con TDD):
   - Efectivo: fondo inicial + ventas en efectivo (descontado el vuelto) + ingresos − egresos − reembolsos en efectivo − ventas anuladas en efectivo.
   - Yape, Plin, tarjeta, transferencia: la suma de las ventas por ese medio menos reembolsos y anuladas. Lo «contado» sale del reporte del día de cada app o del cierre del POS del banco.
+  - Nota de crédito: no es dinero, no se cuenta. El reporte de cierre muestra cuánto se pagó con saldos.
 - Toda diferencia distinta de cero pide **observación**. No se bloquea el cierre: la diferencia se registra, no se esconde.
 - Al cerrar se cierra la sesión del POS en ese equipo (`acceso.md` sección 3) y se imprime el **reporte de cierre** (ticket): fondo, ventas por medio, movimientos, esperado, contado y diferencias.
 - El efectivo que queda para el siguiente turno se declara como **fondo que queda**; el resto, retiro a bóveda.
@@ -141,11 +157,12 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 ## 11. Permisos (matriz aprobada en `acceso.md`, sin cambios)
 | Acción | Uso en este módulo |
 |---|---|
-| `caja.abrir_cerrar` | Abrir y cerrar turno, arqueo. Vincular el equipo de su tienda. |
+| `caja.abrir_cerrar` | Abrir y cerrar turno, arqueo. |
+| `maestros.gestionar` | Vincular y desvincular equipos de caja (solo admin). |
 | `caja.movimientos` | Retiros, pagos menores e ingresos de sencillo. |
 | `ventas.vender` | Carrito, cliente, cobro. |
 | `clientes.gestionar` | Registro rápido del cliente al vender. |
-| `ventas.aprobar` | PIN para descuento sobre tope (hasta su tope), anulación y corrección del medio de pago. |
+| `ventas.aprobar` | PIN para descuento sobre el 5 % hasta el 15 % en la venta de otra persona, anulación y corrección del medio de pago. |
 | `ventas.aprobar_bajo_costo` | Venta bajo costo: desde «Por aprobar» en el ERP o con PIN en la caja. |
 | `ventas.devolver` | Devoluciones con nota de crédito. |
 | `comprobantes.ver` | Ver ventas y comprobantes de su tienda (la vendedora, las de su turno). |
@@ -164,7 +181,8 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 8. **Cerrar turno:** arqueo ciego, diferencias y reporte de cierre.
 9. **Turnos** (ERP): lista por tienda y fecha con sus arqueos y diferencias.
 10. **Selector de tienda activa** en la barra del ERP.
-11. **Por aprobar** (ERP, admin; usable en celular): ventas bajo costo esperando respuesta.
+11. **Por aprobar** (ERP, admin; usable en celular): ventas bajo costo y descuentos sobre el 15 % esperando respuesta.
+12. **Saldos de notas de crédito:** vigentes, usados y vencidos (para la encargada y el contador).
 
 ## 13. Pruebas
 **Unitarias (TDD, se aprueban antes del código):**
@@ -172,12 +190,14 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 - Redondeo hacia arriba del total con descuento: 34.83 → 34.90; 34.80 sin cambio; 34.81 → 34.90; descuento en monto S/ 3.87 → se aplica S/ 3.80; un descuento menor a S/ 0.10 no cambia el total.
 - Precios de lista: S/ 59.90 aceptado; S/ 59.95 y S/ 59.99 rechazados.
 - Escalas en el límite: 5, 6, 11 y 12 unidades del mismo SKU; 6 unidades repartidas en dos tallas (no activan la escala).
-- Descuento en el tope exacto y un céntimo por encima, por rol; encargada que aprueba sobre su propio tope (rechazado).
+- Descuento en el tope exacto (5 %) y un décimo por encima; encargada que vende con 6 % (requiere a otra persona); encargada que se aprueba a sí misma (rechazado); otra encargada aprueba 15 % (permitido) y 15.1 % (requiere admin).
+- Descuento sobre el total: el ejemplo de S/ 219.90 → S/ 200.00; total pedido que no es múltiplo de S/ 0.10 (sube); una sola línea; líneas que suman exacto; empate de restos.
 - Venta bajo costo: valor sin IGV igual al costo (permitida) y un céntimo por debajo (requiere admin). Aprobación que deja de valer al cambiar la cantidad, el precio o el cliente; solicitud vencida a los 10 minutos; encargada que intenta aprobarla (rechazada).
 - Vendedora que atendió: por defecto quien cobra; otra vendedora de la tienda (permitida); un usuario de otra tienda, inactivo o sin `ventas.vender` (rechazado).
 - Boleta en S/ 699.99 y S/ 700.00 sin documento; factura sin RUC válido o sin dirección.
 - Pagos: suma exacta, de más en efectivo (vuelto), de más con Yape (rechazado), sin número de operación (rechazado).
-- Devolución: parcial, total, segunda parcial que completa, más de lo vendido (rechazada), fuera de plazo (rechazada); costo de reingreso = costo de la venta original.
+- Devolución: parcial, total, segunda parcial que completa, más de lo vendido (rechazada), en el día 15 (permitida) y el 16 (rechazada); costo de reingreso = costo de la venta original.
+- Saldo de nota de crédito: compra mayor (paga la diferencia), menor (queda saldo), saldo vencido (rechazado), en otra tienda (rechazado), usado dos veces a la vez (solo una vez); reembolso en efectivo sin motivo «falla» (rechazado).
 - Arqueo esperado con diferencia en cada medio de pago, con movimientos, reembolsos y una anulación.
 - PIN: correcto, erróneo, quinto erróneo que bloquea, bloqueado aunque ahora sea el correcto, desbloqueo a los 15 minutos.
 - Permisos: cada acción de la sección 11 por rol.
@@ -196,7 +216,8 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 - Venta bajo costo: la caja espera y el admin la aprueba desde «Por aprobar» en otra sesión; luego se cobra.
 - Venta atendida por una vendedora y cobrada por otra: la venta guarda a las dos.
 - Boleta de S/ 750 que exige DNI; factura con registro rápido del cliente.
-- Devolución parcial con nota de crédito y reembolso en efectivo.
+- Cambio de talla: devolución con nota de crédito y venta nueva pagada con el saldo más la diferencia en efectivo.
+- Descuento sobre el total aprobado por el admin desde «Por aprobar».
 - Cierre con arqueo ciego y una diferencia en efectivo.
 - La vendedora no abre ni cierra caja, no devuelve ni ve costos, ni por URL; desde un navegador sin vincular no se vende.
 
@@ -205,28 +226,22 @@ Propuestos (nueva versión de `docs/modelo-datos.md` y migraciones nuevas):
 - **Nueva `equipo_caja`:** `caja_id`, `token_hash`, `nombre` (por ejemplo «Laptop mostrador»), `vinculado_por`, `vinculado_en`, `desvinculado_en`. Un token vigente por equipo.
 - **`turno_caja`:** `fondo_queda` (lo que se deja al cerrar).
 - **`venta`:** `numero` no hace falta (la identifica su comprobante); se agrega `tipo_comprobante` (`01` | `03`). `vendedora_id` (quién atendió) puede ser distinta de `created_by` (quién cobró). Estado `anulada` con `anulada_por`, `anulada_en` y `motivo_anulacion`.
-- **`venta_pago`:** si se aprueba la pregunta 7, medio `nota_credito` con `comprobante_id` de la nota.
+- **`venta_pago`:** medio `nota_credito` con `comprobante_id` de la nota usada.
+- **Saldo de la nota de crédito:** `devolucion.saldo_vence_en` y el saldo se calcula (total de la nota menos lo usado en `venta_pago`); al usarlo se bloquea la nota para que dos cajas no gasten el mismo saldo. `devolucion.motivo` incluye `falla` y solo con él se permite `reembolso_medio_pago`.
 - **`venta_linea`:** `descuento_motivo` como código de una lista corta más texto libre.
 - **`aprobacion`:** tipos `correccion_pago` y `devolucion` además de los existentes. Para la aprobación remota: `estado` (`pendiente` → `aprobada` | `rechazada` | `vencida`), `vence_en`, `caja_id`, `respondida_en`, `canal` (`pin` | `remota`) y lo aprobado (`sku_id`, `cantidad`, `precio_unitario`, `cliente_id`), para que solo valga para esa línea.
-- **`precio`:** `CHECK` de múltiplo de S/ 0.10 (si se aprueba la pregunta 11), en una migración nueva, después de revisar que ningún precio vigente lo incumpla.
+- **`precio`:** `CHECK` de múltiplo de S/ 0.10 (aprobado, `catalogo.md` punto 13), en una migración nueva, después de revisar que ningún precio vigente lo incumpla.
 - **`movimiento_kardex`:** llaves `venta_linea_id` y `devolucion_linea_id`; el `CHECK` de un solo origen pasa a contar cinco.
 - **`devolucion_linea`:** `costo_unitario` copiado de la línea de venta (lo que reingresa), y una restricción que impide devolver más de lo vendido.
 - **`comprobante` y `comprobante_linea`:** se crean en este paso (sección 10 del modelo), con `estado_sunat = 'pendiente'` y marca `por_dar_de_baja`. El envío llega en el paso 8.
-- **`cliente`** y **`politica_descuento`:** como están en el modelo. Seed: cliente «VARIOS» y los topes aprobados.
+- **`cliente`** y **`politica_descuento`:** como están en el modelo. Seed: cliente «VARIOS» y los topes aprobados (vendedora 5, encargada 15; el admin no tiene fila: sin tope).
 - **`auditoria.registro`:** entidades nuevas (turno, movimiento de caja, arqueo, venta anulada, aprobación, equipo).
 
 ## 15. Preguntas para Andrés
-1. **Topes de descuento:** ¿vendedora 5 %, encargada 15 % y admin sin tope? Ejemplo: una camiseta de S/ 59.90 con 5 % queda en S/ 56.90; si la vendedora quiere dejarla en S/ 50.00 (16.5 %), necesita el PIN de la encargada, y como pasa su 15 %, el de Andrés.
-2. **Descuento sobre el total** («te lo dejo en S/ 200 redondo» por tres prendas): ¿hace falta en V1? Si sí, propongo repartirlo entre las líneas en proporción a su monto, porque el comprobante y el margen van por línea.
-3. ~~Quién cobra y quién atendió~~: respondida (revisión, punto 1).
-4. ~~Venta bajo costo~~: respondida (revisión, punto 2).
-5. ~~Redondeo del efectivo~~: respondida (revisión, punto 3).
-6. **Encargada que vende:** si la encargada da un descuento sobre el tope de la vendedora en su propia venta, ¿basta su tope o necesita a otra persona? Propongo que use su propio tope sin PIN y, por encima, `admin`.
-7. **Cambio de talla** (muy común en ropa): propongo devolución con nota de crédito + venta nueva pagada con esa nota (medio `nota_credito`), y el cliente paga o recibe la diferencia. Confirmar con el contador.
-8. **Plazo de devolución:** ¿30 días? ¿Se devuelve dinero o solo se cambia? Algunas tiendas no devuelven dinero, solo cambian; eso debería decirse en el ticket.
-9. **Vincular equipos:** ¿lo hace solo Andrés o también la encargada en su tienda?
-10. **Fondo inicial:** ¿hay un monto fijo de sencillo (por ejemplo S/ 200) o varía?
-11. **Precios en múltiplos de S/ 0.10** (sale del punto 3): ¿se obliga en el catálogo? Si un precio pudiera ser S/ 59.95, una venta sin descuento volvería a dejar céntimos sueltos. Propongo rechazarlo al guardar el precio y en la carga por Excel. Cambia `catalogo.md`, que ya está aprobado: por eso se pide.
+Respondidas: 1 a 9 y 11 (revisión). Siguen abiertas:
+10. **Fondo inicial:** ¿hay un monto fijo de sencillo (por ejemplo S/ 200) o varía? Mientras tanto, se propone el que quedó al cerrar el turno anterior y se puede cambiar.
+12. **Saldo que no se usa en la misma visita:** ¿en cuántos días vence? Propongo **7 días**. Ejemplo: devuelve S/ 120 el lunes, no encuentra su talla y vuelve el jueves: lo usa; si vuelve el martes siguiente, ya venció. ¿Y lo que sobra si compra menos (devuelve S/ 120, compra S/ 80): queda como saldo con el mismo vencimiento, o se le pide que complete los S/ 120?
+13. **Para el contador:** cómo se registra un saldo de nota de crédito que vence sin usarse, y si el cambio de talla con nota de crédito + venta nueva le parece bien (o prefiere otra forma).
 
 ## 16. Entregas
 - **A:** reglas puras en `core` (montos de venta con IGV incluido y descuento, tope, bajo costo, tipo de comprobante y cliente, pagos y redondeo, devolución, arqueo esperado, PIN con bloqueo), con TDD.
@@ -238,3 +253,12 @@ Primera ronda (2026-11-15), respuestas de Andrés:
 1. **Quién atendió y quién cobra:** hoy la que atiende también cobra, pero a veces una persona atiende y otra cobra, y a futuro serán dos. **Se deja listo desde ya:** la venta guarda las dos (sección 4).
 2. **Venta bajo costo:** **se aprueba desde el celular** del admin, en «Por aprobar» del ERP, mientras la caja espera; el PIN en la caja queda para cuando está en la tienda (sección 5).
 3. **Redondeo:** en lugar de redondear el efectivo, **el total con descuento se redondea hacia arriba a S/ 0.10** (S/ 34.83 → S/ 34.90). El redondeo favorece a la tienda y el descuento real queda un poco menor que el pedido (sección 5). Se elimina el redondeo en el cobro.
+
+Segunda ronda (2026-11-15), respuestas de Andrés:
+4. **Topes de descuento:** vendedora 5 %, encargada 15 %, admin sin tope (sección 5).
+5. **Descuento sobre el total:** sí en V1, **repartido entre las líneas** en proporción a su monto (sección 5).
+6. **Encargada que vende:** **tiene el tope de la vendedora** en su propia venta; por encima necesita a otra persona (otra encargada hasta el 15 %, o el admin). Antes la spec proponía que usara su propio tope.
+7. **Vincular equipos:** **solo el admin** (sección 3).
+8. **Cambio de talla:** devolución con nota de crédito y venta nueva pagada con ella (sección 9). Falta confirmarlo con el contador (pregunta 13).
+9. **Devolución:** **15 días** para cambio o devolución, y **el dinero no se devuelve: queda para consumir en la tienda**, idealmente en la misma visita, porque no se puede dejar mucho tiempo (sección 9). Se agrega la excepción legal del producto con falla y el aviso en el ticket. El vencimiento del saldo queda en la pregunta 12.
+10. **Precios en múltiplos de S/ 0.10:** **se obliga** en el catálogo (`catalogo.md`, punto 13).
