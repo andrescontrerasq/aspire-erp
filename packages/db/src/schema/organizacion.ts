@@ -3,6 +3,7 @@ import {
   boolean,
   char,
   check,
+  index,
   integer,
   numeric,
   primaryKey,
@@ -11,7 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import { dinero, enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
 import { usuario } from "./usuarios";
 
 // docs/modelo-datos.md, sección 4.
@@ -143,11 +144,47 @@ export const caja = erp.table(
       .notNull()
       .references(() => local.id),
     nombre: text("nombre").notNull(),
+    /** Fondo que se deja en la caja al cerrar y se cuenta al abrir (docs/modulos/pos.md, 4). */
+    fondoFijo: dinero("fondo_fijo").notNull().default("100.00"),
     activo: boolean("activo").notNull().default(true),
     ...tiempos(),
     createdBy: creadoPor(),
   },
-  (t) => [unique("caja_nombre_por_local").on(t.localId, t.nombre)],
+  (t) => [
+    unique("caja_nombre_por_local").on(t.localId, t.nombre),
+    check("caja_fondo_fijo_no_negativo", sql`${t.fondoFijo} >= 0`),
+  ],
+);
+
+/**
+ * Laptop o mini PC vinculada a una caja (docs/modulos/pos.md, sección 3). El navegador guarda
+ * el token en una cookie `HttpOnly`; aquí solo su hash. Desvincular no borra la fila.
+ */
+export const equipoCaja = erp.table(
+  "equipo_caja",
+  {
+    id: idPrimario(),
+    cajaId: uuid("caja_id")
+      .notNull()
+      .references(() => caja.id),
+    /** Por ejemplo, «Laptop mostrador». */
+    nombre: text("nombre").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    vinculadoPor: uuid("vinculado_por")
+      .notNull()
+      .references(() => usuario.id),
+    vinculadoEn: marcaTiempo("vinculado_en").notNull().defaultNow(),
+    desvinculadoPor: uuid("desvinculado_por").references(() => usuario.id),
+    desvinculadoEn: marcaTiempo("desvinculado_en"),
+  },
+  (t) => [
+    check("equipo_caja_nombre_no_vacio", sql`btrim(${t.nombre}) <> ''`),
+    check(
+      "equipo_caja_desvinculado_completo",
+      sql`(${t.desvinculadoEn} IS NULL) = (${t.desvinculadoPor} IS NULL)`,
+    ),
+    index("equipo_caja_caja").on(t.cajaId),
+  ],
 );
 
 /** Series y correlativos SUNAT. `ultimo_correlativo` solo lo mueve la emisión. */

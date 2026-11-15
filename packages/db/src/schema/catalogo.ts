@@ -132,6 +132,8 @@ export const producto = erp.table(
       .default("10"),
     /** Fase 2 (tecnología con garantía). En V1 siempre false. */
     controlaSerie: boolean("controla_serie").notNull().default(false),
+    /** `false` para medias, ropa interior y personalizados: no se cambian salvo falla (pos.md, 9). */
+    admiteCambio: boolean("admite_cambio").notNull().default(true),
     activo: boolean("activo").notNull().default(true),
     ...tiempos(),
     createdBy: creadoPor(),
@@ -239,6 +241,8 @@ export const precio = erp.table(
   (t) => [
     check("precio_cantidad_minima", sql`${t.cantidadMinima} >= 1`),
     check("precio_positivo", sql`${t.precio} > 0`),
+    // Múltiplo de S/ 0.10 (catalogo.md, punto 13; migración 0014 revisa los existentes).
+    check("precio_multiplo_010", sql`mod(${t.precio}, 0.10) = 0`),
     check(
       "precio_vigencia_ordenada",
       sql`${t.vigenteHasta} IS NULL OR ${t.vigenteHasta} > ${t.vigenteDesde}`,

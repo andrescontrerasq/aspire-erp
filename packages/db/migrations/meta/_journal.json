@@ -85,6 +85,27 @@
       "when": 1794537948600,
       "tag": "0011_compras",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794771403601,
+      "tag": "0012_pos",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1794771419971,
+      "tag": "0013_pos_inmutables",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794771481595,
+      "tag": "0014_precio_multiplo_010",
+      "breakpoints": true
     }
   ]
 }
