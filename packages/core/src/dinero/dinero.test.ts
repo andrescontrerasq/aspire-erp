@@ -8,6 +8,8 @@ import {
   monto,
   multiplicar,
   redondear,
+  redondearHaciaAbajo,
+  redondearHaciaArriba,
   restar,
   sumar,
 } from ".";
@@ -85,5 +87,14 @@ describe("comparar", () => {
   it("reconoce el cero", () => {
     expect(esCero(monto("0.00"))).toBe(true);
     expect(esCero(monto("0.01"))).toBe(false);
+  });
+});
+
+describe("redondearHaciaArriba y redondearHaciaAbajo", () => {
+  it("a décimos: 34.83 sube a 34.90 y 11.633 baja a 11.60; un múltiplo no cambia", () => {
+    expect(aTexto(redondearHaciaArriba(monto("34.83"), 1))).toBe("34.90");
+    expect(aTexto(redondearHaciaArriba(monto("34.80"), 1))).toBe("34.80");
+    expect(aTexto(redondearHaciaAbajo(monto("11.633"), 1))).toBe("11.60");
+    expect(aTexto(redondearHaciaAbajo(monto("11.60"), 1))).toBe("11.60");
   });
 });
