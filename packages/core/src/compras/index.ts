@@ -88,10 +88,13 @@ export {
   listarOrdenes,
   listarPorLiberar,
   listarRecepciones,
+  obtenerHojaOrden,
   obtenerOrden,
   obtenerOrdenParaRecibir,
   obtenerRecepcion,
+  referenciasCostoCompra,
   type CompraPorLiberarVista,
+  type HojaOrden,
   type FiltrosOrdenes,
   type FiltrosRecepciones,
   type LiberacionVista,
@@ -101,6 +104,7 @@ export {
   type OrdenResumen,
   type RecepcionDetalle,
   type RecepcionResumen,
+  type ReferenciaCostoCompra,
 } from "./consultas-compras";
 export {
   anularFactura,

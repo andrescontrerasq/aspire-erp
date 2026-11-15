@@ -1,5 +1,6 @@
 import type {
   EstadoAjuste,
+  EstadoOrden,
   EstadoToma,
   EstadoTransferencia,
   MotivoAjuste,
@@ -94,3 +95,20 @@ export const NOMBRE_ESTADO_TRANSFERENCIA: Record<EstadoTransferencia, string> = 
   recibida_con_diferencias: "Recibida con diferencias",
   anulada: "Anulada",
 };
+
+export const NOMBRE_ESTADO_ORDEN: Record<EstadoOrden, string> = {
+  borrador: "Borrador",
+  por_liberar: "Por liberar",
+  rechazada: "Rechazada",
+  emitida: "Emitida",
+  recibida_parcial: "Recibida en parte",
+  recibida: "Recibida",
+  cerrada: "Cerrada",
+  anulada: "Anulada",
+};
+
+export const NOMBRE_AFECTACION_IGV = {
+  "10": "Gravado",
+  "20": "Exonerado",
+  "30": "Inafecto",
+} as const;

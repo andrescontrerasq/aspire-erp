@@ -4,6 +4,8 @@
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
+  empresa,
+  existencia,
   facturaProveedor,
   facturaProveedorRecepcion,
   local,
@@ -16,12 +18,12 @@ import {
   sku,
   usuario,
 } from "@aspire/db/schema";
-import { and, asc, desc, eq, isNull, not, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
 import { validarLiberacion } from "./liberacion";
-import type { EstadoOrden, EstadoRecepcion } from "./orden";
+import { validarAccionOrden, type EstadoOrden, type EstadoRecepcion } from "./orden";
 import {
   comoCompraPorLiberar,
   leerLiberaciones,
@@ -521,4 +523,88 @@ export async function listarPorLiberar(actor: Actor): Promise<CompraPorLiberarVi
     }
   }
   return pendientes;
+}
+
+export interface ReferenciaCostoCompra {
+  skuId: string;
+  /** Costo con que entró la última compra del SKU (en cualquier almacén), o `null` si nunca. */
+  ultimoCosto: string | null;
+  /** Costo promedio vigente en el almacén pedido, o `null` si ahí nunca tuvo movimientos. */
+  costoPromedio: string | null;
+}
+
+/**
+ * Referencias de costo para armar una compra (sección 5): el último costo de compra de cada SKU y
+ * su promedio vigente en el almacén de destino. Solo con `costos.ver`.
+ */
+export async function referenciasCostoCompra(
+  actor: Actor,
+  entrada: { almacenId: string; skuIds: readonly string[] },
+): Promise<ReferenciaCostoCompra[]> {
+  autorizar(actor, "costos.ver");
+  const { almacenId, skuIds } = z
+    .object({ almacenId: z.uuid(), skuIds: z.array(z.uuid()).max(500) })
+    .parse(entrada);
+  if (skuIds.length === 0) return [];
+  const db = obtenerDb();
+  // La última recepción que entró al stock por SKU (DISTINCT ON se queda con la primera fila).
+  const ultimos = await db
+    .selectDistinctOn([recepcionLinea.skuId], {
+      skuId: recepcionLinea.skuId,
+      costo: recepcionLinea.costoUnitario,
+    })
+    .from(recepcionLinea)
+    .innerJoin(recepcion, eq(recepcion.id, recepcionLinea.recepcionId))
+    .where(and(inArray(recepcionLinea.skuId, skuIds), eq(recepcion.estado, "liberada")))
+    .orderBy(recepcionLinea.skuId, desc(recepcion.ingresadaEn), desc(recepcionLinea.id));
+  const promedios = await db
+    .select({ skuId: existencia.skuId, costo: existencia.costoPromedio })
+    .from(existencia)
+    .where(and(eq(existencia.almacenId, almacenId), inArray(existencia.skuId, skuIds)));
+  const ultimo = new Map(ultimos.map((u) => [u.skuId, u.costo]));
+  const promedio = new Map(promedios.map((p) => [p.skuId, p.costo]));
+  return skuIds.map((skuId) => ({
+    skuId,
+    ultimoCosto: ultimo.get(skuId) ?? null,
+    costoPromedio: promedio.get(skuId) ?? null,
+  }));
+}
+
+export interface HojaOrden {
+  orden: OrdenDetalle;
+  proveedor: { ruc: string; razonSocial: string; direccion: string | null };
+  empresa: {
+    ruc: string;
+    razonSocial: string;
+    nombreComercial: string | null;
+    direccionFiscal: string;
+  } | null;
+}
+
+/**
+ * Lo que va en la hoja A4 de la orden para el proveedor (sección 5): la orden, el proveedor y la
+ * empresa que compra. Solo desde `emitida`: antes de liberarse no se envía al proveedor.
+ */
+export async function obtenerHojaOrden(actor: Actor, ordenId: string): Promise<HojaOrden> {
+  const orden = await obtenerOrden(actor, ordenId);
+  validarAccionOrden(orden.estado, "imprimir", { tieneRecepciones: orden.recepciones.length > 0 });
+  const db = obtenerDb();
+  const [datosProveedor] = await db
+    .select({
+      ruc: proveedor.numeroDocumento,
+      razonSocial: proveedor.razonSocial,
+      direccion: proveedor.direccion,
+    })
+    .from(proveedor)
+    .where(eq(proveedor.id, orden.proveedorId));
+  if (!datosProveedor) throw new Error("La orden apunta a un proveedor que no existe.");
+  const [datosEmpresa] = await db
+    .select({
+      ruc: empresa.ruc,
+      razonSocial: empresa.razonSocial,
+      nombreComercial: empresa.nombreComercial,
+      direccionFiscal: empresa.direccionFiscal,
+    })
+    .from(empresa);
+  return { orden, proveedor: datosProveedor, empresa: datosEmpresa ?? null };
 }

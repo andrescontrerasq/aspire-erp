@@ -13,5 +13,6 @@ export function formatoSoles(valor: string, decimales = 2): string {
 /** Costo unitario: 2 decimales y hasta 4 cuando hacen falta ("25.00", "31.5833"). */
 export function formatoCosto(valor: string): string {
   const texto = aTexto(monto(valor), 4).replace(/(\.\d{2}\d*?)0+$/, "$1");
-  return formatoSoles(texto);
+  // Con los decimales que quedaron (2 a 4): formatoSoles redondea a 2 si no se le dice.
+  return formatoSoles(texto, texto.split(".")[1]?.length ?? 2);
 }
