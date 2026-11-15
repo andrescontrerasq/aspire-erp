@@ -1,6 +1,6 @@
 # Módulo: POS y caja por turno (venta, descuentos, cobro, devoluciones y arqueo)
 
-**Estado:** borrador para revisión (2026-11-14). No se programa nada hasta que Andrés lo apruebe.
+**Estado:** aprobada por Andrés el 2026-11-15, con los cambios al modelo de la sección 14. Queda pendiente la pregunta 13, para el contador; no cambia las tablas.
 **Roadmap:** V1, paso 7. **Tablas:** `docs/modelo-datos.md`, secciones 4 (`caja`, `serie`), 6 (`cliente`), 9 (caja y ventas) y 10 (`comprobante`), con los cambios de la sección 14 de esta spec.
 
 ## 1. Objetivo
@@ -230,7 +230,7 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 - La vendedora no abre ni cierra caja, no devuelve ni ve costos, ni por URL; desde un navegador sin vincular no se vende.
 
 ## 14. Cambios al modelo de datos
-Propuestos (nueva versión de `docs/modelo-datos.md` y migraciones nuevas):
+Aprobados el 2026-11-15 (resumen en `docs/modelo-datos.md`, sección 9; migraciones nuevas):
 - **Nueva `equipo_caja`:** `caja_id`, `token_hash`, `nombre` (por ejemplo «Laptop mostrador»), `vinculado_por`, `vinculado_en`, `desvinculado_en`. Un token vigente por equipo.
 - **`caja`:** `fondo_fijo` (`numeric(14,2)`, S/ 100.00 por defecto).
 - **`turno_caja`:** `fondo_queda` (lo que se deja al cerrar) y `observacion_apertura` (si el fondo contado no es el fijo).
@@ -283,3 +283,8 @@ Tercera ronda (2026-11-15), práctica de retail aprobada por Andrés (sección 9
 18. **Ticket de cambio o de regalo:** para después del piloto.
 19. La falla de fábrica nunca queda excluida (garantía legal). El texto de la política del ticket se revisa con el contador antes del piloto.
 20. **Fondo inicial:** **S/ 100.00 fijo** por caja (2026-11-15, secciones 4 y 10). Al cerrar quedan S/ 100.00 y el resto va a bóveda.
+
+Spec completa, con los cambios al modelo de la sección 14: **aprobada** (2026-11-15).
+
+**Para tener presente:**
+- Pregunta 13, con el contador antes del piloto: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva y el texto de la política en el ticket.
