@@ -1,40 +1,46 @@
-// Devolución con nota de crédito y pago con su saldo, contra PostgreSQL (docs/modulos/pos.md,
-// secciones 6, 9 y 13; entrega B3). Usa la tienda TDA2 con usuarios propios (it.posdv.*).
-// Se corre con `pnpm test:integracion`.
+// Devolución con nota de crédito, pago con su saldo, anulación y corrección del medio de pago,
+// contra PostgreSQL (docs/modulos/pos.md, secciones 6, 8, 9 y 13; entrega B3). Usa la tienda
+// TDA2 con usuarios propios (it.posdv.*). Se corre con `pnpm test:integracion`.
 import { cerrarDb, obtenerDb } from "@aspire/db";
 import {
+  aprobacion,
   cliente,
   comprobante,
   comprobanteLinea,
   devolucion,
   devolucionLinea,
   movimientoKardex,
+  venta as tablaVenta,
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
 import { codigoDe, rucAlAzar } from "../pruebas/integracion";
 import {
   cajaLista,
+  PIN,
   prepararPos,
   skuConStock,
   stockDe,
   ultimoCorrelativo,
   ventaSimple,
 } from "../pruebas/pos";
+import { anularVenta, corregirMedioPago } from "./servicio-anulacion";
 import { buscarVentaParaDevolver, registrarDevolucion } from "./servicio-devolucion";
 import { consultarNotaCredito } from "./servicio-nota-credito";
 import { registrarVenta, type VentaRegistrada } from "./servicio-venta";
 
 const db = () => obtenerDb();
 
+let admin: ActorConDatos;
 let encargada1: ActorConDatos;
+let encargada2: ActorConDatos;
 let vendedora: ActorConDatos;
 
 beforeAll(async () => {
-  ({ encargada1, vendedora } = await prepararPos("it.posdv"));
+  ({ admin, encargada1, encargada2, vendedora } = await prepararPos("it.posdv"));
 });
 
 afterAll(async () => {
@@ -454,5 +460,222 @@ describe("pago con el saldo de una nota de crédito", () => {
     const fallida = resultados.find((r) => r.status === "rejected");
     expect((fallida?.reason as { codigo?: string }).codigo).toBe("NOTA_USADA");
     expect(await stockDe(skuId)).toBe(4);
+  });
+});
+
+describe("anulación de una venta", () => {
+  it("la encargada la aprueba con su PIN: stock al costo de la venta y comprobante por dar de baja", async () => {
+    const { token, skuId, venta } = await ventaHecha({ precio: "25.00", cantidad: 2, pago: "50" });
+    expect(await stockDe(skuId)).toBe(8);
+    const pedido = {
+      ventaId: venta.ventaId,
+      aprobadorId: encargada1.id,
+      motivo: "Se cobró otro modelo",
+    };
+    expect(await codigoDe(anularVenta(vendedora, token, { ...pedido, pin: "000000" }, null))).toBe(
+      "PIN_INCORRECTO",
+    );
+    expect(
+      await codigoDe(
+        anularVenta(vendedora, token, { ...pedido, aprobadorId: vendedora.id, pin: PIN }, null),
+      ),
+    ).toBe("AUTOAPROBACION");
+
+    const r = await anularVenta(vendedora, token, { ...pedido, pin: PIN }, null);
+    expect(await stockDe(skuId)).toBe(10);
+    const [anulada] = await db().select().from(tablaVenta).where(eq(tablaVenta.id, venta.ventaId));
+    expect(anulada?.estado).toBe("anulada");
+    expect(anulada?.anuladaPor).toBe(encargada1.id);
+    expect(anulada?.motivoAnulacion).toBe("Se cobró otro modelo");
+    const [comp] = await db()
+      .select()
+      .from(comprobante)
+      .where(eq(comprobante.id, venta.comprobanteId));
+    expect(comp?.porDarDeBaja).toBe(true);
+    expect(comp?.estadoSunat).toBe("pendiente");
+    const [apr] = await db().select().from(aprobacion).where(eq(aprobacion.id, r.aprobacionId));
+    expect(apr?.tipo).toBe("anulacion");
+    expect(apr?.solicitadoPor).toBe(vendedora.id);
+    expect(apr?.aprobadoPor).toBe(encargada1.id);
+
+    const [linea] = await lineasDe(venta.ventaId);
+    const movs = await db()
+      .select()
+      .from(movimientoKardex)
+      .where(eq(movimientoKardex.ventaLineaId, linea?.id ?? ""));
+    const reingreso = movs.find((m) => m.tipo === "ingreso_devolucion");
+    expect(reingreso?.cantidad).toBe(2);
+    expect(reingreso?.costoUnitario).toBe(linea?.costoUnitario);
+
+    expect(await codigoDe(anularVenta(vendedora, token, { ...pedido, pin: PIN }, null))).toBe(
+      "VENTA_YA_ANULADA",
+    );
+    expect(
+      await codigoDe(
+        registrarDevolucion(
+          encargada1,
+          token,
+          {
+            ventaId: venta.ventaId,
+            lineas: [{ ventaLineaId: linea?.id ?? "", cantidad: 1 }],
+            motivo: "cambio",
+            condicionesConfirmadas: true,
+          },
+          null,
+        ),
+      ),
+    ).toBe("VENTA_ANULADA");
+  });
+
+  it("si cobró la encargada, ella no aprueba: aprueba otra encargada", async () => {
+    const { token } = await cajaLista();
+    const skuId = await skuConStock({ precio: "10.00", stock: 5, costo: "4" });
+    const v = await registrarVenta(encargada1, token, ventaSimple(skuId, 1, "10"), null);
+    const pedido = { ventaId: v.ventaId, pin: PIN, motivo: "Error al cobrar" };
+    expect(
+      await codigoDe(
+        anularVenta(encargada1, token, { ...pedido, aprobadorId: encargada1.id }, null),
+      ),
+    ).toBe("AUTOAPROBACION");
+    // La pide la vendedora, pero cobró la encargada: tampoco.
+    expect(
+      await codigoDe(
+        anularVenta(vendedora, token, { ...pedido, aprobadorId: encargada1.id }, null),
+      ),
+    ).toBe("AUTOAPROBACION");
+    await anularVenta(encargada1, token, { ...pedido, aprobadorId: encargada2.id }, null);
+    expect(await stockDe(skuId)).toBe(5);
+  });
+
+  it("no se anula desde otra caja, con devolución ni pagada con nota de crédito", async () => {
+    const { token, venta } = await ventaHecha({ precio: "30.00", cantidad: 2, pago: "60" });
+    const otra = await cajaLista();
+    const pedido = { ventaId: venta.ventaId, aprobadorId: encargada1.id, pin: PIN, motivo: "X" };
+    expect(await codigoDe(anularVenta(vendedora, otra.token, pedido, null))).toBe(
+      "ANULACION_OTRO_TURNO",
+    );
+
+    const [linea] = await lineasDe(venta.ventaId);
+    const nota = await registrarDevolucion(
+      encargada1,
+      token,
+      {
+        ventaId: venta.ventaId,
+        lineas: [{ ventaLineaId: linea?.id ?? "", cantidad: 1 }],
+        motivo: "cambio",
+        condicionesConfirmadas: true,
+      },
+      null,
+    );
+    expect(await codigoDe(anularVenta(vendedora, token, pedido, null))).toBe(
+      "ANULACION_CON_DEVOLUCION",
+    );
+
+    const otroSku = await skuConStock({ precio: "30.00", stock: 5, costo: "10" });
+    const conNota = await registrarVenta(
+      vendedora,
+      token,
+      {
+        ...ventaSimple(otroSku, 1, "0"),
+        pagos: [{ medio: "nota_credito", monto: "30.00", notaCreditoId: nota.notaCreditoId }],
+      },
+      null,
+    );
+    expect(
+      await codigoDe(anularVenta(vendedora, token, { ...pedido, ventaId: conNota.ventaId }, null)),
+    ).toBe("ANULACION_CON_NOTA");
+  });
+});
+
+describe("corrección del medio de pago", () => {
+  it("se marcó Yape y pagó en efectivo: el pago nuevo reemplaza al anterior", async () => {
+    const { token } = await cajaLista();
+    const skuId = await skuConStock({ precio: "45.00", stock: 5, costo: "10" });
+    const v = await registrarVenta(
+      vendedora,
+      token,
+      {
+        ...ventaSimple(skuId, 1, "0"),
+        pagos: [{ medio: "yape", monto: "45.00", numeroOperacion: "556677" }],
+      },
+      null,
+    );
+    const [yape] = await db().select().from(ventaPago).where(eq(ventaPago.ventaId, v.ventaId));
+    const pedido = {
+      ventaPagoId: yape?.id ?? "",
+      medio: "efectivo" as const,
+      aprobadorId: encargada1.id,
+      pin: PIN,
+      motivo: "Pagó en efectivo",
+    };
+    expect(
+      await codigoDe(
+        corregirMedioPago(
+          vendedora,
+          token,
+          { ...pedido, medio: "yape", numeroOperacion: "1" },
+          null,
+        ),
+      ),
+    ).toBe("MISMO_MEDIO");
+
+    const r = await corregirMedioPago(vendedora, token, pedido, null);
+    const pagos = await db().select().from(ventaPago).where(eq(ventaPago.ventaId, v.ventaId));
+    expect(pagos).toHaveLength(2);
+    const anterior = pagos.find((p) => p.id === r.reemplazaAId);
+    const nuevo = pagos.find((p) => p.id === r.ventaPagoId);
+    expect(anterior?.reemplazadoEn).not.toBeNull();
+    expect(nuevo?.medioPago).toBe("efectivo");
+    expect(nuevo?.monto).toBe("45.00");
+    expect(nuevo?.vuelto).toBe("0.00");
+    expect(nuevo?.reemplazaAId).toBe(yape?.id);
+    expect(nuevo?.aprobacionId).toBe(r.aprobacionId);
+
+    expect(await codigoDe(corregirMedioPago(vendedora, token, pedido, null))).toBe(
+      "PAGO_YA_CORREGIDO",
+    );
+    const aTarjeta = { ...pedido, ventaPagoId: r.ventaPagoId, medio: "tarjeta" as const };
+    expect(await codigoDe(corregirMedioPago(vendedora, token, aTarjeta, null))).toBe(
+      "NUMERO_OPERACION_REQUERIDO",
+    );
+    await corregirMedioPago(vendedora, token, { ...aTarjeta, numeroOperacion: "004512" }, null);
+    const vigentes = (
+      await db().select().from(ventaPago).where(eq(ventaPago.ventaId, v.ventaId))
+    ).filter((p) => p.reemplazadoEn === null);
+    expect(vigentes.map((p) => p.medioPago)).toEqual(["tarjeta"]);
+  });
+
+  it("dos correcciones simultáneas del mismo pago: solo una", async () => {
+    const { token } = await cajaLista();
+    const skuId = await skuConStock({ precio: "20.00", stock: 5, costo: "5" });
+    const v = await registrarVenta(
+      vendedora,
+      token,
+      {
+        ...ventaSimple(skuId, 1, "0"),
+        pagos: [{ medio: "plin", monto: "20.00", numeroOperacion: "1" }],
+      },
+      null,
+    );
+    const [plin] = await db().select().from(ventaPago).where(eq(ventaPago.ventaId, v.ventaId));
+    const pedido = {
+      ventaPagoId: plin?.id ?? "",
+      medio: "efectivo" as const,
+      aprobadorId: admin.id,
+      pin: PIN,
+      motivo: "Pagó en efectivo",
+    };
+    const resultados = await Promise.allSettled([
+      corregirMedioPago(vendedora, token, pedido, null),
+      corregirMedioPago(vendedora, token, pedido, null),
+    ]);
+    expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const fallida = resultados.find((r) => r.status === "rejected");
+    expect((fallida?.reason as { codigo?: string }).codigo).toBe("PAGO_YA_CORREGIDO");
+    const enEfectivo = await db()
+      .select()
+      .from(ventaPago)
+      .where(and(eq(ventaPago.ventaId, v.ventaId), eq(ventaPago.medioPago, "efectivo")));
+    expect(enEfectivo).toHaveLength(1);
   });
 });
