@@ -4,9 +4,8 @@ import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { useState, useTransition } from "react";
 import { EscanerCamara } from "@/componentes/escaner-camara";
-import { accionBuscarParaTransferencia } from "./acciones";
 
-interface Encontrado {
+export interface Encontrado {
   id: string;
   codigoSku: string;
   producto: string;
@@ -43,15 +42,21 @@ function pitar(ok: boolean) {
 /**
  * Escanea (lector o cámara) o busca SKUs y arma las líneas con su cantidad. Cada lectura del
  * mismo SKU suma 1. Deja el JSON `[{ skuId, cantidad }]` en un campo oculto `nombreCampo`.
+ * `buscar` es la Server Action de búsqueda de cada pantalla (verifica su propio permiso).
+ * `sugeridos`: SKUs para agregar con un toque, para la mercadería que llega sin código.
  */
 export function ListaEscaneo({
   nombreCampo,
   etiqueta,
   vacio,
+  buscar: buscarEnServidor,
+  sugeridos,
 }: {
   nombreCampo: string;
   etiqueta: string;
   vacio: string;
+  buscar: (texto: string) => Promise<Encontrado[]>;
+  sugeridos?: { titulo: string; skus: Encontrado[] };
 }) {
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [texto, setTexto] = useState("");
@@ -76,7 +81,7 @@ export function ListaEscaneo({
     const t = valor.trim();
     if (t === "") return;
     empezar(async () => {
-      const encontrados = await accionBuscarParaTransferencia(t);
+      const encontrados = await buscarEnServidor(t);
       const [unico] = encontrados;
       // Un código escaneado que da un solo SKU se agrega directo (flujo del lector y la cámara).
       if ((desdeCamara || /^\d{8,14}$/.test(t)) && encontrados.length === 1 && unico) {
@@ -132,6 +137,31 @@ export function ListaEscaneo({
         </p>
       )}
 
+      {sugeridos && sugeridos.skus.length > 0 && (
+        <details className="text-sm" data-testid="sugeridos">
+          <summary className="cursor-pointer font-semibold">{sugeridos.titulo}</summary>
+          <ul className="mt-2 divide-y">
+            {sugeridos.skus.map((r) => (
+              <li key={r.id} className="flex items-center justify-between gap-3 py-2">
+                <span>
+                  <span className="font-medium">{r.codigoSku}</span>{" "}
+                  <span className="text-muted-foreground">{descripcion(r)}</span>
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => agregar(r)}
+                  aria-label={`Sumar 1 de ${r.codigoSku}`}
+                >
+                  +1
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {resultados && (
         <div data-testid="resultados-busqueda">
           {resultados.length === 0 ? (
@@ -160,63 +190,72 @@ export function ListaEscaneo({
         </div>
       )}
 
-      <table className="w-full text-sm">
-        <thead className="border-b text-left text-muted-foreground">
-          <tr>
-            <th className="py-2 pr-4 font-semibold">SKU</th>
-            <th className="py-2 pr-4 font-semibold">Producto</th>
-            <th className="py-2 pr-4 font-semibold">Cantidad</th>
-            <th className="py-2" />
-          </tr>
-        </thead>
-        <tbody>
-          {lineas.map((l) => (
-            <tr
-              key={l.skuId}
-              className="border-b last:border-0"
-              data-testid={`linea-${l.codigoSku}`}
-            >
-              <td className="py-2 pr-4 font-medium whitespace-nowrap">{l.codigoSku}</td>
-              <td className="py-2 pr-4">{l.descripcion}</td>
-              <td className="py-2 pr-4">
-                <Input
-                  type="number"
-                  min={1}
-                  step={1}
-                  inputMode="numeric"
-                  aria-label={`Cantidad de ${l.codigoSku}`}
-                  value={l.cantidad}
-                  onChange={(e) => {
-                    const cantidad = e.currentTarget.value;
-                    setLineas((actual) =>
-                      actual.map((x) => (x.skuId === l.skuId ? { ...x, cantidad } : x)),
-                    );
-                  }}
-                  className="w-24"
-                />
-              </td>
-              <td className="py-2 text-right">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setLineas((actual) => actual.filter((x) => x.skuId !== l.skuId))}
-                  aria-label={`Quitar ${l.codigoSku}`}
-                >
-                  Quitar
-                </Button>
-              </td>
-            </tr>
-          ))}
-          {lineas.length === 0 && (
+      {/* En celular la tabla se desplaza sola, sin correr la página. */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b text-left text-muted-foreground">
             <tr>
-              <td colSpan={4} className="py-6 text-center text-muted-foreground">
-                {vacio}
-              </td>
+              <th className="py-2 pr-4 font-semibold">SKU</th>
+              <th className="hidden py-2 pr-4 font-semibold sm:table-cell">Producto</th>
+              <th className="py-2 pr-4 font-semibold">Cantidad</th>
+              <th className="py-2" />
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {lineas.map((l) => (
+              <tr
+                key={l.skuId}
+                className="border-b last:border-0"
+                data-testid={`linea-${l.codigoSku}`}
+              >
+                <td className="py-2 pr-4">
+                  <span className="font-medium whitespace-nowrap">{l.codigoSku}</span>
+                  {/* En celular el producto va debajo del SKU: no hay ancho para dos columnas. */}
+                  <span className="block text-xs text-muted-foreground sm:hidden">
+                    {l.descripcion}
+                  </span>
+                </td>
+                <td className="hidden py-2 pr-4 sm:table-cell">{l.descripcion}</td>
+                <td className="py-2 pr-4">
+                  <Input
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    aria-label={`Cantidad de ${l.codigoSku}`}
+                    value={l.cantidad}
+                    onChange={(e) => {
+                      const cantidad = e.currentTarget.value;
+                      setLineas((actual) =>
+                        actual.map((x) => (x.skuId === l.skuId ? { ...x, cantidad } : x)),
+                      );
+                    }}
+                    className="w-20 sm:w-24"
+                  />
+                </td>
+                <td className="py-2 text-right">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setLineas((actual) => actual.filter((x) => x.skuId !== l.skuId))}
+                    aria-label={`Quitar ${l.codigoSku}`}
+                  >
+                    Quitar
+                  </Button>
+                </td>
+              </tr>
+            ))}
+            {lineas.length === 0 && (
+              <tr>
+                <td colSpan={4} className="py-6 text-center text-muted-foreground">
+                  {vacio}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       {lineas.length > 0 && (
         <p className="text-sm font-semibold" data-testid="total-escaneado">
           {lineas.length === 1 ? "1 producto" : `${String(lineas.length)} productos`} ·{" "}

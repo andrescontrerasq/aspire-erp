@@ -92,6 +92,10 @@ async function accionesPara(
     cerrar: gestiona && o.estado === "recibida_parcial",
     anular: gestiona && SE_ANULA.has(o.estado),
     imprimir: SE_IMPRIME.has(o.estado),
+    // La pantalla de recepción vuelve a verificar el local de destino.
+    recibir:
+      puedeEnAlgunLocal(actor, "compras.recibir") &&
+      (o.estado === "emitida" || o.estado === "recibida_parcial"),
   };
 }
 
@@ -138,6 +142,11 @@ export default async function PaginaOrden({
           </span>
         </h1>
         <div className="flex flex-wrap gap-2">
+          {puede.recibir && (
+            <Link href={`/compras/por-recibir/${o.id}`} className={variantesBoton()}>
+              Recibir
+            </Link>
+          )}
           {puede.editar && (
             <Link
               href={`/compras/ordenes/${o.id}/editar`}

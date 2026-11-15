@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   compararRecepcion,
+  notaLoQueNoEntro,
   estadoInicialRecepcion,
   estadoOrdenSegunRecibido,
   validarAccionOrden,
@@ -201,5 +202,31 @@ describe("estadoInicialRecepcion (cuándo entra al stock)", () => {
 
   it("sin orden nace por liberar: no entra al stock hasta la última liberación", () => {
     expect(estadoInicialRecepcion({ conOrden: false })).toBe("por_liberar");
+  });
+});
+
+describe("notaLoQueNoEntro (queda en la observación de la recepción)", () => {
+  const codigos = new Map([
+    ["a", "POL-M-AZ"],
+    ["b", "PEL-5"],
+  ]);
+  const codigo = (skuId: string) => codigos.get(skuId) ?? "SKU desconocido";
+
+  it("sin excedentes ni SKUs fuera de la orden, no hay nota", () => {
+    expect(notaLoQueNoEntro([], [], codigo)).toBeNull();
+  });
+
+  it("lista lo que llegó de más y lo que no estaba en la orden, con su código", () => {
+    expect(
+      notaLoQueNoEntro([{ skuId: "a", cantidad: 2 }], [{ skuId: "b", cantidad: 1 }], codigo),
+    ).toBe(
+      "No entró (lo resuelve compras u operaciones): POL-M-AZ × 2 de más; PEL-5 × 1 no está en la orden.",
+    );
+  });
+
+  it("un SKU que no existe se nombra igual", () => {
+    expect(notaLoQueNoEntro([], [{ skuId: "z", cantidad: 3 }], codigo)).toBe(
+      "No entró (lo resuelve compras u operaciones): SKU desconocido × 3 no está en la orden.",
+    );
   });
 });
