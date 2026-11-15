@@ -304,5 +304,9 @@ Cuarta ronda (2026-11-15), al aprobar las pruebas de la entrega A:
 24. **Devolución que mezcla una línea de liquidación con otras:** el saldo de toda la nota vence ese mismo día.
 25. Detalles: no se permite un descuento que deje la línea en S/ 0.00; motivo SUNAT `06` solo si se devuelve toda la venta de una vez; el reembolso por falla va en efectivo o por un medio con que se pagó la venta; el valor unitario sale de la base exacta (como en compras); la aprobación guarda el total final de la línea.
 
+Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
+26. **Quién aprueba una anulación:** la pide quien cobra en la caja y la aprueba con su PIN otra persona con `ventas.aprobar` en esa tienda (la encargada, sin cerrar la sesión de la vendedora). Si cobró la encargada, aprueba otra encargada o el admin: nadie se aprueba a sí mismo (punto 6). En el piloto, con una sola encargada, sus anulaciones las aprueba el admin.
+27. **Venta pagada con nota de crédito:** no se anula (la nota no se puede volver a usar). Se corrige con una devolución, que entrega una nota nueva por ese monto.
+
 **Para tener presente:**
 - Pregunta 13, con el contador antes del piloto: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva y el texto de la política en el ticket.
