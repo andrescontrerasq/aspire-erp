@@ -287,6 +287,19 @@ El detalle está en la sección 14 de la spec. En resumen:
 - **`comprobante` y `comprobante_linea`** se crean en el paso 7, en estado `pendiente` y con marca `por_dar_de_baja`; el envío es del paso 8.
 - **Catálogo:** `precio` múltiplo de S/ 0.10 (`CHECK`) y `producto.admite_cambio` (`catalogo.md`, puntos 13 y 14).
 
+### Agregado al implementar el paso 7 (migraciones 0012 a 0014)
+- **Inmutables (0013):** `venta_linea`, `comprobante_linea` y `devolucion_linea` solo se insertan. `venta` solo cambia para anularse, una vez. En `comprobante` solo cambian las columnas de estado ante SUNAT y `por_dar_de_baja` (de `false` a `true`, sin vuelta atrás). Ninguno se borra.
+- **Corregir el medio de pago:** `venta_pago` no se edita. El pago corregido se marca con `reemplazado_en` (una vez) y el nuevo apunta a él (`reemplaza_a_id`) con su `aprobacion_id`. Los pagos vigentes de una venta son los que no tienen `reemplazado_en`.
+- **`venta_pago`:** un `CHECK` amarra los datos al medio (efectivo: recibido y vuelto exactos; nota de crédito: `comprobante_id`; los demás: número de operación). Un trigger exige que la nota sea un `07` vigente y que el pago sea igual a su total.
+- **`devolucion_linea`:** un trigger bloquea la línea de venta y rechaza devolver más de lo vendido menos lo ya devuelto, una línea de otra venta o un costo distinto del de la venta.
+- **`devolucion`:** `turno_caja_id` y `reembolso_numero_operacion` para el reembolso por falla (egreso del arqueo). O se reembolsa el total o queda saldo con vencimiento, nunca las dos cosas. Número `DV-000001`.
+- **`aprobacion`:** `total_linea` además de `precio_unitario` (la regla de core compara el total de la línea). `aprobado_por` es quien respondió, también si rechazó; nunca es quien pidió (`CHECK`).
+- **`movimiento_kardex`:** la anulación de una venta reingresa con origen `venta_linea_id` y tipo `ingreso_devolucion` (no hay línea de devolución).
+- **`turno_caja` y `arqueo`:** `CHECK` de cierre completo (quién, cuándo y fondo que queda) y de observación obligatoria si la diferencia no es cero.
+- **`cliente`:** VARIOS es tipo `0` con número `00000000`. `politica_descuento` solo admite `vendedora` y `encargada`.
+- **`comprobante`:** una factura solo va a un cliente con RUC (`CHECK`). Uno por venta y uno por devolución.
+- **`precio` (0014):** antes del `CHECK` de múltiplo de S/ 0.10, la migración cuenta los precios que no lo cumplen (vigentes o cerrados) y se detiene si hay alguno.
+
 ## 10. Comprobantes electrónicos y guías
 
 ### `comprobante` (inmutable una vez emitido)
