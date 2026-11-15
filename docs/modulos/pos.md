@@ -258,6 +258,16 @@ Respondidas: 1 a 12 (revisión). Sigue abierta:
 - **B1:** migraciones (cliente, política de descuento, equipo, turno, movimientos, arqueo, venta, pagos, aprobación, devolución, comprobante) y seed. **B2:** servicios de turno, venta (con kardex y correlativo) y aprobaciones, con integración. **B3:** anulación y devolución con nota de crédito.
 - **C1:** vincular equipo, abrir turno, movimientos y selector de tienda activa. **C2:** pantalla de venta y cobro con ticket. **C3:** ventas del turno, anulación y devolución. **C4:** cierre con arqueo y consulta de turnos.
 
+### Agregado al implementar la B2 (2026-11-15)
+- **Servicios:** `caja/servicio-equipos.ts` (vincular, desvincular, caja del token), `caja/servicio-turnos.ts` (abrir, movimientos, estado de la caja), `acceso/servicio-pin.ts`, `ventas/servicio-aprobaciones.ts` y `ventas/servicio-venta.ts`. El cierre con arqueo queda para la C4 y el pago con nota de crédito, para la B3.
+- **El intento de PIN se guarda en su propia transacción**, antes de crear la aprobación: si fuera dentro de la venta, un PIN errado desharía también el fallo y el bloqueo no llegaría nunca. Antes del PIN se revisa que esa persona pueda aprobar, para no gastar sus intentos.
+- **Toda aprobación es una fila de `aprobacion`** con la línea tal como se pidió. La caja manda sus ids con cada línea al cobrar; la venta las usa solo si la línea, recalculada en el servidor, sigue igual, si las pidió quien cobra en esa caja y si no se usaron en otra venta (entonces les pone su `venta_id`). Una línea que necesita descuento y bajo costo lleva dos filas.
+- **La solicitud remota es solo para lo que aprueba el admin** (bajo costo y descuento sobre el 15 % o sin otra encargada). El vencimiento se calcula al leer (no hay trabajo programado); cancelar la venta deja las pendientes en `vencida`.
+- **Un solo pago en efectivo por venta:** si se registran dos montos en efectivo, se suman en una fila con lo recibido, el vuelto y lo que queda en la caja.
+- **`comprobante_linea.precio_unitario`** es el precio por unidad antes del descuento (el de la línea de venta); el descuento es `precio × cantidad − total`. El paso 8 lo declara así a SUNAT.
+- **Candados de la venta, siempre en este orden:** turno (compartido: el cierre esperará a las ventas en curso) → existencias (ADR 0010) → serie → aprobaciones.
+- **Un SKU no se repite en dos líneas** (`LINEA_REPETIDA`): la caja lo suma en una sola, así la escala se aplica.
+
 ## 17. Revisión
 Primera ronda (2026-11-15), respuestas de Andrés:
 1. **Quién atendió y quién cobra:** hoy la que atiende también cobra, pero a veces una persona atiende y otra cobra, y a futuro serán dos. **Se deja listo desde ya:** la venta guarda las dos (sección 4).

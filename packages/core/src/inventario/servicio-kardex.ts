@@ -73,7 +73,11 @@ export async function bloquearExistencias(
 
 /** De qué documento sale el movimiento: exactamente uno. */
 export type OrigenMovimiento =
-  { ajusteLineaId: string } | { transferenciaLineaId: string } | { recepcionLineaId: string };
+  | { ajusteLineaId: string }
+  | { transferenciaLineaId: string }
+  | { recepcionLineaId: string }
+  | { ventaLineaId: string }
+  | { devolucionLineaId: string };
 
 export interface MovimientoARegistrar extends ParAlmacenSku {
   pedido: MovimientoPedido;
@@ -132,6 +136,9 @@ export async function registrarMovimientos(
         transferenciaLineaId:
           origen && "transferenciaLineaId" in origen ? origen.transferenciaLineaId : null,
         recepcionLineaId: origen && "recepcionLineaId" in origen ? origen.recepcionLineaId : null,
+        ventaLineaId: origen && "ventaLineaId" in origen ? origen.ventaLineaId : null,
+        devolucionLineaId:
+          origen && "devolucionLineaId" in origen ? origen.devolucionLineaId : null,
         createdBy: entrada.actorId,
       };
     }),

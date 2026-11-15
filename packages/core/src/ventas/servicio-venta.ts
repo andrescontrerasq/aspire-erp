@@ -1,0 +1,424 @@
+// Registrar una venta (docs/modulos/pos.md, secciones 5 y 6). Todo en una transacción: si algo
+// falla, no queda nada (ni venta, ni número de comprobante usado, ni stock movido).
+// Orden de los candados, igual en todas las ventas: turno (compartido) → existencias (en el
+// orden de ADR 0010) → serie → aprobaciones.
+import { obtenerDb } from "@aspire/db";
+import {
+  aprobacion,
+  comprobante,
+  comprobanteLinea,
+  serie,
+  venta,
+  ventaLinea,
+  ventaPago,
+} from "@aspire/db/schema";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { autorizar, type Actor } from "../acceso/permisos";
+import { obtenerActor } from "../acceso/servicio";
+import { diaEnLima } from "../acceso/vigencia";
+import { registrarAuditoria } from "../auditoria";
+import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
+import { exigirTurnoParaVender } from "../caja/servicio-turnos";
+import { aTexto, comparar, monto, multiplicar, restar, sumar } from "../dinero";
+import { ErrorDeNegocio } from "../errores";
+import { ErrorDeSkus, StockInsuficiente, type Faltante } from "../inventario/errores";
+import { bloquearExistencias, clave, registrarMovimientos } from "../inventario/servicio-kardex";
+import { vendedoraQueAtendio } from "./atendio";
+import { validarClienteComprobante } from "./comprobante";
+import { totalesVenta } from "./montos";
+import { validarPagos } from "./pagos";
+import { buscarAprobacion, leerAprobacionesUsables } from "./servicio-aprobaciones";
+import {
+  esquemaDescuento,
+  esquemaMontoVenta,
+  esquemaMotivoDescuento,
+  hayOtraEncargada,
+  leerClienteParaVenta,
+  leerPoliticaDescuento,
+  leerPreciosVigentes,
+  leerSkusParaVenta,
+  LIMITE_LINEAS_VENTA,
+  prepararLineas,
+  requisitosDeLinea,
+} from "./servicio-lineas";
+
+const esquemaLinea = z
+  .object({
+    skuId: z.uuid(),
+    cantidad: z.number().int().positive().max(9999),
+    descuento: esquemaDescuento.nullish(),
+    /** Las aprobaciones (PIN o remotas) que la caja obtuvo para esta línea. */
+    aprobacionIds: z.array(z.uuid()).max(4).default([]),
+  })
+  .extend(esquemaMotivoDescuento.shape);
+
+// El pago con saldo de nota de crédito llega con la devolución (entrega B3).
+const esquemaPago = z.object({
+  medio: z.enum(["efectivo", "yape", "plin", "tarjeta", "transferencia"]),
+  monto: esquemaMontoVenta,
+  numeroOperacion: z.string().trim().max(40).nullish(),
+});
+
+export const esquemaVenta = z.object({
+  /** `null` = VARIOS. */
+  clienteId: z.uuid().nullable(),
+  tipoComprobante: z.enum(["01", "03"]),
+  /** Quién atendió; `null` = quien cobra. */
+  vendedoraId: z.uuid().nullable(),
+  lineas: z.array(esquemaLinea).min(1, "Agrega al menos un producto.").max(LIMITE_LINEAS_VENTA),
+  descuentoTotal: z
+    .object({ total: esquemaMontoVenta })
+    .extend(esquemaMotivoDescuento.shape)
+    .nullish(),
+  pagos: z.array(esquemaPago).min(1, "Agrega al menos un medio de pago.").max(10),
+});
+export type DatosVenta = z.input<typeof esquemaVenta>;
+
+export interface VentaRegistrada {
+  ventaId: string;
+  comprobanteId: string;
+  tipoComprobante: "01" | "03";
+  serie: string;
+  correlativo: number;
+  total: string;
+  vuelto: string;
+}
+
+/**
+ * Registra la venta de la caja del equipo, cobrada por `actor`. Recalcula precios y montos,
+ * revisa stock, topes, bajo costo, cliente y pagos, toma el correlativo y guarda venta, líneas
+ * (con el costo del momento), pagos, comprobante `pendiente` y una `salida_venta` por línea.
+ */
+export async function registrarVenta(
+  actor: Actor,
+  tokenEquipo: string | null | undefined,
+  datos: DatosVenta,
+  ip: string | null,
+): Promise<VentaRegistrada> {
+  const entrada = esquemaVenta.parse(datos);
+  const ahora = new Date();
+
+  return obtenerDb().transaction(async (tx) => {
+    const equipo = await exigirCajaDelEquipo(tx, tokenEquipo);
+    const { localId, cajaId, almacenId } = equipo;
+    autorizar(actor, "ventas.vender", { localId, ahora });
+    const turno = await exigirTurnoParaVender(tx, cajaId, ahora);
+
+    // Quién atendió.
+    let elegida: Actor | null = null;
+    if (entrada.vendedoraId !== null && entrada.vendedoraId !== actor.id) {
+      elegida = await obtenerActor(entrada.vendedoraId);
+      if (!elegida) {
+        throw new ErrorDeNegocio("VENDEDORA_INVALIDA", "Quien atendió no existe.");
+      }
+    }
+    const vendedoraId = vendedoraQueAtendio({ cobra: actor, elegida, localId, ahora });
+
+    // Cliente, precios y montos (siempre recalculados en el servidor).
+    const cliente = await leerClienteParaVenta(tx, entrada.clienteId);
+    const skuIds = entrada.lineas.map((l) => l.skuId);
+    const skus = await leerSkusParaVenta(tx, skuIds);
+    const precios = await leerPreciosVigentes(tx, skuIds, cliente.listaPrecioId);
+    const lineas = prepararLineas({
+      pedidas: entrada.lineas.map((l) => ({
+        skuId: l.skuId,
+        cantidad: l.cantidad,
+        descuento: l.descuento ?? null,
+        motivo: l.motivo ?? null,
+        motivoTexto: l.motivoTexto ?? null,
+      })),
+      skus,
+      precios,
+      listaClienteId: cliente.listaPrecioId,
+      descuentoTotal: entrada.descuentoTotal
+        ? {
+            total: entrada.descuentoTotal.total,
+            motivo: entrada.descuentoTotal.motivo ?? null,
+            motivoTexto: entrada.descuentoTotal.motivoTexto ?? null,
+          }
+        : null,
+      fecha: ahora,
+    });
+    const totales = totalesVenta(lineas);
+    validarClienteComprobante({
+      tipo: entrada.tipoComprobante,
+      total: totales.total,
+      cliente: cliente.datos,
+    });
+    const cobro = validarPagos(
+      totales.total,
+      entrada.pagos.map((p) => ({
+        medio: p.medio,
+        monto: p.monto,
+        numeroOperacion: p.numeroOperacion ?? null,
+      })),
+    );
+
+    // Stock y costo del momento.
+    const existencias = await bloquearExistencias(
+      tx,
+      lineas.map((l) => ({ almacenId, skuId: l.skuId })),
+    );
+    const faltantes: Faltante[] = [];
+    const costos = lineas.map((l) => {
+      const e = existencias.get(clave(almacenId, l.skuId));
+      const disponible = e?.cantidad ?? 0;
+      if (!e || disponible < l.cantidad || e.costoPromedio === null) {
+        faltantes.push({ skuId: l.skuId, disponible, solicitado: l.cantidad });
+        return "0";
+      }
+      return e.costoPromedio;
+    });
+    if (faltantes.length > 0) throw new StockInsuficiente(almacenId, faltantes);
+
+    // Topes y bajo costo: cada excepción necesita su aprobación, para la línea tal como está.
+    const politica = await leerPoliticaDescuento(tx);
+    const otraEncargada = await hayOtraEncargada(tx, localId, actor.id, ahora);
+    const usables = await leerAprobacionesUsables(tx, {
+      ids: [...new Set(entrada.lineas.flatMap((l) => l.aprobacionIds))],
+      cajaId,
+      solicitanteId: actor.id,
+    });
+    const usadas = new Set<string>();
+    const autorizaciones = lineas.map((l, i) => {
+      const requisitos = requisitosDeLinea(l, {
+        politica,
+        hayOtraEncargada: otraEncargada,
+        costoPromedio: costos[i] ?? null,
+      });
+      const datosLinea = {
+        skuId: l.skuId,
+        cantidad: l.cantidad,
+        total: l.total,
+        clienteId: cliente.idAprobacion,
+      };
+      const disponibles = usables.filter((a) => !usadas.has(a.id));
+      let descuentoPor: string | null = null;
+      let bajoCostoPor: string | null = null;
+      if (requisitos.descuento !== "ninguna") {
+        const a = buscarAprobacion(
+          disponibles,
+          "descuento_sobre_tope",
+          datosLinea,
+          requisitos.descuento === "admin",
+          ahora,
+        );
+        if (!a) {
+          throw new ErrorDeSkus(
+            "REQUIERE_APROBACION_DESCUENTO",
+            requisitos.descuento === "admin"
+              ? "El descuento requiere aprobación del admin."
+              : "El descuento requiere aprobación de una encargada.",
+            [l.skuId],
+          );
+        }
+        usadas.add(a.id);
+        descuentoPor = a.aprobadoPor;
+      }
+      if (requisitos.bajoCosto) {
+        const a = buscarAprobacion(disponibles, "venta_bajo_costo", datosLinea, true, ahora);
+        if (!a) {
+          throw new ErrorDeSkus("REQUIERE_APROBACION_BAJO_COSTO", "Requiere aprobación de admin.", [
+            l.skuId,
+          ]);
+        }
+        usadas.add(a.id);
+        bajoCostoPor = a.aprobadoPor;
+      }
+      return { descuentoPor, bajoCostoPor };
+    });
+
+    // Correlativo de la serie de la caja.
+    const [serieCaja] = await tx
+      .select({ id: serie.id, serie: serie.serie })
+      .from(serie)
+      .where(
+        and(
+          eq(serie.cajaId, cajaId),
+          eq(serie.tipoDocumento, entrada.tipoComprobante),
+          eq(serie.activo, true),
+        ),
+      )
+      .orderBy(asc(serie.serie))
+      .limit(1)
+      .for("update");
+    if (!serieCaja) {
+      throw new ErrorDeNegocio(
+        "SIN_SERIE",
+        entrada.tipoComprobante === "01"
+          ? "Esta caja no tiene serie de facturas."
+          : "Esta caja no tiene serie de boletas.",
+      );
+    }
+    const [numero] = await tx
+      .update(serie)
+      .set({ ultimoCorrelativo: sql`${serie.ultimoCorrelativo} + 1`, updatedAt: ahora })
+      .where(eq(serie.id, serieCaja.id))
+      .returning({ correlativo: serie.ultimoCorrelativo });
+    if (!numero) throw new Error("No se pudo tomar el correlativo.");
+
+    // Venta, líneas, pagos, comprobante y kardex.
+    const ventaId = randomUUID();
+    await tx.insert(venta).values({
+      id: ventaId,
+      localId,
+      cajaId,
+      turnoCajaId: turno.id,
+      almacenId,
+      clienteId: cliente.id,
+      vendedoraId,
+      tipoComprobante: entrada.tipoComprobante,
+      fecha: ahora,
+      descuentoTotal: totales.descuento,
+      baseImponible: totales.baseImponible,
+      igv: totales.igv,
+      total: totales.total,
+      createdBy: actor.id,
+    });
+
+    const lineaIds = lineas.map(() => randomUUID());
+    await tx.insert(ventaLinea).values(
+      lineas.map((l, i) => {
+        const costoUnitario = costos[i] ?? "0";
+        return {
+          id: lineaIds[i],
+          ventaId,
+          skuId: l.skuId,
+          cantidad: l.cantidad,
+          precioLista: l.precioLista,
+          origenPrecio: l.origenPrecio,
+          precioUnitario: l.precioUnitario,
+          descuento: l.descuento,
+          descuentoMotivo: l.motivo,
+          descuentoMotivoTexto: l.motivoTexto,
+          descuentoAutorizadoPor: autorizaciones[i]?.descuentoPor ?? null,
+          afectacionIgv: l.afectacionIgv,
+          valorUnitario: l.valorUnitario,
+          baseImponible: l.baseImponible,
+          igv: l.igv,
+          total: l.total,
+          costoUnitario,
+          costoTotal: aTexto(multiplicar(monto(costoUnitario), monto(String(l.cantidad)))),
+          bajoCostoAutorizadoPor: autorizaciones[i]?.bajoCostoPor ?? null,
+          createdAt: ahora,
+        };
+      }),
+    );
+
+    // Todo el efectivo va en un solo pago: lo recibido, el vuelto y lo que queda en la caja.
+    const recibidoEfectivo = sumar(
+      monto("0"),
+      ...entrada.pagos.filter((p) => p.medio === "efectivo").map((p) => monto(p.monto)),
+    );
+    const otrosPagos = cobro.pagos.filter((p) => p.medio !== "efectivo");
+    const netoEfectivo = restar(recibidoEfectivo, monto(cobro.vuelto));
+    const filasPago: (typeof ventaPago.$inferInsert)[] = otrosPagos.map((p) => ({
+      ventaId,
+      medioPago: p.medio,
+      monto: p.monto,
+      numeroOperacion: p.numeroOperacion,
+      createdAt: ahora,
+      createdBy: actor.id,
+    }));
+    if (comparar(netoEfectivo, monto("0")) > 0) {
+      filasPago.push({
+        ventaId,
+        medioPago: "efectivo",
+        monto: aTexto(netoEfectivo),
+        numeroOperacion: null,
+        montoRecibido: aTexto(recibidoEfectivo),
+        vuelto: cobro.vuelto,
+        createdAt: ahora,
+        createdBy: actor.id,
+      });
+    }
+    await tx.insert(ventaPago).values(filasPago);
+
+    const comprobanteId = randomUUID();
+    await tx.insert(comprobante).values({
+      id: comprobanteId,
+      tipoDocumento: entrada.tipoComprobante,
+      serieId: serieCaja.id,
+      serie: serieCaja.serie,
+      correlativo: numero.correlativo,
+      fechaEmision: diaEnLima(ahora),
+      ventaId,
+      clienteTipoDocumento: cliente.datos.tipoDocumento,
+      clienteNumeroDocumento: cliente.datos.numeroDocumento,
+      clienteNombre: cliente.datos.nombre,
+      clienteDireccion: cliente.datos.direccion,
+      baseImponible: totales.baseImponible,
+      igv: totales.igv,
+      total: totales.total,
+      createdBy: actor.id,
+    });
+    await tx.insert(comprobanteLinea).values(
+      lineas.map((l) => ({
+        comprobanteId,
+        skuId: l.skuId,
+        descripcion: l.descripcion,
+        unidadMedida: l.unidadMedida,
+        cantidad: l.cantidad,
+        valorUnitario: l.valorUnitario,
+        precioUnitario: l.precioUnitario,
+        afectacionIgv: l.afectacionIgv,
+        baseImponible: l.baseImponible,
+        igv: l.igv,
+        total: l.total,
+        createdAt: ahora,
+      })),
+    );
+
+    await registrarMovimientos(tx, {
+      actorId: actor.id,
+      existencias,
+      fecha: ahora,
+      movimientos: lineas.map((l, i) => ({
+        almacenId,
+        skuId: l.skuId,
+        pedido: { tipo: "salida_venta", cantidad: l.cantidad },
+        origen: { ventaLineaId: lineaIds[i] ?? "" },
+      })),
+    });
+
+    if (usadas.size > 0) {
+      await tx
+        .update(aprobacion)
+        .set({ ventaId, updatedAt: ahora })
+        .where(inArray(aprobacion.id, [...usadas]));
+    }
+
+    const conDescuento = lineas.filter((l) => comparar(monto(l.descuento), monto("0")) > 0);
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: "crear",
+      entidad: "venta",
+      entidadId: ventaId,
+      despues: {
+        comprobante: `${serieCaja.serie}-${String(numero.correlativo)}`,
+        total: totales.total,
+        descuento: totales.descuento,
+        vendedoraId,
+        descuentos: conDescuento.map((l) => ({
+          skuId: l.skuId,
+          descuento: l.descuento,
+          motivo: l.motivo,
+        })),
+        aprobaciones: [...usadas],
+      },
+      ip,
+    });
+
+    return {
+      ventaId,
+      comprobanteId,
+      tipoComprobante: entrada.tipoComprobante,
+      serie: serieCaja.serie,
+      correlativo: numero.correlativo,
+      total: totales.total,
+      vuelto: cobro.vuelto,
+    };
+  });
+}
