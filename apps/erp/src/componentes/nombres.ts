@@ -1,6 +1,7 @@
 import type {
   EstadoAjuste,
   EstadoOrden,
+  EstadoRecepcion,
   EstadoToma,
   EstadoTransferencia,
   MotivoAjuste,
@@ -105,6 +106,12 @@ export const NOMBRE_ESTADO_ORDEN: Record<EstadoOrden, string> = {
   recibida: "Recibida",
   cerrada: "Cerrada",
   anulada: "Anulada",
+};
+
+export const NOMBRE_ESTADO_RECEPCION: Record<EstadoRecepcion, string> = {
+  por_liberar: "Por liberar",
+  liberada: "En stock",
+  rechazada: "Rechazada",
 };
 
 export const NOMBRE_AFECTACION_IGV = {

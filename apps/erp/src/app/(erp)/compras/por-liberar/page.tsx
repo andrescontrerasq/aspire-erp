@@ -40,17 +40,16 @@ export default async function PaginaPorLiberar() {
                 data-testid={`por-liberar-${c.numero}`}
               >
                 <td className="px-4 py-3 font-medium whitespace-nowrap">
-                  {c.tipo === "orden" ? (
-                    <Link
-                      href={`/compras/ordenes/${c.id}`}
-                      className="text-aspire-indigo hover:underline"
-                    >
-                      {c.numero}
-                    </Link>
-                  ) : (
-                    // El detalle de la compra sin orden llega con las pantallas de recepciones.
-                    c.numero
-                  )}
+                  <Link
+                    href={
+                      c.tipo === "orden"
+                        ? `/compras/ordenes/${c.id}`
+                        : `/compras/recepciones/${c.id}`
+                    }
+                    className="text-aspire-indigo hover:underline"
+                  >
+                    {c.numero}
+                  </Link>
                   <span className="block text-xs font-normal text-muted-foreground">
                     {c.tipo === "orden" ? "Orden de compra" : "Compra sin orden"}
                   </span>
