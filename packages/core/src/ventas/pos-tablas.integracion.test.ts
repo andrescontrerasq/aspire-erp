@@ -1,0 +1,591 @@
+// Restricciones y triggers de las tablas del POS contra PostgreSQL (docs/modulos/pos.md,
+// sección 14; migraciones 0012 a 0014). Son redes de seguridad: los servicios (B2 y B3) validan
+// antes. Se corren con `pnpm test:integracion`.
+import { cerrarDb, obtenerDb } from "@aspire/db";
+import {
+  aprobacion,
+  caja,
+  cliente,
+  comprobante,
+  devolucion,
+  devolucionLinea,
+  listaPrecio,
+  local,
+  movimientoKardex,
+  NUMERO_DOCUMENTO_VARIOS,
+  precio,
+  serie,
+  turnoCaja,
+  venta,
+  ventaLinea,
+  ventaPago,
+} from "@aspire/db/schema";
+import { and, eq } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ActorConDatos } from "../acceso/servicio";
+import { actorDemo, almacenDeLocal, crearSkuDePrueba } from "../pruebas/integracion";
+
+let vendedora: ActorConDatos;
+let encargada: ActorConDatos;
+let localId: string;
+let almacenId: string;
+let clienteVarios: string;
+let skuId: string;
+
+beforeAll(async () => {
+  vendedora = await actorDemo("demo.vendedora");
+  encargada = await actorDemo("demo.encargada");
+  const db = obtenerDb();
+  const [tienda] = await db.select({ id: local.id }).from(local).where(eq(local.codigo, "TDA1"));
+  if (!tienda) throw new Error("Falta TDA1: corre pnpm db:seed:demo.");
+  localId = tienda.id;
+  almacenId = await almacenDeLocal("TDA1");
+  const [varios] = await db
+    .select({ id: cliente.id })
+    .from(cliente)
+    .where(
+      and(eq(cliente.tipoDocumento, "0"), eq(cliente.numeroDocumento, NUMERO_DOCUMENTO_VARIOS)),
+    );
+  if (!varios) throw new Error("Falta el cliente VARIOS: corre pnpm db:seed.");
+  clienteVarios = varios.id;
+  skuId = await crearSkuDePrueba(encargada.id);
+});
+
+afterAll(async () => {
+  await cerrarDb();
+});
+
+/**
+ * La restricción que rechazó la operación, buscando en las causas del error. Un trigger de
+ * registro protegido (código 42501) devuelve `registro_protegido`.
+ */
+async function rechazo(promesa: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await promesa;
+    return undefined;
+  } catch (error) {
+    let actual: unknown = error;
+    while (actual instanceof Error) {
+      const datos = actual as { constraint_name?: string; code?: string };
+      if (datos.constraint_name) return datos.constraint_name;
+      if (datos.code === "42501") return "registro_protegido";
+      actual = actual.cause;
+    }
+    return String(error);
+  }
+}
+
+const sufijo = () => randomBytes(3).toString("hex").toUpperCase();
+
+/** Una caja nueva en TDA1 (los datos de prueba se acumulan; así no choca con la Caja 1). */
+async function crearCaja(): Promise<string> {
+  const [fila] = await obtenerDb()
+    .insert(caja)
+    .values({ localId, nombre: `Caja prueba ${sufijo()}`, createdBy: encargada.id })
+    .returning({ id: caja.id });
+  if (!fila) throw new Error("No se creó la caja.");
+  return fila.id;
+}
+
+/** Serie nueva de la caja, con letras al azar (`serie` es única por tipo). */
+async function crearSerie(cajaId: string, tipo: "03" | "07"): Promise<string> {
+  const ALFABETO = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  for (let intento = 0; intento < 20; intento++) {
+    const letras = [...randomBytes(3)].map((b) => ALFABETO[b % ALFABETO.length]).join("");
+    const [fila] = await obtenerDb()
+      .insert(serie)
+      .values({
+        localId,
+        cajaId,
+        tipoDocumento: tipo,
+        serie: `B${letras}`,
+        createdBy: encargada.id,
+      })
+      .onConflictDoNothing()
+      .returning({ id: serie.id });
+    if (fila) return fila.id;
+  }
+  throw new Error("No se creó la serie.");
+}
+
+async function abrirTurno(cajaId: string) {
+  return obtenerDb()
+    .insert(turnoCaja)
+    .values({ cajaId, abiertoPor: encargada.id, fondoInicial: "100.00" })
+    .returning({ id: turnoCaja.id });
+}
+
+/** Una venta de 3 unidades a S/ 59.90 (S/ 179.70) con su línea, su boleta y un pago en efectivo. */
+async function crearVenta() {
+  const db = obtenerDb();
+  const cajaId = await crearCaja();
+  const [turno] = await abrirTurno(cajaId);
+  if (!turno) throw new Error("No se abrió el turno.");
+  const [v] = await db
+    .insert(venta)
+    .values({
+      localId,
+      cajaId,
+      turnoCajaId: turno.id,
+      almacenId,
+      clienteId: clienteVarios,
+      vendedoraId: vendedora.id,
+      tipoComprobante: "03",
+      baseImponible: "152.29",
+      igv: "27.41",
+      total: "179.70",
+      createdBy: vendedora.id,
+    })
+    .returning({ id: venta.id });
+  if (!v) throw new Error("No se creó la venta.");
+  const [linea] = await db
+    .insert(ventaLinea)
+    .values({
+      ventaId: v.id,
+      skuId,
+      cantidad: 3,
+      precioLista: "59.90",
+      origenPrecio: "base",
+      precioUnitario: "59.90",
+      valorUnitario: "50.762712",
+      baseImponible: "152.29",
+      igv: "27.41",
+      total: "179.70",
+      costoUnitario: "20.000000",
+      costoTotal: "60.00",
+    })
+    .returning({ id: ventaLinea.id });
+  if (!linea) throw new Error("No se creó la línea.");
+  const serieBoleta = await crearSerie(cajaId, "03");
+  const [boleta] = await db
+    .insert(comprobante)
+    .values({
+      tipoDocumento: "03",
+      serieId: serieBoleta,
+      serie: "B001",
+      correlativo: 1,
+      fechaEmision: "2026-11-15",
+      ventaId: v.id,
+      clienteTipoDocumento: "0",
+      clienteNumeroDocumento: NUMERO_DOCUMENTO_VARIOS,
+      clienteNombre: "VARIOS",
+      baseImponible: "152.29",
+      igv: "27.41",
+      total: "179.70",
+      createdBy: vendedora.id,
+    })
+    .returning({ id: comprobante.id });
+  if (!boleta) throw new Error("No se creó la boleta.");
+  const [pago] = await db
+    .insert(ventaPago)
+    .values({
+      ventaId: v.id,
+      medioPago: "efectivo",
+      monto: "179.70",
+      montoRecibido: "200.00",
+      vuelto: "20.30",
+      createdBy: vendedora.id,
+    })
+    .returning({ id: ventaPago.id });
+  if (!pago) throw new Error("No se creó el pago.");
+  return {
+    cajaId,
+    turnoId: turno.id,
+    ventaId: v.id,
+    lineaId: linea.id,
+    boletaId: boleta.id,
+    pagoId: pago.id,
+  };
+}
+
+type VentaCreada = Awaited<ReturnType<typeof crearVenta>>;
+
+/** Devolución por cambio de 1 unidad (S/ 59.90) con su nota de crédito. */
+async function crearDevolucion(v: VentaCreada) {
+  const db = obtenerDb();
+  const [dev] = await db
+    .insert(devolucion)
+    .values({
+      ventaId: v.ventaId,
+      almacenId,
+      motivo: "cambio",
+      tipo: "parcial",
+      condicionesConfirmadas: true,
+      saldoVenceEn: new Date(Date.now() + 15 * 24 * 3_600_000),
+      baseImponible: "50.76",
+      igv: "9.14",
+      total: "59.90",
+      createdBy: encargada.id,
+    })
+    .returning({ id: devolucion.id });
+  if (!dev) throw new Error("No se creó la devolución.");
+  const [linea] = await db
+    .insert(devolucionLinea)
+    .values({
+      devolucionId: dev.id,
+      ventaLineaId: v.lineaId,
+      cantidad: 1,
+      costoUnitario: "20.000000",
+      baseImponible: "50.76",
+      igv: "9.14",
+      total: "59.90",
+    })
+    .returning({ id: devolucionLinea.id });
+  if (!linea) throw new Error("No se creó la línea devuelta.");
+  const serieNota = await crearSerie(v.cajaId, "07");
+  const [nota] = await db
+    .insert(comprobante)
+    .values({
+      tipoDocumento: "07",
+      serieId: serieNota,
+      serie: "B001",
+      correlativo: 1,
+      fechaEmision: "2026-11-15",
+      devolucionId: dev.id,
+      comprobanteReferenciaId: v.boletaId,
+      motivoNota: "07",
+      clienteTipoDocumento: "0",
+      clienteNumeroDocumento: NUMERO_DOCUMENTO_VARIOS,
+      clienteNombre: "VARIOS",
+      baseImponible: "50.76",
+      igv: "9.14",
+      total: "59.90",
+      createdBy: encargada.id,
+    })
+    .returning({ id: comprobante.id });
+  if (!nota) throw new Error("No se creó la nota de crédito.");
+  return { devolucionId: dev.id, devolucionLineaId: linea.id, notaId: nota.id };
+}
+
+describe("turno de caja", () => {
+  it("una caja no tiene dos turnos abiertos; cerrado el primero, se abre otro", async () => {
+    const cajaId = await crearCaja();
+    const [primero] = await abrirTurno(cajaId);
+    expect(await rechazo(abrirTurno(cajaId))).toBe("turno_un_abierto_por_caja");
+
+    await obtenerDb()
+      .update(turnoCaja)
+      .set({
+        estado: "cerrado",
+        cerradoPor: encargada.id,
+        cerradoEn: new Date(),
+        fondoQueda: "100.00",
+      })
+      .where(eq(turnoCaja.id, primero!.id));
+    expect(await rechazo(abrirTurno(cajaId))).toBeUndefined();
+  });
+
+  it("cerrar exige quién, cuándo y el fondo que queda", async () => {
+    const cajaId = await crearCaja();
+    const [turno] = await abrirTurno(cajaId);
+    const cerrarIncompleto = obtenerDb()
+      .update(turnoCaja)
+      .set({ estado: "cerrado", cerradoPor: encargada.id, cerradoEn: new Date() })
+      .where(eq(turnoCaja.id, turno!.id));
+    expect(await rechazo(cerrarIncompleto)).toBe("turno_cierre_completo");
+  });
+});
+
+describe("venta", () => {
+  it("la línea de venta no se edita ni se borra", async () => {
+    const v = await crearVenta();
+    const db = obtenerDb();
+    expect(
+      await rechazo(db.update(ventaLinea).set({ cantidad: 1 }).where(eq(ventaLinea.id, v.lineaId))),
+    ).toBe("registro_protegido");
+    expect(await rechazo(db.delete(ventaLinea).where(eq(ventaLinea.id, v.lineaId)))).toBe(
+      "registro_protegido",
+    );
+  });
+
+  it("la venta solo se anula, una vez y con quién, cuándo y motivo", async () => {
+    const v = await crearVenta();
+    const db = obtenerDb();
+    expect(
+      await rechazo(db.update(venta).set({ total: "1.00" }).where(eq(venta.id, v.ventaId))),
+    ).toBe("registro_protegido");
+    expect(
+      await rechazo(db.update(venta).set({ estado: "anulada" }).where(eq(venta.id, v.ventaId))),
+    ).toBe("venta_anulacion_completa");
+
+    const anular = (motivo: string) =>
+      db
+        .update(venta)
+        .set({
+          estado: "anulada",
+          anuladaPor: encargada.id,
+          anuladaEn: new Date(),
+          motivoAnulacion: motivo,
+        })
+        .where(eq(venta.id, v.ventaId));
+    expect(await rechazo(anular("Se cobró otro producto"))).toBeUndefined();
+    expect(await rechazo(anular("Otra vez"))).toBe("registro_protegido");
+    expect(await rechazo(db.delete(venta).where(eq(venta.id, v.ventaId)))).toBe(
+      "registro_protegido",
+    );
+  });
+
+  it("un descuento lleva motivo, y el motivo «otro» lleva texto", async () => {
+    const v = await crearVenta();
+    const linea = (extra: Partial<typeof ventaLinea.$inferInsert>) =>
+      obtenerDb()
+        .insert(ventaLinea)
+        .values({
+          ventaId: v.ventaId,
+          skuId,
+          cantidad: 1,
+          precioLista: "59.90",
+          origenPrecio: "base",
+          precioUnitario: "59.90",
+          valorUnitario: "48.305085",
+          baseImponible: "48.31",
+          igv: "8.69",
+          total: "57.00",
+          descuento: "2.90",
+          costoUnitario: "20.000000",
+          costoTotal: "20.00",
+          ...extra,
+        });
+    expect(await rechazo(linea({}))).toBe("venta_linea_descuento_con_motivo");
+    expect(await rechazo(linea({ descuentoMotivo: "otro" }))).toBe(
+      "venta_linea_motivo_otro_con_texto",
+    );
+    expect(await rechazo(linea({ descuentoMotivo: "cliente_frecuente" }))).toBeUndefined();
+  });
+});
+
+describe("pagos", () => {
+  it("tarjeta sin número de operación y efectivo con vuelto mal calculado se rechazan", async () => {
+    const v = await crearVenta();
+    const db = obtenerDb();
+    const tarjeta = db.insert(ventaPago).values({
+      ventaId: v.ventaId,
+      medioPago: "tarjeta",
+      monto: "10.00",
+      createdBy: vendedora.id,
+    });
+    expect(await rechazo(tarjeta)).toBe("venta_pago_datos_segun_medio");
+    const efectivo = db.insert(ventaPago).values({
+      ventaId: v.ventaId,
+      medioPago: "efectivo",
+      monto: "10.00",
+      montoRecibido: "20.00",
+      vuelto: "5.00",
+      createdBy: vendedora.id,
+    });
+    expect(await rechazo(efectivo)).toBe("venta_pago_datos_segun_medio");
+  });
+
+  it("un pago no se edita: solo se marca reemplazado, una vez", async () => {
+    const v = await crearVenta();
+    const db = obtenerDb();
+    expect(
+      await rechazo(db.update(ventaPago).set({ monto: "1.00" }).where(eq(ventaPago.id, v.pagoId))),
+    ).toBe("registro_protegido");
+    const marcar = () =>
+      db.update(ventaPago).set({ reemplazadoEn: new Date() }).where(eq(ventaPago.id, v.pagoId));
+    expect(await rechazo(marcar())).toBeUndefined();
+    expect(await rechazo(marcar())).toBe("registro_protegido");
+    expect(await rechazo(db.delete(ventaPago).where(eq(ventaPago.id, v.pagoId)))).toBe(
+      "registro_protegido",
+    );
+  });
+
+  it("la nota de crédito se usa entera y una sola vez", async () => {
+    const original = await crearVenta();
+    const { notaId } = await crearDevolucion(original);
+    const nueva = await crearVenta();
+    const pagarConNota = (monto: string) =>
+      obtenerDb().insert(ventaPago).values({
+        ventaId: nueva.ventaId,
+        medioPago: "nota_credito",
+        monto,
+        comprobanteId: notaId,
+        createdBy: vendedora.id,
+      });
+    expect(await rechazo(pagarConNota("50.00"))).toBe("venta_pago_nota_entera");
+    expect(await rechazo(pagarConNota("59.90"))).toBeUndefined();
+    expect(await rechazo(pagarConNota("59.90"))).toBe("venta_pago_nota_una_vez");
+  });
+
+  it("una boleta no sirve como nota de crédito", async () => {
+    const v = await crearVenta();
+    const pago = obtenerDb().insert(ventaPago).values({
+      ventaId: v.ventaId,
+      medioPago: "nota_credito",
+      monto: "179.70",
+      comprobanteId: v.boletaId,
+      createdBy: vendedora.id,
+    });
+    expect(await rechazo(pago)).toBe("venta_pago_nota_vigente");
+  });
+});
+
+describe("devolución", () => {
+  it("no se devuelve más de lo vendido menos lo ya devuelto, y al costo de la venta", async () => {
+    const v = await crearVenta();
+    const { devolucionId } = await crearDevolucion(v);
+    const db = obtenerDb();
+    const otra = (cantidad: number, costoUnitario = "20.000000") =>
+      db.insert(devolucionLinea).values({
+        devolucionId,
+        ventaLineaId: v.lineaId,
+        cantidad,
+        costoUnitario,
+        baseImponible: "50.76",
+        igv: "9.14",
+        total: "59.90",
+      });
+    // La misma devolución no repite la línea.
+    expect(await rechazo(otra(1))).toBe("devolucion_linea_una_por_linea");
+
+    const [segunda] = await db
+      .insert(devolucion)
+      .values({
+        ventaId: v.ventaId,
+        almacenId,
+        motivo: "cambio",
+        tipo: "parcial",
+        condicionesConfirmadas: true,
+        saldoVenceEn: new Date(),
+        baseImponible: "101.53",
+        igv: "18.27",
+        total: "119.80",
+        createdBy: encargada.id,
+      })
+      .returning({ id: devolucion.id });
+    const enSegunda = (cantidad: number, costoUnitario = "20.000000") =>
+      db.insert(devolucionLinea).values({
+        devolucionId: segunda!.id,
+        ventaLineaId: v.lineaId,
+        cantidad,
+        costoUnitario,
+        baseImponible: "101.53",
+        igv: "18.27",
+        total: "119.80",
+      });
+    expect(await rechazo(enSegunda(3))).toBe("devolucion_linea_no_mas_de_lo_vendido");
+    expect(await rechazo(enSegunda(2, "25.000000"))).toBe("devolucion_linea_costo_de_la_venta");
+    expect(await rechazo(enSegunda(2))).toBeUndefined();
+  });
+
+  it("sin condiciones confirmadas solo por falla, y solo la falla se reembolsa", async () => {
+    const v = await crearVenta();
+    const base = {
+      ventaId: v.ventaId,
+      almacenId,
+      tipo: "parcial" as const,
+      baseImponible: "50.76",
+      igv: "9.14",
+      total: "59.90",
+      createdBy: encargada.id,
+    };
+    const db = obtenerDb();
+    expect(
+      await rechazo(
+        db.insert(devolucion).values({ ...base, motivo: "cambio", saldoVenceEn: new Date() }),
+      ),
+    ).toBe("devolucion_condiciones");
+    expect(
+      await rechazo(
+        db.insert(devolucion).values({
+          ...base,
+          motivo: "cambio",
+          condicionesConfirmadas: true,
+          reembolsoMedioPago: "efectivo",
+          reembolsoMonto: "59.90",
+          turnoCajaId: v.turnoId,
+        }),
+      ),
+    ).toBe("devolucion_reembolso_solo_falla");
+    expect(
+      await rechazo(
+        db.insert(devolucion).values({
+          ...base,
+          motivo: "falla",
+          reembolsoMedioPago: "efectivo",
+          reembolsoMonto: "59.90",
+          turnoCajaId: v.turnoId,
+        }),
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("comprobante", () => {
+  it("solo cambia su estado ante SUNAT; la marca de baja no se retira", async () => {
+    const v = await crearVenta();
+    const db = obtenerDb();
+    const donde = eq(comprobante.id, v.boletaId);
+    expect(await rechazo(db.update(comprobante).set({ total: "1.00" }).where(donde))).toBe(
+      "registro_protegido",
+    );
+    expect(
+      await rechazo(
+        db.update(comprobante).set({ estadoSunat: "enviado", porDarDeBaja: true }).where(donde),
+      ),
+    ).toBeUndefined();
+    expect(await rechazo(db.update(comprobante).set({ porDarDeBaja: false }).where(donde))).toBe(
+      "registro_protegido",
+    );
+    expect(await rechazo(db.delete(comprobante).where(donde))).toBe("registro_protegido");
+  });
+});
+
+describe("aprobación", () => {
+  it("nadie se aprueba a sí mismo", async () => {
+    const pedida = obtenerDb().insert(aprobacion).values({
+      tipo: "descuento_sobre_tope",
+      estado: "aprobada",
+      canal: "pin",
+      solicitadoPor: encargada.id,
+      aprobadoPor: encargada.id,
+      respondidaEn: new Date(),
+      skuId,
+      cantidad: 1,
+      precioUnitario: "59.90",
+      totalLinea: "50.00",
+    });
+    expect(await rechazo(pedida)).toBe("aprobacion_no_propia");
+  });
+});
+
+describe("kardex y precios", () => {
+  it("un movimiento de kardex tiene un solo origen", async () => {
+    const v = await crearVenta();
+    const { devolucionLineaId } = await crearDevolucion(v);
+    const movimiento = obtenerDb().insert(movimientoKardex).values({
+      almacenId,
+      skuId,
+      tipo: "ingreso_devolucion",
+      cantidad: 1,
+      costoUnitario: "20.000000",
+      costoTotal: "20.00",
+      saldoCantidad: 1,
+      saldoCostoPromedio: "20.000000",
+      ventaLineaId: v.lineaId,
+      devolucionLineaId,
+      createdBy: encargada.id,
+    });
+    expect(await rechazo(movimiento)).toBe("kardex_un_solo_origen");
+  });
+
+  it("un precio que no es múltiplo de S/ 0.10 se rechaza", async () => {
+    const db = obtenerDb();
+    const [base] = await db
+      .select({ id: listaPrecio.id })
+      .from(listaPrecio)
+      .where(eq(listaPrecio.tipo, "base"));
+    const nuevo = (valor: string) =>
+      db.insert(precio).values({
+        listaPrecioId: base!.id,
+        skuId,
+        cantidadMinima: 99,
+        precio: valor,
+        createdBy: encargada.id,
+      });
+    expect(await rechazo(nuevo("59.95"))).toBe("precio_multiplo_010");
+    expect(await rechazo(nuevo("59.90"))).toBeUndefined();
+  });
+});

@@ -56,6 +56,15 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   orden_compra: "Orden de compra",
   recepcion: "Recepción de compra",
   factura_proveedor: "Factura de proveedor",
+  cliente: "Cliente",
+  politica_descuento: "Topes de descuento",
+  equipo_caja: "Equipo de caja",
+  turno_caja: "Turno de caja",
+  movimiento_caja: "Movimiento de caja",
+  arqueo: "Arqueo",
+  venta: "Venta",
+  aprobacion: "Aprobación",
+  devolucion: "Devolución",
 };
 
 function primero(valor: string | string[] | undefined): string | null {
