@@ -109,7 +109,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 5. Si algo falla, no queda nada: ni venta, ni número de comprobante usado, ni stock movido.
 
 ## 6. Cobro
-- Medios: `efectivo`, `yape`, `plin`, `tarjeta`, `transferencia` y `nota_credito` (saldo de una devolución, sección 9: se escanea o busca la nota y el POS muestra su saldo y vencimiento). Se puede pagar con varios (por ejemplo S/ 50 en efectivo y el resto con Yape).
+- Medios: `efectivo`, `yape`, `plin`, `tarjeta`, `transferencia` y `nota_credito` (saldo de una devolución, sección 9: se escanea o busca la nota y el POS muestra su monto y vencimiento; se usa entera, en una sola venta de igual o mayor total). Se puede pagar con varios (por ejemplo S/ 50 en efectivo y el resto con Yape).
 - **Efectivo:** se escribe lo recibido y el POS calcula el vuelto. Botones rápidos de billetes (S/ 20, 50, 100, 200).
 - **Los demás:** número de operación obligatorio (para conciliar). En tarjeta, el número del voucher del POS del banco.
 - La suma de los pagos debe ser exactamente el total (el vuelto solo sale del efectivo).
@@ -136,9 +136,9 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 - **Producto fallado:** se devuelve igual y luego se saca con un ajuste `dañado` (así el reingreso y la merma quedan separados).
 - **Plazo: 15 días** desde la venta, para cambio o devolución (punto 9 de la revisión). Pasado el plazo, el POS no la registra.
 - Genera una **nota de crédito** (`07`) sobre el comprobante original, con motivo SUNAT `06` (devolución total) o `07` (devolución por ítem), serie de la caja y correlativo en la misma transacción.
-- **El dinero no se devuelve: queda como saldo para comprar en la tienda** (punto 9). El saldo es el total de la nota de crédito y se usa como medio de pago `nota_credito` en una venta nueva.
+- **El dinero no se devuelve: queda como saldo para comprar en la tienda** (punto 9). El saldo es el total de la nota de crédito y se usa como medio de pago `nota_credito` en una venta nueva, **entero y una sola vez** (punto 12 de la revisión).
   - **Lo normal es usarlo en la misma visita** (otra talla u otro modelo). Si el cliente no encuentra nada ese día, el saldo **vence a los 15 días de la devolución** (punto 11 de la revisión) y solo se puede usar en la tienda de la venta original.
-  - Si la compra nueva cuesta más, se paga la diferencia con cualquier medio. Si cuesta menos, lo que sobra sigue como saldo con el mismo vencimiento (propuesta; pregunta 12).
+  - **La compra nueva debe ser por el saldo o más:** si cuesta más, se paga la diferencia con cualquier medio; si cuesta menos, el POS no deja cobrar y pide agregar productos hasta completar el saldo (no queda saldo sobrante ni se devuelve la diferencia). Ejemplo: devuelve S/ 120 y elige S/ 80; tiene que llevar S/ 40 más (o más).
   - Un saldo vencido ya no se acepta y aparece en un reporte para el contador (qué se hace con él contablemente: pregunta 13).
 - **Cambio de talla** (punto 8 de la revisión): es este mismo flujo en una sola pantalla: devolución con nota de crédito y venta nueva pagada con ella.
 - **Excepción, producto con falla de fábrica:** la ley de protección al consumidor da derecho a reparación, cambio o **devolución del dinero**. Solo en ese caso la encargada puede reembolsar en efectivo desde el turno abierto (egreso del arqueo) o por el mismo medio de la venta, con motivo «falla» y su número de operación.
@@ -197,7 +197,7 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 - Boleta en S/ 699.99 y S/ 700.00 sin documento; factura sin RUC válido o sin dirección.
 - Pagos: suma exacta, de más en efectivo (vuelto), de más con Yape (rechazado), sin número de operación (rechazado).
 - Devolución: parcial, total, segunda parcial que completa, más de lo vendido (rechazada), en el día 15 (permitida) y el 16 (rechazada); costo de reingreso = costo de la venta original.
-- Saldo de nota de crédito: compra mayor (paga la diferencia), menor (queda saldo), saldo vencido (rechazado), en otra tienda (rechazado), usado dos veces a la vez (solo una vez); reembolso en efectivo sin motivo «falla» (rechazado).
+- Saldo de nota de crédito: compra igual (sin diferencia), mayor (paga la diferencia), menor (rechazada: debe completar), usado por segunda vez (rechazado), vencido (rechazado), en otra tienda (rechazado), dos cajas a la vez (solo una); reembolso en efectivo sin motivo «falla» (rechazado).
 - Arqueo esperado con diferencia en cada medio de pago, con movimientos, reembolsos y una anulación.
 - PIN: correcto, erróneo, quinto erróneo que bloquea, bloqueado aunque ahora sea el correcto, desbloqueo a los 15 minutos.
 - Permisos: cada acción de la sección 11 por rol.
@@ -227,7 +227,7 @@ Propuestos (nueva versión de `docs/modelo-datos.md` y migraciones nuevas):
 - **`turno_caja`:** `fondo_queda` (lo que se deja al cerrar).
 - **`venta`:** `numero` no hace falta (la identifica su comprobante); se agrega `tipo_comprobante` (`01` | `03`). `vendedora_id` (quién atendió) puede ser distinta de `created_by` (quién cobró). Estado `anulada` con `anulada_por`, `anulada_en` y `motivo_anulacion`.
 - **`venta_pago`:** medio `nota_credito` con `comprobante_id` de la nota usada.
-- **Saldo de la nota de crédito:** `devolucion.saldo_vence_en` y el saldo se calcula (total de la nota menos lo usado en `venta_pago`); al usarlo se bloquea la nota para que dos cajas no gasten el mismo saldo. `devolucion.motivo` incluye `falla` y solo con él se permite `reembolso_medio_pago`.
+- **Saldo de la nota de crédito:** `devolucion.saldo_vence_en`. La nota se usa entera una sola vez: índice único sobre `venta_pago.comprobante_id` (red de seguridad si dos cajas la usan a la vez) y el monto del pago es igual al total de la nota. `devolucion.motivo` incluye `falla` y solo con él se permite `reembolso_medio_pago`.
 - **`venta_linea`:** `descuento_motivo` como código de una lista corta más texto libre.
 - **`aprobacion`:** tipos `correccion_pago` y `devolucion` además de los existentes. Para la aprobación remota: `estado` (`pendiente` → `aprobada` | `rechazada` | `vencida`), `vence_en`, `caja_id`, `respondida_en`, `canal` (`pin` | `remota`) y lo aprobado (`sku_id`, `cantidad`, `precio_unitario`, `cliente_id`), para que solo valga para esa línea.
 - **`precio`:** `CHECK` de múltiplo de S/ 0.10 (aprobado, `catalogo.md` punto 13), en una migración nueva, después de revisar que ningún precio vigente lo incumpla.
@@ -238,9 +238,8 @@ Propuestos (nueva versión de `docs/modelo-datos.md` y migraciones nuevas):
 - **`auditoria.registro`:** entidades nuevas (turno, movimiento de caja, arqueo, venta anulada, aprobación, equipo).
 
 ## 15. Preguntas para Andrés
-Respondidas: 1 a 9, 11 y el vencimiento del saldo (revisión). Siguen abiertas:
+Respondidas: 1 a 9, 11, 12 y el vencimiento del saldo (revisión). Siguen abiertas:
 10. **Fondo inicial:** ¿hay un monto fijo de sencillo (por ejemplo S/ 200) o varía? Mientras tanto, se propone el que quedó al cerrar el turno anterior y se puede cambiar.
-12. **Lo que sobra del saldo** si compra menos (devuelve S/ 120 y compra S/ 80): ¿los S/ 40 quedan como saldo hasta el mismo vencimiento (los 15 días de la devolución), o se le pide que complete los S/ 120? Propongo lo primero.
 13. **Para el contador:** cómo se registra un saldo de nota de crédito que vence sin usarse, y si el cambio de talla con nota de crédito + venta nueva le parece bien (o prefiere otra forma).
 
 ## 16. Entregas
@@ -263,3 +262,4 @@ Segunda ronda (2026-11-15), respuestas de Andrés:
 9. **Devolución:** **15 días** para cambio o devolución, y **el dinero no se devuelve: queda para consumir en la tienda**, idealmente en la misma visita, porque no se puede dejar mucho tiempo (sección 9). Se agrega la excepción legal del producto con falla y el aviso en el ticket. El vencimiento del saldo queda en la pregunta 12.
 10. **Precios en múltiplos de S/ 0.10:** **se obliga** en el catálogo (`catalogo.md`, punto 13).
 11. **Vencimiento del saldo** que no se usa en la misma visita: **15 días desde la devolución** (2026-11-15, sección 9). Solo en la tienda de la venta original.
+12. **Lo que sobra del saldo:** no queda. La nota de crédito se usa **entera en una sola compra** de igual o mayor total; si el cliente elige menos, debe completar (2026-11-15, sección 9).
