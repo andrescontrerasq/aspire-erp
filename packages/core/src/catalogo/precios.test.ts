@@ -224,10 +224,42 @@ describe("validarEscalas", () => {
   });
 });
 
+describe("validarEscalas · precios en múltiplos de S/ 0.10 (catalogo.md, punto 13)", () => {
+  it("acepta S/ 59.90", () => {
+    expect(validarEscalas([{ cantidadMinima: 1, precio: "59.90" }], { esBase: true })).toEqual([]);
+  });
+
+  it("rechaza S/ 59.95 y S/ 59.99, también en las escalas", () => {
+    expect(
+      validarEscalas(
+        [
+          { cantidadMinima: 1, precio: "59.95" },
+          { cantidadMinima: 6, precio: "52.00" },
+          { cantidadMinima: 12, precio: "47.99" },
+        ],
+        { esBase: true },
+      ),
+    ).toEqual([
+      "El precio desde 1 unidades (S/ 59.95) debe ser múltiplo de S/ 0.10.",
+      "El precio desde 12 unidades (S/ 47.99) debe ser múltiplo de S/ 0.10.",
+    ]);
+    expect(validarEscalas([{ cantidadMinima: 1, precio: "59.99" }], { esBase: false })).toEqual([
+      "El precio desde 1 unidades (S/ 59.99) debe ser múltiplo de S/ 0.10.",
+    ]);
+  });
+
+  it("un precio con más de 2 decimales tampoco pasa (59.901)", () => {
+    expect(validarEscalas([{ cantidadMinima: 1, precio: "59.901" }], { esBase: true })).toEqual([
+      "El precio desde 1 unidades (S/ 59.901) debe ser múltiplo de S/ 0.10.",
+    ]);
+  });
+});
+
 describe("aplicarPorcentaje (cambio masivo)", () => {
-  it("sube o baja un porcentaje y redondea a 2 decimales", () => {
-    expect(aplicarPorcentaje("59.90", "10", false)).toBe("65.89");
-    expect(aplicarPorcentaje("59.90", "-10", false)).toBe("53.91");
+  it("sube o baja un porcentaje y redondea hacia arriba a S/ 0.10 (catalogo.md, punto 13)", () => {
+    expect(aplicarPorcentaje("59.90", "10", false)).toBe("65.90"); // 65.89 → 65.90
+    expect(aplicarPorcentaje("59.90", "-10", false)).toBe("54.00"); // 53.91 → 54.00
+    expect(aplicarPorcentaje("50.00", "10", false)).toBe("55.00"); // exacto: no cambia
   });
 
   it("con redondeo a .90 lleva al .90 más cercano (empate hacia arriba)", () => {

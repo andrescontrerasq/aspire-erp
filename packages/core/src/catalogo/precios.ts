@@ -8,6 +8,8 @@ import {
   multiplicar,
   piso,
   redondear,
+  redondearHaciaAbajo,
+  redondearHaciaArriba,
   restar,
   sumar,
   type Monto,
@@ -142,6 +144,13 @@ export function validarEscalas(
       errores.push(`El precio desde ${String(f.cantidadMinima)} unidades debe ser mayor que cero.`);
       continue;
     }
+    // catalogo.md, punto 13: así ninguna venta termina en céntimos sueltos.
+    if (comparar(redondearHaciaAbajo(precio, 1), precio) !== 0) {
+      errores.push(
+        `El precio desde ${String(f.cantidadMinima)} unidades (S/ ${f.precio}) debe ser múltiplo de S/ 0.10.`,
+      );
+      continue;
+    }
     validas.push({ cantidad: f.cantidadMinima, precio });
   }
 
@@ -162,7 +171,8 @@ export function validarEscalas(
 
 /**
  * Cambio masivo: sube o baja un porcentaje. Con `a90`, lleva el resultado al .90 más
- * cercano (si queda justo en medio, sube). Nunca deja el precio en cero o negativo.
+ * cercano (si queda justo en medio, sube); sin `a90`, lo sube a múltiplo de S/ 0.10
+ * (catalogo.md, sección 4). Nunca deja el precio en cero o negativo.
  */
 export function aplicarPorcentaje(precio: string, porcentaje: string, a90: boolean): string {
   const cien = monto("100");
@@ -176,6 +186,8 @@ export function aplicarPorcentaje(precio: string, porcentaje: string, a90: boole
     const distArriba = absoluto(restar(arriba, nuevo));
     const distAbajo = absoluto(restar(nuevo, abajo));
     nuevo = comparar(distAbajo, distArriba) < 0 ? abajo : arriba;
+  } else {
+    nuevo = redondearHaciaArriba(multiplicar(monto(precio), factor), 1);
   }
 
   if (comparar(nuevo, monto("0")) <= 0) {
