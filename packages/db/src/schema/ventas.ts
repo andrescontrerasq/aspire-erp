@@ -1,0 +1,655 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  char,
+  check,
+  date,
+  index,
+  integer,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
+import { AFECTACIONES_IGV, sku, UNIDADES_MEDIDA } from "./catalogo";
+import { cliente, TIPOS_DOCUMENTO_IDENTIDAD } from "./clientes";
+import {
+  costo,
+  dinero,
+  enLista,
+  erp,
+  idPrimario,
+  marcaTiempo,
+  numeroLegible,
+  tiempos,
+} from "./comunes";
+import { almacen, caja, local, serie } from "./organizacion";
+import { usuario } from "./usuarios";
+
+// docs/modelo-datos.md, secciones 9 y 10, y docs/modulos/pos.md (sección 14).
+// Las listas repiten las de @aspire/core (ventas y caja); una prueba de core revisa que coincidan.
+
+export const ESTADOS_TURNO = ["abierto", "cerrado"] as const;
+export const TIPOS_MOVIMIENTO_CAJA = ["ingreso", "egreso"] as const;
+export const MEDIOS_PAGO = [
+  "efectivo",
+  "yape",
+  "plin",
+  "tarjeta",
+  "transferencia",
+  "nota_credito",
+] as const;
+/** Los medios que se cuentan en el arqueo y con los que se reembolsa una falla. */
+export const MEDIOS_ARQUEO = ["efectivo", "yape", "plin", "tarjeta", "transferencia"] as const;
+export const CANALES_VENTA = ["tienda"] as const;
+/** Catálogo SUNAT 01: `01` factura, `03` boleta. */
+export const TIPOS_COMPROBANTE_VENTA = ["01", "03"] as const;
+export const ESTADOS_VENTA = ["completada", "anulada"] as const;
+export const ORIGENES_PRECIO = ["base", "escala", "lista_cliente"] as const;
+export const MOTIVOS_DESCUENTO = [
+  "cliente_frecuente",
+  "producto_con_falla",
+  "ajuste_precio",
+  "liquidacion",
+  "otro",
+] as const;
+export const TIPOS_APROBACION = [
+  "descuento_sobre_tope",
+  "venta_bajo_costo",
+  "anulacion",
+  "correccion_pago",
+  "devolucion",
+] as const;
+export const ESTADOS_APROBACION = ["pendiente", "aprobada", "rechazada", "vencida"] as const;
+export const CANALES_APROBACION = ["pin", "remota"] as const;
+export const MOTIVOS_DEVOLUCION = ["cambio", "falla"] as const;
+export const TIPOS_DEVOLUCION = ["parcial", "total"] as const;
+/** Catálogo SUNAT 01: factura, boleta y nota de crédito. */
+export const TIPOS_COMPROBANTE = ["01", "03", "07"] as const;
+/** Catálogo SUNAT 09: `06` devolución total, `07` devolución por ítem. */
+export const MOTIVOS_NOTA_CREDITO = ["06", "07"] as const;
+export const ESTADOS_SUNAT = [
+  "pendiente",
+  "enviado",
+  "aceptado",
+  "observado",
+  "rechazado",
+  "de_baja",
+] as const;
+
+const creadoPor = () =>
+  uuid("created_by")
+    .notNull()
+    .references(() => usuario.id);
+const refUsuario = (nombre: string) => uuid(nombre).references(() => usuario.id);
+
+/** Montos de una línea o de un documento: `total = base_imponible + igv`. */
+const montos = () => ({
+  baseImponible: dinero("base_imponible").notNull(),
+  igv: dinero("igv").notNull(),
+  total: dinero("total").notNull(),
+});
+
+export const devolucionNumeroSecuencia = erp.sequence("devolucion_numero_seq", { startWith: 1 });
+
+// ── Turno de caja ───────────────────────────────────────────────────────────
+
+/** Turno de una caja. Una caja no puede tener dos turnos abiertos. */
+export const turnoCaja = erp.table(
+  "turno_caja",
+  {
+    id: idPrimario(),
+    cajaId: uuid("caja_id")
+      .notNull()
+      .references(() => caja.id),
+    estado: text("estado", { enum: ESTADOS_TURNO }).notNull().default("abierto"),
+    abiertoPor: uuid("abierto_por")
+      .notNull()
+      .references(() => usuario.id),
+    abiertoEn: marcaTiempo("abierto_en").notNull().defaultNow(),
+    /** Lo contado al abrir. */
+    fondoInicial: dinero("fondo_inicial").notNull(),
+    /** Obligatoria si lo contado no es el fondo fijo de la caja (lo valida core). */
+    observacionApertura: text("observacion_apertura"),
+    cerradoPor: refUsuario("cerrado_por"),
+    cerradoEn: marcaTiempo("cerrado_en"),
+    /** El efectivo que se deja en la caja al cerrar; el resto va a bóveda. */
+    fondoQueda: dinero("fondo_queda"),
+    ...tiempos(),
+  },
+  (t) => [
+    check("turno_estado_valido", enLista("estado", ESTADOS_TURNO)),
+    check("turno_fondo_inicial_no_negativo", sql`${t.fondoInicial} >= 0`),
+    check("turno_fondo_queda_no_negativo", sql`${t.fondoQueda} IS NULL OR ${t.fondoQueda} >= 0`),
+    check(
+      "turno_cierre_completo",
+      sql`(${t.estado} = 'cerrado') = (${t.cerradoPor} IS NOT NULL)
+        AND (${t.estado} = 'cerrado') = (${t.cerradoEn} IS NOT NULL)
+        AND (${t.estado} = 'cerrado') = (${t.fondoQueda} IS NOT NULL)`,
+    ),
+    check(
+      "turno_cierre_despues_de_apertura",
+      sql`${t.cerradoEn} IS NULL OR ${t.cerradoEn} >= ${t.abiertoEn}`,
+    ),
+    uniqueIndex("turno_un_abierto_por_caja")
+      .on(t.cajaId)
+      .where(sql`${t.estado} = 'abierto'`),
+    index("turno_caja_abierto_en").on(t.cajaId, t.abiertoEn),
+  ],
+);
+
+/** Retiro a bóveda, pago menor (egresos) o ingreso de sencillo. Siempre con motivo. */
+export const movimientoCaja = erp.table(
+  "movimiento_caja",
+  {
+    id: idPrimario(),
+    turnoCajaId: uuid("turno_caja_id")
+      .notNull()
+      .references(() => turnoCaja.id),
+    tipo: text("tipo", { enum: TIPOS_MOVIMIENTO_CAJA }).notNull(),
+    monto: dinero("monto").notNull(),
+    motivo: text("motivo").notNull(),
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuario.id),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("movimiento_caja_tipo_valido", enLista("tipo", TIPOS_MOVIMIENTO_CAJA)),
+    check("movimiento_caja_monto_positivo", sql`${t.monto} > 0`),
+    check("movimiento_caja_motivo_no_vacio", sql`btrim(${t.motivo}) <> ''`),
+    index("movimiento_caja_turno").on(t.turnoCajaId),
+  ],
+);
+
+/** Una fila por medio de pago al cerrar el turno. Arqueo ciego: lo contado se escribe sin ver lo esperado. */
+export const arqueo = erp.table(
+  "arqueo",
+  {
+    id: idPrimario(),
+    turnoCajaId: uuid("turno_caja_id")
+      .notNull()
+      .references(() => turnoCaja.id),
+    medioPago: text("medio_pago", { enum: MEDIOS_ARQUEO }).notNull(),
+    montoEsperado: dinero("monto_esperado").notNull(),
+    montoContado: dinero("monto_contado").notNull(),
+    diferencia: dinero("diferencia").notNull(),
+    observacion: text("observacion"),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    unique("arqueo_medio_por_turno").on(t.turnoCajaId, t.medioPago),
+    check("arqueo_medio_valido", enLista("medio_pago", MEDIOS_ARQUEO)),
+    check("arqueo_contado_no_negativo", sql`${t.montoContado} >= 0`),
+    check(
+      "arqueo_diferencia_cuadra",
+      sql`${t.diferencia} = ${t.montoContado} - ${t.montoEsperado}`,
+    ),
+    // La diferencia no bloquea el cierre, pero no se esconde.
+    check(
+      "arqueo_observacion_si_hay_diferencia",
+      sql`${t.diferencia} = 0 OR btrim(coalesce(${t.observacion}, '')) <> ''`,
+    ),
+  ],
+);
+
+// ── Venta ───────────────────────────────────────────────────────────────────
+
+/**
+ * Venta. No tiene número propio: la identifica su comprobante. `created_by` es quién cobró y
+ * `vendedora_id`, quién atendió. Anular no la borra: queda `anulada` y su comprobante, por dar de baja.
+ */
+export const venta = erp.table(
+  "venta",
+  {
+    id: idPrimario(),
+    localId: uuid("local_id")
+      .notNull()
+      .references(() => local.id),
+    cajaId: uuid("caja_id")
+      .notNull()
+      .references(() => caja.id),
+    turnoCajaId: uuid("turno_caja_id")
+      .notNull()
+      .references(() => turnoCaja.id),
+    almacenId: uuid("almacen_id")
+      .notNull()
+      .references(() => almacen.id),
+    /** VARIOS cuando no se identifica al cliente. */
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id),
+    vendedoraId: uuid("vendedora_id")
+      .notNull()
+      .references(() => usuario.id),
+    canal: text("canal", { enum: CANALES_VENTA }).notNull().default("tienda"),
+    tipoComprobante: char("tipo_comprobante", {
+      length: 2,
+      enum: TIPOS_COMPROBANTE_VENTA,
+    }).notNull(),
+    fecha: marcaTiempo("fecha").notNull().defaultNow(),
+    estado: text("estado", { enum: ESTADOS_VENTA }).notNull().default("completada"),
+    anuladaPor: refUsuario("anulada_por"),
+    anuladaEn: marcaTiempo("anulada_en"),
+    motivoAnulacion: text("motivo_anulacion"),
+    /** Suma de los descuentos de las líneas (con IGV). */
+    descuentoTotal: dinero("descuento_total").notNull().default("0"),
+    ...montos(),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("venta_canal_valido", enLista("canal", CANALES_VENTA)),
+    check("venta_tipo_comprobante_valido", enLista("tipo_comprobante", TIPOS_COMPROBANTE_VENTA)),
+    check("venta_estado_valido", enLista("estado", ESTADOS_VENTA)),
+    check(
+      "venta_anulacion_completa",
+      sql`(${t.estado} = 'anulada') = (${t.anuladaPor} IS NOT NULL)
+        AND (${t.estado} = 'anulada') = (${t.anuladaEn} IS NOT NULL)
+        AND (${t.estado} = 'anulada') = (btrim(coalesce(${t.motivoAnulacion}, '')) <> '')`,
+    ),
+    check("venta_total_positivo", sql`${t.total} > 0`),
+    check("venta_descuento_no_negativo", sql`${t.descuentoTotal} >= 0`),
+    check("venta_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    index("venta_turno").on(t.turnoCajaId),
+    index("venta_local_fecha").on(t.localId, t.fecha),
+    index("venta_cliente").on(t.clienteId),
+  ],
+);
+
+/** Línea de venta (inmutable: un trigger rechaza UPDATE y DELETE). */
+export const ventaLinea = erp.table(
+  "venta_linea",
+  {
+    id: idPrimario(),
+    ventaId: uuid("venta_id")
+      .notNull()
+      .references(() => venta.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    cantidad: integer("cantidad").notNull(),
+    /** El que correspondía, con IGV. */
+    precioLista: dinero("precio_lista").notNull(),
+    origenPrecio: text("origen_precio", { enum: ORIGENES_PRECIO }).notNull(),
+    /** El precio final por unidad, con IGV. */
+    precioUnitario: dinero("precio_unitario").notNull(),
+    /** Monto del descuento de la línea, con IGV. */
+    descuento: dinero("descuento").notNull().default("0"),
+    descuentoMotivo: text("descuento_motivo", { enum: MOTIVOS_DESCUENTO }),
+    descuentoMotivoTexto: text("descuento_motivo_texto"),
+    /** Si el descuento superó el tope de quien vendió. */
+    descuentoAutorizadoPor: refUsuario("descuento_autorizado_por"),
+    afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV })
+      .notNull()
+      .default("10"),
+    /** Sin IGV. */
+    valorUnitario: costo("valor_unitario").notNull(),
+    ...montos(),
+    /** Costo promedio del SKU en el almacén al vender. */
+    costoUnitario: costo("costo_unitario").notNull(),
+    costoTotal: dinero("costo_total").notNull(),
+    /** Obligatorio si el valor unitario quedó bajo el costo (lo valida core). */
+    bajoCostoAutorizadoPor: refUsuario("bajo_costo_autorizado_por"),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("venta_linea_cantidad_positiva", sql`${t.cantidad} > 0`),
+    check("venta_linea_origen_valido", enLista("origen_precio", ORIGENES_PRECIO)),
+    check(
+      "venta_linea_motivo_valido",
+      sql`${t.descuentoMotivo} IS NULL OR ${enLista("descuento_motivo", MOTIVOS_DESCUENTO)}`,
+    ),
+    check("venta_linea_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
+    check("venta_linea_precios_positivos", sql`${t.precioLista} > 0 AND ${t.precioUnitario} > 0`),
+    check("venta_linea_descuento_no_negativo", sql`${t.descuento} >= 0`),
+    check(
+      "venta_linea_descuento_con_motivo",
+      sql`(${t.descuento} > 0) = (${t.descuentoMotivo} IS NOT NULL)`,
+    ),
+    check(
+      "venta_linea_motivo_otro_con_texto",
+      sql`${t.descuentoMotivo} IS DISTINCT FROM 'otro' OR btrim(coalesce(${t.descuentoMotivoTexto}, '')) <> ''`,
+    ),
+    check("venta_linea_total_positivo", sql`${t.total} > 0`),
+    check("venta_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    check("venta_linea_costo_no_negativo", sql`${t.costoUnitario} >= 0 AND ${t.costoTotal} >= 0`),
+    index("venta_linea_venta").on(t.ventaId),
+    index("venta_linea_sku").on(t.skuId),
+  ],
+);
+
+/**
+ * Un pago de la venta. Corregir el medio no edita la fila: la marca `reemplazado_en` y crea otra
+ * que apunta a ella (`reemplaza_a_id`) con la aprobación de la encargada.
+ */
+export const ventaPago = erp.table(
+  "venta_pago",
+  {
+    id: idPrimario(),
+    ventaId: uuid("venta_id")
+      .notNull()
+      .references(() => venta.id),
+    medioPago: text("medio_pago", { enum: MEDIOS_PAGO }).notNull(),
+    /** Lo que se cobra con este medio. En efectivo, ya sin el vuelto. */
+    monto: dinero("monto").notNull(),
+    /** Obligatorio salvo en efectivo y nota de crédito (para conciliar). */
+    numeroOperacion: text("numero_operacion"),
+    /** Solo en efectivo: lo que entregó el cliente y el vuelto. */
+    montoRecibido: dinero("monto_recibido"),
+    vuelto: dinero("vuelto"),
+    /** Solo con `nota_credito`: la nota que se usa, entera y una sola vez. */
+    comprobanteId: uuid("comprobante_id").references((): AnyPgColumn => comprobante.id),
+    reemplazaAId: uuid("reemplaza_a_id").references((): AnyPgColumn => ventaPago.id),
+    reemplazadoEn: marcaTiempo("reemplazado_en"),
+    aprobacionId: uuid("aprobacion_id").references((): AnyPgColumn => aprobacion.id),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("venta_pago_medio_valido", enLista("medio_pago", MEDIOS_PAGO)),
+    check("venta_pago_monto_positivo", sql`${t.monto} > 0`),
+    check(
+      "venta_pago_datos_segun_medio",
+      sql`CASE ${t.medioPago}
+        WHEN 'efectivo' THEN ${t.numeroOperacion} IS NULL AND ${t.comprobanteId} IS NULL
+          AND ${t.montoRecibido} IS NOT NULL AND ${t.vuelto} IS NOT NULL
+          AND ${t.vuelto} >= 0 AND ${t.vuelto} = ${t.montoRecibido} - ${t.monto}
+        WHEN 'nota_credito' THEN ${t.comprobanteId} IS NOT NULL AND ${t.numeroOperacion} IS NULL
+          AND ${t.montoRecibido} IS NULL AND ${t.vuelto} IS NULL
+        ELSE btrim(coalesce(${t.numeroOperacion}, '')) <> '' AND ${t.comprobanteId} IS NULL
+          AND ${t.montoRecibido} IS NULL AND ${t.vuelto} IS NULL
+      END`,
+    ),
+    check(
+      "venta_pago_reemplazo_aprobado",
+      sql`${t.reemplazaAId} IS NULL OR ${t.aprobacionId} IS NOT NULL`,
+    ),
+    // Red de seguridad si dos cajas usan la misma nota a la vez.
+    uniqueIndex("venta_pago_nota_una_vez")
+      .on(t.comprobanteId)
+      .where(sql`${t.comprobanteId} IS NOT NULL`),
+    uniqueIndex("venta_pago_reemplazo_unico")
+      .on(t.reemplazaAId)
+      .where(sql`${t.reemplazaAId} IS NOT NULL`),
+    index("venta_pago_venta").on(t.ventaId),
+  ],
+);
+
+/**
+ * Cada excepción autorizada. Con PIN se crea ya `aprobada`; la remota nace `pendiente` y vence
+ * a los 10 minutos. `aprobado_por` es quien respondió (también si rechazó). Lo aprobado
+ * (SKU, cantidad, precio, total y cliente) hace que solo valga para esa línea.
+ */
+export const aprobacion = erp.table(
+  "aprobacion",
+  {
+    id: idPrimario(),
+    tipo: text("tipo", { enum: TIPOS_APROBACION }).notNull(),
+    estado: text("estado", { enum: ESTADOS_APROBACION }).notNull(),
+    canal: text("canal", { enum: CANALES_APROBACION }).notNull(),
+    cajaId: uuid("caja_id").references(() => caja.id),
+    solicitadoPor: uuid("solicitado_por")
+      .notNull()
+      .references(() => usuario.id),
+    aprobadoPor: refUsuario("aprobado_por"),
+    motivo: text("motivo"),
+    /** Nulo mientras la venta no existe (descuento o bajo costo antes de cobrar). */
+    ventaId: uuid("venta_id").references(() => venta.id),
+    skuId: uuid("sku_id").references(() => sku.id),
+    cantidad: integer("cantidad"),
+    precioUnitario: dinero("precio_unitario"),
+    totalLinea: dinero("total_linea"),
+    clienteId: uuid("cliente_id").references(() => cliente.id),
+    venceEn: marcaTiempo("vence_en"),
+    respondidaEn: marcaTiempo("respondida_en"),
+    fecha: marcaTiempo("fecha").notNull().defaultNow(),
+    ...tiempos(),
+  },
+  (t) => [
+    check("aprobacion_tipo_valido", enLista("tipo", TIPOS_APROBACION)),
+    check("aprobacion_estado_valido", enLista("estado", ESTADOS_APROBACION)),
+    check("aprobacion_canal_valido", enLista("canal", CANALES_APROBACION)),
+    // Nadie se aprueba a sí mismo (pos.md, revisión, punto 6).
+    check("aprobacion_no_propia", sql`${t.aprobadoPor} IS DISTINCT FROM ${t.solicitadoPor}`),
+    check(
+      "aprobacion_respuesta_completa",
+      sql`(${t.estado} IN ('aprobada', 'rechazada')) = (${t.aprobadoPor} IS NOT NULL)
+        AND (${t.estado} IN ('aprobada', 'rechazada')) = (${t.respondidaEn} IS NOT NULL)`,
+    ),
+    check("aprobacion_pin_inmediata", sql`${t.canal} = 'remota' OR ${t.estado} = 'aprobada'`),
+    check("aprobacion_remota_vence", sql`${t.canal} = 'pin' OR ${t.venceEn} IS NOT NULL`),
+    check(
+      "aprobacion_linea_para_descuento_y_costo",
+      sql`${t.tipo} NOT IN ('descuento_sobre_tope', 'venta_bajo_costo')
+        OR (${t.skuId} IS NOT NULL AND ${t.cantidad} > 0 AND ${t.precioUnitario} IS NOT NULL
+          AND ${t.totalLinea} IS NOT NULL)`,
+    ),
+    check(
+      "aprobacion_venta_para_anulacion_y_pago",
+      sql`${t.tipo} NOT IN ('anulacion', 'correccion_pago') OR ${t.ventaId} IS NOT NULL`,
+    ),
+    index("aprobacion_pendiente_caja")
+      .on(t.cajaId, t.fecha)
+      .where(sql`${t.estado} = 'pendiente'`),
+    index("aprobacion_venta").on(t.ventaId),
+  ],
+);
+
+// ── Devolución ──────────────────────────────────────────────────────────────
+
+/**
+ * Devolución parcial o total con nota de crédito. El dinero no se devuelve: queda como saldo
+ * (vence en `saldo_vence_en`), salvo por falla, el único motivo con reembolso.
+ */
+export const devolucion = erp.table(
+  "devolucion",
+  {
+    id: idPrimario(),
+    numero: numeroLegible("DV", "devolucion_numero_seq"),
+    ventaId: uuid("venta_id")
+      .notNull()
+      .references(() => venta.id),
+    almacenId: uuid("almacen_id")
+      .notNull()
+      .references(() => almacen.id),
+    fecha: marcaTiempo("fecha").notNull().defaultNow(),
+    motivo: text("motivo", { enum: MOTIVOS_DEVOLUCION }).notNull(),
+    tipo: text("tipo", { enum: TIPOS_DEVOLUCION }).notNull(),
+    /** Sin uso, con etiquetas, en su empaque y con comprobante. Obligatorio salvo falla. */
+    condicionesConfirmadas: boolean("condiciones_confirmadas").notNull().default(false),
+    /** Nulo si se reembolsó (falla). */
+    saldoVenceEn: marcaTiempo("saldo_vence_en"),
+    reembolsoMedioPago: text("reembolso_medio_pago", { enum: MEDIOS_ARQUEO }),
+    reembolsoMonto: dinero("reembolso_monto"),
+    reembolsoNumeroOperacion: text("reembolso_numero_operacion"),
+    /** El turno del que sale el reembolso (egreso del arqueo). */
+    turnoCajaId: uuid("turno_caja_id").references(() => turnoCaja.id),
+    ...montos(),
+    ...tiempos(),
+    /** Quién la registró. */
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check("devolucion_motivo_valido", enLista("motivo", MOTIVOS_DEVOLUCION)),
+    check("devolucion_tipo_valido", enLista("tipo", TIPOS_DEVOLUCION)),
+    check("devolucion_condiciones", sql`${t.condicionesConfirmadas} OR ${t.motivo} = 'falla'`),
+    check("devolucion_total_positivo", sql`${t.total} > 0`),
+    check("devolucion_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    check(
+      "devolucion_reembolso_solo_falla",
+      sql`${t.reembolsoMedioPago} IS NULL OR ${t.motivo} = 'falla'`,
+    ),
+    // O se reembolsa (entero) o queda saldo, nunca las dos cosas ni ninguna.
+    check(
+      "devolucion_reembolso_o_saldo",
+      sql`CASE WHEN ${t.reembolsoMedioPago} IS NULL
+        THEN ${t.saldoVenceEn} IS NOT NULL AND ${t.reembolsoMonto} IS NULL
+          AND ${t.reembolsoNumeroOperacion} IS NULL AND ${t.turnoCajaId} IS NULL
+        ELSE ${t.saldoVenceEn} IS NULL AND ${t.reembolsoMonto} = ${t.total}
+          AND ${t.turnoCajaId} IS NOT NULL
+          AND (${t.reembolsoMedioPago} = 'efectivo') = (${t.reembolsoNumeroOperacion} IS NULL)
+      END`,
+    ),
+    check(
+      "devolucion_reembolso_medio_valido",
+      sql`${t.reembolsoMedioPago} IS NULL OR ${enLista("reembolso_medio_pago", MEDIOS_ARQUEO)}`,
+    ),
+    index("devolucion_venta").on(t.ventaId),
+    index("devolucion_turno").on(t.turnoCajaId),
+  ],
+);
+
+/**
+ * Línea devuelta. Reingresa al costo de la línea de venta, no al promedio de hoy. Un trigger
+ * impide devolver más de lo vendido menos lo ya devuelto.
+ */
+export const devolucionLinea = erp.table(
+  "devolucion_linea",
+  {
+    id: idPrimario(),
+    devolucionId: uuid("devolucion_id")
+      .notNull()
+      .references(() => devolucion.id),
+    ventaLineaId: uuid("venta_linea_id")
+      .notNull()
+      .references(() => ventaLinea.id),
+    cantidad: integer("cantidad").notNull(),
+    /** Copiado de la línea de venta. */
+    costoUnitario: costo("costo_unitario").notNull(),
+    ...montos(),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("devolucion_linea_una_por_linea").on(t.devolucionId, t.ventaLineaId),
+    check("devolucion_linea_cantidad_positiva", sql`${t.cantidad} > 0`),
+    check("devolucion_linea_costo_no_negativo", sql`${t.costoUnitario} >= 0`),
+    check("devolucion_linea_total_positivo", sql`${t.total} > 0`),
+    check("devolucion_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    index("devolucion_linea_venta_linea").on(t.ventaLineaId),
+  ],
+);
+
+// ── Comprobantes ────────────────────────────────────────────────────────────
+
+/**
+ * Boleta, factura o nota de crédito. Se crea `pendiente` en la transacción de la venta o de la
+ * devolución; el envío a SUNAT es del paso 8. Solo cambian las columnas de estado ante SUNAT y
+ * `por_dar_de_baja` (trigger).
+ */
+export const comprobante = erp.table(
+  "comprobante",
+  {
+    id: idPrimario(),
+    tipoDocumento: char("tipo_documento", { length: 2, enum: TIPOS_COMPROBANTE }).notNull(),
+    serieId: uuid("serie_id")
+      .notNull()
+      .references(() => serie.id),
+    serie: char("serie", { length: 4 }).notNull(),
+    correlativo: integer("correlativo").notNull(),
+    /** Fecha en hora de Lima. */
+    fechaEmision: date("fecha_emision").notNull(),
+    ventaId: uuid("venta_id").references(() => venta.id),
+    devolucionId: uuid("devolucion_id").references(() => devolucion.id),
+    comprobanteReferenciaId: uuid("comprobante_referencia_id").references(
+      (): AnyPgColumn => comprobante.id,
+    ),
+    motivoNota: char("motivo_nota", { length: 2, enum: MOTIVOS_NOTA_CREDITO }),
+    // Copia del cliente al emitir: si después se corrige el cliente, el comprobante no cambia.
+    clienteTipoDocumento: char("cliente_tipo_documento", {
+      length: 1,
+      enum: TIPOS_DOCUMENTO_IDENTIDAD,
+    }).notNull(),
+    clienteNumeroDocumento: text("cliente_numero_documento").notNull(),
+    clienteNombre: text("cliente_nombre").notNull(),
+    clienteDireccion: text("cliente_direccion"),
+    moneda: char("moneda", { length: 3 }).notNull().default("PEN"),
+    ...montos(),
+    // Estado ante SUNAT: lo único que cambia.
+    estadoSunat: text("estado_sunat", { enum: ESTADOS_SUNAT }).notNull().default("pendiente"),
+    codigoRespuesta: text("codigo_respuesta"),
+    descripcionRespuesta: text("descripcion_respuesta"),
+    hash: text("hash"),
+    enlaceXml: text("enlace_xml"),
+    enlaceCdr: text("enlace_cdr"),
+    enlacePdf: text("enlace_pdf"),
+    /** La venta se anuló: se da de baja en el paso 8 (resumen diario o comunicación de baja). */
+    porDarDeBaja: boolean("por_dar_de_baja").notNull().default(false),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    unique("comprobante_serie_correlativo").on(t.serieId, t.correlativo),
+    uniqueIndex("comprobante_una_por_venta")
+      .on(t.ventaId)
+      .where(sql`${t.ventaId} IS NOT NULL`),
+    uniqueIndex("comprobante_una_por_devolucion")
+      .on(t.devolucionId)
+      .where(sql`${t.devolucionId} IS NOT NULL`),
+    check("comprobante_tipo_valido", enLista("tipo_documento", TIPOS_COMPROBANTE)),
+    check("comprobante_estado_sunat_valido", enLista("estado_sunat", ESTADOS_SUNAT)),
+    check(
+      "comprobante_cliente_tipo_valido",
+      enLista("cliente_tipo_documento", TIPOS_DOCUMENTO_IDENTIDAD),
+    ),
+    check("comprobante_moneda", sql`${t.moneda} = 'PEN'`),
+    check("comprobante_correlativo_rango", sql`${t.correlativo} BETWEEN 1 AND 99999999`),
+    check("comprobante_total_positivo", sql`${t.total} > 0`),
+    check("comprobante_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    // Boleta o factura salen de una venta; la nota de crédito, de una devolución y con referencia.
+    check(
+      "comprobante_origen_segun_tipo",
+      sql`CASE WHEN ${t.tipoDocumento} = '07'
+        THEN ${t.devolucionId} IS NOT NULL AND ${t.ventaId} IS NULL
+          AND ${t.comprobanteReferenciaId} IS NOT NULL AND ${t.motivoNota} IS NOT NULL
+        ELSE ${t.ventaId} IS NOT NULL AND ${t.devolucionId} IS NULL
+          AND ${t.comprobanteReferenciaId} IS NULL AND ${t.motivoNota} IS NULL
+      END`,
+    ),
+    check(
+      "comprobante_motivo_nota_valido",
+      sql`${t.motivoNota} IS NULL OR ${enLista("motivo_nota", MOTIVOS_NOTA_CREDITO)}`,
+    ),
+    check(
+      "comprobante_factura_con_ruc",
+      sql`${t.tipoDocumento} <> '01' OR ${t.clienteTipoDocumento} = '6'`,
+    ),
+    index("comprobante_fecha").on(t.fechaEmision),
+    index("comprobante_estado_sunat").on(t.estadoSunat),
+    index("comprobante_referencia").on(t.comprobanteReferenciaId),
+  ],
+);
+
+/** Copia de lo que se declara a SUNAT (inmutable). */
+export const comprobanteLinea = erp.table(
+  "comprobante_linea",
+  {
+    id: idPrimario(),
+    comprobanteId: uuid("comprobante_id")
+      .notNull()
+      .references(() => comprobante.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    descripcion: text("descripcion").notNull(),
+    unidadMedida: text("unidad_medida", { enum: UNIDADES_MEDIDA }).notNull(),
+    cantidad: integer("cantidad").notNull(),
+    /** Sin IGV. */
+    valorUnitario: costo("valor_unitario").notNull(),
+    /** Con IGV. */
+    precioUnitario: dinero("precio_unitario").notNull(),
+    afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV }).notNull(),
+    ...montos(),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("comprobante_linea_cantidad_positiva", sql`${t.cantidad} > 0`),
+    check("comprobante_linea_unidad_valida", enLista("unidad_medida", UNIDADES_MEDIDA)),
+    check("comprobante_linea_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
+    check("comprobante_linea_total_positivo", sql`${t.total} > 0`),
+    check("comprobante_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    index("comprobante_linea_comprobante").on(t.comprobanteId),
+  ],
+);

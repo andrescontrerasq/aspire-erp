@@ -1,7 +1,8 @@
 /**
  * Datos iniciales.
- * - Siempre: el almacén de tránsito, las tallas, los colores, la lista base de precios y los
- *   montos de liberación de compras (si aún no existen).
+ * - Siempre: el almacén de tránsito, las tallas, los colores, la lista base de precios, los
+ *   montos de liberación de compras, el cliente VARIOS y los topes de descuento (si aún no
+ *   existen).
  * - Con `--demo` y fuera de producción: empresa, locales, almacenes, cajas, series,
  *   categorías, marcas y proveedores ficticios.
  *
@@ -13,8 +14,11 @@ import { cerrarDb, obtenerDb, type BaseDatos } from "./client";
 import {
   almacen,
   caja,
+  cliente,
   empresa,
   local,
+  NUMERO_DOCUMENTO_VARIOS,
+  politicaDescuento,
   politicaLiberacionCompra,
   proveedor,
   serie,
@@ -42,6 +46,18 @@ async function sembrarBase(tx: Transaccion): Promise<void> {
       { nivel: 1, montoHasta: "1000.00" },
       { nivel: 2, montoHasta: "5000.00" },
     ])
+    .onConflictDoNothing();
+  // docs/modulos/pos.md, secciones 5 y 14. El admin no tiene fila: no tiene tope.
+  await tx
+    .insert(politicaDescuento)
+    .values([
+      { rol: "vendedora", porcentajeMaximo: "5.00" },
+      { rol: "encargada", porcentajeMaximo: "15.00" },
+    ])
+    .onConflictDoNothing();
+  await tx
+    .insert(cliente)
+    .values({ tipoDocumento: "0", numeroDocumento: NUMERO_DOCUMENTO_VARIOS, nombre: "VARIOS" })
     .onConflictDoNothing();
 }
 

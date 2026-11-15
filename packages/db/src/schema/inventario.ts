@@ -16,6 +16,7 @@ import { recepcionLinea } from "./compras";
 import { costo, enLista, erp, idPrimario, marcaTiempo, numeroLegible, tiempos } from "./comunes";
 import { almacen } from "./organizacion";
 import { usuario } from "./usuarios";
+import { devolucionLinea, ventaLinea } from "./ventas";
 
 // docs/modelo-datos.md, sección 7, y docs/modulos/inventario.md (sección 13).
 
@@ -358,6 +359,9 @@ export const movimientoKardex = erp.table(
     transferenciaLineaId: uuid("transferencia_linea_id").references(() => transferenciaLinea.id),
     ajusteLineaId: uuid("ajuste_linea_id").references(() => ajusteLinea.id),
     recepcionLineaId: uuid("recepcion_linea_id").references(() => recepcionLinea.id),
+    /** Salida de una venta, o su reingreso si se anula (al costo de la venta). */
+    ventaLineaId: uuid("venta_linea_id").references(() => ventaLinea.id),
+    devolucionLineaId: uuid("devolucion_linea_id").references(() => devolucionLinea.id),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
     createdBy: creadoPor(),
   },
@@ -373,8 +377,10 @@ export const movimientoKardex = erp.table(
     check("kardex_saldo_no_negativo", sql`${t.saldoCantidad} >= 0`),
     check(
       "kardex_un_solo_origen",
-      sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}, ${t.recepcionLineaId}) = 1`,
+      sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}, ${t.recepcionLineaId}, ${t.ventaLineaId}, ${t.devolucionLineaId}) = 1`,
     ),
     index("kardex_recepcion_linea").on(t.recepcionLineaId),
+    index("kardex_venta_linea").on(t.ventaLineaId),
+    index("kardex_devolucion_linea").on(t.devolucionLineaId),
   ],
 );
