@@ -1,18 +1,17 @@
 // Registrar una venta (docs/modulos/pos.md, secciones 5 y 6). Todo en una transacción: si algo
 // falla, no queda nada (ni venta, ni número de comprobante usado, ni stock movido).
-// Orden de los candados, igual en todas las ventas: turno (compartido) → existencias (en el
-// orden de ADR 0010) → serie → aprobaciones.
+// Orden de los candados, igual en todas las ventas: turno (compartido) → nota de crédito usada
+// como pago → existencias (en el orden de ADR 0010) → aprobaciones → serie.
 import { obtenerDb } from "@aspire/db";
 import {
   aprobacion,
   comprobante,
   comprobanteLinea,
-  serie,
   venta,
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
@@ -29,6 +28,9 @@ import { vendedoraQueAtendio } from "./atendio";
 import { validarClienteComprobante } from "./comprobante";
 import { totalesVenta } from "./montos";
 import { validarPagos } from "./pagos";
+import { validarPagoConNota } from "./saldo-nota";
+import { tomarCorrelativo } from "./servicio-correlativo";
+import { leerNotaParaPagar } from "./servicio-nota-credito";
 import { buscarAprobacion, leerAprobacionesUsables } from "./servicio-aprobaciones";
 import {
   esquemaDescuento,
@@ -54,11 +56,12 @@ const esquemaLinea = z
   })
   .extend(esquemaMotivoDescuento.shape);
 
-// El pago con saldo de nota de crédito llega con la devolución (entrega B3).
 const esquemaPago = z.object({
-  medio: z.enum(["efectivo", "yape", "plin", "tarjeta", "transferencia"]),
+  medio: z.enum(["efectivo", "yape", "plin", "tarjeta", "transferencia", "nota_credito"]),
   monto: esquemaMontoVenta,
   numeroOperacion: z.string().trim().max(40).nullish(),
+  /** Solo con `nota_credito`: el comprobante de la nota (se usa entera, una sola vez). */
+  notaCreditoId: z.uuid().nullish(),
 });
 
 export const esquemaVenta = z.object({
@@ -147,12 +150,38 @@ export async function registrarVenta(
       total: totales.total,
       cliente: cliente.datos,
     });
+    // Saldo de nota de crédito, antes que los demás pagos (así el error dice cuánto falta para
+    // completar el saldo). La nota se bloquea: dos cajas no la usan a la vez.
+    const pagosConNota = entrada.pagos.filter((p) => p.medio === "nota_credito");
+    if (pagosConNota.length > 1) {
+      throw new ErrorDeNegocio("UNA_NOTA_POR_VENTA", "Se usa una sola nota de crédito por venta.");
+    }
+    for (const p of pagosConNota) {
+      if (!p.notaCreditoId) {
+        throw new ErrorDeNegocio("NOTA_CREDITO_REQUERIDA", "Elige la nota de crédito que se usa.");
+      }
+      const nota = await leerNotaParaPagar(tx, p.notaCreditoId);
+      const { montoNota } = validarPagoConNota({
+        nota,
+        totalVenta: totales.total,
+        localId,
+        ahora,
+      });
+      if (comparar(monto(p.monto), monto(montoNota)) !== 0) {
+        throw new ErrorDeNegocio(
+          "NOTA_SE_USA_ENTERA",
+          `La nota de crédito se usa entera: el pago con ella es de S/ ${montoNota}.`,
+        );
+      }
+    }
+
     const cobro = validarPagos(
       totales.total,
       entrada.pagos.map((p) => ({
         medio: p.medio,
         monto: p.monto,
         numeroOperacion: p.numeroOperacion ?? null,
+        ...(p.notaCreditoId ? { notaCreditoId: p.notaCreditoId } : {}),
       })),
     );
 
@@ -231,33 +260,11 @@ export async function registrarVenta(
     });
 
     // Correlativo de la serie de la caja.
-    const [serieCaja] = await tx
-      .select({ id: serie.id, serie: serie.serie })
-      .from(serie)
-      .where(
-        and(
-          eq(serie.cajaId, cajaId),
-          eq(serie.tipoDocumento, entrada.tipoComprobante),
-          eq(serie.activo, true),
-        ),
-      )
-      .orderBy(asc(serie.serie))
-      .limit(1)
-      .for("update");
-    if (!serieCaja) {
-      throw new ErrorDeNegocio(
-        "SIN_SERIE",
-        entrada.tipoComprobante === "01"
-          ? "Esta caja no tiene serie de facturas."
-          : "Esta caja no tiene serie de boletas.",
-      );
-    }
-    const [numero] = await tx
-      .update(serie)
-      .set({ ultimoCorrelativo: sql`${serie.ultimoCorrelativo} + 1`, updatedAt: ahora })
-      .where(eq(serie.id, serieCaja.id))
-      .returning({ correlativo: serie.ultimoCorrelativo });
-    if (!numero) throw new Error("No se pudo tomar el correlativo.");
+    const numero = await tomarCorrelativo(tx, {
+      cajaId,
+      tipo: entrada.tipoComprobante,
+      ahora,
+    });
 
     // Venta, líneas, pagos, comprobante y kardex.
     const ventaId = randomUUID();
@@ -319,6 +326,7 @@ export async function registrarVenta(
       medioPago: p.medio,
       monto: p.monto,
       numeroOperacion: p.numeroOperacion,
+      comprobanteId: p.medio === "nota_credito" ? (p.notaCreditoId ?? null) : null,
       createdAt: ahora,
       createdBy: actor.id,
     }));
@@ -340,8 +348,8 @@ export async function registrarVenta(
     await tx.insert(comprobante).values({
       id: comprobanteId,
       tipoDocumento: entrada.tipoComprobante,
-      serieId: serieCaja.id,
-      serie: serieCaja.serie,
+      serieId: numero.serieId,
+      serie: numero.serie,
       correlativo: numero.correlativo,
       fechaEmision: diaEnLima(ahora),
       ventaId,
@@ -397,7 +405,7 @@ export async function registrarVenta(
       entidad: "venta",
       entidadId: ventaId,
       despues: {
-        comprobante: `${serieCaja.serie}-${String(numero.correlativo)}`,
+        comprobante: `${numero.serie}-${String(numero.correlativo)}`,
         total: totales.total,
         descuento: totales.descuento,
         vendedoraId,
@@ -415,7 +423,7 @@ export async function registrarVenta(
       ventaId,
       comprobanteId,
       tipoComprobante: entrada.tipoComprobante,
-      serie: serieCaja.serie,
+      serie: numero.serie,
       correlativo: numero.correlativo,
       total: totales.total,
       vuelto: cobro.vuelto,
