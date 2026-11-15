@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Tarjeta } from "@/componentes/campos";
 import { accionBuscarParaEtiquetas } from "./acciones";
+import { usePaginaLista } from "@/componentes/use-pagina-lista";
 
 export interface FilaEtiqueta {
   skuId: string;
@@ -32,6 +33,7 @@ function detalle(talla: string | null, color: string | null): string {
 
 /** Elige SKUs y copias; la vista previa e impresión se abre en otra pestaña. */
 export function SelectorEtiquetas({ iniciales }: { iniciales: FilaEtiqueta[] }) {
+  const lista = usePaginaLista();
   const [filas, setFilas] = useState<FilaEtiqueta[]>(iniciales);
   const [texto, setTexto] = useState("");
   const [resultados, setResultados] = useState<Encontrado[] | null>(null);
@@ -104,7 +106,7 @@ export function SelectorEtiquetas({ iniciales }: { iniciales: FilaEtiqueta[] }) 
               autoFocus
             />
           </label>
-          <Button type="submit" variant="outline" disabled={buscando}>
+          <Button type="submit" variant="outline" disabled={!lista || buscando}>
             {buscando ? "Buscando…" : "Buscar"}
           </Button>
         </form>
