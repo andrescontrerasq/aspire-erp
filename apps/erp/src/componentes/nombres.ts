@@ -119,3 +119,14 @@ export const NOMBRE_AFECTACION_IGV = {
   "20": "Exonerado",
   "30": "Inafecto",
 } as const;
+
+/** Catálogo SUNAT 01 para los documentos del proveedor. */
+export const NOMBRE_TIPO_DOCUMENTO_COMPRA = {
+  "01": "Factura",
+  "03": "Boleta",
+} as const;
+
+export const NOMBRE_ESTADO_FACTURA = {
+  registrada: "Registrada",
+  anulada: "Anulada",
+} as const;

@@ -20,6 +20,7 @@ import {
   formatoFechaHora,
   NOMBRE_AFECTACION_IGV,
   NOMBRE_ESTADO_RECEPCION,
+  NOMBRE_TIPO_DOCUMENTO_COMPRA,
 } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
@@ -78,6 +79,7 @@ export default async function PaginaRecepcion({
       ? (AVISO_DE_ACCION[consulta.hecho]?.(r) ?? null)
       : null;
   const dadas = r.liberaciones.filter((l) => l.decision === "liberada").length;
+  const registraFactura = r.estado === "liberada" && puedeEnAlgunLocal(actor, "compras.gestionar");
 
   return (
     <div className="space-y-6">
@@ -101,6 +103,14 @@ export default async function PaginaRecepcion({
               className={variantesBoton({ variant: "outline" })}
             >
               Ver la orden
+            </Link>
+          )}
+          {registraFactura && (
+            <Link
+              href={`/compras/facturas/nueva?proveedorId=${r.proveedorId}&recepcion=${r.id}`}
+              className={variantesBoton({ variant: "outline" })}
+            >
+              Registrar factura
             </Link>
           )}
           {etiquetas && (
@@ -138,9 +148,26 @@ export default async function PaginaRecepcion({
                 ? "No (rechazada)"
                 : "Todavía no: espera su liberación"}
           </Dato>
-          {r.conCreditoFiscal && r.estado === "liberada" && (
+          {r.estado === "liberada" && (r.conCreditoFiscal || r.facturas.length > 0) && (
             <Dato etiqueta="Factura del proveedor">
-              {r.conFactura ? "Registrada" : "Sin registrar"}
+              {r.facturas.length === 0
+                ? "Sin registrar"
+                : r.facturas.map((f, i) => (
+                    <span key={f.id}>
+                      {i > 0 && ", "}
+                      <Link
+                        href={`/compras/facturas/${f.id}`}
+                        className={
+                          f.estado === "anulada"
+                            ? "text-muted-foreground line-through"
+                            : "text-aspire-indigo hover:underline"
+                        }
+                      >
+                        {NOMBRE_TIPO_DOCUMENTO_COMPRA[f.tipoDocumento]} {f.documento}
+                      </Link>
+                      {f.estado === "anulada" && " (anulada)"}
+                    </span>
+                  ))}
             </Dato>
           )}
           {r.observacion && (

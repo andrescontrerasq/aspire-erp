@@ -104,3 +104,32 @@ export async function crearBorrador(
   if (!numero) throw new Error(`No se encontró el número de la orden en «${titulo}».`);
   return numero;
 }
+
+/** Registra la compra sin orden con una línea. Devuelve su número y su id. */
+export async function registrarCompraSinOrden(
+  page: Page,
+  datos: { proveedor: string; codigoSku: string; cantidad: number; total: string },
+) {
+  await page.goto("/compras/recepciones");
+  await page.getByRole("link", { name: "Compra sin orden" }).click();
+  await expect(page.getByRole("heading", { name: "Compra sin orden" })).toBeVisible();
+  await page.getByLabel("Proveedor", { exact: true }).selectOption({ label: datos.proveedor });
+  await page.getByLabel("Almacén donde entra").selectOption({ label: "CEN · Principal" });
+  await page.getByLabel("Guía o comprobante del proveedor (opcional)").fill("F001-8890");
+  await page.getByRole("textbox", { name: "Agregar producto" }).fill(datos.codigoSku);
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("button", { name: `Agregar ${datos.codigoSku}` }).click();
+  await page.getByLabel(`Cantidad de ${datos.codigoSku}`).fill(String(datos.cantidad));
+  await page
+    .getByLabel(`Precio escrito de ${datos.codigoSku}`)
+    .selectOption({ label: "Total de la línea" });
+  await page.getByLabel(`Monto de ${datos.codigoSku}`).fill(datos.total);
+  await expect(page.getByTestId("total-orden")).toBeVisible();
+  await page.getByRole("button", { name: "Registrar compra" }).click();
+  await expect(page.getByTestId("estado-recepcion")).toHaveText("Por liberar");
+  const titulo = (await page.getByRole("heading", { level: 1 }).textContent()) ?? "";
+  const numero = /Recepción (\S+)/.exec(titulo)?.[1];
+  if (!numero) throw new Error(`No se encontró el número de la recepción en «${titulo}».`);
+  const id = page.url().split("?")[0]?.split("/").pop() ?? "";
+  return { numero, id };
+}

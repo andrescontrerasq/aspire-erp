@@ -86,10 +86,13 @@ export {
 export {
   esquemaFiltrosOrdenes,
   esquemaFiltrosRecepciones,
+  esquemaFiltrosUltimoCosto,
+  LIMITE_ULTIMO_COSTO,
   listarOrdenes,
   listarOrdenesPorRecibir,
   listarPorLiberar,
   listarRecepciones,
+  listarUltimosCostosCompra,
   obtenerHojaOrden,
   obtenerOrden,
   obtenerOrdenParaRecibir,
@@ -110,6 +113,8 @@ export {
   type RecepcionParaEtiquetas,
   type RecepcionResumen,
   type ReferenciaCostoCompra,
+  type FiltrosUltimoCosto,
+  type UltimoCostoCompra,
 } from "./consultas-compras";
 export {
   anularFactura,

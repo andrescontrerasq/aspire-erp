@@ -1,7 +1,9 @@
 // Consultas para las pantallas de órdenes (docs/modulos/compras.md, sección 5) contra PostgreSQL:
 // referencias de costo para comprar y hoja de la orden. Se corren con `pnpm test:integracion`.
 // Montos lejos de los límites de liberación (S/ 236 y S/ 354: una liberación).
-import { cerrarDb } from "@aspire/db";
+import { cerrarDb, obtenerDb } from "@aspire/db";
+import { sku } from "@aspire/db/schema";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
 import {
@@ -18,6 +20,7 @@ import {
   enviarOrdenALiberacion,
   liberarOrden,
   liberarRecepcion,
+  listarUltimosCostosCompra,
   obtenerHojaOrden,
   rechazarRecepcion,
   referenciasCostoCompra,
@@ -27,6 +30,7 @@ let admin: ActorConDatos;
 let operaciones: ActorConDatos;
 let compras: ActorConDatos;
 let contador: ActorConDatos;
+let gerente: ActorConDatos;
 let encargada: ActorConDatos;
 let central: string;
 let tienda1: string;
@@ -36,6 +40,7 @@ beforeAll(async () => {
   operaciones = await actorDemo("demo.operaciones");
   compras = await actorDemo("demo.compras");
   contador = await actorDemo("demo.contador");
+  gerente = await actorDemo("demo.gerente");
   encargada = await actorDemo("demo.encargada");
   central = await almacenDeLocal("CEN");
   tienda1 = await almacenDeLocal("TDA1");
@@ -44,6 +49,15 @@ beforeAll(async () => {
 afterAll(async () => {
   await cerrarDb();
 });
+
+async function codigoSkuDe(skuId: string): Promise<string> {
+  const [fila] = await obtenerDb()
+    .select({ codigo: sku.codigoSku })
+    .from(sku)
+    .where(eq(sku.id, skuId));
+  if (!fila) throw new Error("No existe el SKU de prueba.");
+  return fila.codigo;
+}
 
 async function proveedorNuevo(): Promise<{ id: string; ruc: string }> {
   const ruc = rucAlAzar();
@@ -63,8 +77,8 @@ async function proveedorNuevo(): Promise<{ id: string; ruc: string }> {
 }
 
 /** Compra sin orden de 10 unidades al valor dado (sin IGV), registrada por compras. */
-async function comprar(skuId: string, valorUnitario: string) {
-  const { id: proveedorId } = await proveedorNuevo();
+async function comprar(skuId: string, valorUnitario: string, proveedorId?: string) {
+  proveedorId ??= (await proveedorNuevo()).id;
   return crearRecepcionSinOrden(
     compras,
     {
@@ -122,6 +136,52 @@ describe("referencias de costo para comprar", () => {
 
   it("sin SKUs no consulta nada", async () => {
     expect(await referenciasCostoCompra(compras, { almacenId: central, skuIds: [] })).toEqual([]);
+  });
+});
+
+describe("último costo de compra por SKU", () => {
+  it("la última compra que entró al stock; por proveedor, la última a ese proveedor", async () => {
+    const pelota = await crearSkuDePrueba(admin.id);
+    const codigo = await codigoSkuDe(pelota);
+    const { id: mayorista } = await proveedorNuevo();
+    const { id: otro } = await proveedorNuevo();
+
+    const primera = await comprar(pelota, "20.00", mayorista);
+    await liberarRecepcion(operaciones, primera.id, null);
+    const segunda = await comprar(pelota, "30.00", otro);
+    await liberarRecepcion(operaciones, segunda.id, null);
+    // Ni la rechazada ni la que espera su liberación entraron al stock.
+    const rechazada = await comprar(pelota, "99.00", otro);
+    await rechazarRecepcion(operaciones, rechazada.id, "Precio equivocado", null);
+    await comprar(pelota, "88.00", mayorista);
+
+    const [ultimo, ...resto] = await listarUltimosCostosCompra(compras, { buscar: codigo });
+    expect(resto).toEqual([]);
+    expect(ultimo).toMatchObject({
+      skuId: pelota,
+      codigoSku: codigo,
+      costo: "30.000000",
+      recepcionId: segunda.id,
+      conCreditoFiscal: true,
+    });
+    expect(
+      await listarUltimosCostosCompra(gerente, { buscar: codigo, proveedorId: mayorista }),
+    ).toMatchObject([{ skuId: pelota, costo: "20.000000", recepcionId: primera.id }]);
+  });
+
+  it("nunca comprado o sin coincidencias: no aparece", async () => {
+    const nueva = await crearSkuDePrueba(admin.id);
+    expect(await listarUltimosCostosCompra(compras, { buscar: await codigoSkuDe(nueva) })).toEqual(
+      [],
+    );
+    // El texto se busca tal cual: `%` y `_` no son comodines.
+    expect(await listarUltimosCostosCompra(compras, { buscar: "%%" })).toEqual([]);
+  });
+
+  it("solo con costos.ver: ni el contador ni la encargada", async () => {
+    for (const quien of [contador, encargada]) {
+      expect(await codigoDe(listarUltimosCostosCompra(quien))).toBe("NO_AUTORIZADO");
+    }
   });
 });
 
