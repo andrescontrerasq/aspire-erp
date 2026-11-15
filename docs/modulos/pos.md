@@ -138,6 +138,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 - **Liquidación:** una línea vendida con descuento de motivo `liquidacion` **solo se cambia en esa misma visita**: su saldo vence el mismo día de la devolución, no a los 15 días.
 - **Producto con falla:** ninguna de estas exclusiones aplica (garantía legal).
 - **Costo:** el stock reingresa (`ingreso_devolucion`) al **costo unitario de la línea de venta original**, no al promedio de hoy. Así la devolución deshace exactamente la venta y el margen queda bien. Esto **reemplaza** para las devoluciones la regla general de `inventario.md` sección 4 («ingreso sin documento de costo al promedio vigente»): aquí sí hay documento de costo, la venta. Ejemplo: se vendió a costo S/ 20.00, hoy el promedio es S/ 25.00; vuelve a S/ 20.00 y el promedio se recalcula con ese costo.
+- **Monto de una devolución parcial de la línea** (punto 21 de la revisión): la parte proporcional del total de la línea, **bajada a múltiplo de S/ 0.10**; la devolución que completa la línea lleva el resto. Ejemplo: de 3 medias por S/ 34.90 se devuelve una: S/ 11.60 (no 11.63); si luego vuelven las otras dos, S/ 23.30. Así el saldo siempre se completa con monedas que circulan.
 - **Producto fallado:** se devuelve igual y luego se saca con un ajuste `dañado` (así el reingreso y la merma quedan separados).
 - **Plazo: 15 días** desde la venta, para cambio o devolución (punto 9 de la revisión). Pasado el plazo, el POS no la registra.
 - Genera una **nota de crédito** (`07`) sobre el comprobante original, con motivo SUNAT `06` (devolución total) o `07` (devolución por ítem), serie de la caja y correlativo en la misma transacción.
@@ -250,7 +251,7 @@ Aprobados el 2026-11-15 (resumen en `docs/modelo-datos.md`, sección 9; migracio
 
 ## 15. Preguntas para Andrés
 Respondidas: 1 a 12 (revisión). Sigue abierta:
-13. **Para el contador:** cómo se registra un saldo de nota de crédito que vence sin usarse, y si el cambio de talla con nota de crédito + venta nueva le parece bien (o prefiere otra forma).
+13. **Para el contador:** cómo se registra un saldo de nota de crédito que vence sin usarse, y si el cambio de talla con nota de crédito + venta nueva le parece bien (o prefiere otra forma). También: si la devolución por falla debe tener un plazo mayor que 15 días (garantía legal; punto 23).
 
 ## 16. Entregas
 - **A:** reglas puras en `core` (montos de venta con IGV incluido y descuento, tope, bajo costo, tipo de comprobante y cliente, pagos y redondeo, devolución, arqueo esperado, PIN con bloqueo), con TDD.
@@ -285,6 +286,13 @@ Tercera ronda (2026-11-15), práctica de retail aprobada por Andrés (sección 9
 20. **Fondo inicial:** **S/ 100.00 fijo** por caja (2026-11-15, secciones 4 y 10). Al cerrar quedan S/ 100.00 y el resto va a bóveda.
 
 Spec completa, con los cambios al modelo de la sección 14: **aprobada** (2026-11-15).
+
+Cuarta ronda (2026-11-15), al aprobar las pruebas de la entrega A:
+21. **Devolución parcial de una línea con descuento:** la parte proporcional se baja a múltiplo de S/ 0.10 y la que completa la línea lleva el resto (sección 9).
+22. **Admin que vende:** también tiene el tope de 5 % y no se aprueba a sí mismo (ni descuento ni bajo costo); sobre el 15 % necesita a otro admin.
+23. **Plazo de 15 días:** rige también para la falla por ahora; se confirma con el contador (pregunta 13).
+24. **Devolución que mezcla una línea de liquidación con otras:** el saldo de toda la nota vence ese mismo día.
+25. Detalles: no se permite un descuento que deje la línea en S/ 0.00; motivo SUNAT `06` solo si se devuelve toda la venta de una vez; el reembolso por falla va en efectivo o por un medio con que se pagó la venta; el valor unitario sale de la base exacta (como en compras); la aprobación guarda el total final de la línea.
 
 **Para tener presente:**
 - Pregunta 13, con el contador antes del piloto: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva y el texto de la política en el ticket.

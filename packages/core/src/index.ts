@@ -2,6 +2,7 @@
 // vive en su carpeta y se exporta aquí. Las apps solo importan desde "@aspire/core".
 export * from "./acceso";
 export * from "./auditoria";
+export * from "./caja";
 export * from "./catalogo";
 export * from "./compras";
 export * from "./dinero";
@@ -9,3 +10,4 @@ export * from "./errores";
 export * from "./inventario";
 export * from "./maestros";
 export * from "./sistema";
+export * from "./ventas";

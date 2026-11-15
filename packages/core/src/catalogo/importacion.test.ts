@@ -592,6 +592,8 @@ describe("validarImportacion: precios", () => {
 
   it.each([
     ["59.905", "«Precio» tiene más de 2 decimales (59.905)."],
+    // catalogo.md, punto 13: la carga por Excel usa la misma validación que la pantalla
+    ["59.95", "El precio desde 1 unidades (S/ 59.95) debe ser múltiplo de S/ 0.10."],
     ["abc", "«Precio» no es un monto válido (abc)."],
     ["1.059,90", "«Precio» no es un monto válido (1.059,90)."],
     ["-10", "«Precio» no es un monto válido (-10)."],

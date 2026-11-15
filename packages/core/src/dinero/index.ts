@@ -68,3 +68,13 @@ export function piso(valor: Monto): Monto {
 export function absoluto(valor: Monto): Monto {
   return valor.abs();
 }
+
+/** Redondea hacia arriba a los decimales pedidos (34.83 a 1 decimal → 34.9). */
+export function redondearHaciaArriba(valor: Monto, decimales = 2): Monto {
+  return valor.toDecimalPlaces(decimales, Decimal.ROUND_CEIL);
+}
+
+/** Redondea hacia abajo a los decimales pedidos (11.633 a 1 decimal → 11.6). */
+export function redondearHaciaAbajo(valor: Monto, decimales = 2): Monto {
+  return valor.toDecimalPlaces(decimales, Decimal.ROUND_FLOOR);
+}

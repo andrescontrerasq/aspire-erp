@@ -18,7 +18,8 @@ export {
   type ResultadoCambioUsuario,
   type UsuarioResumen,
 } from "./usuarios";
-export { estaVigente } from "./vigencia";
+export { diaEnLima, estaVigente } from "./vigencia";
+export { intentarPin, type ResultadoPin } from "./pin";
 export {
   LIMITES_ACCESO,
   correoInterno,

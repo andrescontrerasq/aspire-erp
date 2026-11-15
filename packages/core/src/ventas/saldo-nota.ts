@@ -1,0 +1,88 @@
+// Saldo de una nota de crédito y reembolso por falla (docs/modulos/pos.md, sección 9).
+// Funciones puras.
+import { aTexto, comparar, monto, restar } from "../dinero";
+import { ErrorDeNegocio } from "../errores";
+import type { MotivoDevolucion } from "./devolucion";
+import { pideNumeroOperacion, type MedioPago } from "./pagos";
+
+export interface NotaCreditoSaldo {
+  id: string;
+  total: string;
+  /** Tienda de la venta original: solo ahí se usa. */
+  localId: string;
+  /** Vale mientras `ahora < venceEn`. */
+  venceEn: Date;
+  /** Ya se pagó una venta con ella. */
+  usada: boolean;
+}
+
+/**
+ * Verifica que la nota pague esta venta: entera, una sola vez, en su tienda, sin vencer, en
+ * una compra de igual o mayor total. Devuelve lo que falta pagar con otros medios.
+ * Lanza `ErrorDeNegocio`: `NOTA_USADA`, `NOTA_VENCIDA`, `NOTA_OTRA_TIENDA`,
+ * `DEBE_COMPLETAR_SALDO` (el mensaje dice cuánto falta).
+ */
+export function validarPagoConNota(datos: {
+  nota: NotaCreditoSaldo;
+  totalVenta: string;
+  localId: string;
+  ahora: Date;
+}): { montoNota: string; diferencia: string } {
+  const { nota } = datos;
+  if (nota.usada) {
+    throw new ErrorDeNegocio("NOTA_USADA", "Esta nota de crédito ya se usó.");
+  }
+  if (datos.ahora >= nota.venceEn) {
+    throw new ErrorDeNegocio("NOTA_VENCIDA", "El saldo de esta nota de crédito venció.");
+  }
+  if (nota.localId !== datos.localId) {
+    throw new ErrorDeNegocio(
+      "NOTA_OTRA_TIENDA",
+      "Esta nota de crédito solo se usa en la tienda donde se hizo la compra.",
+    );
+  }
+  const saldo = monto(nota.total);
+  const diferencia = restar(monto(datos.totalVenta), saldo);
+  if (comparar(diferencia, monto("0")) < 0) {
+    throw new ErrorDeNegocio(
+      "DEBE_COMPLETAR_SALDO",
+      `El saldo es de S/ ${aTexto(saldo)} y se usa entero: agrega productos por S/ ${aTexto(restar(saldo, monto(datos.totalVenta)))} o más.`,
+    );
+  }
+  return { montoNota: aTexto(saldo), diferencia: aTexto(diferencia) };
+}
+
+/**
+ * El dinero solo se devuelve por falla: en efectivo o por un medio con que se pagó la venta
+ * (que no sea la nota de crédito); fuera del efectivo, con número de operación.
+ * Lanza `ErrorDeNegocio`: `REEMBOLSO_SOLO_FALLA`, `MEDIO_REEMBOLSO_INVALIDO`,
+ * `NUMERO_OPERACION_REQUERIDO`.
+ */
+export function validarReembolso(datos: {
+  motivo: MotivoDevolucion;
+  medio: MedioPago;
+  mediosDeLaVenta: readonly MedioPago[];
+  numeroOperacion: string | null;
+}): void {
+  if (datos.motivo !== "falla") {
+    throw new ErrorDeNegocio(
+      "REEMBOLSO_SOLO_FALLA",
+      "El dinero solo se devuelve por falla del producto; en los demás casos queda como saldo.",
+    );
+  }
+  const permitido =
+    datos.medio === "efectivo" ||
+    (datos.medio !== "nota_credito" && datos.mediosDeLaVenta.includes(datos.medio));
+  if (!permitido) {
+    throw new ErrorDeNegocio(
+      "MEDIO_REEMBOLSO_INVALIDO",
+      "Se reembolsa en efectivo o por el mismo medio con que se pagó la venta.",
+    );
+  }
+  if (pideNumeroOperacion(datos.medio) && !datos.numeroOperacion?.trim()) {
+    throw new ErrorDeNegocio(
+      "NUMERO_OPERACION_REQUERIDO",
+      `Escribe el número de operación del reembolso por ${datos.medio}.`,
+    );
+  }
+}
