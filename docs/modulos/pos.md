@@ -28,6 +28,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 - Promociones automáticas (2×1, combos): se hacen con descuento manual.
 - Lector de tarjetas integrado: el POS de la tarjeta es aparte; se digita el número de operación del voucher.
 - Gaveta de dinero conectada a la ticketera.
+- **Ticket de cambio o de regalo** (sin precio, para que quien recibió el regalo cambie la talla): queda propuesto para después del piloto.
 
 ## 3. Caja del equipo y tienda activa
 - **Vincular el equipo:** **solo el `admin`** (punto 7 de la revisión) abre «Vincular este equipo» en la laptop de caja y elige la caja. El servidor guarda un **token aleatorio** (con hash) y el navegador lo recibe en una cookie `HttpOnly` de larga duración. Sin ese token, nadie puede abrir turno ni vender desde ese navegador: así no se vende desde la casa ni desde un celular cualquiera.
@@ -73,7 +74,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 
 ### Descuento manual con tope por rol
 - `politica_descuento` guarda el tope por rol en porcentaje del bruto de la línea: **vendedora 5 %, encargada 15 %, admin sin tope** (punto 4 de la revisión).
-- Hasta el tope, la vendedora lo da con un **motivo** de una lista corta (cliente frecuente, producto con falla, ajuste de precio, otro con texto).
+- Hasta el tope, la vendedora lo da con un **motivo** de una lista corta (cliente frecuente, producto con falla, ajuste de precio, liquidación, otro con texto). El motivo `liquidacion` limita el cambio (sección 9).
 - **Quien vende tiene el tope de vendedora (5 %), sea cual sea su rol** (punto 6 de la revisión). El tope de la encargada (15 %) es **lo que puede aprobar** en la venta de otra persona, no lo que se da a sí misma. Así ningún descuento grande lo decide una sola persona.
 - **Sobre el 5 %:** aparece «Requiere aprobación». Hasta el 15 %, la aprueba una encargada de la tienda **distinta de quien vende**, con su PIN en esa misma pantalla (sin iniciar sesión). Sobre el 15 %, o si la que vende es la única encargada en la tienda, la aprueba el `admin`: con su PIN si está, o **desde su celular en «Por aprobar»**, igual que la venta bajo costo.
 - Se registra la `aprobacion` (`descuento_sobre_tope`) y la línea guarda `descuento_autorizado_por`. La aprobación vale solo para esa línea tal como se pidió.
@@ -131,7 +132,11 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 
 ## 9. Devolución
 - La registra quien tiene `ventas.devolver` (encargada o admin) en la tienda de la venta. Se busca la venta por número de comprobante o escaneando el ticket.
-- Parcial o total: por línea y cantidad, nunca más de lo vendido menos lo ya devuelto.
+- Parcial o total: por línea y cantidad, nunca más de lo vendido menos lo ya devuelto. **La pantalla empieza sin líneas marcadas** y la encargada elige **solo lo que el cliente cambia**: así la nota de crédito es por esa prenda y no por toda la compra (ejemplo: de tres prendas por S/ 180 cambia una de S/ 60; la nota es de S/ 60 y debe llevar S/ 60 o más). Esto es lo que hace razonable la regla de «debe completar» (punto 12 de la revisión).
+- **Condiciones:** la encargada confirma en pantalla que la prenda está **sin uso, con etiquetas y en su empaque**, y que el cliente trae el comprobante (o se encuentra la venta). Sin esa confirmación no se registra, salvo por falla.
+- **Lo que no se cambia** (salvo falla): productos marcados en el catálogo como **sin cambio** (medias, ropa interior y, en Fase 2, personalizados o sublimados). El POS lo dice al elegir la línea.
+- **Liquidación:** una línea vendida con descuento de motivo `liquidacion` **solo se cambia en esa misma visita**: su saldo vence el mismo día de la devolución, no a los 15 días.
+- **Producto con falla:** ninguna de estas exclusiones aplica (garantía legal).
 - **Costo:** el stock reingresa (`ingreso_devolucion`) al **costo unitario de la línea de venta original**, no al promedio de hoy. Así la devolución deshace exactamente la venta y el margen queda bien. Esto **reemplaza** para las devoluciones la regla general de `inventario.md` sección 4 («ingreso sin documento de costo al promedio vigente»): aquí sí hay documento de costo, la venta. Ejemplo: se vendió a costo S/ 20.00, hoy el promedio es S/ 25.00; vuelve a S/ 20.00 y el promedio se recalcula con ese costo.
 - **Producto fallado:** se devuelve igual y luego se saca con un ajuste `dañado` (así el reingreso y la merma quedan separados).
 - **Plazo: 15 días** desde la venta, para cambio o devolución (punto 9 de la revisión). Pasado el plazo, el POS no la registra.
@@ -142,7 +147,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
   - Un saldo vencido ya no se acepta y aparece en un reporte para el contador (qué se hace con él contablemente: pregunta 13).
 - **Cambio de talla** (punto 8 de la revisión): es este mismo flujo en una sola pantalla: devolución con nota de crédito y venta nueva pagada con ella.
 - **Excepción, producto con falla de fábrica:** la ley de protección al consumidor da derecho a reparación, cambio o **devolución del dinero**. Solo en ese caso la encargada puede reembolsar en efectivo desde el turno abierto (egreso del arqueo) o por el mismo medio de la venta, con motivo «falla» y su número de operación.
-- La política (15 días, sin devolución de dinero salvo falla) **debe estar impresa en el ticket y a la vista en la tienda**: si no se informa antes de la compra, no se puede aplicar.
+- La política (15 días, sin devolución de dinero salvo falla, la nota se usa entera, condiciones, productos sin cambio y liquidación) **debe estar impresa en el ticket y a la vista en la tienda**: si no se informa antes de la compra, no se puede aplicar.
 
 ## 10. Cierre y arqueo
 - **Arqueo ciego:** la encargada escribe lo contado por cada medio **sin ver lo esperado** (práctica de retail: si ve el número, tiende a cuadrarlo). Después de guardar, ve la diferencia.
@@ -183,6 +188,7 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 10. **Selector de tienda activa** en la barra del ERP.
 11. **Por aprobar** (ERP, admin; usable en celular): ventas bajo costo y descuentos sobre el 15 % esperando respuesta.
 12. **Saldos de notas de crédito:** vigentes, usados y vencidos (para la encargada y el contador).
+13. **Devoluciones** (ERP): por periodo, tienda, vendedora que vendió, SKU y motivo, con cuántas por falla. Sirve para detectar abusos y productos con problemas (`reportes.ventas`, sin costos).
 
 ## 13. Pruebas
 **Unitarias (TDD, se aprueban antes del código):**
@@ -197,6 +203,7 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 - Boleta en S/ 699.99 y S/ 700.00 sin documento; factura sin RUC válido o sin dirección.
 - Pagos: suma exacta, de más en efectivo (vuelto), de más con Yape (rechazado), sin número de operación (rechazado).
 - Devolución: parcial, total, segunda parcial que completa, más de lo vendido (rechazada), en el día 15 (permitida) y el 16 (rechazada); costo de reingreso = costo de la venta original.
+- Devolución: producto sin cambio (rechazada) y el mismo con motivo falla (permitida); sin confirmar condiciones (rechazada); línea vendida en liquidación: saldo que vence ese mismo día.
 - Saldo de nota de crédito: compra igual (sin diferencia), mayor (paga la diferencia), menor (rechazada: debe completar), usado por segunda vez (rechazado), vencido (rechazado), en otra tienda (rechazado), dos cajas a la vez (solo una); reembolso en efectivo sin motivo «falla» (rechazado).
 - Arqueo esperado con diferencia en cada medio de pago, con movimientos, reembolsos y una anulación.
 - PIN: correcto, erróneo, quinto erróneo que bloquea, bloqueado aunque ahora sea el correcto, desbloqueo a los 15 minutos.
@@ -227,6 +234,8 @@ Propuestos (nueva versión de `docs/modelo-datos.md` y migraciones nuevas):
 - **`turno_caja`:** `fondo_queda` (lo que se deja al cerrar).
 - **`venta`:** `numero` no hace falta (la identifica su comprobante); se agrega `tipo_comprobante` (`01` | `03`). `vendedora_id` (quién atendió) puede ser distinta de `created_by` (quién cobró). Estado `anulada` con `anulada_por`, `anulada_en` y `motivo_anulacion`.
 - **`venta_pago`:** medio `nota_credito` con `comprobante_id` de la nota usada.
+- **`producto.admite_cambio`** (booleano, por defecto `true`): `false` para medias, ropa interior y personalizados. Se cambia en la ficha del producto y en la carga por Excel (`catalogo.md`, punto 14).
+- **`devolucion`:** `condiciones_confirmadas` (booleano, obligatorio salvo motivo `falla`).
 - **Saldo de la nota de crédito:** `devolucion.saldo_vence_en`. La nota se usa entera una sola vez: índice único sobre `venta_pago.comprobante_id` (red de seguridad si dos cajas la usan a la vez) y el monto del pago es igual al total de la nota. `devolucion.motivo` incluye `falla` y solo con él se permite `reembolso_medio_pago`.
 - **`venta_linea`:** `descuento_motivo` como código de una lista corta más texto libre.
 - **`aprobacion`:** tipos `correccion_pago` y `devolucion` además de los existentes. Para la aprobación remota: `estado` (`pendiente` → `aprobada` | `rechazada` | `vencida`), `vence_en`, `caja_id`, `respondida_en`, `canal` (`pin` | `remota`) y lo aprobado (`sku_id`, `cantidad`, `precio_unitario`, `cliente_id`), para que solo valga para esa línea.
@@ -263,3 +272,12 @@ Segunda ronda (2026-11-15), respuestas de Andrés:
 10. **Precios en múltiplos de S/ 0.10:** **se obliga** en el catálogo (`catalogo.md`, punto 13).
 11. **Vencimiento del saldo** que no se usa en la misma visita: **15 días desde la devolución** (2026-11-15, sección 9). Solo en la tienda de la venta original.
 12. **Lo que sobra del saldo:** no queda. La nota de crédito se usa **entera en una sola compra** de igual o mayor total; si el cliente elige menos, debe completar (2026-11-15, sección 9).
+
+Tercera ronda (2026-11-15), práctica de retail aprobada por Andrés (sección 9):
+13. **La devolución empieza sin líneas marcadas:** se devuelve solo lo que se cambia, así la nota de crédito no es por toda la compra.
+14. **Condiciones** (sin uso, con etiquetas, en su empaque y con comprobante) confirmadas en pantalla por la encargada.
+15. **Productos sin cambio** (medias, ropa interior y personalizados), marcados en el catálogo con `admite_cambio` (`catalogo.md`, punto 14).
+16. **Liquidación:** solo cambio en la misma visita.
+17. **Reporte de devoluciones** por vendedora, SKU y motivo.
+18. **Ticket de cambio o de regalo:** para después del piloto.
+19. La falla de fábrica nunca queda excluida (garantía legal). El texto de la política del ticket se revisa con el contador antes del piloto.
