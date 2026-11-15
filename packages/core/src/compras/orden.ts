@@ -184,3 +184,21 @@ export function compararRecepcion(
 export function estadoInicialRecepcion(datos: { conOrden: boolean }): EstadoRecepcion {
   return datos.conOrden ? "liberada" : "por_liberar";
 }
+
+/**
+ * La nota que queda en la observación de una recepción cuando algo de lo contado no entró
+ * (sección 6: lo resuelve compras u operaciones). `null` si entró todo.
+ */
+export function notaLoQueNoEntro(
+  excedentes: readonly LineaCantidadCompra[],
+  fueraDeOrden: readonly LineaCantidadCompra[],
+  codigoDe: (skuId: string) => string,
+): string | null {
+  const partes = [
+    ...excedentes.map((l) => `${codigoDe(l.skuId)} × ${String(l.cantidad)} de más`),
+    ...fueraDeOrden.map((l) => `${codigoDe(l.skuId)} × ${String(l.cantidad)} no está en la orden`),
+  ];
+  return partes.length === 0
+    ? null
+    : `No entró (lo resuelve compras u operaciones): ${partes.join("; ")}.`;
+}

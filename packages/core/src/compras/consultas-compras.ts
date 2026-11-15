@@ -4,6 +4,7 @@
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
+  color,
   empresa,
   existencia,
   facturaProveedor,
@@ -16,11 +17,19 @@ import {
   recepcion,
   recepcionLinea,
   sku,
+  talla,
   usuario,
 } from "@aspire/db/schema";
 import { and, asc, desc, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import { autorizar, ErrorNoAutorizado, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
+import {
+  autorizar,
+  ErrorNoAutorizado,
+  localesPermitidos,
+  puedeEnAlgunLocal,
+  type Actor,
+} from "../acceso/permisos";
+import { leerPreciosBase } from "../catalogo/etiquetas-servicio";
 import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
 import { validarLiberacion } from "./liberacion";
 import { validarAccionOrden, type EstadoOrden, type EstadoRecepcion } from "./orden";
@@ -205,7 +214,13 @@ export interface OrdenParaRecibir {
   proveedor: string;
   estado: EstadoOrden;
   /** Los productos de la orden, para buscarlos al contar. Sin cuánto se pidió ni a qué precio. */
-  lineas: { skuId: string; codigoSku: string; producto: string }[];
+  lineas: {
+    skuId: string;
+    codigoSku: string;
+    producto: string;
+    talla: string | null;
+    color: string | null;
+  }[];
 }
 
 /**
@@ -235,10 +250,18 @@ export async function obtenerOrdenParaRecibir(
   if (!orden) throw new ErrorDeNegocio("ORDEN_NO_EXISTE", "La orden de compra no existe.");
 
   const lineas = await db
-    .select({ skuId: ordenCompraLinea.skuId, codigoSku: sku.codigoSku, producto: producto.nombre })
+    .select({
+      skuId: ordenCompraLinea.skuId,
+      codigoSku: sku.codigoSku,
+      producto: producto.nombre,
+      talla: talla.nombre,
+      color: color.nombre,
+    })
     .from(ordenCompraLinea)
     .innerJoin(sku, eq(sku.id, ordenCompraLinea.skuId))
     .innerJoin(producto, eq(producto.id, sku.productoId))
+    .leftJoin(talla, eq(talla.id, sku.tallaId))
+    .leftJoin(color, eq(color.id, sku.colorId))
     .where(eq(ordenCompraLinea.ordenCompraId, id))
     .orderBy(asc(ordenCompraLinea.id));
   return {
@@ -247,6 +270,148 @@ export async function obtenerOrdenParaRecibir(
     proveedor: orden.proveedor,
     estado: orden.estado,
     lineas,
+  };
+}
+
+export interface OrdenPorRecibir {
+  id: string;
+  numero: string;
+  estado: "emitida" | "recibida_parcial";
+  proveedor: string;
+  local: string;
+  fecha: string;
+}
+
+/**
+ * Las órdenes que se pueden recibir (emitidas o recibidas en parte) en los locales donde el
+ * actor tiene `compras.recibir`, de la más nueva a la más antigua. Recepción ciega: sin
+ * cantidades pedidas ni costos.
+ */
+export async function listarOrdenesPorRecibir(actor: Actor): Promise<OrdenPorRecibir[]> {
+  const locales = localesPermitidos(actor, "compras.recibir");
+  if (locales !== "todos" && locales.length === 0) autorizar(actor, "compras.recibir");
+  const condiciones: SQL[] = [inArray(ordenCompra.estado, ["emitida", "recibida_parcial"])];
+  if (locales !== "todos") condiciones.push(inArray(almacen.localId, [...locales]));
+  const filas = await obtenerDb()
+    .select({
+      id: ordenCompra.id,
+      numero: ordenCompra.numero,
+      estado: ordenCompra.estado,
+      proveedor: proveedor.razonSocial,
+      local: local.nombre,
+      fecha: ordenCompra.fecha,
+    })
+    .from(ordenCompra)
+    .innerJoin(proveedor, eq(proveedor.id, ordenCompra.proveedorId))
+    .innerJoin(almacen, eq(almacen.id, ordenCompra.almacenDestinoId))
+    .innerJoin(local, eq(local.id, almacen.localId))
+    .where(and(...condiciones))
+    .orderBy(desc(ordenCompra.id))
+    .limit(LIMITE_LISTA);
+  return filas.map((f) => ({ ...f, estado: f.estado as OrdenPorRecibir["estado"] }));
+}
+
+export interface RecepcionParaEtiquetas {
+  id: string;
+  numero: string;
+  ordenCompraId: string | null;
+  /** Número y estado actual de la orden, si la recepción fue contra una. */
+  ordenNumero: string | null;
+  estadoOrden: EstadoOrden | null;
+  /** Incluye la nota de lo que no entró (excedentes y SKUs fuera de la orden). */
+  observacion: string | null;
+  local: string;
+  fecha: Date;
+  /** Lo que entró al stock, una fila por SKU: una etiqueta por unidad. */
+  lineas: {
+    skuId: string;
+    codigoSku: string;
+    producto: string;
+    talla: string | null;
+    color: string | null;
+    /** El precio de venta de la lista base (va en la etiqueta); `null` si no tiene. */
+    precioBase: string | null;
+    unidades: number;
+  }[];
+}
+
+/**
+ * Lo que entró con una recepción, para imprimir sus etiquetas. Sin costos ni montos: la usa
+ * también la encargada, que no ve documentos de compra. Exige `etiquetas.imprimir` en el local
+ * del almacén y que la recepción ya haya entrado al stock.
+ */
+export async function obtenerRecepcionParaEtiquetas(
+  actor: Actor,
+  recepcionId: string,
+): Promise<RecepcionParaEtiquetas> {
+  const id = z.uuid().parse(recepcionId);
+  const db = obtenerDb();
+  const [cabecera] = await db
+    .select({
+      id: recepcion.id,
+      numero: recepcion.numero,
+      estado: recepcion.estado,
+      ordenCompraId: recepcion.ordenCompraId,
+      ordenNumero: ordenCompra.numero,
+      estadoOrden: ordenCompra.estado,
+      observacion: recepcion.observacion,
+      localId: almacen.localId,
+      local: local.nombre,
+      fecha: recepcion.fecha,
+    })
+    .from(recepcion)
+    .innerJoin(almacen, eq(almacen.id, recepcion.almacenId))
+    .innerJoin(local, eq(local.id, almacen.localId))
+    .leftJoin(ordenCompra, eq(ordenCompra.id, recepcion.ordenCompraId))
+    .where(eq(recepcion.id, id));
+  // Sin permiso en el local se responde lo mismo exista o no la recepción.
+  autorizar(actor, "etiquetas.imprimir", cabecera?.localId ? { localId: cabecera.localId } : {});
+  if (!cabecera) throw new ErrorDeNegocio("RECEPCION_NO_EXISTE", "La recepción no existe.");
+  if (cabecera.estado !== "liberada") {
+    throw new ErrorDeNegocio(
+      "RECEPCION_SIN_INGRESO",
+      "La recepción aún no entra al stock: sus etiquetas se imprimen cuando la liberen.",
+    );
+  }
+
+  const filas = await db
+    .select({
+      skuId: recepcionLinea.skuId,
+      codigoSku: sku.codigoSku,
+      producto: producto.nombre,
+      talla: talla.nombre,
+      color: color.nombre,
+      unidades: recepcionLinea.cantidad,
+    })
+    .from(recepcionLinea)
+    .innerJoin(sku, eq(sku.id, recepcionLinea.skuId))
+    .innerJoin(producto, eq(producto.id, sku.productoId))
+    .leftJoin(talla, eq(talla.id, sku.tallaId))
+    .leftJoin(color, eq(color.id, sku.colorId))
+    .where(eq(recepcionLinea.recepcionId, id))
+    .orderBy(asc(recepcionLinea.id));
+  const precios = new Map(
+    (await leerPreciosBase(db, [...new Set(filas.map((f) => f.skuId))])).map((p) => [
+      p.skuId,
+      p.precio,
+    ]),
+  );
+  const porSku = new Map<string, RecepcionParaEtiquetas["lineas"][number]>();
+  for (const f of filas) {
+    const previa = porSku.get(f.skuId);
+    if (previa) previa.unidades += f.unidades;
+    else porSku.set(f.skuId, { ...f, precioBase: precios.get(f.skuId) ?? null });
+  }
+  return {
+    id: cabecera.id,
+    numero: cabecera.numero,
+    ordenCompraId: cabecera.ordenCompraId,
+    ordenNumero: cabecera.ordenNumero,
+    estadoOrden: cabecera.estadoOrden,
+    observacion: cabecera.observacion,
+    local: cabecera.local,
+    fecha: cabecera.fecha,
+    lineas: [...porSku.values()],
   };
 }
 

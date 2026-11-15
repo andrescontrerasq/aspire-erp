@@ -118,6 +118,29 @@ export async function guardarFormatoEtiqueta(
   });
 }
 
+/**
+ * El precio vigente de la lista base por unidad (el que va en la etiqueta), de cada SKU que lo
+ * tenga. Lo usan también otros módulos (compras) para mostrar qué se va a imprimir.
+ */
+export async function leerPreciosBase(
+  db: Lector,
+  skuIds: readonly string[],
+): Promise<{ skuId: string; precio: string }[]> {
+  if (skuIds.length === 0) return [];
+  return db
+    .select({ skuId: precio.skuId, precio: precio.precio })
+    .from(precio)
+    .innerJoin(listaPrecio, eq(listaPrecio.id, precio.listaPrecioId))
+    .where(
+      and(
+        eq(listaPrecio.tipo, "base"),
+        inArray(precio.skuId, [...skuIds]),
+        eq(precio.cantidadMinima, 1),
+        isNull(precio.vigenteHasta),
+      ),
+    );
+}
+
 /** Etiquetas listas para imprimir, más el tamaño del rollo y lo que no se puede imprimir. */
 export async function prepararEtiquetas(
   actor: Actor,
@@ -146,20 +169,7 @@ export async function prepararEtiquetas(
         .leftJoin(color, eq(color.id, sku.colorId))
         .where(inArray(sku.id, ids))
     : [];
-  const precios = ids.length
-    ? await db
-        .select({ skuId: precio.skuId, precio: precio.precio })
-        .from(precio)
-        .innerJoin(listaPrecio, eq(listaPrecio.id, precio.listaPrecioId))
-        .where(
-          and(
-            eq(listaPrecio.tipo, "base"),
-            inArray(precio.skuId, ids),
-            eq(precio.cantidadMinima, 1),
-            isNull(precio.vigenteHasta),
-          ),
-        )
-    : [];
+  const precios = await leerPreciosBase(db, ids);
   const codigos = ids.length
     ? await db
         .select({ skuId: codigoBarras.skuId, codigo: codigoBarras.codigo, tipo: codigoBarras.tipo })

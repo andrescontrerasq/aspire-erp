@@ -30,6 +30,7 @@ const MENU: (ItemMenu & { accion?: Accion })[] = [
     accion: "compras.ver_documentos",
   },
   { href: "/compras/por-liberar", etiqueta: "Por liberar", accion: "compras.liberar" },
+  { href: "/compras/por-recibir", etiqueta: "Por recibir", accion: "compras.recibir" },
   { href: "/compras/proveedores", etiqueta: "Proveedores", accion: "proveedores.gestionar" },
   { href: "/usuarios", etiqueta: "Usuarios", accion: "usuarios.ver" },
   { href: "/maestros/empresa", etiqueta: "Empresa", accion: "maestros.gestionar" },

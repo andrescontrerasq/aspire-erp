@@ -6,8 +6,8 @@ import { FormularioAccion } from "@/componentes/formulario-accion";
 import { nombreAlmacen } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
-import { accionCrearTransferencia } from "../acciones";
-import { ListaEscaneo } from "../lista-escaneo";
+import { accionBuscarParaTransferencia, accionCrearTransferencia } from "../acciones";
+import { ListaEscaneo } from "@/componentes/lista-escaneo";
 
 export const metadata: Metadata = { title: "Nueva transferencia" };
 
@@ -73,6 +73,7 @@ export default async function PaginaNuevaTransferencia() {
           </label>
         </div>
         <ListaEscaneo
+          buscar={accionBuscarParaTransferencia}
           nombreCampo="lineas"
           etiqueta="Agregar producto"
           vacio="Escanea o busca los productos que se envían."

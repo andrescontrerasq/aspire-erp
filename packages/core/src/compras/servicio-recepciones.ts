@@ -2,7 +2,7 @@
 // el kardex. Contra una orden entra al stock al confirmar; sin orden, con su última liberación.
 // En los dos casos, en la misma transacción que el `ingreso_compra`.
 import { obtenerDb } from "@aspire/db";
-import { ordenCompra, ordenCompraLinea, recepcion, recepcionLinea } from "@aspire/db/schema";
+import { ordenCompra, ordenCompraLinea, recepcion, recepcionLinea, sku } from "@aspire/db/schema";
 import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
@@ -12,7 +12,12 @@ import { ErrorDeNegocio } from "../errores";
 import { ingresarCompraEn, type Tx } from "../inventario/servicio-kardex";
 import { nivelesRequeridos, type NivelesLiberacion } from "./liberacion";
 import { costoUnitarioCompra, montosRecepcionDeOrden, totalesCompra } from "./montos";
-import { compararRecepcion, validarAccionOrden, type LineaCantidadCompra } from "./orden";
+import {
+  compararRecepcion,
+  notaLoQueNoEntro,
+  validarAccionOrden,
+  type LineaCantidadCompra,
+} from "./orden";
 import {
   calcularLineasDigitadas,
   esquemaLineasCompra,
@@ -54,6 +59,26 @@ export interface ResultadoRecepcionDeOrden {
   fueraDeOrden: LineaCantidadCompra[];
 }
 
+/** La nota de lo que no entró, con el código de cada SKU (sección 6). */
+async function notaDeLoQueNoEntro(
+  tx: Tx,
+  excedentes: LineaCantidadCompra[],
+  fueraDeOrden: LineaCantidadCompra[],
+): Promise<string | null> {
+  const ids = [...excedentes, ...fueraDeOrden].map((l) => l.skuId);
+  if (ids.length === 0) return null;
+  const filas = await tx
+    .select({ id: sku.id, codigoSku: sku.codigoSku })
+    .from(sku)
+    .where(inArray(sku.id, ids));
+  const codigos = new Map(filas.map((f) => [f.id, f.codigoSku]));
+  return notaLoQueNoEntro(
+    excedentes,
+    fueraDeOrden,
+    (skuId) => codigos.get(skuId) ?? "SKU desconocido",
+  );
+}
+
 /**
  * Recibe contra una orden emitida. Entra solo lo pendiente de cada línea, al costo de la orden,
  * y la orden pasa a `recibida_parcial` o `recibida`. Todo en una transacción con el kardex; la
@@ -85,6 +110,7 @@ export async function recibirOrden(
       })),
       datos.lecturas,
     );
+    const nota = await notaDeLoQueNoEntro(tx, resultado.excedentes, resultado.fueraDeOrden);
 
     // Lo que ya entró de cada línea en recepciones anteriores, para el saldo de la última.
     const anteriores = await tx
@@ -145,7 +171,7 @@ export async function recibirOrden(
         conCreditoFiscal: orden.conCreditoFiscal,
         ingresadaEn: ahora,
         guiaProveedor: datos.guiaProveedor,
-        observacion: datos.observacion,
+        observacion: [datos.observacion, nota].filter(Boolean).join("\n") || null,
         ...totalesCompra(lineas),
         createdBy: actor.id,
       })

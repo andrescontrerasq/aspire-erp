@@ -7,8 +7,8 @@ import { FormularioAccion } from "@/componentes/formulario-accion";
 import { nombreAlmacen } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
-import { accionRecibirTransferencia } from "../../acciones";
-import { ListaEscaneo } from "../../lista-escaneo";
+import { accionBuscarParaTransferencia, accionRecibirTransferencia } from "../../acciones";
+import { ListaEscaneo } from "@/componentes/lista-escaneo";
 
 export const metadata: Metadata = { title: "Recibir transferencia" };
 
@@ -59,6 +59,7 @@ export default async function PaginaRecibir({ params }: { params: Promise<{ id: 
         className="space-y-5"
       >
         <ListaEscaneo
+          buscar={accionBuscarParaTransferencia}
           nombreCampo="lecturas"
           etiqueta="Escanear lo recibido"
           vacio="Escanea o busca lo que llegó."

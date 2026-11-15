@@ -1,48 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { crearProducto, ingresarComo, menu, rucAlAzar, sufijo } from "./ayudas";
+import { crearBorrador, ingresarComo, menu, prepararCompra } from "./ayudas";
 
 // docs/modulos/compras.md, sección 5: orden de compra, liberación por monto y hoja A4.
 // Los montos asumen los límites vigentes de S/ 1,000 y S/ 5,000 (los del seed).
-
-/** El admin crea un producto y un proveedor para la prueba. Devuelve el SKU y el proveedor. */
-async function prepararCompra(page: Page) {
-  await ingresarComo(page, "admin");
-  const codigo = await crearProducto(page, { tallas: ["M"], colores: ["Verde"], precio: "149.90" });
-  const ruc = rucAlAzar();
-  const razonSocial = `Mayorista ${sufijo(5)} S.A.C.`;
-  await page.goto("/compras/proveedores/nuevo");
-  await page.getByLabel("RUC").fill(ruc);
-  await page.getByLabel("Razón social").fill(razonSocial);
-  await page.getByRole("button", { name: "Crear proveedor" }).click();
-  await expect(page.getByText("Proveedor creado.")).toBeVisible();
-  await page.context().clearCookies();
-  return { codigoSku: `${codigo}-M-VER`, proveedor: `${razonSocial} · ${ruc}` };
-}
-
-/** Arma y guarda el borrador con una línea. Devuelve el número de la orden. */
-async function crearBorrador(
-  page: Page,
-  datos: { proveedor: string; codigoSku: string; cantidad: number; total: string },
-): Promise<string> {
-  await page.goto("/compras/ordenes/nueva");
-  await page.getByLabel("Proveedor").selectOption({ label: datos.proveedor });
-  await page.getByLabel("Almacén de destino").selectOption({ label: "CEN · Principal" });
-  await page.getByRole("textbox", { name: "Agregar producto" }).fill(datos.codigoSku);
-  await page.getByRole("button", { name: "Buscar" }).click();
-  await page.getByRole("button", { name: `Agregar ${datos.codigoSku}` }).click();
-  await page.getByLabel(`Cantidad de ${datos.codigoSku}`).fill(String(datos.cantidad));
-  await page
-    .getByLabel(`Precio escrito de ${datos.codigoSku}`)
-    .selectOption({ label: "Total de la línea" });
-  await page.getByLabel(`Monto de ${datos.codigoSku}`).fill(datos.total);
-  await expect(page.getByTestId("total-orden")).toBeVisible();
-  await page.getByRole("button", { name: "Guardar borrador" }).click();
-  await expect(page.getByText("Borrador guardado.")).toBeVisible();
-  const titulo = (await page.getByRole("heading", { level: 1 }).textContent()) ?? "";
-  const numero = /Orden (\S+)/.exec(titulo)?.[1];
-  if (!numero) throw new Error(`No se encontró el número de la orden en «${titulo}».`);
-  return numero;
-}
 
 async function abrirPorLiberar(page: Page, numero: string) {
   await menu(page).getByRole("link", { name: "Por liberar" }).click();
