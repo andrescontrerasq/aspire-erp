@@ -1,8 +1,8 @@
 // Turno de caja (docs/modulos/pos.md, sección 4): abrir con el fondo contado y registrar los
 // movimientos de efectivo. El cierre con arqueo llega en la entrega C4.
 import { obtenerDb } from "@aspire/db";
-import { movimientoCaja, turnoCaja } from "@aspire/db/schema";
-import { and, eq } from "drizzle-orm";
+import { movimientoCaja, turnoCaja, usuario } from "@aspire/db/schema";
+import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
@@ -190,7 +190,10 @@ export async function registrarMovimientoCaja(
 }
 
 export interface EstadoCaja {
-  caja: Pick<CajaDelEquipo, "cajaId" | "cajaNombre" | "equipoNombre" | "localId" | "fondoFijo">;
+  caja: Pick<
+    CajaDelEquipo,
+    "equipoId" | "cajaId" | "cajaNombre" | "equipoNombre" | "localId" | "localNombre" | "fondoFijo"
+  >;
   turno: (TurnoAbierto & { deOtroDia: boolean }) | null;
 }
 
@@ -215,12 +218,48 @@ export async function consultarCaja(
   const turno = await turnoAbiertoDeCaja(db, equipo.cajaId);
   return {
     caja: {
+      equipoId: equipo.equipoId,
       cajaId: equipo.cajaId,
       cajaNombre: equipo.cajaNombre,
       equipoNombre: equipo.equipoNombre,
       localId: equipo.localId,
+      localNombre: equipo.localNombre,
       fondoFijo: equipo.fondoFijo,
     },
     turno: turno ? { ...turno, deOtroDia: esTurnoDeOtroDia(turno.abiertoEn, ahora) } : null,
   };
+}
+
+export interface MovimientoDelTurno {
+  id: string;
+  tipo: "ingreso" | "egreso";
+  monto: string;
+  motivo: string;
+  usuario: string;
+  fecha: Date;
+}
+
+/** Los movimientos de efectivo del turno abierto de la caja del equipo, del más reciente. */
+export async function listarMovimientosDelTurno(
+  actor: Actor,
+  tokenEquipo: string | null | undefined,
+): Promise<MovimientoDelTurno[]> {
+  const db = obtenerDb();
+  const equipo = await exigirCajaDelEquipo(db, tokenEquipo);
+  autorizar(actor, "caja.movimientos", { localId: equipo.localId });
+  const turno = await turnoAbiertoDeCaja(db, equipo.cajaId);
+  if (!turno) return [];
+  return db
+    .select({
+      id: movimientoCaja.id,
+      tipo: movimientoCaja.tipo,
+      monto: movimientoCaja.monto,
+      motivo: movimientoCaja.motivo,
+      usuario: usuario.name,
+      fecha: movimientoCaja.createdAt,
+    })
+    .from(movimientoCaja)
+    .innerJoin(usuario, eq(usuario.id, movimientoCaja.usuarioId))
+    .where(eq(movimientoCaja.turnoCajaId, turno.id))
+    .orderBy(desc(movimientoCaja.createdAt));
 }

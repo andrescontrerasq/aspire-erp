@@ -2,8 +2,8 @@
 // El navegador guarda el token en una cookie `HttpOnly`; la base solo guarda su hash. La tienda
 // activa del POS sale siempre del token, nunca de lo que mande el formulario.
 import { obtenerDb } from "@aspire/db";
-import { almacen, caja, equipoCaja, local } from "@aspire/db/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { almacen, caja, equipoCaja, local, usuario } from "@aspire/db/schema";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
@@ -17,6 +17,7 @@ export interface CajaDelEquipo {
   cajaId: string;
   cajaNombre: string;
   localId: string;
+  localNombre: string;
   /** El almacén de la tienda: de aquí sale el stock que se vende. */
   almacenId: string;
   fondoFijo: string;
@@ -113,6 +114,7 @@ export async function cajaDelEquipo(
       cajaId: caja.id,
       cajaNombre: caja.nombre,
       localId: caja.localId,
+      localNombre: local.nombre,
       almacenId: almacen.id,
       fondoFijo: caja.fondoFijo,
     })
@@ -150,4 +152,57 @@ export async function exigirCajaDelEquipo(
     );
   }
   return datos;
+}
+
+export interface CajaParaVincular {
+  cajaId: string;
+  cajaNombre: string;
+  localId: string;
+  localNombre: string;
+}
+
+/** Las cajas activas de las tiendas activas, para elegir al vincular un equipo (solo el admin). */
+export async function listarCajasParaVincular(actor: Actor): Promise<CajaParaVincular[]> {
+  autorizar(actor, "maestros.gestionar");
+  return obtenerDb()
+    .select({
+      cajaId: caja.id,
+      cajaNombre: caja.nombre,
+      localId: local.id,
+      localNombre: local.nombre,
+    })
+    .from(caja)
+    .innerJoin(local, eq(local.id, caja.localId))
+    .where(and(eq(caja.activo, true), eq(local.activo, true)))
+    .orderBy(asc(local.codigo), asc(caja.nombre));
+}
+
+export interface EquipoVinculado {
+  equipoId: string;
+  cajaId: string;
+  nombre: string;
+  vinculadoEn: Date;
+  vinculadoPor: string;
+}
+
+/** Los equipos vinculados hoy a las cajas de un local, para desvincularlos (solo el admin). */
+export async function listarEquiposDeLocal(
+  actor: Actor,
+  localId: string,
+): Promise<EquipoVinculado[]> {
+  autorizar(actor, "maestros.gestionar");
+  const id = z.uuid().parse(localId);
+  return obtenerDb()
+    .select({
+      equipoId: equipoCaja.id,
+      cajaId: equipoCaja.cajaId,
+      nombre: equipoCaja.nombre,
+      vinculadoEn: equipoCaja.vinculadoEn,
+      vinculadoPor: usuario.name,
+    })
+    .from(equipoCaja)
+    .innerJoin(caja, eq(caja.id, equipoCaja.cajaId))
+    .innerJoin(usuario, eq(usuario.id, equipoCaja.vinculadoPor))
+    .where(and(eq(caja.localId, id), isNull(equipoCaja.desvinculadoEn)))
+    .orderBy(asc(equipoCaja.vinculadoEn));
 }

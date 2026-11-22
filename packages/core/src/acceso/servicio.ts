@@ -158,10 +158,16 @@ export async function anotarSalida(usuarioId: string, ip: string | null): Promis
 // ── Sesiones ────────────────────────────────────────────────────────────────
 
 /**
- * Revisa la sesión por inactividad y duración máxima. Si ya no vale, la borra (cierra).
- * Si vale, anota la actividad.
+ * Revisa la sesión (inactividad según su contexto y duración máxima). Si ya no vale, la borra
+ * (cierra); si vale, anota la actividad. Con `contexto`, la sesión pasa a ese contexto desde esta
+ * solicitud: el ERP manda `pos` en un navegador vinculado a una caja (docs/modulos/pos.md,
+ * sección 3) y `erp` en los demás.
  */
-export async function revisarSesion(sesionId: string, ahora = new Date()): Promise<EstadoSesion> {
+export async function revisarSesion(
+  sesionId: string,
+  ahora = new Date(),
+  contexto?: ContextoSesion,
+): Promise<EstadoSesion> {
   const db = obtenerDb();
   const [fila] = await db
     .select({
@@ -176,6 +182,11 @@ export async function revisarSesion(sesionId: string, ahora = new Date()): Promi
   const estado = estadoSesion(fila, ahora);
   if (estado !== "vigente") {
     await db.delete(sesion).where(eq(sesion.id, sesionId));
+  } else if (contexto !== undefined && contexto !== fila.contexto) {
+    await db
+      .update(sesion)
+      .set({ contexto, ultimaActividadEn: ahora })
+      .where(eq(sesion.id, sesionId));
   } else if (ahora.getTime() - fila.ultimaActividadEn.getTime() >= REFRESCO_ACTIVIDAD_MS) {
     await db.update(sesion).set({ ultimaActividadEn: ahora }).where(eq(sesion.id, sesionId));
   }

@@ -72,7 +72,6 @@ El detalle está en `.claude/rules/`.
 - Lo que no se pudo probar se dice explícitamente.
 
 **Pendientes que no se olvidan**
-- Tienda activa (selector) y verificación del PIN con bloqueo: con el POS (paso 7).
 - Asignar una lista de precios a un cliente: con el módulo de clientes.
 - Pruebas de integración contra PostgreSQL en la CI (hoy solo e2e local).
 

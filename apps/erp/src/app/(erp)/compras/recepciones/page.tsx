@@ -12,6 +12,7 @@ import { Selector } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
 import { formatoFechaHora, nombreAlmacen, NOMBRE_ESTADO_RECEPCION } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
+import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
 
 export const metadata: Metadata = { title: "Recepciones" };
@@ -30,20 +31,26 @@ export default async function PaginaRecepciones({
   const { actor } = await requerirSesion();
   if (!puedeEnAlgunLocal(actor, "compras.ver_documentos")) return <SinPermiso />;
   const crudo = await searchParams;
+  // Listar proveedores pide `proveedores.gestionar` y los almacenes, `stock.ver`: el contador
+  // filtra por estado y por las marcas.
+  const almacenes = puedeEnAlgunLocal(actor, "stock.ver") ? await listarAlmacenes(actor) : [];
+  // Sin el parámetro, el almacén de la tienda activa; «Todos» lo manda vacío (punto 29 de pos.md).
+  const { activa } = await tiendaActiva(actor);
+  const almacenActivo =
+    crudo.almacenId === undefined && activa
+      ? almacenes.find((a) => a.tipo === "normal" && a.localId === activa.id)
+      : undefined;
   const filtros = esquemaFiltrosRecepciones.parse({
     estado: valor(crudo.estado),
     proveedorId: valor(crudo.proveedorId),
-    almacenId: valor(crudo.almacenId),
+    almacenId: valor(crudo.almacenId) ?? almacenActivo?.id ?? null,
     sinFactura: valor(crudo.sinFactura) === "1",
     sinCreditoFiscal: valor(crudo.sinCreditoFiscal) === "1",
   });
   const gestiona = puedeEnAlgunLocal(actor, "compras.gestionar");
-  // Listar proveedores pide `proveedores.gestionar` y los almacenes, `stock.ver`: el contador
-  // filtra por estado y por las marcas.
-  const [recepciones, proveedores, almacenes] = await Promise.all([
+  const [recepciones, proveedores] = await Promise.all([
     listarRecepciones(actor, filtros),
     puedeEnAlgunLocal(actor, "proveedores.gestionar") ? listarProveedores(actor) : [],
-    puedeEnAlgunLocal(actor, "stock.ver") ? listarAlmacenes(actor) : [],
   ]);
   const deCompra = almacenes.filter((a) => a.tipo === "normal");
 

@@ -26,10 +26,12 @@ export {
   editarLocal,
   guardarEmpresa,
   listarLocales,
+  listarTiendasDelActor,
   obtenerEmpresa,
   obtenerLocal,
   type CajaResumen,
   type LocalDetalle,
   type LocalResumen,
   type SerieResumen,
+  type TiendaDelActor,
 } from "./servicio";

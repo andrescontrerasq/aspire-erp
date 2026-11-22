@@ -2,12 +2,14 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
+**Última actualización:** 2026-11-22 (POS, entrega C1)
 **Última actualización:** 2026-11-15 (POS, entrega B3)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
+Paso 7 (POS y caja por turno): spec, A, B1 y B2 en `main`. **B3** (anulación, devolución y nota de crédito) **en revisión** en el PR #48 (`feat/pos-devoluciones`). **C1** (pantallas de la caja: vincular, abrir turno, movimientos y tienda activa) **en revisión** en `feat/pos-caja-turno`. Siguiente: C2 (venta y cobro con ticket).
 Paso 7 (POS y caja por turno): spec, entregas A, B1 y B2 en `main`. **Entrega B3** (devolución con nota de crédito, pago con su saldo, anulación y corrección del medio de pago) **en revisión** en `feat/pos-devoluciones`. Siguiente: C1 (vincular equipo, abrir turno, movimientos y tienda activa).
 
 ## Hecho (todo en `main`)
@@ -18,6 +20,15 @@ Paso 7 (POS y caja por turno): spec, entregas A, B1 y B2 en `main`. **Entrega B3
 - **Paso 5 — inventario, A a C4:** kardex con costo promedio y candado consultivo (ADR 0010), migraciones 0006–0007; Stock, Kardex y Valorización; Ajustes con aprobación de otra persona; Tomas con conteo ciego por zona, recuento e inventario inicial con costos por producto o SKU; escaneo con la cámara (ADR 0011, `barcode-detector` con `.wasm` servido por el ERP); el ERP se usa en celular (menú plegable). Transferencias con recepción ciega por otra persona, faltante en tránsito con ajuste por aprobar, sobrante con ajuste aparte y hoja A4 (`/hojas/transferencia/[id]`, no es la guía); migraciones 0008–0009. `pnpm test:integracion`, `pnpm db:seed:stock`.
 - **Documentación:** `docs/adr/` (0001–0011) y convenciones en `CLAUDE.md`.
 - **Paso 6 — compras, completo:** spec aprobada, roles `compras` y `gerente` (migración 0010), reglas puras en `packages/core/src/compras`, migración 0011 (proveedores, montos de liberación, candados), servicios de orden, liberación y recepción con su ingreso al kardex (`ingresarCompraEn`) y servicio de la factura del proveedor (cuadre, percepción, diferencias de costo y cantidad; el contador no ve líneas por SKU de la recepción). Pantallas: proveedores, montos de liberación, órdenes de compra, «Por liberar» y hoja A4 de la orden. C2a: «Por recibir», «Recibir orden» ciega para celular, «Recepción registrada» y etiquetas desde la recepción (`/catalogo/etiquetas?recepcion=<id>`). C2b: «Compra sin orden» y «Recepciones» con filtros y detalle. C3: «Facturas de proveedor» (lista, registrar en tres pasos, detalle y anular), «Diferencias de costo» y «Último costo».
+- **Paso 7 — POS:** spec aprobada (`docs/modulos/pos.md`, cuatro rondas de revisión). Entrega A: `packages/core/src/ventas` y `caja` (montos con descuento y redondeo a S/ 0.10, topes y aprobadores, bajo costo, pagos y vuelto, devolución con saldo, nota de crédito, arqueo), PIN con bloqueo y precios en múltiplos de S/ 0.10. B1: tablas, triggers de inmutables y seed (migraciones 0012–0014; lo agregado, en `modelo-datos.md`, sección 9). B2: servicios de equipo, turno, venta y aprobaciones (PIN con bloqueo y aprobación remota), con integración.
+- **Pruebas:** 924 unitarias en `core` y 3 unitarias del ERP en verde; e2e con 5 nuevas de la caja (`e2e/caja.spec.ts`). Integración: 137 (19 de la B2); falla una de compras por tiempo (ver «Problemas conocidos»).
+
+## En revisión
+- **POS, B3** (PR #48): anulación, devolución con nota de crédito, pago con nota y corrección del medio de pago. Queda abierta una decisión: una sola nota de crédito por venta (¿Andrés quiere varias?).
+- **POS, C1** (`feat/pos-caja-turno`): `/caja` con cabecera propia, vincular y desvincular este equipo (admin), abrir turno con el fondo, movimientos de caja; equipos de cada caja en Maestros → Locales; selector de tienda activa en la barra del ERP (Stock, Valorización y Recepciones la usan por defecto). Puntos 28 y 29 de la revisión de `pos.md` y «Agregado al implementar la C1». `Campo` pone ahora la etiqueta siempre encima del campo (antes un campo angosto subía a su línea).
+
+## Siguiente paso
+1. Fusionar la B3 y la C1 (las dos tocan `pos.md` y este archivo: la segunda tendrá conflictos de texto). Luego la **C2**: pantalla de venta y cobro con ticket.
 - **Paso 7 — POS:** spec aprobada (`docs/modulos/pos.md`, cuatro rondas de revisión). Entrega A: `packages/core/src/ventas` y `caja` (montos con descuento y redondeo a S/ 0.10, topes y aprobadores, bajo costo, pagos y vuelto, devolución con saldo, nota de crédito, arqueo), PIN con bloqueo y precios en múltiplos de S/ 0.10. B1: tablas, triggers de inmutables y seed (migraciones 0012–0014; lo agregado, en `modelo-datos.md`, sección 9). B2: servicios de equipo (token de 256 bits), turno, PIN (cada intento en su propia transacción), aprobaciones con PIN y remotas, y venta con kardex y correlativo, todo o nada («Agregado al implementar la B2» en `pos.md`).
 - **Pruebas:** 946 unitarias en `core` y 3 unitarias del ERP en verde. Integración: 151 (14 nuevas de la B3); falla una de compras por tiempo (ver «Problemas conocidos»).
 
@@ -33,7 +44,6 @@ Paso 7 (POS y caja por turno): spec, entregas A, B1 y B2 en `main`. **Entrega B3
 
 ## Pendientes que no se olvidan
 - Login: ignora `?desde=` y siempre manda al inicio.
-- Tienda activa (selector) y verificación del PIN con bloqueo: con el POS (paso 7).
 - Asignar una lista de precios a un cliente: con el módulo de clientes.
 - Guía de remisión electrónica de las transferencias (motivo 04): con la facturación (paso 8); desde entonces será obligatoria para enviar.
 - Andrés debe crear su propio usuario admin desde Usuarios (en local ya hay admins demo).
