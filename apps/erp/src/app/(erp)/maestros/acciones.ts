@@ -9,6 +9,7 @@ import {
   crearCaja,
   crearLocal,
   crearSerie,
+  desvincularEquipo,
   editarLocal,
   guardarEmpresa,
   guardarFormatoEtiqueta,
@@ -175,6 +176,20 @@ export async function accionEstadoCaja(
     activo ? "Caja reactivada." : "Caja desactivada.",
   );
   revalidatePath(`/maestros/locales/${localId}`);
+  return resultado;
+}
+
+/** Desvincula un equipo de caja (por ejemplo, si se perdió la laptop). Su token deja de servir. */
+export async function accionDesvincularEquipo(
+  localId: string,
+  equipoId: string,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => desvincularEquipo(actor, id.parse(equipoId), ip),
+    "Equipo desvinculado.",
+  );
+  revalidatePath(`/maestros/locales/${id.parse(localId)}`);
   return resultado;
 }
 

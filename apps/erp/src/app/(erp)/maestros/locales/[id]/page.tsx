@@ -1,4 +1,9 @@
-import { esErrorDeNegocio, obtenerLocal, puedeEnAlgunLocal } from "@aspire/core";
+import {
+  esErrorDeNegocio,
+  listarEquiposDeLocal,
+  obtenerLocal,
+  puedeEnAlgunLocal,
+} from "@aspire/core";
 import { Input } from "@aspire/ui/input";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,10 +14,12 @@ import { Campo, Selector, Tarjeta } from "@/componentes/campos";
 import { FormularioAccion } from "@/componentes/formulario-accion";
 import { Mensaje } from "@/componentes/mensaje";
 import { SinPermiso } from "@/componentes/sin-permiso";
+import { formatoFechaHora } from "@/componentes/nombres";
 import { requerirSesion } from "@/servidor/sesion";
 import {
   accionCrearCaja,
   accionCrearSerie,
+  accionDesvincularEquipo,
   accionEditarLocal,
   accionEstadoCaja,
   accionEstadoLocal,
@@ -45,6 +52,7 @@ export default async function PaginaLocal({
     throw error;
   });
   const creado = (await searchParams).creado === "1";
+  const equipos = local.tipo === "tienda" ? await listarEquiposDeLocal(actor, local.id) : [];
   const cajasActivas = local.cajas.filter((c) => c.activo);
   const nombreCaja = new Map(local.cajas.map((c) => [c.id, c.nombre]));
 
@@ -87,21 +95,44 @@ export default async function PaginaLocal({
         <Tarjeta titulo="Cajas">
           <ul className="mb-4 divide-y text-sm">
             {local.cajas.map((c) => (
-              <li
-                key={c.id}
-                className="flex items-center justify-between py-2"
-                data-testid={`caja-${c.nombre}`}
-              >
-                <span>
-                  {c.nombre}
-                  {!c.activo && <span className="ml-2 text-muted-foreground">(inactiva)</span>}
-                </span>
-                <BotonAccion
-                  accion={accionEstadoCaja.bind(null, local.id, c.id, !c.activo)}
-                  variante="outline"
-                >
-                  {c.activo ? "Desactivar" : "Reactivar"}
-                </BotonAccion>
+              <li key={c.id} className="py-2" data-testid={`caja-${c.nombre}`}>
+                <div className="flex items-center justify-between">
+                  <span>
+                    {c.nombre}
+                    {!c.activo && <span className="ml-2 text-muted-foreground">(inactiva)</span>}
+                  </span>
+                  <BotonAccion
+                    accion={accionEstadoCaja.bind(null, local.id, c.id, !c.activo)}
+                    variante="outline"
+                  >
+                    {c.activo ? "Desactivar" : "Reactivar"}
+                  </BotonAccion>
+                </div>
+                {/* Equipos vinculados: el admin los desvincula si se pierde una laptop. */}
+                <ul className="mt-2 space-y-2 pl-4">
+                  {equipos
+                    .filter((e) => e.cajaId === c.id)
+                    .map((e) => (
+                      <li
+                        key={e.equipoId}
+                        className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground"
+                        data-testid={`equipo-${e.nombre}`}
+                      >
+                        <span>
+                          Equipo <span className="font-semibold text-foreground">{e.nombre}</span>,
+                          vinculado el {formatoFechaHora(e.vinculadoEn)} por {e.vinculadoPor}
+                        </span>
+                        <BotonAccion
+                          accion={accionDesvincularEquipo.bind(null, local.id, e.equipoId)}
+                          variante="outline"
+                          tamano="sm"
+                          confirmar={`¿Desvincular «${e.nombre}»? Ese navegador ya no podrá abrir turno ni vender.`}
+                        >
+                          Desvincular
+                        </BotonAccion>
+                      </li>
+                    ))}
+                </ul>
               </li>
             ))}
             {local.cajas.length === 0 && (

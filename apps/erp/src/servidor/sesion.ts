@@ -6,10 +6,11 @@ import {
   revisarSesion,
   type ActorConDatos,
 } from "@aspire/core";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { obtenerAuth } from "./auth";
+import { COOKIE_EQUIPO } from "./caja";
 
 export interface SesionActual {
   sesionId: string;
@@ -24,7 +25,13 @@ export const obtenerSesionActual = cache(async (): Promise<SesionActual | null> 
   const datos = await obtenerAuth().api.getSession({ headers: await headers() });
   if (!datos) return null;
 
-  if ((await revisarSesion(datos.session.id)) !== "vigente") return null;
+  // En un navegador vinculado a una caja, la sesión es del POS: vence a los 15 minutos sin uso
+  // (pos.md, sección 3; revisión, punto 28). Basta con que exista la cookie: una cookie falsa
+  // solo acorta la sesión de quien la pone.
+  const enCaja = (await cookies()).has(COOKIE_EQUIPO);
+  if ((await revisarSesion(datos.session.id, new Date(), enCaja ? "pos" : "erp")) !== "vigente") {
+    return null;
+  }
 
   const actor = await obtenerActor(datos.user.id);
   if (!actor || !actor.activo || !estaVigente(actor.vigenteHasta, new Date())) {
