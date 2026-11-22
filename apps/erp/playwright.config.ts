@@ -1,6 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
+import path from "node:path";
 
-const puerto = 3000;
+// Un worktree en paralelo define PORT en su .env (ADR 0012); el checkout principal usa 3000.
+try {
+  process.loadEnvFile(path.resolve(import.meta.dirname, "../../.env"));
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+}
+const puerto = Number(process.env.PORT ?? 3000);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -24,6 +31,8 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "pnpm dev",
+    // `next dev` toma el puerto de PORT.
+    env: { PORT: String(puerto) },
     url: `http://localhost:${puerto}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

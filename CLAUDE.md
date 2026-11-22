@@ -71,6 +71,14 @@ El detalle está en `.claude/rules/`.
 - Las pantallas nuevas se revisan a ojo en el navegador (con un usuario demo) y se corrigen los detalles de diseño.
 - Lo que no se pudo probar se dice explícitamente.
 
+**Trabajo en paralelo (ADR 0012)**
+- La sesión principal coordina: escribe specs, decide, revisa y reparte. Cada tarea delegada es una sesión aparte con su **worktree, su rama y su PR**, y su brief dice qué archivos toca y cuándo está terminada.
+- Modelo por tipo de tarea: **Opus** para specs, reglas de dinero, stock, caja o contabilidad en `core`, migraciones y todo lo de permisos; **Sonnet** para pantallas con spec aprobada, bugs acotados, e2e y documentación; **Haiku** para búsquedas y lecturas (subagentes).
+- Las reglas no cambian por delegar: el TDD con aprobación de Andrés, la sección «Revisión manual» del PR y las pruebas en verde valen igual en cada sesión.
+- No se lanzan en paralelo dos tareas que toquen los mismos archivos, ni dos con migraciones nuevas (el número de migración chocaría). `docs/ESTADO.md` lo actualiza solo la sesión coordinadora.
+- Primeros pasos en un worktree que corra integración o e2e: `pnpm install`, `pnpm worktree:preparar <n>` (el `n` del 1 al 9 lo asigna el coordinador, sin repetir entre sesiones activas), `pnpm db:migrate`, `pnpm db:seed:demo`, `pnpm db:seed:usuarios`. Las e2e levantan el ERP en `http://localhost:300<n>` solas; para verlo en el navegador, `.claude/launch.json` con `runtimeArgs: ["--filter", "@aspire/erp", "dev", "--port", "300<n>"]` y `port: 300<n>`. Al terminar: `pnpm worktree:borrar-base <n>`.
+- Máximo 3 sesiones a la vez al empezar: cada una puede pedir aprobaciones.
+
 **Pendientes que no se olvidan**
 - Asignar una lista de precios a un cliente: con el módulo de clientes.
 - Pruebas de integración contra PostgreSQL en la CI (hoy solo e2e local).
