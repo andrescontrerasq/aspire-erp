@@ -3,7 +3,7 @@
 import { obtenerDb } from "@aspire/db";
 import { almacen, caja, empresa, local, serie } from "@aspire/db/schema";
 import { and, asc, eq } from "drizzle-orm";
-import { autorizar, type Actor } from "../acceso/permisos";
+import { autorizar, ROLES_CON_LOCAL, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
@@ -99,6 +99,28 @@ const columnasLocal = {
 export async function listarLocales(actor: Actor): Promise<LocalResumen[]> {
   autorizar(actor, "maestros.gestionar");
   return obtenerDb().select(columnasLocal).from(local).orderBy(asc(local.codigo));
+}
+
+export interface TiendaDelActor {
+  id: string;
+  codigo: string;
+  nombre: string;
+}
+
+/**
+ * Las tiendas activas con que trabaja el usuario, para el selector de tienda activa del ERP: las
+ * asignadas a una encargada o vendedora; todas para los demás roles. No es un permiso: cada
+ * pantalla sigue autorizando por rol y local (docs/modulos/pos.md, sección 3).
+ */
+export async function listarTiendasDelActor(actor: Actor): Promise<TiendaDelActor[]> {
+  const filas = await obtenerDb()
+    .select({ id: local.id, codigo: local.codigo, nombre: local.nombre })
+    .from(local)
+    .where(and(eq(local.tipo, "tienda"), eq(local.activo, true)))
+    .orderBy(asc(local.codigo));
+  return ROLES_CON_LOCAL.includes(actor.rol)
+    ? filas.filter((t) => actor.locales.includes(t.id))
+    : filas;
 }
 
 export interface CajaResumen {

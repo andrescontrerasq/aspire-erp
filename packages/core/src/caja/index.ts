@@ -1,4 +1,5 @@
-// Caja por turno (docs/modulos/pos.md): fondo y arqueo (entrega A); equipo y turno (entrega B2).
+// Caja por turno (docs/modulos/pos.md): fondo y arqueo (entrega A); equipo y turno (entregas B2
+// y C1).
 export { repartirEfectivoAlCerrar, validarApertura } from "./fondo";
 export {
   calcularArqueo,
@@ -12,13 +13,19 @@ export {
   cajaDelEquipo,
   desvincularEquipo,
   hashTokenEquipo,
+  listarCajasParaVincular,
+  listarEquiposDeLocal,
   vincularEquipo,
   type CajaDelEquipo,
+  type CajaParaVincular,
+  type EquipoVinculado,
 } from "./servicio-equipos";
 export {
   abrirTurno,
   consultarCaja,
+  listarMovimientosDelTurno,
   registrarMovimientoCaja,
   type EstadoCaja,
+  type MovimientoDelTurno,
   type TurnoAbierto,
 } from "./servicio-turnos";
