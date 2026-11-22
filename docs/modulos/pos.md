@@ -265,7 +265,7 @@ Respondidas: 1 a 12 (revisión). Sigue abierta:
 - **La solicitud remota es solo para lo que aprueba el admin** (bajo costo y descuento sobre el 15 % o sin otra encargada). El vencimiento se calcula al leer (no hay trabajo programado); cancelar la venta deja las pendientes en `vencida`.
 - **Un solo pago en efectivo por venta:** si se registran dos montos en efectivo, se suman en una fila con lo recibido, el vuelto y lo que queda en la caja.
 - **`comprobante_linea.precio_unitario`** es el precio por unidad antes del descuento (el de la línea de venta); el descuento es `precio × cantidad − total`. El paso 8 lo declara así a SUNAT.
-- **Candados de la venta, siempre en este orden:** turno (compartido: el cierre esperará a las ventas en curso) → existencias (ADR 0010) → serie → aprobaciones.
+- **Candados de la venta, siempre en este orden:** turno (compartido: el cierre esperará a las ventas en curso) → nota de crédito usada como pago (desde la B3) → existencias (ADR 0010) → aprobaciones → serie.
 - **Un SKU no se repite en dos líneas** (`LINEA_REPETIDA`): la caja lo suma en una sola, así la escala se aplica.
 
 ### Agregado al implementar la C1 (2026-11-22)
@@ -274,6 +274,12 @@ Respondidas: 1 a 12 (revisión). Sigue abierta:
 - **Contexto de la sesión (punto 28):** cada pedido revisa si el navegador tiene la cookie del equipo; si la tiene, la sesión pasa a contexto `pos` (15 min sin uso), y si no, a `erp` (2 h). Lo hace `revisarSesion` al validar la sesión.
 - **Tienda activa (punto 29):** con una sola tienda (encargada, vendedora) no hay selector y esa es la activa. Stock pone primero la columna de la tienda activa y abre el kardex en su almacén; Valorización abre su detalle; Recepciones filtra por su almacén. «Todos» o «Cerrar detalle» mandan `almacenId=` vacío, que significa todos.
 - **Servicios nuevos en `core`:** `listarCajasParaVincular`, `listarEquiposDeLocal`, `listarMovimientosDelTurno` y `listarTiendasDelActor`.
+### Agregado al implementar la B3 (2026-11-15)
+- **Servicios:** `ventas/servicio-devolucion.ts` (buscar la venta por su comprobante con lo que queda por devolver, y registrar la devolución), `ventas/servicio-nota-credito.ts` (consultar la nota que trae el cliente y bloquearla al cobrar), `ventas/servicio-anulacion.ts` (anular y corregir el medio de pago) y `ventas/servicio-correlativo.ts` (el correlativo de la serie, compartido por la venta y la nota). Reglas puras nuevas en `ventas/anulacion.ts`.
+- **La devolución se hace en una caja** de la tienda de la venta, con el turno abierto: la nota sale de la serie 07 de esa caja con la letra del comprobante original (B para boletas, F para facturas), y el reembolso por falla es una salida de ese turno. Candados: turno → venta (dos devoluciones de la misma venta se esperan) → existencias → serie.
+- **Una sola nota de crédito por venta** (`UNA_NOTA_POR_VENTA`); el pago con ella debe ser exactamente su total (`NOTA_SE_USA_ENTERA`). Una nota con reembolso no deja saldo (`NOTA_SIN_SALDO`). La nota se revisa antes que los demás pagos, para que el error diga cuánto falta para completar el saldo.
+- **Anulación:** la venta queda con `anulada_por` = quien aprobó con su PIN; quien la pidió queda en la aprobación (`anulacion`). El stock vuelve con `ingreso_devolucion` al costo de cada línea, con origen en la línea de venta (no hay devolución). El comprobante queda `por_dar_de_baja`.
+- **Corrección del medio de pago:** crea un pago nuevo por el mismo monto, con `reemplaza_a_id` y su aprobación (`correccion_pago`), y marca `reemplazado_en` en el anterior. En efectivo, lo recibido es el monto y el vuelto, cero (el vuelto ya se dio al cobrar). **El arqueo (C4) debe contar solo los pagos sin `reemplazado_en`.**
 
 ## 17. Revisión
 Primera ronda (2026-11-15), respuestas de Andrés:
@@ -314,6 +320,9 @@ Cuarta ronda (2026-11-15), al aprobar las pruebas de la entrega A:
 Sexta ronda (2026-11-22), al aprobar el plan de la entrega C1 (los puntos 26 y 27 están en la B3):
 28. **Sesión del POS:** en un navegador vinculado a una caja, toda la sesión es del POS y vence a los 15 minutos sin uso, aunque se entre a otras pantallas del ERP. Si el admin vincula su propia laptop, esa laptop pasa a ser una caja; para volver a las 2 horas, la desvincula.
 29. **Tienda activa:** es el filtro por defecto en las pantallas que ya filtran por tienda o almacén (Stock, Valorización y Recepciones); se puede cambiar a mano en cada una. Las pantallas nuevas del POS y los reportes la usarán cuando existan.
+Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
+26. **Quién aprueba una anulación:** la pide quien cobra en la caja y la aprueba con su PIN otra persona con `ventas.aprobar` en esa tienda (la encargada, sin cerrar la sesión de la vendedora). Si cobró la encargada, aprueba otra encargada o el admin: nadie se aprueba a sí mismo (punto 6). En el piloto, con una sola encargada, sus anulaciones las aprueba el admin.
+27. **Venta pagada con nota de crédito:** no se anula (la nota no se puede volver a usar). Se corrige con una devolución, que entrega una nota nueva por ese monto.
 
 **Para tener presente:**
 - Pregunta 13, con el contador antes del piloto: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva y el texto de la política en el ticket.

@@ -1,5 +1,5 @@
 // POS (docs/modulos/pos.md): reglas puras de la venta, el descuento, el cobro y la devolución
-// (entrega A) y sus servicios (entrega B2).
+// (entrega A) y sus servicios (entregas B2 y B3).
 export {
   calcularLineaVenta,
   techoADecimos,
@@ -70,3 +70,21 @@ export {
   type SolicitudPorAprobar,
 } from "./servicio-aprobaciones";
 export { registrarVenta, type DatosVenta, type VentaRegistrada } from "./servicio-venta";
+export {
+  buscarVentaParaDevolver,
+  registrarDevolucion,
+  type DatosDevolucion,
+  type DevolucionRegistrada,
+  type LineaParaDevolver,
+  type VentaParaDevolver,
+} from "./servicio-devolucion";
+export { consultarNotaCredito, type NotaCreditoConsultada } from "./servicio-nota-credito";
+export { validarAnulacion, validarAprobadorDeVenta, validarCorreccionPago } from "./anulacion";
+export {
+  anularVenta,
+  corregirMedioPago,
+  type DatosAnulacion,
+  type DatosCorreccionPago,
+  type PagoCorregido,
+  type VentaAnulada,
+} from "./servicio-anulacion";

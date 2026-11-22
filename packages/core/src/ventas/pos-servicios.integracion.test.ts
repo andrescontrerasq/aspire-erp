@@ -5,38 +5,32 @@
 import { cerrarDb, obtenerDb } from "@aspire/db";
 import {
   aprobacion,
-  caja,
   cliente,
   comprobante,
   comprobanteLinea,
-  existencia,
-  listaPrecio,
-  local,
   movimientoKardex,
-  precio,
-  serie,
-  sku,
   turnoCaja,
   usuario,
   venta,
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
-import { hashPassword } from "better-auth/crypto";
-import { and, eq } from "drizzle-orm";
-import { randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { obtenerActor, prepararUsuarioDePrueba, type ActorConDatos } from "../acceso/servicio";
+import type { ActorConDatos } from "../acceso/servicio";
 import { cajaDelEquipo, desvincularEquipo, vincularEquipo } from "../caja/servicio-equipos";
 import { abrirTurno, consultarCaja, registrarMovimientoCaja } from "../caja/servicio-turnos";
-import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
+import { actorDemo, codigoDe, rucAlAzar } from "../pruebas/integracion";
 import {
-  actorDemo,
-  almacenDeLocal,
-  codigoDe,
-  crearSkuDePrueba,
-  rucAlAzar,
-} from "../pruebas/integracion";
+  cajaLista,
+  crearCaja,
+  PIN,
+  prepararPos,
+  skuConStock,
+  stockDe,
+  ultimoCorrelativo,
+  ventaSimple,
+} from "../pruebas/pos";
 import {
   aprobarConPin,
   cancelarSolicitudes,
@@ -47,9 +41,7 @@ import {
 } from "./servicio-aprobaciones";
 import { registrarVenta, type DatosVenta } from "./servicio-venta";
 
-const PIN = "482915";
 const db = () => obtenerDb();
-const sufijo = () => randomBytes(3).toString("hex").toUpperCase();
 
 let admin: ActorConDatos;
 let encargada1: ActorConDatos;
@@ -59,161 +51,10 @@ let vendedoraTda1: ActorConDatos;
 /** De TDA1: no puede abrir una caja de TDA2. */
 let encargadaTda1: ActorConDatos;
 let contador: ActorConDatos;
-let tienda2: string;
 let almacenTda2: string;
 
-async function usuarioDePrueba(
-  nombreUsuario: string,
-  rol: "admin" | "encargada" | "vendedora",
-  conPin: boolean,
-): Promise<ActorConDatos> {
-  const id = await prepararUsuarioDePrueba({
-    nombre: `IT POS ${nombreUsuario}`,
-    usuario: nombreUsuario,
-    rol,
-    locales: [],
-    localesPorCodigo: rol === "admin" ? [] : ["TDA2"],
-    claveInicial: `Clave-${randomBytes(8).toString("hex")}`,
-  });
-  if (conPin) {
-    await db()
-      .update(usuario)
-      .set({ pinAprobacionHash: await hashPassword(PIN) })
-      .where(eq(usuario.id, id));
-  }
-  const actor = await obtenerActor(id);
-  if (!actor) throw new Error(`No se creó ${nombreUsuario}.`);
-  return actor;
-}
-
-/** Una caja nueva en TDA2 con sus series de boleta y factura. */
-async function crearCaja(): Promise<string> {
-  const [fila] = await db()
-    .insert(caja)
-    .values({ localId: tienda2, nombre: `Caja IT ${sufijo()}`, createdBy: admin.id })
-    .returning({ id: caja.id });
-  if (!fila) throw new Error("No se creó la caja.");
-  for (const [tipo, letra] of [
-    ["03", "B"],
-    ["01", "F"],
-  ] as const) {
-    for (let intento = 0; intento < 20; intento++) {
-      const letras = randomBytes(2).toString("hex").toUpperCase().slice(0, 3).padEnd(3, "Z");
-      const [s] = await db()
-        .insert(serie)
-        .values({
-          localId: tienda2,
-          cajaId: fila.id,
-          tipoDocumento: tipo,
-          serie: `${letra}${letras}`,
-          createdBy: admin.id,
-        })
-        .onConflictDoNothing()
-        .returning({ id: serie.id });
-      if (s) break;
-    }
-  }
-  return fila.id;
-}
-
-/** Caja nueva, vinculada a un equipo y con el turno abierto. Devuelve el token. */
-async function cajaLista(): Promise<{ cajaId: string; token: string }> {
-  const cajaId = await crearCaja();
-  const { token } = await vincularEquipo(admin, { cajaId, nombre: "Laptop IT" }, null);
-  await abrirTurno(encargada1, token, { fondoContado: "100.00" }, null);
-  return { cajaId, token };
-}
-
-/** SKU nuevo con precio en la lista base (y escala desde 6) y stock en TDA2 al costo dado. */
-async function skuConStock(datos: {
-  precio: string;
-  escala6?: string;
-  stock: number;
-  costo: string;
-}): Promise<string> {
-  const skuId = await crearSkuDePrueba(admin.id);
-  const [base] = await db()
-    .select({ id: listaPrecio.id })
-    .from(listaPrecio)
-    .where(eq(listaPrecio.tipo, "base"));
-  if (!base) throw new Error("Falta la lista base.");
-  await db()
-    .insert(precio)
-    .values([
-      {
-        listaPrecioId: base.id,
-        skuId,
-        cantidadMinima: 1,
-        precio: datos.precio,
-        createdBy: admin.id,
-      },
-      ...(datos.escala6
-        ? [
-            {
-              listaPrecioId: base.id,
-              skuId,
-              cantidadMinima: 6,
-              precio: datos.escala6,
-              createdBy: admin.id,
-            },
-          ]
-        : []),
-    ]);
-  if (datos.stock > 0) {
-    const [fila] = await db().select({ codigo: sku.codigoSku }).from(sku).where(eq(sku.id, skuId));
-    await cargarStockDePrueba({
-      codigoSku: fila?.codigo ?? "",
-      codigoLocal: "TDA2",
-      cantidad: datos.stock,
-      costo: datos.costo,
-      creadoPor: "demo.operaciones",
-      aprobadoPor: "demo.admin",
-    });
-  }
-  return skuId;
-}
-
-function ventaSimple(
-  skuId: string,
-  cantidad: number,
-  pago: string,
-  extra: Partial<DatosVenta> = {},
-): DatosVenta {
-  return {
-    clienteId: null,
-    tipoComprobante: "03",
-    vendedoraId: null,
-    lineas: [{ skuId, cantidad }],
-    pagos: [{ medio: "efectivo", monto: pago }],
-    ...extra,
-  };
-}
-
-async function stockDe(skuId: string): Promise<number> {
-  const [fila] = await db()
-    .select({ cantidad: existencia.cantidad })
-    .from(existencia)
-    .where(and(eq(existencia.skuId, skuId), eq(existencia.almacenId, almacenTda2)));
-  return fila?.cantidad ?? 0;
-}
-
-async function ultimoCorrelativo(cajaId: string, tipo: "01" | "03" = "03"): Promise<number> {
-  const [fila] = await db()
-    .select({ ultimo: serie.ultimoCorrelativo })
-    .from(serie)
-    .where(and(eq(serie.cajaId, cajaId), eq(serie.tipoDocumento, tipo)));
-  return fila?.ultimo ?? -1;
-}
-
 beforeAll(async () => {
-  const [fila] = await db().select({ id: local.id }).from(local).where(eq(local.codigo, "TDA2"));
-  if (!fila) throw new Error("Falta TDA2: corre pnpm db:seed:demo.");
-  tienda2 = fila.id;
-  almacenTda2 = await almacenDeLocal("TDA2");
-  admin = await usuarioDePrueba("it.pos.admin", "admin", true);
-  encargada1 = await usuarioDePrueba("it.pos.encargada1", "encargada", true);
-  encargada2 = await usuarioDePrueba("it.pos.encargada2", "encargada", true);
-  vendedora = await usuarioDePrueba("it.pos.vendedora", "vendedora", false);
+  ({ admin, encargada1, encargada2, vendedora, almacenTda2 } = await prepararPos("it.pos"));
   vendedoraTda1 = await actorDemo("demo.vendedora");
   encargadaTda1 = await actorDemo("demo.encargada");
   contador = await actorDemo("demo.contador");

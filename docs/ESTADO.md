@@ -3,12 +3,14 @@
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
 **Última actualización:** 2026-11-22 (POS, entrega C1)
+**Última actualización:** 2026-11-15 (POS, entrega B3)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
 Paso 7 (POS y caja por turno): spec, A, B1 y B2 en `main`. **B3** (anulación, devolución y nota de crédito) **en revisión** en el PR #48 (`feat/pos-devoluciones`). **C1** (pantallas de la caja: vincular, abrir turno, movimientos y tienda activa) **en revisión** en `feat/pos-caja-turno`. Siguiente: C2 (venta y cobro con ticket).
+Paso 7 (POS y caja por turno): spec, entregas A, B1 y B2 en `main`. **Entrega B3** (devolución con nota de crédito, pago con su saldo, anulación y corrección del medio de pago) **en revisión** en `feat/pos-devoluciones`. Siguiente: C1 (vincular equipo, abrir turno, movimientos y tienda activa).
 
 ## Hecho (todo en `main`)
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo.
@@ -27,6 +29,14 @@ Paso 7 (POS y caja por turno): spec, A, B1 y B2 en `main`. **B3** (anulación, d
 
 ## Siguiente paso
 1. Fusionar la B3 y la C1 (las dos tocan `pos.md` y este archivo: la segunda tendrá conflictos de texto). Luego la **C2**: pantalla de venta y cobro con ticket.
+- **Paso 7 — POS:** spec aprobada (`docs/modulos/pos.md`, cuatro rondas de revisión). Entrega A: `packages/core/src/ventas` y `caja` (montos con descuento y redondeo a S/ 0.10, topes y aprobadores, bajo costo, pagos y vuelto, devolución con saldo, nota de crédito, arqueo), PIN con bloqueo y precios en múltiplos de S/ 0.10. B1: tablas, triggers de inmutables y seed (migraciones 0012–0014; lo agregado, en `modelo-datos.md`, sección 9). B2: servicios de equipo (token de 256 bits), turno, PIN (cada intento en su propia transacción), aprobaciones con PIN y remotas, y venta con kardex y correlativo, todo o nada («Agregado al implementar la B2» en `pos.md`).
+- **Pruebas:** 946 unitarias en `core` y 3 unitarias del ERP en verde. Integración: 151 (14 nuevas de la B3); falla una de compras por tiempo (ver «Problemas conocidos»).
+
+## En revisión
+- **POS, entrega B3** (`feat/pos-devoluciones`): devolución en la caja con nota de crédito (serie 07 B o F según el comprobante, reingreso al costo de la venta, reembolso solo por falla como salida del turno), búsqueda de la venta por comprobante, pago con el saldo de la nota (bloqueada al cobrar, una por venta), anulación con PIN de otra persona (reingreso al costo, comprobante por dar de baja) y corrección del medio de pago (pago nuevo que reemplaza al anterior). Decisiones 26 y 27 en la revisión de `pos.md`; lo técnico, en «Agregado al implementar la B3». Ayudas de prueba compartidas en `pruebas/pos.ts`.
+
+## Siguiente paso
+1. Fusionar la B3. Luego las pantallas del POS: **C1** (vincular equipo, abrir turno, movimientos y selector de tienda activa), C2 (venta y cobro con ticket), C3 (ventas del turno, anulación y devolución) y C4 (cierre con arqueo; contar solo los pagos sin `reemplazado_en`).
 2. **Con el contador** (pregunta 13 de `pos.md`): saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel (la spec lo permite; hoy solo por pantalla).
