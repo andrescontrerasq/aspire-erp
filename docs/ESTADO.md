@@ -56,4 +56,5 @@ Paso 7 (POS y caja por turno): spec, A, B1, B2, B3 y C1 en `main`. Siguiente: C2
 
 ## Problemas conocidos
 - **`listarPorLiberar` (compras) hace una consulta por documento:** con los datos que acumulan las pruebas en la base local (215 compras por liberar), la prueba «S/ 2,950 creada por compras…» tarda ~4.7 s y pasa el límite de 5 s. No es de la B2. Arreglar la consulta (o `pnpm db:reset` en local, que borra los datos).
+- **E2e inestables en Windows de vez en cuando** (2026-11-22): con el `next dev` de siempre, una corrida tuvo 2 fallos porque el servidor se cayó (código `0xC0000409`); con un script intermedio de arranque (ya quitado) hubo corridas lentas (~10 min) con esperas de 10 s agotadas. El `pnpm db:reset` no lo cambió. Si una corrida falla así, repetirla y anotar si vuelve a pasar.
 - `pnpm audit`: 2 avisos moderados solo en herramientas de desarrollo (esbuild dentro de drizzle-kit; minimatch dentro de eslint-config-next). No afectan a la app.
