@@ -1,6 +1,6 @@
 # 0012. Sesiones de Claude en paralelo: un worktree, una base y un puerto por sesión
 
-**Estado:** Propuesta (2026-11-22) · **Módulos:** entorno de desarrollo (no afecta producción)
+**Estado:** Aceptada (2026-11-22) · **Módulos:** entorno de desarrollo (no afecta producción)
 
 ## Contexto
 Para avanzar varias entregas a la vez, una sesión coordinadora reparte tareas a otras sesiones de Claude Code. Cada una trabaja en su propio worktree de git (su carpeta y su rama). Sin más, todas compartirían el PostgreSQL local (`aspire_dev`) y el puerto 3000:

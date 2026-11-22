@@ -19,4 +19,4 @@ Una ADR por decisión técnica que no se deduce del código y que costaría reha
 | [0009](0009-pruebas-e2e.md) | Pruebas e2e con Playwright: 2 workers, tiempos y datos propios | Aceptada |
 | [0010](0010-bloqueo-de-stock.md) | Bloqueo del stock con candados consultivos y pruebas de integración locales | Aceptada |
 | [0011](0011-escaneo-con-camara.md) | Escaneo con la cámara del celular: `barcode-detector`, `.wasm` servido por el ERP, `wasm-unsafe-eval` y `camera=(self)` | Aceptada |
-| [0012](0012-worktrees-en-paralelo.md) | Sesiones en paralelo: un worktree, una base `aspire_wt<n>` y un puerto `300<n>` por sesión | Propuesta |
+| [0012](0012-worktrees-en-paralelo.md) | Sesiones en paralelo: un worktree, una base `aspire_wt<n>` y un puerto `300<n>` por sesión | Aceptada |
