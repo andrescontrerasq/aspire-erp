@@ -76,7 +76,7 @@ El detalle está en `.claude/rules/`.
 - Modelo por tipo de tarea: **Opus** para specs, reglas de dinero, stock, caja o contabilidad en `core`, migraciones y todo lo de permisos; **Sonnet** para pantallas con spec aprobada, bugs acotados, e2e y documentación; **Haiku** para búsquedas y lecturas (subagentes).
 - Las reglas no cambian por delegar: el TDD con aprobación de Andrés, la sección «Revisión manual» del PR y las pruebas en verde valen igual en cada sesión.
 - No se lanzan en paralelo dos tareas que toquen los mismos archivos, ni dos con migraciones nuevas (el número de migración chocaría). `docs/ESTADO.md` lo actualiza solo la sesión coordinadora.
-- Primeros pasos en un worktree que corra integración o e2e: `pnpm install`, `pnpm worktree:preparar <n>` (el `n` del 1 al 9 lo asigna el coordinador, sin repetir entre sesiones activas), `pnpm db:migrate`, `pnpm db:seed:demo`, `pnpm db:seed:usuarios`. Las e2e levantan el ERP en `http://localhost:300<n>` solas; para verlo en el navegador, `.claude/launch.json` con `runtimeArgs: ["--filter", "@aspire/erp", "dev", "--port", "300<n>"]` y `port: 300<n>`. Al terminar: `pnpm worktree:borrar-base <n>`.
+- Primeros pasos en un worktree que corra integración o e2e: `pnpm install`, `pnpm worktree:preparar <n>` (el `n` del 1 al 9 lo asigna el coordinador, sin repetir entre sesiones activas), `pnpm db:migrate`, `pnpm db:seed:demo`, `pnpm db:seed:usuarios`. Las e2e construyen el ERP y lo levantan en `http://localhost:310<n>` solas (ADR 0014); para verlo en el navegador, `.claude/launch.json` con `runtimeArgs: ["--filter", "@aspire/erp", "dev", "--port", "300<n>"]` y `port: 300<n>`. Al terminar: `pnpm worktree:borrar-base <n>`.
 - **Las e2e corren de una sesión a la vez** (ADR 0013): el coordinador da el turno. Mientras esperan, las sesiones corren lint, typecheck, test e integración y pueden abrir su PR con las e2e pendientes. Una corrida con `--workers=1` o que coincidió con la de otra sesión no cuenta.
 - Máximo 3 sesiones a la vez al empezar: cada una puede pedir aprobaciones.
 
@@ -90,6 +90,7 @@ El detalle está en `.claude/rules/`.
 - `pnpm db:reset` — borrar la base local y crearla de nuevo con la clave del `.env` (se pierden los datos locales)
 - `pnpm dev` — levantar todo en local (ERP en http://localhost:3000 y worker)
 - `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm test:e2e` · `pnpm format`
+- `pnpm test:e2e` corre contra el build de producción (Turbo lo reutiliza si el código no cambió) en el puerto 3100 (`310<n>` en un worktree): un `pnpm dev` encendido no estorba (ADR 0014)
 - `pnpm test:integracion` — pruebas contra el PostgreSQL local (`*.integracion.test.ts`; no corren en `pnpm test` ni en la CI; ver ADR 0010)
 - Probar la cámara en un celular (ADR 0011): necesita HTTPS. Opciones: `next dev --experimental-https -H 0.0.0.0` en `apps/erp` y abrir la IP de la laptop aceptando el certificado de desarrollo, o un túnel. Aún no se probó en un equipo real; anotar aquí lo que funcione.
 - `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle

@@ -5,7 +5,15 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+      // Las pruebas no cambian el build: editar un spec no obliga a recompilar (ADR 0014).
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!e2e/**",
+        "!playwright.config.ts",
+        "!**/*.test.ts",
+        "!**/*.test.tsx"
+      ],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**", "dist/**"]
     },
     "dev": {
       "cache": false,

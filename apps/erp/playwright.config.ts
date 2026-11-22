@@ -7,7 +7,10 @@ try {
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 }
-const puerto = Number(process.env.PORT ?? 3000);
+// Las e2e levantan su propio build de producción 100 puertos más arriba (ADR 0014): 3100 en el
+// checkout principal y 310<n> en el worktree n. Así no chocan con un `pnpm dev` encendido.
+const puerto = Number(process.env.PORT ?? 3000) + 100;
+const url = `http://localhost:${puerto}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -23,18 +26,23 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: `http://localhost:${puerto}`,
+    baseURL: url,
     locale: "es-PE",
     timezoneId: "America/Lima",
     trace: "on-first-retry",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "pnpm dev",
-    // `next dev` toma el puerto de PORT.
-    env: { PORT: String(puerto) },
-    url: `http://localhost:${puerto}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    name: "ERP",
+    // Build de producción, con la CSP y las cookies de producción (ADR 0014). Turbo reutiliza el
+    // build si el código no cambió, así que nunca se prueba uno viejo.
+    command: `pnpm -w exec turbo run build --filter=@aspire/erp --output-logs=errors-only && pnpm exec next start --port ${puerto}`,
+    env: { BETTER_AUTH_URL: url },
+    url,
+    // Nunca uno ya encendido: sería otra rama, `next dev` o un límite por IP gastado.
+    reuseExistingServer: false,
+    // Incluye el build cuando el código cambió.
+    timeout: 600_000,
+    stdout: "pipe",
   },
 });
