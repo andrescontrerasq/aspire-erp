@@ -8,3 +8,6 @@ test-results/
 
 # Los documentos se escriben a mano; Prettier no los reformatea.
 *.md
+
+# Worktrees de las sesiones en paralelo (ADR 0012): cada uno se revisa desde su propia carpeta.
+.claude/worktrees/
