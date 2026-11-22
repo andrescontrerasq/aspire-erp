@@ -52,7 +52,9 @@ test("la encargada abre con el fondo, registra un retiro; la vendedora no", asyn
   await expect(page.getByRole("link", { name: "Abrir turno" })).toHaveCount(0);
   await page.goto("/caja/abrir");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
+  // Se espera la redirección: si se navega antes, el navegador cancela el cierre de sesión.
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page).toHaveURL(/\/ingresar/);
 
   await ingresarComo(page, "encargada");
   await page.goto("/caja");
@@ -78,6 +80,7 @@ test("la encargada abre con el fondo, registra un retiro; la vendedora no", asyn
   await expect(page.getByTestId("movimiento")).toContainText("−S/ 50.00");
   await expect(page.getByTestId("movimiento")).toContainText("Retiro a bóveda");
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page).toHaveURL(/\/ingresar/);
 
   // La vendedora no registra movimientos.
   await ingresarComo(page, "vendedora");
@@ -134,6 +137,7 @@ test("la tienda activa se recuerda y se puede volver a todas", async ({ page }) 
   await expect(selector).toHaveValue("");
   // La vendedora tiene una sola tienda: no ve el selector.
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page).toHaveURL(/\/ingresar/);
   await ingresarComo(page, "vendedora");
   await expect(page.getByTestId("tienda-activa")).toHaveCount(0);
 });
