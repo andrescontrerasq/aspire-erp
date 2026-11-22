@@ -33,6 +33,7 @@ export interface UsuarioParaIngreso {
   vigenteHasta: string | null;
   intentosFallidos: number;
   bloqueadoHasta: Date | null;
+  debeCambiarClave: boolean;
 }
 
 /** Busca por usuario o por correo real. El correo interno nunca sirve para entrar. */
@@ -49,6 +50,7 @@ export async function buscarUsuarioParaIngreso(
       vigenteHasta: usuario.vigenteHasta,
       intentosFallidos: usuario.intentosFallidos,
       bloqueadoHasta: usuario.bloqueadoHasta,
+      debeCambiarClave: usuario.debeCambiarClave,
     })
     .from(usuario)
     .where(eq(columna, credencial.valor));

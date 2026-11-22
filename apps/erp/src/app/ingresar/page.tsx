@@ -1,3 +1,4 @@
+import { rutaDestinoSegura } from "@aspire/core";
 import { Logo } from "@aspire/ui/logo";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -6,8 +7,14 @@ import { FormularioIngreso } from "./formulario";
 
 export const metadata: Metadata = { title: "Ingresar" };
 
-export default async function PaginaIngresar() {
-  if (await obtenerSesionActual()) redirect("/");
+export default async function PaginaIngresar({
+  searchParams,
+}: {
+  searchParams: Promise<{ desde?: string | string[] }>;
+}) {
+  const { desde } = await searchParams;
+  const destino = rutaDestinoSegura(desde);
+  if (await obtenerSesionActual()) redirect(destino);
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-secondary p-6">
@@ -18,7 +25,7 @@ export default async function PaginaIngresar() {
             ERP
           </span>
         </h1>
-        <FormularioIngreso />
+        <FormularioIngreso desde={destino} />
       </section>
     </main>
   );

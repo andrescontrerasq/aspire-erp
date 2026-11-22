@@ -1,6 +1,6 @@
 "use server";
 
-import { esquemaClave, marcarClaveCambiada } from "@aspire/core";
+import { esquemaClave, marcarClaveCambiada, rutaDestinoSegura } from "@aspire/core";
 import { APIError } from "better-auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -49,5 +49,5 @@ export async function cambiarClave(
   }
 
   await marcarClaveCambiada(actor.id, await obtenerIp());
-  redirect("/");
+  redirect(rutaDestinoSegura(formulario.get("desde")));
 }

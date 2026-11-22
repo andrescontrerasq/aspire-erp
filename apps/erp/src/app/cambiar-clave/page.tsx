@@ -1,10 +1,16 @@
+import { rutaDestinoSegura } from "@aspire/core";
 import type { Metadata } from "next";
 import { requerirSesion } from "@/servidor/sesion";
 import { FormularioCambioClave } from "./formulario";
 
 export const metadata: Metadata = { title: "Cambiar contraseña" };
 
-export default async function PaginaCambiarClave() {
+export default async function PaginaCambiarClave({
+  searchParams,
+}: {
+  searchParams: Promise<{ desde?: string | string[] }>;
+}) {
+  const { desde } = await searchParams;
   const { actor } = await requerirSesion({ permitirCambioPendiente: true });
 
   return (
@@ -16,7 +22,7 @@ export default async function PaginaCambiarClave() {
             ? `Hola, ${actor.nombre}. Antes de continuar, elige una contraseña propia.`
             : "Elige una contraseña nueva."}
         </p>
-        <FormularioCambioClave />
+        <FormularioCambioClave desde={rutaDestinoSegura(desde)} />
       </section>
     </main>
   );

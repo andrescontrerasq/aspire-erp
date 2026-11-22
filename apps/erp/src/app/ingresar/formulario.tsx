@@ -6,11 +6,12 @@ import { Label } from "@aspire/ui/label";
 import { useActionState } from "react";
 import { ingresar, type EstadoIngreso } from "./acciones";
 
-export function FormularioIngreso() {
+export function FormularioIngreso({ desde }: { desde: string }) {
   const [estado, accion, enviando] = useActionState<EstadoIngreso, FormData>(ingresar, {});
 
   return (
     <form action={accion} className="mt-8 space-y-5" noValidate>
+      <input type="hidden" name="desde" value={desde} />
       <div className="space-y-2">
         <Label htmlFor="identificador">Usuario o correo</Label>
         <Input
