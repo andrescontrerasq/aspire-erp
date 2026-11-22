@@ -268,6 +268,13 @@ Respondidas: 1 a 12 (revisión). Sigue abierta:
 - **Candados de la venta, siempre en este orden:** turno (compartido: el cierre esperará a las ventas en curso) → existencias (ADR 0010) → serie → aprobaciones.
 - **Un SKU no se repite en dos líneas** (`LINEA_REPETIDA`): la caja lo suma en una sola, así la escala se aplica.
 
+### Agregado al implementar la C1 (2026-11-22)
+- **Rutas:** la caja vive en `/caja` con su propia cabecera azul (tienda · caja y estado del turno): `/caja` (estado), `/caja/vincular` (solo el admin; también desvincula este navegador), `/caja/abrir` y `/caja/movimientos`. En el menú del ERP, «Caja» aparece para quien vende, abre la caja o administra. Los equipos vinculados se ven y se desvinculan en Maestros → Locales, debajo de cada caja.
+- **Cookies:** `aspire-equipo-caja` guarda el token del equipo (HttpOnly, SameSite=Lax, Secure en producción, 400 días, el máximo del navegador); la base guarda solo su hash. `aspire-tienda-activa` guarda la tienda elegida en la barra (180 días); el servidor la vuelve a validar contra las tiendas del usuario en cada página, así que una cookie alterada no da acceso a nada.
+- **Contexto de la sesión (punto 28):** cada pedido revisa si el navegador tiene la cookie del equipo; si la tiene, la sesión pasa a contexto `pos` (15 min sin uso), y si no, a `erp` (2 h). Lo hace `revisarSesion` al validar la sesión.
+- **Tienda activa (punto 29):** con una sola tienda (encargada, vendedora) no hay selector y esa es la activa. Stock pone primero la columna de la tienda activa y abre el kardex en su almacén; Valorización abre su detalle; Recepciones filtra por su almacén. «Todos» o «Cerrar detalle» mandan `almacenId=` vacío, que significa todos.
+- **Servicios nuevos en `core`:** `listarCajasParaVincular`, `listarEquiposDeLocal`, `listarMovimientosDelTurno` y `listarTiendasDelActor`.
+
 ## 17. Revisión
 Primera ronda (2026-11-15), respuestas de Andrés:
 1. **Quién atendió y quién cobra:** hoy la que atiende también cobra, pero a veces una persona atiende y otra cobra, y a futuro serán dos. **Se deja listo desde ya:** la venta guarda las dos (sección 4).
@@ -303,6 +310,10 @@ Cuarta ronda (2026-11-15), al aprobar las pruebas de la entrega A:
 23. **Plazo de 15 días:** rige también para la falla por ahora; se confirma con el contador (pregunta 13).
 24. **Devolución que mezcla una línea de liquidación con otras:** el saldo de toda la nota vence ese mismo día.
 25. Detalles: no se permite un descuento que deje la línea en S/ 0.00; motivo SUNAT `06` solo si se devuelve toda la venta de una vez; el reembolso por falla va en efectivo o por un medio con que se pagó la venta; el valor unitario sale de la base exacta (como en compras); la aprobación guarda el total final de la línea.
+
+Sexta ronda (2026-11-22), al aprobar el plan de la entrega C1 (los puntos 26 y 27 están en la B3):
+28. **Sesión del POS:** en un navegador vinculado a una caja, toda la sesión es del POS y vence a los 15 minutos sin uso, aunque se entre a otras pantallas del ERP. Si el admin vincula su propia laptop, esa laptop pasa a ser una caja; para volver a las 2 horas, la desvincula.
+29. **Tienda activa:** es el filtro por defecto en las pantallas que ya filtran por tienda o almacén (Stock, Valorización y Recepciones); se puede cambiar a mano en cada una. Las pantallas nuevas del POS y los reportes la usarán cuando existan.
 
 **Para tener presente:**
 - Pregunta 13, con el contador antes del piloto: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva y el texto de la política en el ticket.
