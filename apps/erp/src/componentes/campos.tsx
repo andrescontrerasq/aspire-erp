@@ -16,7 +16,9 @@ export function Campo({
 }) {
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>{etiqueta}</Label>
+      <Label htmlFor={id} className="block">
+        {etiqueta}
+      </Label>
       {children}
       {ayuda && <p className="text-xs text-muted-foreground">{ayuda}</p>}
     </div>
