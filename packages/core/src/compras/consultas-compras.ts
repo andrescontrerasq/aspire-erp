@@ -34,7 +34,7 @@ import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
 import { validarLiberacion } from "./liberacion";
 import { validarAccionOrden, type EstadoOrden, type EstadoRecepcion } from "./orden";
 import {
-  comoCompraPorLiberar,
+  comoComprasPorLiberar,
   leerLiberaciones,
   type DocumentoPorLiberar,
   type LiberacionGuardada,
@@ -693,10 +693,11 @@ export async function listarPorLiberar(actor: Actor): Promise<CompraPorLiberarVi
       })),
     ];
 
+  const comoCompras = await comoComprasPorLiberar(db, candidatas);
   const pendientes: CompraPorLiberarVista[] = [];
-  for (const c of candidatas) {
+  for (const [i, c] of candidatas.entries()) {
     try {
-      const { nivel } = validarLiberacion(await comoCompraPorLiberar(db, c), actor);
+      const { nivel } = validarLiberacion(comoCompras[i]!, actor);
       pendientes.push({
         tipo: c.tipo,
         id: c.id,

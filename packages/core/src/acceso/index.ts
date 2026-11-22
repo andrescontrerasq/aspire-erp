@@ -18,6 +18,7 @@ export {
   type ResultadoCambioUsuario,
   type UsuarioResumen,
 } from "./usuarios";
+export { rutaDestinoSegura } from "./destino";
 export { diaEnLima, estaVigente } from "./vigencia";
 export { intentarPin, type ResultadoPin } from "./pin";
 export {

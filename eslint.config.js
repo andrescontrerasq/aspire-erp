@@ -14,6 +14,8 @@ export default defineConfig([
     "**/test-results/",
     "**/next-env.d.ts",
     "packages/db/migrations/",
+    // Worktrees de las sesiones en paralelo (ADR 0012): cada uno se revisa desde su carpeta.
+    ".claude/worktrees/",
   ]),
   js.configs.recommended,
   {
