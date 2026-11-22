@@ -1,0 +1,451 @@
+// Devolución con nota de crédito (docs/modulos/pos.md, sección 9; entrega B3). Todo en una
+// transacción: devolución y sus líneas, reingreso al kardex al costo de la venta, nota de crédito
+// (07) con su correlativo y, solo por falla, el reembolso como salida del turno.
+// Orden de los candados: turno (compartido) → venta → existencias (ADR 0010) → serie.
+import { obtenerDb } from "@aspire/db";
+import {
+  comprobante,
+  comprobanteLinea,
+  devolucion,
+  devolucionLinea,
+  producto,
+  sku,
+  venta,
+  ventaLinea,
+  ventaPago,
+} from "@aspire/db/schema";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { autorizar, type Actor } from "../acceso/permisos";
+import { diaEnLima } from "../acceso/vigencia";
+import { registrarAuditoria, type Ejecutor } from "../auditoria";
+import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
+import { exigirTurnoParaVender } from "../caja/servicio-turnos";
+import { ErrorDeNegocio } from "../errores";
+import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
+import { calcularDevolucion, type LineaVendida, type MontosDevueltos } from "./devolucion";
+import { validarReembolso } from "./saldo-nota";
+import { tomarCorrelativo } from "./servicio-correlativo";
+
+const esquemaComprobanteBuscado = z.object({
+  serie: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[BF][A-Z0-9]{3}$/, "Escribe la serie del comprobante (por ejemplo B001)."),
+  correlativo: z.coerce.number().int().min(1).max(99999999),
+});
+
+const esquemaDevolucion = z.object({
+  ventaId: z.uuid(),
+  lineas: z
+    .array(z.object({ ventaLineaId: z.uuid(), cantidad: z.number().int().positive().max(9999) }))
+    .min(1, "Marca lo que el cliente devuelve.")
+    .max(100),
+  motivo: z.enum(["cambio", "falla"]),
+  condicionesConfirmadas: z.boolean(),
+  /** Solo por falla: el dinero vuelve en efectivo o por un medio con que se pagó la venta. */
+  reembolso: z
+    .object({
+      medio: z.enum(["efectivo", "yape", "plin", "tarjeta", "transferencia"]),
+      numeroOperacion: z.string().trim().max(40).nullish(),
+    })
+    .nullish(),
+});
+export type DatosDevolucion = z.input<typeof esquemaDevolucion>;
+
+export interface LineaParaDevolver {
+  ventaLineaId: string;
+  skuId: string;
+  descripcion: string;
+  cantidadVendida: number;
+  cantidadDevuelta: number;
+  total: string;
+  admiteCambio: boolean;
+  enLiquidacion: boolean;
+}
+
+export interface VentaParaDevolver {
+  ventaId: string;
+  localId: string;
+  estado: "completada" | "anulada";
+  fecha: Date;
+  comprobante: string;
+  total: string;
+  clienteNombre: string;
+  lineas: LineaParaDevolver[];
+}
+
+export interface DevolucionRegistrada {
+  devolucionId: string;
+  numero: string;
+  notaCreditoId: string;
+  serie: string;
+  correlativo: number;
+  tipo: "parcial" | "total";
+  total: string;
+  /** Nulo si se reembolsó (falla). */
+  saldoVenceEn: Date | null;
+}
+
+const CERO: MontosDevueltos = { cantidad: 0, total: "0", baseImponible: "0", igv: "0" };
+
+/** Lo ya devuelto por línea de la venta. */
+async function devueltoPorLinea(
+  db: Ejecutor,
+  ventaLineaIds: readonly string[],
+): Promise<Map<string, MontosDevueltos>> {
+  if (ventaLineaIds.length === 0) return new Map();
+  const filas = await db
+    .select({
+      ventaLineaId: devolucionLinea.ventaLineaId,
+      cantidad: sql<number>`sum(${devolucionLinea.cantidad})::int`,
+      total: sql<string>`sum(${devolucionLinea.total})::text`,
+      baseImponible: sql<string>`sum(${devolucionLinea.baseImponible})::text`,
+      igv: sql<string>`sum(${devolucionLinea.igv})::text`,
+    })
+    .from(devolucionLinea)
+    .where(inArray(devolucionLinea.ventaLineaId, [...ventaLineaIds]))
+    .groupBy(devolucionLinea.ventaLineaId);
+  return new Map(filas.map((f) => [f.ventaLineaId, f]));
+}
+
+/** Las líneas de la venta con lo ya devuelto y lo que se copió al comprobante. */
+async function leerLineasVendidas(db: Ejecutor, ventaId: string, comprobanteId: string) {
+  const filas = await db
+    .select({
+      ventaLineaId: ventaLinea.id,
+      skuId: ventaLinea.skuId,
+      cantidad: ventaLinea.cantidad,
+      total: ventaLinea.total,
+      baseImponible: ventaLinea.baseImponible,
+      igv: ventaLinea.igv,
+      afectacionIgv: ventaLinea.afectacionIgv,
+      costoUnitario: ventaLinea.costoUnitario,
+      descuentoMotivo: ventaLinea.descuentoMotivo,
+      admiteCambio: producto.admiteCambio,
+      descripcion: comprobanteLinea.descripcion,
+      unidadMedida: comprobanteLinea.unidadMedida,
+      valorUnitario: comprobanteLinea.valorUnitario,
+      precioUnitario: comprobanteLinea.precioUnitario,
+    })
+    .from(ventaLinea)
+    .innerJoin(sku, eq(sku.id, ventaLinea.skuId))
+    .innerJoin(producto, eq(producto.id, sku.productoId))
+    // Un SKU no se repite en dos líneas de la misma venta (LINEA_REPETIDA, entrega B2).
+    .innerJoin(
+      comprobanteLinea,
+      and(
+        eq(comprobanteLinea.comprobanteId, comprobanteId),
+        eq(comprobanteLinea.skuId, ventaLinea.skuId),
+      ),
+    )
+    .where(eq(ventaLinea.ventaId, ventaId))
+    .orderBy(ventaLinea.createdAt, ventaLinea.id);
+  const devuelto = await devueltoPorLinea(
+    db,
+    filas.map((f) => f.ventaLineaId),
+  );
+  return filas.map((f) => ({ ...f, devuelto: devuelto.get(f.ventaLineaId) ?? CERO }));
+}
+
+async function comprobanteDeVenta(db: Ejecutor, ventaId: string) {
+  const [fila] = await db
+    .select({
+      id: comprobante.id,
+      tipoDocumento: comprobante.tipoDocumento,
+      serie: comprobante.serie,
+      correlativo: comprobante.correlativo,
+      clienteTipoDocumento: comprobante.clienteTipoDocumento,
+      clienteNumeroDocumento: comprobante.clienteNumeroDocumento,
+      clienteNombre: comprobante.clienteNombre,
+      clienteDireccion: comprobante.clienteDireccion,
+    })
+    .from(comprobante)
+    .where(eq(comprobante.ventaId, ventaId));
+  if (!fila) throw new Error(`La venta ${ventaId} no tiene comprobante.`);
+  return fila;
+}
+
+/**
+ * Busca una venta por su comprobante (serie y número, o escaneando el ticket) con lo que aún se
+ * puede devolver por línea. Solo quien devuelve en la tienda de la venta. No muestra costos.
+ * Lanza `ErrorDeNegocio` `VENTA_NO_ENCONTRADA`.
+ */
+export async function buscarVentaParaDevolver(
+  actor: Actor,
+  datos: z.input<typeof esquemaComprobanteBuscado>,
+): Promise<VentaParaDevolver> {
+  const entrada = esquemaComprobanteBuscado.parse(datos);
+  const db = obtenerDb();
+  const [fila] = await db
+    .select({
+      ventaId: venta.id,
+      localId: venta.localId,
+      estado: venta.estado,
+      fecha: venta.fecha,
+      total: venta.total,
+      comprobanteId: comprobante.id,
+      clienteNombre: comprobante.clienteNombre,
+    })
+    .from(comprobante)
+    .innerJoin(venta, eq(venta.id, comprobante.ventaId))
+    .where(
+      and(eq(comprobante.serie, entrada.serie), eq(comprobante.correlativo, entrada.correlativo)),
+    );
+  const ahora = new Date();
+  if (!fila) {
+    throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No hay una venta con ese comprobante.");
+  }
+  autorizar(actor, "ventas.devolver", { localId: fila.localId, ahora });
+  const lineas = await leerLineasVendidas(db, fila.ventaId, fila.comprobanteId);
+  return {
+    ventaId: fila.ventaId,
+    localId: fila.localId,
+    estado: fila.estado,
+    fecha: fila.fecha,
+    comprobante: `${entrada.serie}-${String(entrada.correlativo)}`,
+    total: fila.total,
+    clienteNombre: fila.clienteNombre,
+    lineas: lineas.map((l) => ({
+      ventaLineaId: l.ventaLineaId,
+      skuId: l.skuId,
+      descripcion: l.descripcion,
+      cantidadVendida: l.cantidad,
+      cantidadDevuelta: l.devuelto.cantidad,
+      total: l.total,
+      admiteCambio: l.admiteCambio,
+      enLiquidacion: l.descuentoMotivo === "liquidacion",
+    })),
+  };
+}
+
+/**
+ * Registra la devolución en la caja del equipo (de la tienda de la venta), con su turno abierto.
+ * La nota de crédito sale de la serie 07 de la caja con la letra del comprobante original. El
+ * total queda como saldo (vence en `saldoVenceEn`), salvo por falla con `reembolso`.
+ * Lanza `ErrorDeNegocio`: `VENTA_NO_ENCONTRADA`, `VENTA_ANULADA`, `DEVOLUCION_OTRA_TIENDA`,
+ * `SIN_SERIE` y los de `calcularDevolucion` y `validarReembolso`.
+ */
+export async function registrarDevolucion(
+  actor: Actor,
+  tokenEquipo: string | null | undefined,
+  datos: DatosDevolucion,
+  ip: string | null,
+): Promise<DevolucionRegistrada> {
+  const entrada = esquemaDevolucion.parse(datos);
+  const ahora = new Date();
+
+  return obtenerDb().transaction(async (tx) => {
+    const equipo = await exigirCajaDelEquipo(tx, tokenEquipo);
+    autorizar(actor, "ventas.devolver", { localId: equipo.localId, ahora });
+    const turno = await exigirTurnoParaVender(tx, equipo.cajaId, ahora);
+
+    // La venta se bloquea: dos devoluciones de la misma venta se esperan.
+    const [vendida] = await tx
+      .select({
+        id: venta.id,
+        localId: venta.localId,
+        almacenId: venta.almacenId,
+        estado: venta.estado,
+        fecha: venta.fecha,
+      })
+      .from(venta)
+      .where(eq(venta.id, entrada.ventaId))
+      .for("update");
+    if (!vendida) {
+      throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No se encontró la venta.");
+    }
+    if (vendida.localId !== equipo.localId) {
+      throw new ErrorDeNegocio(
+        "DEVOLUCION_OTRA_TIENDA",
+        "La devolución se hace en la tienda donde se compró.",
+      );
+    }
+    if (vendida.estado === "anulada") {
+      throw new ErrorDeNegocio("VENTA_ANULADA", "Esta venta está anulada: no tiene devolución.");
+    }
+
+    const original = await comprobanteDeVenta(tx, vendida.id);
+    const lineasVendidas = await leerLineasVendidas(tx, vendida.id, original.id);
+    const calculada = calcularDevolucion({
+      fechaVenta: vendida.fecha,
+      lineasVendidas: lineasVendidas.map((l): LineaVendida => ({
+        ventaLineaId: l.ventaLineaId,
+        cantidad: l.cantidad,
+        total: l.total,
+        baseImponible: l.baseImponible,
+        igv: l.igv,
+        afectacionIgv: l.afectacionIgv,
+        costoUnitario: l.costoUnitario,
+        admiteCambio: l.admiteCambio,
+        descuentoMotivo: l.descuentoMotivo,
+        devuelto: l.devuelto,
+      })),
+      pedido: entrada.lineas,
+      motivo: entrada.motivo,
+      condicionesConfirmadas: entrada.condicionesConfirmadas,
+      ahora,
+    });
+
+    const reembolso = entrada.reembolso ?? null;
+    if (reembolso) {
+      const pagos = await tx
+        .select({ medio: ventaPago.medioPago })
+        .from(ventaPago)
+        .where(and(eq(ventaPago.ventaId, vendida.id), isNull(ventaPago.reemplazadoEn)));
+      validarReembolso({
+        motivo: entrada.motivo,
+        medio: reembolso.medio,
+        mediosDeLaVenta: pagos.map((p) => p.medio),
+        numeroOperacion: reembolso.numeroOperacion ?? null,
+      });
+    }
+
+    const porId = new Map(lineasVendidas.map((l) => [l.ventaLineaId, l]));
+    const existencias = await bloquearExistencias(
+      tx,
+      calculada.lineas.map((l) => ({
+        almacenId: vendida.almacenId,
+        skuId: porId.get(l.ventaLineaId)?.skuId ?? "",
+      })),
+    );
+    const numero = await tomarCorrelativo(tx, {
+      cajaId: equipo.cajaId,
+      tipo: "07",
+      letra: original.tipoDocumento === "01" ? "F" : "B",
+      ahora,
+    });
+
+    const devolucionId = randomUUID();
+    const reembolsoMedio = reembolso?.medio ?? null;
+    const [creada] = await tx
+      .insert(devolucion)
+      .values({
+        id: devolucionId,
+        ventaId: vendida.id,
+        almacenId: vendida.almacenId,
+        fecha: ahora,
+        motivo: entrada.motivo,
+        tipo: calculada.tipo,
+        condicionesConfirmadas: entrada.condicionesConfirmadas,
+        saldoVenceEn: reembolso ? null : calculada.saldoVenceEn,
+        reembolsoMedioPago: reembolsoMedio,
+        reembolsoMonto: reembolso ? calculada.total : null,
+        reembolsoNumeroOperacion:
+          reembolso && reembolsoMedio !== "efectivo" ? (reembolso.numeroOperacion ?? null) : null,
+        turnoCajaId: reembolso ? turno.id : null,
+        baseImponible: calculada.baseImponible,
+        igv: calculada.igv,
+        total: calculada.total,
+        createdBy: actor.id,
+      })
+      .returning({ numero: devolucion.numero });
+    if (!creada) throw new Error("No se creó la devolución.");
+
+    const lineaIds = calculada.lineas.map(() => randomUUID());
+    await tx.insert(devolucionLinea).values(
+      calculada.lineas.map((l, i) => ({
+        id: lineaIds[i],
+        devolucionId,
+        ventaLineaId: l.ventaLineaId,
+        cantidad: l.cantidad,
+        costoUnitario: l.costoUnitario,
+        baseImponible: l.baseImponible,
+        igv: l.igv,
+        total: l.total,
+        createdAt: ahora,
+      })),
+    );
+
+    const notaCreditoId = randomUUID();
+    await tx.insert(comprobante).values({
+      id: notaCreditoId,
+      tipoDocumento: "07",
+      serieId: numero.serieId,
+      serie: numero.serie,
+      correlativo: numero.correlativo,
+      fechaEmision: diaEnLima(ahora),
+      devolucionId,
+      comprobanteReferenciaId: original.id,
+      motivoNota: calculada.motivoNota,
+      clienteTipoDocumento: original.clienteTipoDocumento,
+      clienteNumeroDocumento: original.clienteNumeroDocumento,
+      clienteNombre: original.clienteNombre,
+      clienteDireccion: original.clienteDireccion,
+      baseImponible: calculada.baseImponible,
+      igv: calculada.igv,
+      total: calculada.total,
+      createdBy: actor.id,
+    });
+    await tx.insert(comprobanteLinea).values(
+      calculada.lineas.map((l) => {
+        const vendidaLinea = porId.get(l.ventaLineaId);
+        if (!vendidaLinea) throw new Error("Línea devuelta sin línea de venta.");
+        return {
+          comprobanteId: notaCreditoId,
+          skuId: vendidaLinea.skuId,
+          descripcion: vendidaLinea.descripcion,
+          unidadMedida: vendidaLinea.unidadMedida,
+          cantidad: l.cantidad,
+          valorUnitario: vendidaLinea.valorUnitario,
+          precioUnitario: vendidaLinea.precioUnitario,
+          afectacionIgv: vendidaLinea.afectacionIgv,
+          baseImponible: l.baseImponible,
+          igv: l.igv,
+          total: l.total,
+          createdAt: ahora,
+        };
+      }),
+    );
+
+    // Reingresa al costo de la venta, no al promedio de hoy (pos.md, sección 9).
+    await registrarMovimientos(tx, {
+      actorId: actor.id,
+      existencias,
+      fecha: ahora,
+      movimientos: calculada.lineas.map((l, i) => ({
+        almacenId: vendida.almacenId,
+        skuId: porId.get(l.ventaLineaId)?.skuId ?? "",
+        pedido: {
+          tipo: "ingreso_devolucion",
+          cantidad: l.cantidad,
+          costoUnitario: l.costoUnitario,
+        },
+        origen: { devolucionLineaId: lineaIds[i] ?? "" },
+      })),
+    });
+
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: "crear",
+      entidad: "devolucion",
+      entidadId: devolucionId,
+      despues: {
+        venta: `${original.serie}-${String(original.correlativo)}`,
+        notaCredito: `${numero.serie}-${String(numero.correlativo)}`,
+        motivo: entrada.motivo,
+        tipo: calculada.tipo,
+        total: calculada.total,
+        reembolso: reembolsoMedio,
+        lineas: calculada.lineas.map((l) => ({
+          ventaLineaId: l.ventaLineaId,
+          cantidad: l.cantidad,
+        })),
+      },
+      ip,
+    });
+
+    return {
+      devolucionId,
+      numero: creada.numero,
+      notaCreditoId,
+      serie: numero.serie,
+      correlativo: numero.correlativo,
+      tipo: calculada.tipo,
+      total: calculada.total,
+      saldoVenceEn: reembolso ? null : calculada.saldoVenceEn,
+    };
+  });
+}
