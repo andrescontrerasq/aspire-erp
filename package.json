@@ -25,7 +25,9 @@
     "db:seed:demo": "pnpm --filter @aspire/db seed --demo",
     "db:crear-admin": "pnpm --filter @aspire/core crear-admin",
     "db:seed:usuarios": "pnpm --filter @aspire/core seed:usuarios",
-    "db:seed:stock": "pnpm --filter @aspire/core seed:stock"
+    "db:seed:stock": "pnpm --filter @aspire/core seed:stock",
+    "worktree:preparar": "pnpm --filter @aspire/db worktree preparar",
+    "worktree:borrar-base": "pnpm --filter @aspire/db worktree borrar"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

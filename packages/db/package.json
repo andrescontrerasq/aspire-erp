@@ -13,7 +13,8 @@
     "studio": "drizzle-kit studio",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "seed": "tsx --env-file-if-exists=../../.env src/seed.ts"
+    "seed": "tsx --env-file-if-exists=../../.env src/seed.ts",
+    "worktree": "tsx src/comandos/worktree.ts"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",

@@ -1,0 +1,4 @@
+# Archivos ignorados por git que se copian a cada worktree nuevo de Claude Code.
+# El .env se copia tal cual; luego `pnpm worktree:preparar <n>` le cambia la base y el puerto
+# (ver docs/adr/0012-worktrees-en-paralelo.md).
+.env

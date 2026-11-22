@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/copiar-zxing.mjs",
-    "dev": "node scripts/copiar-zxing.mjs && next dev --port 3000",
+    "dev": "node scripts/copiar-zxing.mjs && node scripts/dev.mjs",
     "build": "node scripts/copiar-zxing.mjs && next build",
     "start": "next start --port 3000",
     "typecheck": "next typegen && tsc --noEmit",
