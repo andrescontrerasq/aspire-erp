@@ -31,6 +31,8 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "pnpm dev",
+    // `next dev` toma el puerto de PORT.
+    env: { PORT: String(puerto) },
     url: `http://localhost:${puerto}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

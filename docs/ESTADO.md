@@ -22,7 +22,7 @@ Paso 7 (POS y caja por turno): spec, A, B1, B2, B3 y C1 en `main`. Siguiente: C2
 - **Pruebas:** 946 unitarias en `core`, 10 en `db` y 3 del ERP en verde; e2e con las 5 de la caja (`e2e/caja.spec.ts`). Integración: 151; falla una de compras por tiempo (ver «Problemas conocidos»).
 
 ## En revisión
-- **Trabajo en paralelo** (`chore/trabajo-paralelo`, ADR 0012 en estado Propuesta): `.worktreeinclude`, `pnpm worktree:preparar <n>` y `worktree:borrar-base <n>` (base `aspire_wt<n>` y puerto `300<n>` por worktree), el ERP y Playwright toman el puerto de `PORT` (`apps/erp/scripts/dev.mjs`), y la sección «Trabajo en paralelo» de `CLAUDE.md`. Probado en un worktree temporal: migraciones, seed demo, ERP en 3009 y las 9 e2e de acceso en verde.
+- **Trabajo en paralelo** (`chore/trabajo-paralelo`, ADR 0012 en estado Propuesta): `.worktreeinclude`, `pnpm worktree:preparar <n>` y `worktree:borrar-base <n>` (base `aspire_wt<n>` y puerto `300<n>` por worktree), Playwright toma el puerto de `PORT` y se lo pasa a `next dev`, y la sección «Trabajo en paralelo» de `CLAUDE.md`. Probado en un worktree temporal: migraciones, seed demo, ERP en 3009 y las 9 e2e de acceso en verde.
 - **Decisión abierta de la B3:** una sola nota de crédito por venta (¿Andrés quiere varias?).
 
 ## Siguiente paso

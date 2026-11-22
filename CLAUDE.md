@@ -76,7 +76,7 @@ El detalle está en `.claude/rules/`.
 - Modelo por tipo de tarea: **Opus** para specs, reglas de dinero, stock, caja o contabilidad en `core`, migraciones y todo lo de permisos; **Sonnet** para pantallas con spec aprobada, bugs acotados, e2e y documentación; **Haiku** para búsquedas y lecturas (subagentes).
 - Las reglas no cambian por delegar: el TDD con aprobación de Andrés, la sección «Revisión manual» del PR y las pruebas en verde valen igual en cada sesión.
 - No se lanzan en paralelo dos tareas que toquen los mismos archivos, ni dos con migraciones nuevas (el número de migración chocaría). `docs/ESTADO.md` lo actualiza solo la sesión coordinadora.
-- Primeros pasos en un worktree que corra integración o e2e: `pnpm install`, `pnpm worktree:preparar <n>` (el `n` del 1 al 9 lo asigna el coordinador, sin repetir entre sesiones activas), `pnpm db:migrate`, `pnpm db:seed:demo`, `pnpm db:seed:usuarios`. El ERP queda en `http://localhost:300<n>`; para verlo en el navegador, `.claude/launch.json` con ese puerto. Al terminar: `pnpm worktree:borrar-base <n>`.
+- Primeros pasos en un worktree que corra integración o e2e: `pnpm install`, `pnpm worktree:preparar <n>` (el `n` del 1 al 9 lo asigna el coordinador, sin repetir entre sesiones activas), `pnpm db:migrate`, `pnpm db:seed:demo`, `pnpm db:seed:usuarios`. Las e2e levantan el ERP en `http://localhost:300<n>` solas; para verlo en el navegador, `.claude/launch.json` con `runtimeArgs: ["--filter", "@aspire/erp", "dev", "--port", "300<n>"]` y `port: 300<n>`. Al terminar: `pnpm worktree:borrar-base <n>`.
 - Máximo 3 sesiones a la vez al empezar: cada una puede pedir aprobaciones.
 
 **Pendientes que no se olvidan**

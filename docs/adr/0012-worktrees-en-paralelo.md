@@ -11,7 +11,8 @@ Para avanzar varias entregas a la vez, una sesión coordinadora reparte tareas a
 ## Decisión
 - **`.worktreeinclude`** en la raíz copia el `.env` a cada worktree que crea Claude Code.
 - **`pnpm worktree:preparar <n>`** (n = 1 a 9, uno por sesión activa) crea la base `aspire_wt<n>` en el mismo PostgreSQL y reescribe el `.env` **del worktree** (nunca el del checkout principal: el comando se niega a correr fuera de un worktree): `DATABASE_URL` apunta a esa base, `BETTER_AUTH_URL` y `PORT` usan el puerto `300<n>`. Las demás líneas (secretos) se conservan sin mostrarse. Luego se migra y se siembra como siempre.
-- **El ERP toma el puerto de `PORT`** (por defecto 3000): `apps/erp/scripts/dev.mjs` carga el `.env` y lanza `next dev --port $PORT` (no sirve `node --env-file`: Next lo pasa a `NODE_OPTIONS` al relanzarse y Node lo rechaza allí), y `playwright.config.ts` lee el mismo `.env`.
+- **Playwright toma el puerto de `PORT`** (por defecto 3000): `playwright.config.ts` lee el `.env` y le pasa `PORT` a `next dev`, que lo respeta. El script `dev` del ERP sigue siendo `next dev` (sin `--port`); para abrir a mano el ERP de un worktree se usa `pnpm --filter @aspire/erp dev --port 300<n>` (o esos argumentos en `.claude/launch.json`).
+  - Se probó un script que cargaba el `.env` y lanzaba `next dev`: funcionaba, pero las e2e completas salieron más lentas e inestables que con `next dev` directo y no se pudo descartar la causa, así que se quitó. `node --env-file` tampoco sirve: Next lo pasa a `NODE_OPTIONS` al relanzarse y Node lo rechaza allí.
 - **`pnpm worktree:borrar-base <n>`** borra solo `aspire_wt<n>`, al cerrar el worktree.
 - El límite de ingresos por IP vive en la memoria de cada servidor: cada worktree tiene el suyo.
 
