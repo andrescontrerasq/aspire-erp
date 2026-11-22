@@ -8,6 +8,7 @@ import {
   crearLimitador,
   estaVigente,
   identificarCredencial,
+  rutaDestinoSegura,
   usuarioBloqueado,
   type MotivoIngresoFallido,
 } from "@aspire/core";
@@ -94,5 +95,12 @@ export async function ingresar(
   }
 
   await anotarIngresoExitoso(encontrado.id, ip);
-  redirect("/");
+  // Si debe cambiar su contraseña, ese paso va primero y luego se respeta `desde`.
+  const desde = rutaDestinoSegura(formulario.get("desde"));
+  if (encontrado.debeCambiarClave) {
+    redirect(
+      desde === "/" ? "/cambiar-clave" : `/cambiar-clave?desde=${encodeURIComponent(desde)}`,
+    );
+  }
+  redirect(desde);
 }

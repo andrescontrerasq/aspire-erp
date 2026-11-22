@@ -6,11 +6,12 @@ import { Label } from "@aspire/ui/label";
 import { useActionState } from "react";
 import { cambiarClave, type EstadoCambioClave } from "./acciones";
 
-export function FormularioCambioClave() {
+export function FormularioCambioClave({ desde }: { desde: string }) {
   const [estado, accion, enviando] = useActionState<EstadoCambioClave, FormData>(cambiarClave, {});
 
   return (
     <form action={accion} className="mt-6 space-y-5" noValidate>
+      <input type="hidden" name="desde" value={desde} />
       <div className="space-y-2">
         <Label htmlFor="actual">Contraseña actual</Label>
         <Input id="actual" name="actual" type="password" autoComplete="current-password" required />
