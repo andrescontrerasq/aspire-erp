@@ -106,7 +106,12 @@ export function SelectorEtiquetas({ iniciales }: { iniciales: FilaEtiqueta[] }) 
               autoFocus
             />
           </label>
-          <Button type="submit" variant="outline" disabled={!lista || buscando}>
+          <Button
+            type="submit"
+            variant="outline"
+            className="max-sm:h-11"
+            disabled={!lista || buscando}
+          >
             {buscando ? "Buscando…" : "Buscar"}
           </Button>
         </form>
@@ -125,7 +130,13 @@ export function SelectorEtiquetas({ iniciales }: { iniciales: FilaEtiqueta[] }) 
                         <span className="ml-2 text-destructive">sin precio</span>
                       )}
                     </span>
-                    <Button type="button" size="sm" variant="outline" onClick={() => agregar(r)}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="max-sm:h-11 max-sm:px-4"
+                      onClick={() => agregar(r)}
+                    >
                       Agregar
                     </Button>
                   </li>
@@ -143,9 +154,10 @@ export function SelectorEtiquetas({ iniciales }: { iniciales: FilaEtiqueta[] }) 
           </p>
         ) : (
           <div className="space-y-4">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b text-left text-muted-foreground">
+            <div>
+              {/* En celular cada fila es una tarjeta (sin columnas); desde `sm` es la tabla de siempre. */}
+              <table className="w-full text-sm max-sm:block">
+                <thead className="border-b text-left text-muted-foreground max-sm:hidden">
                   <tr>
                     <th className="py-2 pr-4 font-semibold">SKU</th>
                     <th className="py-2 pr-4 font-semibold">Producto</th>
@@ -154,33 +166,36 @@ export function SelectorEtiquetas({ iniciales }: { iniciales: FilaEtiqueta[] }) 
                     <th className="py-2" />
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-sm:block">
                   {filas.map((f) => (
                     <tr
                       key={f.skuId}
-                      className="border-b last:border-0"
+                      className="border-b last:border-0 max-sm:grid max-sm:grid-cols-[1fr_auto] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-2 max-sm:py-3"
                       data-testid={`fila-etiqueta-${f.codigoSku}`}
                     >
-                      <td className="whitespace-nowrap py-2 pr-4 font-medium">{f.codigoSku}</td>
-                      <td className="py-2 pr-4">
+                      <td className="whitespace-nowrap py-2 pr-4 font-medium max-sm:col-start-1 max-sm:row-start-1 max-sm:p-0">
+                        {f.codigoSku}
+                      </td>
+                      <td className="py-2 pr-4 max-sm:col-span-2 max-sm:row-start-2 max-sm:p-0">
                         {f.producto}
                         {f.detalle && <span className="text-muted-foreground"> · {f.detalle}</span>}
                       </td>
-                      <td className="whitespace-nowrap py-2 pr-4 text-right tabular-nums">
+                      <td className="whitespace-nowrap py-2 pr-4 text-right tabular-nums max-sm:col-start-2 max-sm:row-start-1 max-sm:p-0">
                         {f.precioBase === null ? (
                           <span className="text-destructive">sin precio</span>
                         ) : (
                           `S/ ${f.precioBase}`
                         )}
                       </td>
-                      <td className="py-2 pr-4">
+                      <td className="py-2 pr-4 max-sm:col-start-1 max-sm:row-start-3 max-sm:p-0">
                         <Input
                           type="number"
+                          inputMode="numeric"
                           min={1}
                           max={MAX_COPIAS_POR_SKU}
                           value={Number.isNaN(f.copias) ? "" : f.copias}
                           aria-label={`Copias de ${f.codigoSku}`}
-                          className="w-20"
+                          className="w-20 max-sm:h-11 max-sm:w-28 max-sm:text-base"
                           onChange={(e) => {
                             const valor = e.currentTarget.value;
                             const copias = /^\d+$/.test(valor) ? Number(valor) : Number.NaN;
@@ -190,11 +205,12 @@ export function SelectorEtiquetas({ iniciales }: { iniciales: FilaEtiqueta[] }) 
                           }}
                         />
                       </td>
-                      <td className="py-2 text-right">
+                      <td className="py-2 text-right max-sm:col-start-2 max-sm:row-start-3 max-sm:p-0">
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="max-sm:h-11 max-sm:px-4"
                           onClick={() =>
                             setFilas((actual) => actual.filter((x) => x.skuId !== f.skuId))
                           }
@@ -224,7 +240,11 @@ export function SelectorEtiquetas({ iniciales }: { iniciales: FilaEtiqueta[] }) 
                   Vista previa e imprimir
                 </Button>
               ) : (
-                <Link href={enlace} target="_blank" className={variantesBoton()}>
+                <Link
+                  href={enlace}
+                  target="_blank"
+                  className={`${variantesBoton()} max-sm:h-11 max-sm:w-full`}
+                >
                   Vista previa e imprimir
                 </Link>
               )}
