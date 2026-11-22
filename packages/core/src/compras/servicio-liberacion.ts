@@ -2,7 +2,7 @@
 // sección 5). Aplica `validarLiberacion` con los datos de la base y guarda la decisión; lo que
 // pasa después (emitir la orden, entrar al stock) lo hace el servicio de cada documento.
 import { liberacionCompra, usuario } from "@aspire/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { autorizar, type Actor } from "../acceso/permisos";
 import type { Ejecutor } from "../auditoria";
 import type { Tx } from "../inventario/servicio-kardex";
@@ -89,6 +89,78 @@ export async function comoCompraPorLiberar(
     nivelesRequeridos: (doc.nivelesRequeridos ?? 1) as NivelesLiberacion,
     liberaciones,
   };
+}
+
+/**
+ * Lo mismo que `comoCompraPorLiberar` para muchos documentos, con un número fijo de consultas
+ * (una por los creadores y una por cada tipo de documento) en vez de dos por documento.
+ * Devuelve una lista en el mismo orden que `docs`.
+ */
+export async function comoComprasPorLiberar(
+  db: Ejecutor,
+  docs: readonly DocumentoPorLiberar[],
+): Promise<CompraPorLiberar[]> {
+  if (docs.length === 0) return [];
+  const creadores = await db
+    .select({ id: usuario.id, rol: usuario.rol })
+    .from(usuario)
+    .where(inArray(usuario.id, [...new Set(docs.map((d) => d.createdBy))]));
+  const rolDe = new Map(creadores.map((c) => [c.id, c.rol]));
+
+  const idsOrdenes = docs.filter((d) => d.tipo === "orden").map((d) => d.id);
+  const idsRecepciones = docs.filter((d) => d.tipo === "recepcion").map((d) => d.id);
+  const columnas = {
+    nivel: liberacionCompra.nivel,
+    usuarioId: liberacionCompra.usuarioId,
+    ronda: liberacionCompra.ronda,
+  };
+  const deOrdenes =
+    idsOrdenes.length === 0
+      ? []
+      : await db
+          .select({ ...columnas, documentoId: liberacionCompra.ordenCompraId })
+          .from(liberacionCompra)
+          .where(
+            and(
+              inArray(liberacionCompra.ordenCompraId, idsOrdenes),
+              eq(liberacionCompra.decision, "liberada"),
+            ),
+          );
+  const deRecepciones =
+    idsRecepciones.length === 0
+      ? []
+      : await db
+          .select({ ...columnas, documentoId: liberacionCompra.recepcionId })
+          .from(liberacionCompra)
+          .where(
+            and(
+              inArray(liberacionCompra.recepcionId, idsRecepciones),
+              eq(liberacionCompra.decision, "liberada"),
+            ),
+          );
+  // Los ids de órdenes y recepciones son UUID distintos: un solo mapa por documento.
+  const liberacionesDe = new Map<string, { nivel: number; usuarioId: string; ronda: number }[]>();
+  for (const { documentoId, ...liberacion } of [...deOrdenes, ...deRecepciones]) {
+    if (documentoId === null) continue;
+    const lista = liberacionesDe.get(documentoId) ?? [];
+    lista.push(liberacion);
+    liberacionesDe.set(documentoId, lista);
+  }
+
+  return docs.map((doc) => {
+    const creadoPorRol = rolDe.get(doc.createdBy);
+    if (!creadoPorRol) throw new Error(`No existe el usuario que creó el documento ${doc.id}.`);
+    return {
+      estado: doc.estado,
+      creadoPor: doc.createdBy,
+      creadoPorRol,
+      // Sin niveles solo está un borrador, y ese no pasa de la verificación del estado.
+      nivelesRequeridos: (doc.nivelesRequeridos ?? 1) as NivelesLiberacion,
+      liberaciones: (liberacionesDe.get(doc.id) ?? [])
+        .filter((l) => l.ronda === doc.ronda)
+        .map(({ nivel, usuarioId }) => ({ nivel, usuarioId })),
+    };
+  });
 }
 
 export type DecisionLiberacion = { tipo: "liberar" } | { tipo: "rechazar"; motivo: string };

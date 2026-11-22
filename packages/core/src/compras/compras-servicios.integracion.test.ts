@@ -808,3 +808,81 @@ describe("compra sin orden", () => {
     expect((await saldo(central, pelota)).cantidad).toBe(0);
   });
 });
+
+describe("listarPorLiberar", () => {
+  it("lista órdenes y compras sin orden con su nivel, en orden, y según el rol de quien mira", async () => {
+    const pelota = await crearSkuDePrueba(admin.id);
+    const datos = await datosOrden([linea(pelota, 10)]); // S/ 236: 1 liberación.
+    const ordenDeCompras = (await crearOrden(compras, datos, null)).id;
+    const ordenDeOperaciones = (
+      await crearOrden(operaciones, await datosOrden([linea(pelota, 10)]), null)
+    ).id;
+    const ordenDeDosNiveles = (
+      await crearOrden(compras, await datosOrden([linea(pelota, 100, "25.00")]), null)
+    ).id; // S/ 2,950: 2 liberaciones.
+    const borrador = (await crearOrden(compras, await datosOrden([linea(pelota, 1)]), null)).id;
+    for (const [actor, id] of [
+      [compras, ordenDeCompras],
+      [operaciones, ordenDeOperaciones],
+      [compras, ordenDeDosNiveles],
+    ] as const) {
+      await enviarOrdenALiberacion(actor, id, null);
+    }
+    const sinOrden = (
+      await crearRecepcionSinOrden(
+        compras,
+        {
+          proveedorId: await proveedorNuevo(),
+          almacenId: central,
+          conCreditoFiscal: true,
+          guiaProveedor: "",
+          observacion: "",
+          lineas: [linea(pelota, 10)],
+        },
+        null,
+      )
+    ).id;
+    const mios = new Set([
+      ordenDeCompras,
+      ordenDeOperaciones,
+      ordenDeDosNiveles,
+      borrador,
+      sinOrden,
+    ]);
+    const vista = async (actor: ActorConDatos) =>
+      (await listarPorLiberar(actor))
+        .filter((c) => mios.has(c.id))
+        .map((c) => [c.tipo, c.id, c.nivel, c.nivelesRequeridos] as const);
+
+    // Operaciones da la 1.ª de lo que crearon otros; lo suyo no. Las órdenes van antes que las
+    // compras sin orden, cada grupo por id; el borrador no aparece.
+    const deOperaciones = [
+      ["orden", ordenDeCompras, 1, 1] as const,
+      ["orden", ordenDeDosNiveles, 1, 2] as const,
+    ].sort((a, b) => a[1].localeCompare(b[1]));
+    expect(await vista(operaciones)).toEqual([...deOperaciones, ["recepcion", sinOrden, 1, 1]]);
+    // Gerencia solo da la 1.ª de lo creado por operaciones.
+    expect(await vista(gerente)).toEqual([["orden", ordenDeOperaciones, 1, 1]]);
+    expect(await vista(admin)).toEqual([["orden", ordenDeOperaciones, 1, 1]]);
+
+    // Los datos de la fila.
+    const fila = (await listarPorLiberar(operaciones)).find((c) => c.id === ordenDeDosNiveles);
+    expect(fila).toMatchObject({
+      tipo: "orden",
+      total: "2950.00",
+      creadoPor: compras.nombre,
+      nivel: 1,
+      nivelesRequeridos: 2,
+    });
+
+    // Tras la 1.ª liberación la 2.ª pasa a gerencia y sale de la lista de operaciones.
+    await liberarOrden(operaciones, ordenDeDosNiveles, null);
+    expect((await vista(operaciones)).map((f) => f[1])).not.toContain(ordenDeDosNiveles);
+    expect(await vista(gerente)).toContainEqual(["orden", ordenDeDosNiveles, 2, 2]);
+
+    // Quien no libera no ve la lista.
+    for (const actor of [compras, encargada, contador]) {
+      expect(await codigoDe(listarPorLiberar(actor))).toBe("NO_AUTORIZADO");
+    }
+  });
+});
