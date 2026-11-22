@@ -3,14 +3,22 @@ import { Button } from "@aspire/ui/button";
 import { Logo } from "@aspire/ui/logo";
 import type { ReactNode } from "react";
 import { NOMBRE_ROL } from "@/componentes/nombres";
+import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
 import { cerrarSesion } from "../acciones-sesion";
 import { Menu, type ItemMenu } from "./menu";
+import { SelectorTienda } from "./selector-tienda";
 
 // Cada entrada se muestra solo si el rol la permite. Es comodidad: la página y la acción
 // vuelven a verificar el permiso en el servidor.
-const MENU: (ItemMenu & { accion?: Accion })[] = [
+// Con varias acciones, basta con una.
+const MENU: (ItemMenu & { accion?: Accion | readonly Accion[] })[] = [
   { href: "/", etiqueta: "Inicio" },
+  {
+    href: "/caja",
+    etiqueta: "Caja",
+    accion: ["ventas.vender", "caja.abrir_cerrar", "maestros.gestionar"],
+  },
   { href: "/catalogo/productos", etiqueta: "Productos", accion: "catalogo.ver" },
   { href: "/catalogo/etiquetas", etiqueta: "Etiquetas", accion: "etiquetas.imprimir" },
   { href: "/catalogo/precios", etiqueta: "Precios", accion: "precios.gestionar" },
@@ -55,15 +63,21 @@ const MENU: (ItemMenu & { accion?: Accion })[] = [
 
 export default async function LayoutErp({ children }: { children: ReactNode }) {
   const { actor } = await requerirSesion();
-  const items = MENU.filter((i) => !i.accion || puedeEnAlgunLocal(actor, i.accion)).map(
-    ({ href, etiqueta }) => ({ href, etiqueta }),
-  );
+  const items = MENU.filter(
+    (i) =>
+      !i.accion ||
+      (typeof i.accion === "string" ? [i.accion] : i.accion).some((a) =>
+        puedeEnAlgunLocal(actor, a),
+      ),
+  ).map(({ href, etiqueta }) => ({ href, etiqueta }));
+  const { tiendas, activa } = await tiendaActiva(actor);
 
   return (
     <div className="flex min-h-dvh flex-col bg-secondary">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 md:px-6">
         <Logo className="h-7 md:h-8" />
-        <div className="flex items-center gap-3 text-sm md:gap-4">
+        <div className="flex flex-wrap items-center gap-3 text-sm md:gap-4">
+          {tiendas.length > 1 && <SelectorTienda tiendas={tiendas} activaId={activa?.id ?? null} />}
           <span data-testid="usuario-actual">
             <span className="font-semibold">{actor.nombre}</span>
             <span className="hidden text-muted-foreground sm:inline">

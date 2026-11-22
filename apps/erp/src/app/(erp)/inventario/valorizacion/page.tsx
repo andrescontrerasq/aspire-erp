@@ -1,5 +1,6 @@
 import {
   esquemaFiltrosValorizacion,
+  listarAlmacenes,
   puedeEnAlgunLocal,
   valorizacionInventario,
 } from "@aspire/core";
@@ -10,6 +11,7 @@ import Link from "next/link";
 import { formatoCosto, formatoSoles } from "@/componentes/formatos";
 import { formatoFecha, hoyLima, nombreAlmacen } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
+import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
 
 export const metadata: Metadata = { title: "Valorización" };
@@ -29,18 +31,25 @@ export default async function PaginaValorizacion({
 
   const crudo = await searchParams;
   const hoy = hoyLima();
+  // Sin almacén elegido, el detalle es el de la tienda activa (pos.md, revisión, punto 29).
+  const { activa } = await tiendaActiva(actor);
+  const almacenActivo =
+    crudo.almacenId === undefined && activa
+      ? (await listarAlmacenes(actor)).find((a) => a.tipo === "normal" && a.localId === activa.id)
+      : undefined;
   const filtros = esquemaFiltrosValorizacion.parse({
     fecha: valor(crudo.fecha),
-    almacenId: valor(crudo.almacenId),
+    almacenId: valor(crudo.almacenId) ?? almacenActivo?.id ?? null,
   });
   // Una fecha futura es lo mismo que hoy.
   const fecha = filtros.fecha && filtros.fecha < hoy ? filtros.fecha : null;
   const vista = await valorizacionInventario(actor, { ...filtros, fecha });
   const enDetalle = vista.almacenes.find((a) => a.almacenId === vista.detalle?.almacenId);
+  // Sin almacén se manda `almacenId=` vacío: «todos», no la tienda activa.
   const consulta = (almacenId?: string) =>
     `/inventario/valorizacion?${new URLSearchParams({
       ...(fecha ? { fecha } : {}),
-      ...(almacenId ? { almacenId } : {}),
+      almacenId: almacenId ?? "",
     }).toString()}`;
   const estimados = vista.detalle?.filas.filter((f) => f.costoEstimado).length ?? 0;
 
@@ -55,7 +64,7 @@ export default async function PaginaValorizacion({
       </div>
 
       <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
-        {filtros.almacenId && <input type="hidden" name="almacenId" value={filtros.almacenId} />}
+        <input type="hidden" name="almacenId" value={filtros.almacenId ?? ""} />
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Fecha</span>
           <Input type="date" name="fecha" defaultValue={fecha ?? hoy} max={hoy} className="w-40" />

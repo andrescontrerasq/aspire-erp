@@ -11,6 +11,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Selector } from "@/componentes/campos";
 import { SinPermiso } from "@/componentes/sin-permiso";
+import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
 
 export const metadata: Metadata = { title: "Stock" };
@@ -42,13 +43,19 @@ export default async function PaginaStock({
     verCategorias ? listarCategorias(actor) : Promise.resolve([]),
   ]);
 
-  // El kardex se abre en el almacén del local propio (o el primero), salvo que se elija otro.
-  const propio = todos.find(
-    (a) => a.tipo === "normal" && a.localId !== null && actor.locales.includes(a.localId),
-  );
+  // El kardex se abre en el almacén de la tienda activa (o del local propio, o el primero).
+  const { activa } = await tiendaActiva(actor);
+  const propio =
+    todos.find((a) => a.tipo === "normal" && activa !== null && a.localId === activa.id) ??
+    todos.find(
+      (a) => a.tipo === "normal" && a.localId !== null && actor.locales.includes(a.localId),
+    );
   // Columnas: los almacenes con stock en estos resultados y siempre el propio.
   const conStock = new Set(vista.filas.flatMap((f) => Object.keys(f.cantidades)));
-  const almacenes = todos.filter((a) => conStock.has(a.id) || a.id === propio?.id);
+  // La tienda activa va primero, para no buscarla entre las demás.
+  const almacenes = todos
+    .filter((a) => conStock.has(a.id) || a.id === propio?.id)
+    .sort((a, b) => Number(b.id === propio?.id) - Number(a.id === propio?.id));
   const almacenPorDefecto = propio ?? almacenes[0] ?? todos[0];
 
   return (
