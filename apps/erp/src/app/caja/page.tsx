@@ -94,7 +94,7 @@ export default async function PaginaCaja() {
             <dt className="text-muted-foreground">Fondo inicial</dt>
             <dd data-testid="turno-fondo">{formatoSoles(turno.fondoInicial)}</dd>
           </dl>
-          {(movimientos || veVentas || (vende && !turno.deOtroDia)) && (
+          {(abreCierra || movimientos || veVentas || (vende && !turno.deOtroDia)) && (
             <div className="mt-6 flex flex-wrap gap-3">
               {vende && !turno.deOtroDia && (
                 <Link href="/caja/vender" className={variantesBoton()}>
@@ -114,6 +114,11 @@ export default async function PaginaCaja() {
               {movimientos && (
                 <Link href="/caja/movimientos" className={variantesBoton({ variant: "outline" })}>
                   Movimientos de caja
+                </Link>
+              )}
+              {abreCierra && (
+                <Link href="/caja/cerrar" className={variantesBoton({ variant: "outline" })}>
+                  Cerrar turno
                 </Link>
               )}
             </div>

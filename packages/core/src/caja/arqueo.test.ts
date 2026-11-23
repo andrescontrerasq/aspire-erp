@@ -270,9 +270,7 @@ describe("resumirTurno (reporte de cierre)", () => {
     // 100 + 91.90 + 50.00 − 19.50 − 34.90 = 187.50
     const { esperado } = calcularEsperado({
       fondoInicial: "100.00",
-      pagos: RESUMEN.ventas.flatMap((v) =>
-        v.pagos.map((p) => ({ ...p, ventaAnulada: v.anulada })),
-      ),
+      pagos: RESUMEN.ventas.flatMap((v) => v.pagos.map((p) => ({ ...p, ventaAnulada: v.anulada }))),
       movimientos: RESUMEN.movimientos,
       reembolsos: RESUMEN.reembolsos,
     });

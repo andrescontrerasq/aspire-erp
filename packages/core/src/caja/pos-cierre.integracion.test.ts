@@ -170,9 +170,9 @@ describe("cerrar el turno", () => {
     expect(JSON.stringify(reporte)).not.toContain("10.000000");
 
     // Con el turno cerrado ya no se vende.
-    expect(await codigoDe(registrarVenta(vendedora, token, ventaSimple(skuId, 1, "40"), null))).toBe(
-      "SIN_TURNO",
-    );
+    expect(
+      await codigoDe(registrarVenta(vendedora, token, ventaSimple(skuId, 1, "40"), null)),
+    ).toBe("SIN_TURNO");
   });
 
   it("arqueo ciego: con diferencia y sin observación dice el medio y no guarda nada", async () => {
@@ -192,9 +192,12 @@ describe("cerrar el turno", () => {
 
     const { turnoId } = await listarVentasDelTurno(vendedora, token);
     expect((await estadoTurno(turnoId ?? ""))?.estado).toBe("abierto");
-    expect(await db().select().from(arqueo).where(eq(arqueo.turnoCajaId, turnoId ?? ""))).toEqual(
-      [],
-    );
+    expect(
+      await db()
+        .select()
+        .from(arqueo)
+        .where(eq(arqueo.turnoCajaId, turnoId ?? "")),
+    ).toEqual([]);
     // El reporte no sale con el turno abierto: lo esperado no se ve antes de cerrar.
     expect(await codigoDe(leerReporteCierre(encargada1, turnoId ?? ""))).toBe("TURNO_ABIERTO");
 

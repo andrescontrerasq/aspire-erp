@@ -70,7 +70,11 @@ async function datosDelTurno(db: Ejecutor, turnoId: string): Promise<DatosResume
     ventas.length === 0
       ? []
       : await db
-          .select({ ventaId: ventaPago.ventaId, medio: ventaPago.medioPago, monto: ventaPago.monto })
+          .select({
+            ventaId: ventaPago.ventaId,
+            medio: ventaPago.medioPago,
+            monto: ventaPago.monto,
+          })
           .from(ventaPago)
           .where(
             and(

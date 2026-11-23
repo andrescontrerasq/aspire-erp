@@ -1,5 +1,5 @@
 // Estilos de las hojas de la ticketera de 80 mm: el ticket y la nota de crédito (pos.md, secciones
-// 6 y 9).
+// 6 y 9) y el reporte de cierre (sección 10).
 
 /**
  * Rollo de 80 mm: unos 72 mm imprimibles, página del alto del contenido y sin márgenes.
@@ -23,6 +23,7 @@ export const ESTILOS_ROLLO = `
 .ticket .politica li { margin-bottom: 0.8mm; }
 .ticket .codigo { width: 52mm; margin: 2mm auto 1mm; }
 .ticket .codigo svg { display: block; width: 100%; height: auto; }
+.ticket .firma { margin-top: 10mm; }
 @media screen {
   .ticket { box-shadow: 0 0 0 1px #d1d5db; padding: 4mm; width: 80mm; }
 }
