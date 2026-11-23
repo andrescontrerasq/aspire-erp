@@ -2,12 +2,22 @@
 
 import type {
   AprobacionesPedidas,
+  ClienteEnCaja,
   Cotizacion,
   LineaCotizada,
   QuienAtiende,
   SkuParaVender,
 } from "@aspire/core";
-import { aTexto, comparar, monto, sumar } from "@aspire/core/cliente";
+import {
+  aTexto,
+  comparar,
+  esErrorDeNegocio,
+  monto,
+  sumar,
+  validarClienteComprobante,
+  type ClienteDeVenta,
+  type TipoComprobanteVenta,
+} from "@aspire/core/cliente";
 import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { cn } from "@aspire/ui/utils";
@@ -23,13 +33,14 @@ import {
 } from "react";
 import { Selector } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
-import { NOMBRE_MOTIVO_DESCUENTO } from "@/componentes/nombres";
+import { NOMBRE_MOTIVO_DESCUENTO, NOMBRE_TIPO_COMPROBANTE } from "@/componentes/nombres";
 import {
   accionBuscarParaVender,
   accionCancelarSolicitudes,
   accionCobrar,
   accionConsultarSolicitudes,
   accionCotizar,
+  accionLeerCliente,
   type Respuesta,
 } from "./acciones";
 import {
@@ -38,7 +49,8 @@ import {
   type LineaPorAprobar,
   type SolicitudEnCaja,
 } from "./aprobacion";
-import { Cobro, type PagoDigitado } from "./cobro";
+import { DialogoCliente, documentoDe } from "./cliente";
+import { Cobro, type NotaEnCobro, type PagoDigitado } from "./cobro";
 import {
   DialogoDescuentoLinea,
   DialogoDescuentoTotal,
@@ -74,13 +86,25 @@ interface CarritoGuardado {
   descuentoTotal: DescuentoTotal | null;
   aprobaciones: AprobacionEnCaja[];
   solicitud: SolicitudEnCaja | null;
+  /** Solo el id (`null` = VARIOS): el nombre y el documento se leen de nuevo del servidor. */
+  clienteId: string | null;
+  tipoComprobante: TipoComprobanteVenta;
 }
 
 type DialogoAbierto =
   | { tipo: "descuento"; skuId: string }
   | { tipo: "descuento_total" }
   | { tipo: "aprobacion" }
+  | { tipo: "cliente"; motivo: string | null }
   | { tipo: "cobro" };
+
+/** El cliente por defecto: boleta sin documento (sección 5). */
+const VARIOS: ClienteDeVenta = {
+  tipoDocumento: "0",
+  numeroDocumento: "00000000",
+  nombre: "VARIOS",
+  direccion: null,
+};
 
 const MAX_CANTIDAD = 9999;
 const RUTA = "/caja/vender";
@@ -181,6 +205,8 @@ function leerGuardado(clave: string): CarritoGuardado | null {
         ? (datos.aprobaciones as unknown[]).filter(esAprobacion)
         : [],
       solicitud: leerSolicitud(datos.solicitud),
+      clienteId: esTexto(datos.clienteId) ? datos.clienteId : null,
+      tipoComprobante: datos.tipoComprobante === "01" ? "01" : "03",
     };
   } catch {
     return null;
@@ -253,6 +279,14 @@ function Carrito({
   );
   const [aprobaciones, setAprobaciones] = useState<AprobacionEnCaja[]>(inicial?.aprobaciones ?? []);
   const [solicitud, setSolicitud] = useState<SolicitudEnCaja | null>(inicial?.solicitud ?? null);
+  /** `null` = VARIOS. Sus datos llegan aparte: el carrito de la pestaña guarda solo el id. */
+  const [clienteId, setClienteId] = useState<string | null>(inicial?.clienteId ?? null);
+  const [datosCliente, setDatosCliente] = useState<ClienteEnCaja | null>(null);
+  const [tipoComprobante, setTipoComprobante] = useState<TipoComprobanteVenta>(
+    inicial?.tipoComprobante ?? "03",
+  );
+  /** La nota de crédito con que paga el cliente (se usa entera, sección 6). */
+  const [notaCredito, setNotaCredito] = useState<NotaEnCobro | null>(null);
   const [seleccion, setSeleccion] = useState<string | null>(inicial?.lineas.at(-1)?.skuId ?? null);
   const [texto, setTexto] = useState("");
   const [buscando, setBuscando] = useState(false);
@@ -263,8 +297,11 @@ function Carrito({
   const [dialogo, setDialogo] = useState<DialogoAbierto | null>(null);
   const pedido = useRef(0);
 
-  /** Lo que se cotiza: las líneas con su descuento y el descuento sobre el total. */
-  const carrito = useMemo(() => ({ lineas, descuentoTotal }), [lineas, descuentoTotal]);
+  /** Lo que se cotiza: las líneas con su descuento, el descuento sobre el total y el cliente. */
+  const carrito = useMemo(
+    () => ({ lineas, descuentoTotal, clienteId }),
+    [lineas, descuentoTotal, clienteId],
+  );
   /** La última cotización y para qué carrito es (si no es el de ahora, se está cotizando). */
   const [resultado, setResultado] = useState<{
     para: typeof carrito;
@@ -286,14 +323,51 @@ function Carrito({
   );
 
   useEffect(() => {
-    guardar(clave, { lineas, vendedoraId, descuentoTotal, aprobaciones, solicitud });
-  }, [clave, lineas, vendedoraId, descuentoTotal, aprobaciones, solicitud]);
+    guardar(clave, {
+      lineas,
+      vendedoraId,
+      descuentoTotal,
+      aprobaciones,
+      solicitud,
+      clienteId,
+      tipoComprobante,
+    });
+  }, [
+    clave,
+    lineas,
+    vendedoraId,
+    descuentoTotal,
+    aprobaciones,
+    solicitud,
+    clienteId,
+    tipoComprobante,
+  ]);
+
+  // El carrito recuperado de la pestaña trae solo el id del cliente: sus datos se leen de nuevo.
+  useEffect(() => {
+    if (clienteId === null || datosCliente?.id === clienteId) return;
+    // Si mientras tanto se elige otro cliente, esta respuesta ya no vale.
+    let vigente = true;
+    void accionLeerCliente(clienteId).then((r) => {
+      if (!vigente) return;
+      if (revisar(r)) {
+        setDatosCliente(r.datos);
+      } else if (!r.sesionVencida) {
+        setClienteId(null);
+        setTipoComprobante("03");
+        setAviso(`Se volvió a VARIOS: ${r.error}`);
+      }
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [clienteId, datosCliente, revisar]);
 
   // Cada cambio del carrito se cotiza en el servidor; solo vale la respuesta del último pedido.
   useEffect(() => {
     const numero = ++pedido.current;
     void accionCotizar({
-      clienteId: null,
+      clienteId: carrito.clienteId,
       lineas: carrito.lineas.map((l) => ({
         skuId: l.skuId,
         cantidad: l.cantidad,
@@ -473,10 +547,32 @@ function Carrito({
     setDescuentoTotal(null);
     setAprobaciones([]);
     setSolicitud(null);
+    setClienteId(null);
+    setDatosCliente(null);
+    setTipoComprobante("03");
+    setNotaCredito(null);
     setSeleccion(null);
     setAviso(null);
     setNota(null);
     enfocarLector();
+  }
+
+  /**
+   * Cambiar el cliente recotiza (su lista puede cambiar el precio) y las aprobaciones dejan de
+   * valer (sección 5): se piden de nuevo. Con RUC, el comprobante pasa a factura (punto 37).
+   */
+  function elegirCliente(c: ClienteEnCaja | null) {
+    const nuevoId = c?.id ?? null;
+    if (nuevoId !== clienteId && (aprobaciones.length > 0 || solicitud)) {
+      if (solicitud?.estado === "pendiente") void accionCancelarSolicitudes(solicitud.ids);
+      setAprobaciones([]);
+      setSolicitud(null);
+      setNota("Cambió el cliente: las aprobaciones se piden de nuevo.");
+    }
+    setClienteId(nuevoId);
+    setDatosCliente(c);
+    setTipoComprobante(c?.tipoDocumento === "6" ? "01" : "03");
+    cerrarDialogo();
   }
 
   const problemaDe = (c: LineaCotizada | undefined): string | null => {
@@ -487,7 +583,25 @@ function Carrito({
     return textoAprobacion(c);
   };
   const hayProblemas = lineas.some((l) => problemaDe(cotizadas.get(l.skuId)) !== null);
-  const puedeCobrar = lineas.length > 0 && alDia && !errorCotizacion && !hayProblemas;
+
+  // El cliente sirve para el comprobante (boleta desde S/ 700, factura con RUC y dirección):
+  // la misma regla de `core` que vuelve a revisar la venta.
+  const clienteVenta: ClienteDeVenta | null = clienteId === null ? VARIOS : datosCliente;
+  let problemaComprobante: string | null = null;
+  if (cotizacion && clienteVenta && lineas.length > 0) {
+    try {
+      validarClienteComprobante({
+        tipo: tipoComprobante,
+        total: cotizacion.total,
+        cliente: clienteVenta,
+      });
+    } catch (error) {
+      if (!esErrorDeNegocio(error)) throw error;
+      problemaComprobante = error.message;
+    }
+  }
+  const carritoListo = lineas.length > 0 && alDia && !errorCotizacion && !hayProblemas;
+  const puedeCobrar = carritoListo && clienteVenta !== null && problemaComprobante === null;
   const unidades = lineas.reduce((suma, l) => suma + l.cantidad, 0);
 
   /** Las líneas que esperan que alguien las apruebe (todas van juntas, punto 32). */
@@ -501,7 +615,7 @@ function Carrito({
             skuId: c.skuId,
             cantidad: c.cantidad,
             total: c.total,
-            clienteId: null,
+            clienteId,
             motivo: motivo?.motivo ?? null,
             motivoTexto: motivo?.motivoTexto ?? null,
             descripcion: c.descripcion,
@@ -522,15 +636,22 @@ function Carrito({
     [descuentoTotal],
   );
 
-  // Atajos de la caja (sección 12 y punto 35): F3 descuento de la línea, F4 cobra,
+  // Atajos de la caja (sección 12 y punto 35): F2 cliente, F3 descuento de la línea, F4 cobra,
   // F6 descuento sobre el total; Esc quita la línea elegida.
+  // Si solo falta el cliente (boleta desde S/ 700, factura), F4 abre el cliente y dice por qué.
   const abrirCobro = useCallback(() => {
     if (puedeCobrar) setDialogo({ tipo: "cobro" });
-  }, [puedeCobrar]);
+    else if (carritoListo && problemaComprobante) {
+      setDialogo({ tipo: "cliente", motivo: problemaComprobante });
+    }
+  }, [puedeCobrar, carritoListo, problemaComprobante]);
   useEffect(() => {
     if (dialogo) return;
     function alPresionar(e: globalThis.KeyboardEvent) {
-      if (e.key === "F4") {
+      if (e.key === "F2") {
+        e.preventDefault();
+        setDialogo({ tipo: "cliente", motivo: null });
+      } else if (e.key === "F4") {
         e.preventDefault();
         abrirCobro();
       } else if (e.key === "F3") {
@@ -598,8 +719,8 @@ function Carrito({
 
   async function cobrar(pagos: PagoDigitado[]): Promise<string | null> {
     const r = await accionCobrar({
-      clienteId: null,
-      tipoComprobante: "03",
+      clienteId,
+      tipoComprobante,
       vendedoraId: vendedoraId === usuarioId ? null : vendedoraId,
       lineas: lineas.map((l) => ({
         skuId: l.skuId,
@@ -618,6 +739,7 @@ function Carrito({
         medio: p.medio,
         monto: p.monto,
         numeroOperacion: p.numeroOperacion || null,
+        notaCreditoId: p.notaCreditoId ?? null,
       })),
     });
     if (!revisar(r)) {
@@ -863,10 +985,11 @@ function Carrito({
           )}
         </div>
         <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-          <kbd className="font-semibold">F3</kbd> descuento de la línea ·{" "}
-          <kbd className="font-semibold">F4</kbd> cobrar · <kbd className="font-semibold">F6</kbd>{" "}
-          descuento al total · <kbd className="font-semibold">Esc</kbd> quitar la línea marcada ·
-          escanear de nuevo suma una unidad
+          <kbd className="font-semibold">F2</kbd> cliente · <kbd className="font-semibold">F3</kbd>{" "}
+          descuento de la línea · <kbd className="font-semibold">F4</kbd> cobrar ·{" "}
+          <kbd className="font-semibold">F6</kbd> descuento al total ·{" "}
+          <kbd className="font-semibold">Esc</kbd> quitar la línea marcada · escanear de nuevo suma
+          una unidad
         </p>
       </section>
 
@@ -891,7 +1014,66 @@ function Carrito({
               ))}
             </Selector>
           </div>
-          <p className="text-sm text-muted-foreground">Boleta a VARIOS</p>
+          <div className="space-y-2 border-t pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold">Cliente</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDialogo({ tipo: "cliente", motivo: null })}
+                data-testid="boton-cliente"
+              >
+                {clienteId ? "Cambiar (F2)" : "Elegir (F2)"}
+              </Button>
+            </div>
+            <div className="text-sm" data-testid="cliente-venta">
+              {clienteId === null ? (
+                <p className="text-muted-foreground">VARIOS</p>
+              ) : datosCliente ? (
+                <>
+                  <p className="font-semibold">{datosCliente.nombre}</p>
+                  <p className="text-xs text-muted-foreground">{documentoDe(datosCliente)}</p>
+                </>
+              ) : (
+                <p className="text-muted-foreground">Cargando el cliente…</p>
+              )}
+            </div>
+            <div className="flex gap-2" role="radiogroup" aria-label="Comprobante">
+              {(["03", "01"] as const).map((t) => {
+                const sinRuc = t === "01" && datosCliente?.tipoDocumento !== "6";
+                return (
+                  <Button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={tipoComprobante === t}
+                    variant={tipoComprobante === t ? "default" : "outline"}
+                    size="sm"
+                    className="flex-1"
+                    disabled={sinRuc}
+                    title={sinRuc ? "La factura necesita un cliente con RUC (F2)." : undefined}
+                    onClick={() => {
+                      setTipoComprobante(t);
+                      enfocarLector();
+                    }}
+                    data-testid={`comprobante-${t}`}
+                  >
+                    {NOMBRE_TIPO_COMPROBANTE[t]}
+                  </Button>
+                );
+              })}
+            </div>
+            {problemaComprobante && (
+              <p
+                role="alert"
+                className="text-sm font-semibold text-destructive"
+                data-testid="problema-comprobante"
+              >
+                {problemaComprobante}
+              </p>
+            )}
+          </div>
           <dl className="space-y-1 border-t pt-4 text-sm">
             <div className="flex justify-between">
               <dt className="text-muted-foreground">Unidades</dt>
@@ -982,10 +1164,31 @@ function Carrito({
               {errorCotizacion.error}
             </p>
           )}
+          {notaCredito && (
+            <div
+              className="flex items-center justify-between gap-2 rounded-lg bg-secondary px-3 py-2 text-sm"
+              data-testid="nota-credito-activa"
+            >
+              <span>
+                Paga con la nota {notaCredito.consultada.numero}
+                <span className="block text-xs text-muted-foreground">
+                  Saldo {formatoSoles(notaCredito.consultada.total)}, se usa entero
+                </span>
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setNotaCredito(null)}
+              >
+                Quitar
+              </Button>
+            </div>
+          )}
           <Button
             type="button"
             className="h-14 w-full text-lg"
-            disabled={!puedeCobrar}
+            disabled={!puedeCobrar && !(carritoListo && problemaComprobante)}
             onClick={abrirCobro}
           >
             Cobrar (F4)
@@ -1003,13 +1206,30 @@ function Carrito({
       </aside>
 
       {dialogo?.tipo === "cobro" && cotizacion && (
-        <Cobro total={cotizacion.total} onCobrar={cobrar} onCerrar={cerrarDialogo} />
+        <Cobro
+          total={cotizacion.total}
+          nota={notaCredito}
+          revisar={revisar}
+          onNota={setNotaCredito}
+          onCobrar={cobrar}
+          onCerrar={cerrarDialogo}
+        />
+      )}
+      {dialogo?.tipo === "cliente" && (
+        <DialogoCliente
+          actual={datosCliente}
+          motivo={dialogo.motivo}
+          revisar={revisar}
+          onElegir={elegirCliente}
+          onCerrar={cerrarDialogo}
+        />
       )}
       {lineaDialogo && (
         <DialogoDescuentoLinea
           skuId={lineaDialogo.skuId}
           cantidad={lineaDialogo.cantidad}
           nombre={cotizadas.get(lineaDialogo.skuId)?.descripcion ?? lineaDialogo.nombre}
+          clienteId={clienteId}
           actual={lineaDialogo.descuento}
           revisar={revisar}
           onAplicar={(d) => {
@@ -1025,6 +1245,7 @@ function Carrito({
         <DialogoDescuentoTotal
           lineas={lineas.map(({ skuId, cantidad, nombre }) => ({ skuId, cantidad, nombre }))}
           sinDescuento={sinDescuento}
+          clienteId={clienteId}
           actual={descuentoTotal}
           revisar={revisar}
           onAplicar={(d) => {

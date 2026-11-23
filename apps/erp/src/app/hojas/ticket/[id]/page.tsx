@@ -147,7 +147,7 @@ function VistaTicket({ t }: { t: Ticket }) {
         ) : (
           <Fila
             key={i}
-            izquierda={`${NOMBRE_MEDIO_PAGO[p.medio]}${p.numeroOperacion ? ` (op. ${p.numeroOperacion})` : ""}`}
+            izquierda={`${NOMBRE_MEDIO_PAGO[p.medio]}${p.notaCredito ? ` ${p.notaCredito}` : ""}${p.numeroOperacion ? ` (op. ${p.numeroOperacion})` : ""}`}
             derecha={formatoSoles(p.monto)}
             testId="ticket-pago"
           />

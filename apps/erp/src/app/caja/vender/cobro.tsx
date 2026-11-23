@@ -1,5 +1,6 @@
 "use client";
 
+import type { NotaCreditoConsultada } from "@aspire/core";
 import {
   aTexto,
   comparar,
@@ -8,17 +9,20 @@ import {
   pideNumeroOperacion,
   restar,
   sumar,
+  validarPagoConNota,
   validarPagos,
   type MedioPago,
 } from "@aspire/core/cliente";
 import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Selector } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
-import { NOMBRE_MEDIO_PAGO } from "@/componentes/nombres";
+import { formatoFechaHora, NOMBRE_MEDIO_PAGO } from "@/componentes/nombres";
+import { accionConsultarNota } from "./acciones";
+import type { Revisar } from "./descuento";
 
-/** Medios de la C2a. La nota de crédito llega con la C2c. */
+/** Los medios que se escriben. La nota de crédito va aparte: se busca y se usa entera. */
 const MEDIOS: readonly MedioPago[] = ["efectivo", "yape", "plin", "tarjeta", "transferencia"];
 const BILLETES = ["20", "50", "100", "200"] as const;
 
@@ -26,10 +30,55 @@ export interface PagoDigitado {
   medio: MedioPago;
   monto: string;
   numeroOperacion: string;
+  /** Solo en `nota_credito`. */
+  notaCreditoId?: string;
+}
+
+/** La nota que trae el cliente y cuándo la vio la caja (para saber si ya venció). */
+export interface NotaEnCobro {
+  consultada: NotaCreditoConsultada;
+  vistaEn: Date;
 }
 
 interface Fila extends PagoDigitado {
   id: number;
+}
+
+/** «B001-15», «B001 15» o «B00115» → serie y correlativo; `null` si no es un número de nota. */
+function leerNumeroNota(texto: string): { serie: string; correlativo: number } | null {
+  const m = /^([BF][A-Z0-9]{3})[\s-]*(\d{1,8})$/i.exec(texto.trim());
+  if (!m?.[1] || !m[2]) return null;
+  const correlativo = Number(m[2]);
+  return correlativo > 0 ? { serie: m[1].toUpperCase(), correlativo } : null;
+}
+
+/**
+ * Lo que paga la nota en esta venta, con la regla de `core` (entera, una vez, en su tienda, sin
+ * vencer y en una compra de igual o mayor total). La venta lo vuelve a validar.
+ */
+function revisarNota(
+  nota: NotaEnCobro,
+  total: string,
+): { monto: string; problema: null } | { monto: null; problema: string } {
+  const c = nota.consultada;
+  try {
+    const r = validarPagoConNota({
+      nota: {
+        id: c.notaCreditoId,
+        total: c.total,
+        localId: c.deOtraTienda ? "otra" : "esta",
+        venceEn: new Date(c.venceEn),
+        usada: c.usada,
+      },
+      totalVenta: total,
+      localId: "esta",
+      ahora: nota.vistaEn,
+    });
+    return { monto: r.montoNota, problema: null };
+  } catch (error) {
+    if (!esErrorDeNegocio(error)) throw error;
+    return { monto: null, problema: error.message };
+  }
 }
 
 /** "50", "50,5" o "50.50" → "50.50"; `null` si no es un monto. */
@@ -45,10 +94,17 @@ function leerMonto(texto: string): string | null {
  */
 export function Cobro({
   total,
+  nota,
+  revisar,
+  onNota,
   onCobrar,
   onCerrar,
 }: {
   total: string;
+  /** La nota de crédito elegida; queda en el carrito si se vuelve a agregar productos. */
+  nota: NotaEnCobro | null;
+  revisar: Revisar;
+  onNota: (nota: NotaEnCobro | null) => void;
   /** Devuelve el error del servidor, o `null` si se cobró. */
   onCobrar: (pagos: PagoDigitado[]) => Promise<string | null>;
   onCerrar: () => void;
@@ -64,6 +120,11 @@ export function Cobro({
   const [agregado, setAgregado] = useState<number | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
+  /** Buscar la nota: se escribe su serie y número (la nota impresa se escaneará desde la C3). */
+  const [buscarNota, setBuscarNota] = useState(false);
+  const [numeroNota, setNumeroNota] = useState("");
+  const [consultandoNota, setConsultandoNota] = useState(false);
+  const [errorNota, setErrorNota] = useState<string | null>(null);
 
   useEffect(() => {
     const d = dialogo.current;
@@ -71,6 +132,18 @@ export function Cobro({
     primerMonto.current?.focus();
   }, []);
 
+  const notaRevisada = nota ? revisarNota(nota, total) : null;
+  const pagoNota: PagoDigitado[] =
+    nota && notaRevisada?.monto
+      ? [
+          {
+            medio: "nota_credito",
+            monto: notaRevisada.monto,
+            numeroOperacion: "",
+            notaCreditoId: nota.consultada.notaCreditoId,
+          },
+        ]
+      : [];
   const conMonto = filas.flatMap((f) => {
     const valor = leerMonto(f.monto);
     return valor === null ? [] : [{ ...f, monto: valor }];
@@ -78,16 +151,19 @@ export function Cobro({
   const malEscritos = filas.some((f) => f.monto.trim() !== "" && leerMonto(f.monto) === null);
   let vuelto: string | null = null;
   let problema: string | null = null;
-  if (malEscritos) {
+  if (notaRevisada?.problema) {
+    problema = notaRevisada.problema;
+  } else if (malEscritos) {
     problema = "Escribe los montos como 50 o 50.50.";
   } else {
     try {
       vuelto = validarPagos(
         total,
-        conMonto.map((f) => ({
+        [...pagoNota, ...conMonto].map((f) => ({
           medio: f.medio,
           monto: f.monto,
           numeroOperacion: f.numeroOperacion.trim() || null,
+          ...(f.notaCreditoId ? { notaCreditoId: f.notaCreditoId } : {}),
         })),
       ).vuelto;
     } catch (error) {
@@ -96,8 +172,37 @@ export function Cobro({
     }
   }
 
-  const pagado = sumar(monto("0"), ...conMonto.map((f) => monto(f.monto)));
+  const pagado = sumar(monto("0"), ...[...pagoNota, ...conMonto].map((f) => monto(f.monto)));
   const falta = restar(monto(total), pagado);
+
+  async function consultarNota() {
+    const leido = leerNumeroNota(numeroNota);
+    if (!leido) {
+      setErrorNota("Escribe la serie y el número de la nota, por ejemplo B001-15.");
+      return;
+    }
+    setConsultandoNota(true);
+    setErrorNota(null);
+    const r = await accionConsultarNota(leido);
+    setConsultandoNota(false);
+    if (!revisar(r)) {
+      if (!r.sesionVencida) setErrorNota(r.error);
+      return;
+    }
+    setErrorServidor(null);
+    onNota({ consultada: r.datos, vistaEn: new Date() });
+    setBuscarNota(false);
+    setNumeroNota("");
+    primerMonto.current?.focus();
+  }
+
+  /** Enter en el número de la nota la busca; no cobra. */
+  function alEscribirNota(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void consultarNota();
+    }
+  }
 
   function cambiar(id: number, cambios: Partial<PagoDigitado>) {
     setErrorServidor(null);
@@ -132,6 +237,7 @@ export function Cobro({
     if (!efectivo) return;
     const otros = sumar(
       monto("0"),
+      ...pagoNota.map((f) => monto(f.monto)),
       ...conMonto.filter((f) => f.id !== efectivo.id).map((f) => monto(f.monto)),
     );
     const resto = restar(monto(total), otros);
@@ -142,7 +248,7 @@ export function Cobro({
     e.preventDefault();
     if (problema !== null || enviando) return;
     setEnviando(true);
-    const error = await onCobrar(conMonto);
+    const error = await onCobrar([...pagoNota, ...conMonto]);
     setEnviando(false);
     if (error) setErrorServidor(error);
   }
@@ -249,6 +355,68 @@ export function Cobro({
           })}
         </div>
 
+        {nota ? (
+          <div
+            className="flex items-center justify-between gap-3 rounded-lg border border-aspire-indigo/40 bg-aspire-lavanda/40 p-3"
+            data-testid="pago-nota"
+          >
+            <div className="text-sm">
+              <p className="font-semibold">Nota de crédito {nota.consultada.numero}</p>
+              <p className="text-xs text-muted-foreground">
+                Vence {formatoFechaHora(new Date(nota.consultada.venceEn))} · se usa entera
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-semibold">{formatoSoles(nota.consultada.total)}</span>
+              <button
+                type="button"
+                onClick={() => onNota(null)}
+                className="h-10 rounded px-2 text-lg text-muted-foreground hover:bg-secondary hover:text-destructive"
+                aria-label="Quitar la nota de crédito"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        ) : (
+          buscarNota && (
+            <div className="space-y-1 rounded-lg border p-3">
+              <label htmlFor={`${base}-nota`} className="block text-xs font-semibold">
+                N.º de la nota de crédito
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id={`${base}-nota`}
+                  autoFocus
+                  autoComplete="off"
+                  maxLength={15}
+                  placeholder="B001-15"
+                  value={numeroNota}
+                  onChange={(e) => {
+                    setNumeroNota(e.target.value);
+                    setErrorNota(null);
+                  }}
+                  onKeyDown={alEscribirNota}
+                  data-testid="numero-nota"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={consultandoNota}
+                  onClick={() => void consultarNota()}
+                >
+                  Buscar
+                </Button>
+              </div>
+              {errorNota && (
+                <p className="text-xs font-semibold text-destructive" data-testid="error-nota">
+                  {errorNota}
+                </p>
+              )}
+            </div>
+          )
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           {filas.some((f) => f.medio === "efectivo") && (
             <>
@@ -271,6 +439,11 @@ export function Cobro({
           {filas.length < MEDIOS.length && (
             <Button type="button" variant="outline" size="sm" onClick={agregarMedio}>
               + Otro medio
+            </Button>
+          )}
+          {!nota && !buscarNota && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setBuscarNota(true)}>
+              + Nota de crédito
             </Button>
           )}
         </div>

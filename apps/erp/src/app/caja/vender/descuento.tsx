@@ -180,6 +180,7 @@ export function DialogoDescuentoLinea({
   skuId,
   cantidad,
   nombre,
+  clienteId,
   actual,
   revisar,
   onAplicar,
@@ -188,6 +189,8 @@ export function DialogoDescuentoLinea({
   skuId: string;
   cantidad: number;
   nombre: string;
+  /** El cliente del carrito (su lista puede cambiar el precio); `null` = VARIOS. */
+  clienteId: string | null;
   actual: DescuentoLinea | null;
   revisar: Revisar;
   onAplicar: (d: DescuentoLinea | null) => void;
@@ -204,7 +207,7 @@ export function DialogoDescuentoLinea({
     leido === null
       ? null
       : {
-          clienteId: null,
+          clienteId,
           lineas: [
             {
               skuId,
@@ -353,12 +356,15 @@ export function DialogoDescuentoLinea({
 export function DialogoDescuentoTotal({
   lineas,
   sinDescuento,
+  clienteId,
   actual,
   revisar,
   onAplicar,
   onCerrar,
 }: {
   lineas: { skuId: string; cantidad: number; nombre: string }[];
+  /** `null` = VARIOS. */
+  clienteId: string | null;
   /** El total del carrito sin ningún descuento. */
   sinDescuento: string | null;
   actual: DescuentoTotal | null;
@@ -375,7 +381,7 @@ export function DialogoDescuentoTotal({
     leido === null
       ? null
       : {
-          clienteId: null,
+          clienteId,
           lineas: lineas.map(({ skuId, cantidad }) => ({ skuId, cantidad })),
           descuentoTotal: {
             total: leido,
