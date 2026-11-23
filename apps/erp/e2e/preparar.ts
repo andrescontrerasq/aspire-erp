@@ -1,7 +1,7 @@
 // Prepara los usuarios de las pruebas e2e en la base local, con contraseñas nuevas en cada
 // corrida. Las contraseñas viajan a las pruebas por variables de entorno del proceso.
-import { cerrarConexion, prepararUsuarioDePrueba } from "@aspire/core";
-import { randomBytes } from "node:crypto";
+import { cerrarConexion, definirPin, obtenerActor, prepararUsuarioDePrueba } from "@aspire/core";
+import { randomBytes, randomInt } from "node:crypto";
 import path from "node:path";
 
 import type { Rol } from "@aspire/core";
@@ -12,6 +12,8 @@ interface UsuarioE2E {
   rol: Rol;
   locales: string[];
   debeCambiarClave: boolean;
+  /** Si define el PIN de aprobación de la corrida (encargadas y admins). */
+  conPin?: boolean;
 }
 
 // Los locales son los del seed demo (pnpm db:seed:demo).
@@ -44,6 +46,23 @@ export const USUARIOS_E2E = {
     rol: "encargada",
     locales: ["TDA1"],
     debeCambiarClave: false,
+  },
+  // Aprueban con su PIN en la caja (C2b). `pinbloqueo` es solo para la prueba que lo bloquea.
+  aprobadora: {
+    usuario: "e2e.aprobadora",
+    email: null,
+    rol: "encargada",
+    locales: ["TDA1"],
+    debeCambiarClave: false,
+    conPin: true,
+  },
+  pinbloqueo: {
+    usuario: "e2e.pinbloqueo",
+    email: null,
+    rol: "encargada",
+    locales: ["TDA1"],
+    debeCambiarClave: false,
+    conPin: true,
   },
   operaciones: {
     usuario: "e2e.operaciones",
@@ -83,16 +102,25 @@ export function claveDe(nombre: ClaveUsuarioE2E): string {
   return clave;
 }
 
+/** El PIN de aprobación de la corrida (nunca 000000: las pruebas lo usan como PIN errado). */
+export function pinDe(): string {
+  const pin = process.env.E2E_PIN;
+  if (!pin) throw new Error("Falta el PIN e2e: ¿corrió preparar.ts?");
+  return pin;
+}
+
 export default async function preparar(): Promise<void> {
   try {
     process.loadEnvFile(path.resolve(import.meta.dirname, "../../../.env"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
+  const pin = String(randomInt(100_000, 1_000_000));
+  process.env.E2E_PIN = pin;
   try {
-    for (const [nombre, datos] of Object.entries(USUARIOS_E2E)) {
+    for (const [nombre, datos] of Object.entries(USUARIOS_E2E) as [string, UsuarioE2E][]) {
       const clave = randomBytes(12).toString("base64url");
-      await prepararUsuarioDePrueba({
+      const id = await prepararUsuarioDePrueba({
         nombre: `E2E ${nombre}`,
         usuario: datos.usuario,
         email: datos.email,
@@ -103,6 +131,12 @@ export default async function preparar(): Promise<void> {
         debeCambiarClave: datos.debeCambiarClave,
       });
       process.env[`E2E_CLAVE_${nombre.toUpperCase()}`] = clave;
+      if (datos.conPin) {
+        // Definir el PIN también lo desbloquea: la prueba del bloqueo empieza de cero.
+        const actor = await obtenerActor(id);
+        if (!actor) throw new Error(`No se creó ${datos.usuario}.`);
+        await definirPin(actor, clave, pin, null);
+      }
     }
   } finally {
     await cerrarConexion();

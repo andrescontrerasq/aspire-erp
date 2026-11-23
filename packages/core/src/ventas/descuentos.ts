@@ -3,18 +3,11 @@
 import { autorizar, ErrorNoAutorizado, type Actor } from "../acceso";
 import { aTexto, comparar, dividir, monto, multiplicar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
+import { MOTIVOS_DESCUENTO, type MotivoDescuento } from "./motivos-descuento";
+
+export { MOTIVOS_DESCUENTO, type MotivoDescuento };
 
 const CIEN = monto("100");
-
-/** Lista corta de motivos del descuento manual. `liquidacion` limita el cambio (sección 9). */
-export const MOTIVOS_DESCUENTO = [
-  "cliente_frecuente",
-  "producto_con_falla",
-  "ajuste_precio",
-  "liquidacion",
-  "otro",
-] as const;
-export type MotivoDescuento = (typeof MOTIVOS_DESCUENTO)[number];
 
 /** Topes de `politica_descuento`, en porcentaje del bruto de la línea. El admin no tiene tope. */
 export interface PoliticaDescuento {

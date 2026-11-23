@@ -13,7 +13,7 @@ import type { Ejecutor } from "../auditoria";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { buscarSkus } from "../catalogo/productos";
 import type { OrigenPrecio } from "../catalogo/precios";
-import type { AprobacionDescuento } from "./descuentos";
+import { porcentajeDescuento, type AprobacionDescuento } from "./descuentos";
 import { totalesVenta } from "./montos";
 import {
   hayOtraEncargada,
@@ -46,6 +46,8 @@ export interface LineaCotizada {
   bruto: string;
   descuento: string;
   total: string;
+  /** Porcentaje real del descuento sobre el bruto, con 2 decimales ("0.00" sin descuento). */
+  porcentajeDescuento: string;
   /** Qué aprobación necesita el descuento de la línea, tal como está. */
   aprobacionDescuento: AprobacionDescuento;
   /** Si la línea queda bajo costo (requiere al admin). Nunca se dice el costo. */
@@ -153,6 +155,7 @@ export async function cotizarVenta(
         bruto: l.bruto,
         descuento: l.descuento,
         total: l.total,
+        porcentajeDescuento: porcentajeDescuento(l.bruto, l.descuento),
         aprobacionDescuento: requisitos.descuento,
         bajoCosto: requisitos.bajoCosto,
       };

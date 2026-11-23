@@ -15,6 +15,7 @@ export { MAX_CANTIDAD_LECTURA } from "./inventario/tomas";
 export { PAUSA_REPETIDO_MS, procesarDeteccion, type UltimaDeteccion } from "./inventario/escaneo";
 export { aTexto, comparar, monto, restar, sumar, type Monto } from "./dinero";
 export { esErrorDeNegocio } from "./errores";
+export { MOTIVOS_DESCUENTO, type MotivoDescuento } from "./ventas/motivos-descuento";
 export {
   MEDIOS_PAGO,
   pideNumeroOperacion,

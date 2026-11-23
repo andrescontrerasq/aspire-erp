@@ -1,6 +1,13 @@
 "use client";
 
-import type { Cotizacion, LineaCotizada, QuienAtiende, SkuParaVender } from "@aspire/core";
+import type {
+  AprobacionesPedidas,
+  Cotizacion,
+  LineaCotizada,
+  QuienAtiende,
+  SkuParaVender,
+} from "@aspire/core";
+import { aTexto, comparar, monto, sumar } from "@aspire/core/cliente";
 import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { cn } from "@aspire/ui/utils";
@@ -8,6 +15,7 @@ import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -15,27 +23,126 @@ import {
 } from "react";
 import { Selector } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
-import { accionBuscarParaVender, accionCobrar, accionCotizar, type Respuesta } from "./acciones";
+import { NOMBRE_MOTIVO_DESCUENTO } from "@/componentes/nombres";
+import {
+  accionBuscarParaVender,
+  accionCancelarSolicitudes,
+  accionCobrar,
+  accionConsultarSolicitudes,
+  accionCotizar,
+  type Respuesta,
+} from "./acciones";
+import {
+  DialogoAprobacion,
+  EsperaAprobacion,
+  type LineaPorAprobar,
+  type SolicitudEnCaja,
+} from "./aprobacion";
 import { Cobro, type PagoDigitado } from "./cobro";
+import {
+  DialogoDescuentoLinea,
+  DialogoDescuentoTotal,
+  esMotivo,
+  textoAprobacion,
+  type DescuentoLinea,
+  type DescuentoTotal,
+} from "./descuento";
 
-/** Lo que la caja guarda del carrito: solo SKU y cantidad. Precios y montos los da el servidor. */
+/**
+ * Lo que la caja guarda del carrito: SKU, cantidad y el descuento pedido. Precios y montos los
+ * da el servidor, que vuelve a calcular todo al cobrar.
+ */
 interface LineaCarrito {
   skuId: string;
   cantidad: number;
   /** Para mostrar algo mientras llega la cotización. */
   nombre: string;
+  descuento: DescuentoLinea | null;
+}
+
+/** Una aprobación recibida: vale solo mientras la línea tenga esa cantidad y ese total. */
+interface AprobacionEnCaja {
+  skuId: string;
+  cantidad: number;
+  total: string;
+  ids: string[];
 }
 
 interface CarritoGuardado {
   lineas: LineaCarrito[];
   vendedoraId: string;
+  descuentoTotal: DescuentoTotal | null;
+  aprobaciones: AprobacionEnCaja[];
+  solicitud: SolicitudEnCaja | null;
 }
+
+type DialogoAbierto =
+  | { tipo: "descuento"; skuId: string }
+  | { tipo: "descuento_total" }
+  | { tipo: "aprobacion" }
+  | { tipo: "cobro" };
 
 const MAX_CANTIDAD = 9999;
 const RUTA = "/caja/vender";
+const CONSULTA_MS = 3000;
+const VIGENCIA_MS = 10 * 60 * 1000;
 
 function nombreSku(s: SkuParaVender): string {
   return [s.producto, s.talla, s.color].filter(Boolean).join(" ");
+}
+
+const esTexto = (v: unknown): v is string => typeof v === "string";
+const esIds = (v: unknown): v is string[] => Array.isArray(v) && v.every(esTexto);
+
+function leerDescuentoLinea(v: unknown): DescuentoLinea | null {
+  if (typeof v !== "object" || v === null) return null;
+  const d = v as Partial<DescuentoLinea>;
+  if ((d.tipo !== "monto" && d.tipo !== "porcentaje") || !esTexto(d.valor) || !esMotivo(d.motivo)) {
+    return null;
+  }
+  return {
+    tipo: d.tipo,
+    valor: d.valor,
+    motivo: d.motivo,
+    motivoTexto: esTexto(d.motivoTexto) ? d.motivoTexto : null,
+  };
+}
+
+function leerDescuentoTotal(v: unknown): DescuentoTotal | null {
+  if (typeof v !== "object" || v === null) return null;
+  const d = v as Partial<DescuentoTotal>;
+  if (!esTexto(d.total) || !esMotivo(d.motivo)) return null;
+  return {
+    total: d.total,
+    motivo: d.motivo,
+    motivoTexto: esTexto(d.motivoTexto) ? d.motivoTexto : null,
+  };
+}
+
+function esAprobacion(v: unknown): v is AprobacionEnCaja {
+  if (typeof v !== "object" || v === null) return false;
+  const a = v as Partial<AprobacionEnCaja>;
+  return esTexto(a.skuId) && Number.isInteger(a.cantidad) && esTexto(a.total) && esIds(a.ids);
+}
+
+function leerSolicitud(v: unknown): SolicitudEnCaja | null {
+  if (typeof v !== "object" || v === null) return null;
+  const s = v as Partial<SolicitudEnCaja>;
+  if (
+    !esIds(s.ids) ||
+    !Array.isArray(s.lineas) ||
+    !s.lineas.every(esAprobacion) ||
+    (s.estado !== "pendiente" && s.estado !== "rechazada" && s.estado !== "vencida")
+  ) {
+    return null;
+  }
+  return {
+    ids: s.ids,
+    lineas: s.lineas,
+    venceEn: esTexto(s.venceEn) ? s.venceEn : null,
+    estado: s.estado,
+    motivo: esTexto(s.motivo) ? s.motivo : null,
+  };
 }
 
 /** El carrito vive en `sessionStorage` de la pestaña: si la sesión vence, sigue ahí al volver. */
@@ -43,17 +150,38 @@ function leerGuardado(clave: string): CarritoGuardado | null {
   try {
     const crudo = sessionStorage.getItem(clave);
     if (!crudo) return null;
-    const datos = JSON.parse(crudo) as Partial<CarritoGuardado>;
-    if (!Array.isArray(datos.lineas) || typeof datos.vendedoraId !== "string") return null;
-    const lineas = datos.lineas.filter(
-      (l): l is LineaCarrito =>
-        typeof l.skuId === "string" &&
-        Number.isInteger(l.cantidad) &&
-        l.cantidad > 0 &&
-        l.cantidad <= MAX_CANTIDAD &&
-        typeof l.nombre === "string",
-    );
-    return { lineas, vendedoraId: datos.vendedoraId };
+    const datos = JSON.parse(crudo) as Record<string, unknown>;
+    if (!Array.isArray(datos.lineas) || !esTexto(datos.vendedoraId)) return null;
+    const lineas = (datos.lineas as unknown[]).flatMap((v): LineaCarrito[] => {
+      if (typeof v !== "object" || v === null) return [];
+      const l = v as Partial<Record<keyof LineaCarrito, unknown>>;
+      if (
+        !esTexto(l.skuId) ||
+        !Number.isInteger(l.cantidad) ||
+        (l.cantidad as number) < 1 ||
+        (l.cantidad as number) > MAX_CANTIDAD ||
+        !esTexto(l.nombre)
+      ) {
+        return [];
+      }
+      return [
+        {
+          skuId: l.skuId,
+          cantidad: l.cantidad as number,
+          nombre: l.nombre,
+          descuento: leerDescuentoLinea(l.descuento),
+        },
+      ];
+    });
+    return {
+      lineas,
+      vendedoraId: datos.vendedoraId,
+      descuentoTotal: leerDescuentoTotal(datos.descuentoTotal),
+      aprobaciones: Array.isArray(datos.aprobaciones)
+        ? (datos.aprobaciones as unknown[]).filter(esAprobacion)
+        : [],
+      solicitud: leerSolicitud(datos.solicitud),
+    };
   } catch {
     return null;
   }
@@ -67,6 +195,21 @@ function guardar(clave: string, carrito: CarritoGuardado | null): void {
     // Sin almacenamiento (ventana privada): el carrito solo vive en la pantalla.
   }
 }
+
+/** Si la aprobación (o lo pedido) es para esta línea tal como está ahora. */
+function esParaLinea(
+  a: { skuId: string; cantidad: number; total: string },
+  c: LineaCotizada | undefined,
+): boolean {
+  return !!c && a.skuId === c.skuId && a.cantidad === c.cantidad && a.total === c.total;
+}
+
+function necesitaAprobacion(c: LineaCotizada): boolean {
+  return c.bajoCosto || c.aprobacionDescuento !== "ninguna";
+}
+
+const conDescuento = (c: LineaCotizada | undefined) =>
+  !!c && comparar(monto(c.descuento), monto("0")) > 0;
 
 const sinSuscripcion = () => () => undefined;
 
@@ -105,19 +248,29 @@ function Carrito({
   const [vendedoraId, setVendedoraId] = useState(() =>
     inicial && atienden.some((a) => a.id === inicial.vendedoraId) ? inicial.vendedoraId : usuarioId,
   );
+  const [descuentoTotal, setDescuentoTotal] = useState<DescuentoTotal | null>(
+    inicial?.descuentoTotal ?? null,
+  );
+  const [aprobaciones, setAprobaciones] = useState<AprobacionEnCaja[]>(inicial?.aprobaciones ?? []);
+  const [solicitud, setSolicitud] = useState<SolicitudEnCaja | null>(inicial?.solicitud ?? null);
   const [seleccion, setSeleccion] = useState<string | null>(inicial?.lineas.at(-1)?.skuId ?? null);
   const [texto, setTexto] = useState("");
   const [buscando, setBuscando] = useState(false);
   const [resultados, setResultados] = useState<SkuParaVender[] | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  /** Lo que pasó con el carrito (aprobado, descuento quitado…): no es un error. */
+  const [nota, setNota] = useState<string | null>(null);
+  const [dialogo, setDialogo] = useState<DialogoAbierto | null>(null);
+  const pedido = useRef(0);
+
+  /** Lo que se cotiza: las líneas con su descuento y el descuento sobre el total. */
+  const carrito = useMemo(() => ({ lineas, descuentoTotal }), [lineas, descuentoTotal]);
   /** La última cotización y para qué carrito es (si no es el de ahora, se está cotizando). */
   const [resultado, setResultado] = useState<{
-    para: LineaCarrito[];
+    para: typeof carrito;
     cotizacion: Cotizacion | null;
     error: { error: string; skuIds: string[] } | null;
   } | null>(null);
-  const [cobrando, setCobrando] = useState(false);
-  const pedido = useRef(0);
 
   const enfocarLector = useCallback(() => {
     requestAnimationFrame(() => lector.current?.focus());
@@ -133,31 +286,114 @@ function Carrito({
   );
 
   useEffect(() => {
-    guardar(clave, { lineas, vendedoraId });
-  }, [clave, lineas, vendedoraId]);
+    guardar(clave, { lineas, vendedoraId, descuentoTotal, aprobaciones, solicitud });
+  }, [clave, lineas, vendedoraId, descuentoTotal, aprobaciones, solicitud]);
 
   // Cada cambio del carrito se cotiza en el servidor; solo vale la respuesta del último pedido.
   useEffect(() => {
     const numero = ++pedido.current;
     void accionCotizar({
       clienteId: null,
-      lineas: lineas.map(({ skuId, cantidad }) => ({ skuId, cantidad })),
+      lineas: carrito.lineas.map((l) => ({
+        skuId: l.skuId,
+        cantidad: l.cantidad,
+        ...(l.descuento && !carrito.descuentoTotal
+          ? {
+              descuento: { tipo: l.descuento.tipo, valor: l.descuento.valor },
+              motivo: l.descuento.motivo,
+              motivoTexto: l.descuento.motivoTexto,
+            }
+          : {}),
+      })),
+      descuentoTotal: carrito.descuentoTotal,
     }).then((r) => {
       if (numero !== pedido.current) return;
-      if (revisar(r)) setResultado({ para: lineas, cotizacion: r.datos, error: null });
+      if (revisar(r)) setResultado({ para: carrito, cotizacion: r.datos, error: null });
       else if (!r.sesionVencida) {
         setResultado({
-          para: lineas,
+          para: carrito,
           cotizacion: null,
           error: { error: r.error, skuIds: r.skuIds ?? [] },
         });
       }
     });
-  }, [lineas, revisar]);
+  }, [carrito, revisar]);
 
-  const cotizando = resultado?.para !== lineas;
+  const cotizando = resultado?.para !== carrito;
   const cotizacion = resultado?.cotizacion ?? null;
   const errorCotizacion = cotizando ? null : (resultado?.error ?? null);
+  const cotizadas = useMemo(
+    () => new Map((cotizacion?.lineas ?? []).map((l) => [l.skuId, l])),
+    [cotizacion],
+  );
+  const alDia =
+    !cotizando &&
+    cotizacion !== null &&
+    lineas.every((l) => cotizadas.get(l.skuId)?.cantidad === l.cantidad);
+
+  const aprobacionDe = (c: LineaCotizada | undefined) =>
+    aprobaciones.find((a) => esParaLinea(a, c));
+  const enEspera = (c: LineaCotizada | undefined) =>
+    solicitud?.estado === "pendiente" && solicitud.lineas.some((a) => esParaLinea(a, c));
+
+  // Una solicitud al admin vale para las líneas tal como se pidieron: si una cambia, se cancela.
+  const solicitudRota =
+    alDia &&
+    solicitud?.estado === "pendiente" &&
+    !solicitud.lineas.every((a) => esParaLinea(a, cotizadas.get(a.skuId)));
+  useEffect(() => {
+    if (!solicitudRota || !solicitud) return;
+    const { ids } = solicitud;
+    void accionCancelarSolicitudes(ids).then((r) => {
+      if (r.ok || !r.sesionVencida) {
+        setSolicitud((s) => (s?.ids === ids ? null : s));
+        setNota("Se canceló la solicitud al admin porque cambió el carrito.");
+      }
+    });
+  }, [solicitudRota, solicitud]);
+
+  // Mientras la caja espera al admin, consulta cada pocos segundos (sección 5).
+  useEffect(() => {
+    if (solicitud?.estado !== "pendiente") return;
+    const pedida = solicitud;
+    const reloj = setInterval(() => {
+      void accionConsultarSolicitudes(pedida.ids).then((r) => {
+        if (!revisar(r)) return;
+        const estados = r.datos;
+        const rechazada = estados.find((e) => e.estado === "rechazada");
+        if (estados.length === pedida.ids.length && estados.every((e) => e.estado === "aprobada")) {
+          setAprobaciones((actuales) => [
+            ...actuales.filter((a) => !pedida.lineas.some((p) => p.skuId === a.skuId)),
+            ...pedida.lineas,
+          ]);
+          setSolicitud((s) => (s?.ids === pedida.ids ? null : s));
+          setNota("El admin aprobó: ya se puede cobrar.");
+        } else if (rechazada) {
+          setSolicitud((s) =>
+            s?.ids === pedida.ids ? { ...s, estado: "rechazada", motivo: rechazada.motivo } : s,
+          );
+        } else if (
+          estados.length < pedida.ids.length ||
+          estados.some((e) => e.estado === "vencida")
+        ) {
+          setSolicitud((s) => (s?.ids === pedida.ids ? { ...s, estado: "vencida" } : s));
+        }
+      });
+    }, CONSULTA_MS);
+    return () => clearInterval(reloj);
+  }, [solicitud, revisar]);
+
+  /** Cambiar los productos o cantidades quita el descuento sobre el total: ya no es el pedido. */
+  const cambiarLineas = useCallback(
+    (cambio: (actuales: LineaCarrito[]) => LineaCarrito[]) => {
+      setLineas(cambio);
+      if (descuentoTotal) {
+        setDescuentoTotal(null);
+        setNota("Se quitó el descuento sobre el total porque cambió el carrito.");
+      }
+    },
+    [descuentoTotal],
+  );
 
   const agregar = useCallback(
     (s: SkuParaVender) => {
@@ -169,9 +405,15 @@ function Carrito({
         return;
       }
       setAviso(null);
-      setLineas((actuales) => {
+      setNota(null);
+      cambiarLineas((actuales) => {
         const existe = actuales.find((l) => l.skuId === s.skuId);
-        if (!existe) return [...actuales, { skuId: s.skuId, cantidad: 1, nombre: nombreSku(s) }];
+        if (!existe) {
+          return [
+            ...actuales,
+            { skuId: s.skuId, cantidad: 1, nombre: nombreSku(s), descuento: null },
+          ];
+        }
         return actuales.map((l) =>
           l.skuId === s.skuId ? { ...l, cantidad: Math.min(l.cantidad + 1, MAX_CANTIDAD) } : l,
         );
@@ -179,7 +421,7 @@ function Carrito({
       setSeleccion(s.skuId);
       enfocarLector();
     },
-    [enfocarLector],
+    [enfocarLector, cambiarLineas],
   );
 
   async function buscar() {
@@ -209,53 +451,94 @@ function Carrito({
   const quitar = useCallback(
     (skuId: string) => {
       const quedan = lineas.filter((l) => l.skuId !== skuId);
-      setLineas(quedan);
+      cambiarLineas(() => quedan);
       setSeleccion(quedan.at(-1)?.skuId ?? null);
       enfocarLector();
     },
-    [lineas, enfocarLector],
+    [lineas, enfocarLector, cambiarLineas],
   );
 
   function cambiarCantidad(skuId: string, cantidad: number) {
     if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_CANTIDAD) return;
-    setLineas((actuales) => actuales.map((l) => (l.skuId === skuId ? { ...l, cantidad } : l)));
+    if (lineas.find((l) => l.skuId === skuId)?.cantidad === cantidad) return;
+    cambiarLineas((actuales) => actuales.map((l) => (l.skuId === skuId ? { ...l, cantidad } : l)));
   }
 
   function cancelarVenta() {
     if (lineas.length === 0) return;
     if (!window.confirm("¿Cancelar la venta? Se vacía el carrito.")) return;
+    // Las solicitudes sin respuesta quedan vencidas (sección 5).
+    if (solicitud?.estado === "pendiente") void accionCancelarSolicitudes(solicitud.ids);
     setLineas([]);
+    setDescuentoTotal(null);
+    setAprobaciones([]);
+    setSolicitud(null);
     setSeleccion(null);
     setAviso(null);
+    setNota(null);
     enfocarLector();
   }
 
-  const cotizadas = new Map((cotizacion?.lineas ?? []).map((l) => [l.skuId, l]));
-  const alDia =
-    !cotizando &&
-    cotizacion !== null &&
-    lineas.every((l) => cotizadas.get(l.skuId)?.cantidad === l.cantidad);
-  const problemaDe = (l: LineaCotizada | undefined): string | null => {
-    if (!l) return null;
-    if (l.stock < l.cantidad) return `Stock insuficiente: hay ${String(l.stock)}`;
-    if (l.bajoCosto) return "Requiere aprobación de admin";
-    if (l.aprobacionDescuento !== "ninguna") return "El descuento requiere aprobación";
-    return null;
+  const problemaDe = (c: LineaCotizada | undefined): string | null => {
+    if (!c) return null;
+    if (c.stock < c.cantidad) return `Stock insuficiente: hay ${String(c.stock)}`;
+    if (!necesitaAprobacion(c) || aprobacionDe(c)) return null;
+    if (enEspera(c)) return "Esperando aprobación de admin";
+    return textoAprobacion(c);
   };
   const hayProblemas = lineas.some((l) => problemaDe(cotizadas.get(l.skuId)) !== null);
   const puedeCobrar = lineas.length > 0 && alDia && !errorCotizacion && !hayProblemas;
   const unidades = lineas.reduce((suma, l) => suma + l.cantidad, 0);
 
-  // Atajos de la caja (sección 12): F4 cobra; Esc quita la línea elegida.
+  /** Las líneas que esperan que alguien las apruebe (todas van juntas, punto 32). */
+  const porAprobar: LineaPorAprobar[] = alDia
+    ? lineas.flatMap((l) => {
+        const c = cotizadas.get(l.skuId);
+        if (!c || !necesitaAprobacion(c) || aprobacionDe(c) || enEspera(c)) return [];
+        const motivo = conDescuento(c) ? (descuentoTotal ?? l.descuento) : null;
+        return [
+          {
+            skuId: c.skuId,
+            cantidad: c.cantidad,
+            total: c.total,
+            clienteId: null,
+            motivo: motivo?.motivo ?? null,
+            motivoTexto: motivo?.motivoTexto ?? null,
+            descripcion: c.descripcion,
+            razon: textoAprobacion(c) ?? "",
+            soloAdmin: c.bajoCosto || c.aprobacionDescuento === "admin",
+          },
+        ];
+      })
+    : [];
+  const esperando = solicitud?.estado === "pendiente";
+  const puedePedir = porAprobar.length > 0 && !esperando;
+
+  const abrirDescuento = useCallback(
+    (skuId: string | null) => {
+      if (!skuId || descuentoTotal) return;
+      setDialogo({ tipo: "descuento", skuId });
+    },
+    [descuentoTotal],
+  );
+
+  // Atajos de la caja (sección 12 y punto 35): F3 descuento de la línea, F4 cobra,
+  // F6 descuento sobre el total; Esc quita la línea elegida.
   const abrirCobro = useCallback(() => {
-    if (puedeCobrar) setCobrando(true);
+    if (puedeCobrar) setDialogo({ tipo: "cobro" });
   }, [puedeCobrar]);
   useEffect(() => {
-    if (cobrando) return;
+    if (dialogo) return;
     function alPresionar(e: globalThis.KeyboardEvent) {
       if (e.key === "F4") {
         e.preventDefault();
         abrirCobro();
+      } else if (e.key === "F3") {
+        e.preventDefault();
+        abrirDescuento(seleccion);
+      } else if (e.key === "F6") {
+        e.preventDefault();
+        if (lineas.length > 0) setDialogo({ tipo: "descuento_total" });
       } else if (e.key === "Escape") {
         if (resultados) {
           setResultados(null);
@@ -266,14 +549,71 @@ function Carrito({
     }
     window.addEventListener("keydown", alPresionar);
     return () => window.removeEventListener("keydown", alPresionar);
-  }, [cobrando, abrirCobro, resultados, texto, seleccion, quitar]);
+  }, [dialogo, abrirCobro, abrirDescuento, lineas.length, resultados, texto, seleccion, quitar]);
+
+  function cerrarDialogo() {
+    setDialogo(null);
+    enfocarLector();
+  }
+
+  function alAprobar(r: AprobacionesPedidas, pedidas: LineaPorAprobar[]) {
+    const nuevas = r.lineas.flatMap((l) => {
+      const p = pedidas.find((x) => x.skuId === l.skuId);
+      return p
+        ? [{ skuId: l.skuId, cantidad: p.cantidad, total: l.total, ids: l.aprobacionIds }]
+        : [];
+    });
+    setAprobaciones((actuales) => [
+      ...actuales.filter((a) => !nuevas.some((n) => n.skuId === a.skuId)),
+      ...nuevas,
+    ]);
+    setNota("Aprobado: ya se puede cobrar.");
+    cerrarDialogo();
+  }
+
+  function alSolicitar(r: AprobacionesPedidas, pedidas: LineaPorAprobar[]) {
+    setSolicitud({
+      ids: r.aprobacionIds,
+      lineas: r.lineas.flatMap((l) => {
+        const p = pedidas.find((x) => x.skuId === l.skuId);
+        return p
+          ? [{ skuId: l.skuId, cantidad: p.cantidad, total: l.total, ids: l.aprobacionIds }]
+          : [];
+      }),
+      venceEn: new Date(Date.now() + VIGENCIA_MS).toISOString(),
+      estado: "pendiente",
+      motivo: null,
+    });
+    setAviso(null);
+    cerrarDialogo();
+  }
+
+  function cancelarSolicitud() {
+    if (!solicitud) return;
+    const { ids } = solicitud;
+    void accionCancelarSolicitudes(ids).then((r) => {
+      if (revisar(r)) setSolicitud((s) => (s?.ids === ids ? null : s));
+    });
+  }
 
   async function cobrar(pagos: PagoDigitado[]): Promise<string | null> {
     const r = await accionCobrar({
       clienteId: null,
       tipoComprobante: "03",
       vendedoraId: vendedoraId === usuarioId ? null : vendedoraId,
-      lineas: lineas.map(({ skuId, cantidad }) => ({ skuId, cantidad })),
+      lineas: lineas.map((l) => ({
+        skuId: l.skuId,
+        cantidad: l.cantidad,
+        ...(l.descuento && !descuentoTotal
+          ? {
+              descuento: { tipo: l.descuento.tipo, valor: l.descuento.valor },
+              motivo: l.descuento.motivo,
+              motivoTexto: l.descuento.motivoTexto,
+            }
+          : {}),
+        aprobacionIds: aprobacionDe(cotizadas.get(l.skuId))?.ids ?? [],
+      })),
+      descuentoTotal,
       pagos: pagos.map((p) => ({
         medio: p.medio,
         monto: p.monto,
@@ -300,6 +640,14 @@ function Carrito({
       setTexto("");
     }
   }
+
+  const sinDescuento =
+    cotizacion && cotizacion.lineas.length > 0
+      ? aTexto(sumar(...cotizacion.lineas.map((l) => monto(l.bruto))))
+      : null;
+  const hayDescuento = cotizacion !== null && comparar(monto(cotizacion.descuento), monto("0")) > 0;
+  const lineaDialogo =
+    dialogo?.tipo === "descuento" ? lineas.find((l) => l.skuId === dialogo.skuId) : undefined;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
@@ -337,6 +685,15 @@ function Carrito({
               className="mt-2 text-sm font-semibold text-destructive"
             >
               {aviso}
+            </p>
+          )}
+          {nota && (
+            <p
+              role="status"
+              data-testid="nota"
+              className="mt-2 text-sm font-semibold text-aspire-indigo"
+            >
+              {nota}
             </p>
           )}
           {resultados && (
@@ -381,6 +738,7 @@ function Carrito({
                   <th className="px-4 py-2 font-semibold">Producto</th>
                   <th className="w-28 px-2 py-2 font-semibold">Cantidad</th>
                   <th className="px-2 py-2 text-right font-semibold">Precio</th>
+                  <th className="px-2 py-2 text-right font-semibold">Descuento</th>
                   <th className="px-2 py-2 text-right font-semibold">Total</th>
                   <th className="w-10 px-2 py-2">
                     <span className="sr-only">Quitar</span>
@@ -391,7 +749,9 @@ function Carrito({
                 {lineas.map((l) => {
                   const c = cotizadas.get(l.skuId);
                   const problema = problemaDe(c);
+                  const aprobada = c && necesitaAprobacion(c) && aprobacionDe(c);
                   const conError = errorCotizacion?.skuIds.includes(l.skuId) ?? false;
+                  const motivo = descuentoTotal?.motivo ?? l.descuento?.motivo;
                   return (
                     <tr
                       key={l.skuId}
@@ -418,6 +778,14 @@ function Carrito({
                             {problema}
                           </p>
                         )}
+                        {aprobada && (
+                          <p
+                            className="mt-1 text-xs font-semibold text-emerald-700"
+                            data-testid="aprobada"
+                          >
+                            Aprobado
+                          </p>
+                        )}
                       </td>
                       <td className="px-2 py-2">
                         <CampoCantidad
@@ -435,6 +803,38 @@ function Carrito({
                             Por volumen (antes {formatoSoles(c.precioLista)})
                           </span>
                         )}
+                      </td>
+                      <td className="px-2 py-2 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSeleccion(l.skuId);
+                            abrirDescuento(l.skuId);
+                          }}
+                          disabled={!!descuentoTotal}
+                          title={
+                            descuentoTotal
+                              ? "Hay un descuento sobre el total: quítalo para descontar por línea."
+                              : "Descuento de la línea (F3)"
+                          }
+                          className="rounded px-2 py-1 text-right hover:bg-secondary disabled:cursor-default disabled:hover:bg-transparent"
+                          data-testid="descuento-linea"
+                        >
+                          {conDescuento(c) && c ? (
+                            <>
+                              <span className="font-semibold">−{formatoSoles(c.descuento)}</span>
+                              <span className="block text-xs text-muted-foreground">
+                                {c.porcentajeDescuento} %
+                                {motivo && ` · ${NOMBRE_MOTIVO_DESCUENTO[motivo]}`}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              {descuentoTotal ? "—" : "+ Descuento"}
+                            </span>
+                          )}
+                        </button>
                       </td>
                       <td
                         className="px-2 py-3 text-right font-semibold whitespace-nowrap"
@@ -463,8 +863,10 @@ function Carrito({
           )}
         </div>
         <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-          <kbd className="font-semibold">F4</kbd> cobrar · <kbd className="font-semibold">Esc</kbd>{" "}
-          quitar la línea marcada · escanear de nuevo suma una unidad
+          <kbd className="font-semibold">F3</kbd> descuento de la línea ·{" "}
+          <kbd className="font-semibold">F4</kbd> cobrar · <kbd className="font-semibold">F6</kbd>{" "}
+          descuento al total · <kbd className="font-semibold">Esc</kbd> quitar la línea marcada ·
+          escanear de nuevo suma una unidad
         </p>
       </section>
 
@@ -495,6 +897,12 @@ function Carrito({
               <dt className="text-muted-foreground">Unidades</dt>
               <dd data-testid="unidades">{unidades}</dd>
             </div>
+            {hayDescuento && (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Descuento</dt>
+                <dd data-testid="descuento-venta">−{formatoSoles(cotizacion.descuento)}</dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt className="text-muted-foreground">Op. gravada</dt>
               <dd>{cotizacion ? formatoSoles(cotizacion.baseImponible) : "—"}</dd>
@@ -513,6 +921,58 @@ function Carrito({
               </dd>
             </div>
           </dl>
+
+          {descuentoTotal ? (
+            <div
+              className="flex items-center justify-between gap-2 rounded-lg bg-secondary px-3 py-2 text-sm"
+              data-testid="descuento-total-activo"
+            >
+              <span>
+                Total pedido {formatoSoles(descuentoTotal.total)}
+                <span className="block text-xs text-muted-foreground">
+                  {NOMBRE_MOTIVO_DESCUENTO[descuentoTotal.motivo]}
+                </span>
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDialogo({ tipo: "descuento_total" })}
+              >
+                Cambiar
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={lineas.length === 0}
+              onClick={() => setDialogo({ tipo: "descuento_total" })}
+            >
+              Descuento al total (F6)
+            </Button>
+          )}
+
+          {solicitud && (
+            <EsperaAprobacion
+              solicitud={solicitud}
+              onCancelar={cancelarSolicitud}
+              onEntendido={() => setSolicitud(null)}
+            />
+          )}
+          {puedePedir && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full"
+              onClick={() => setDialogo({ tipo: "aprobacion" })}
+              data-testid="pedir-aprobacion"
+            >
+              Pedir aprobación ({porAprobar.length} {porAprobar.length === 1 ? "línea" : "líneas"})
+            </Button>
+          )}
+
           {errorCotizacion && (
             <p
               role="alert"
@@ -542,14 +1002,49 @@ function Carrito({
         </section>
       </aside>
 
-      {cobrando && cotizacion && (
-        <Cobro
-          total={cotizacion.total}
-          onCobrar={cobrar}
-          onCerrar={() => {
-            setCobrando(false);
-            enfocarLector();
+      {dialogo?.tipo === "cobro" && cotizacion && (
+        <Cobro total={cotizacion.total} onCobrar={cobrar} onCerrar={cerrarDialogo} />
+      )}
+      {lineaDialogo && (
+        <DialogoDescuentoLinea
+          skuId={lineaDialogo.skuId}
+          cantidad={lineaDialogo.cantidad}
+          nombre={cotizadas.get(lineaDialogo.skuId)?.descripcion ?? lineaDialogo.nombre}
+          actual={lineaDialogo.descuento}
+          revisar={revisar}
+          onAplicar={(d) => {
+            setLineas((actuales) =>
+              actuales.map((x) => (x.skuId === lineaDialogo.skuId ? { ...x, descuento: d } : x)),
+            );
+            cerrarDialogo();
           }}
+          onCerrar={cerrarDialogo}
+        />
+      )}
+      {dialogo?.tipo === "descuento_total" && (
+        <DialogoDescuentoTotal
+          lineas={lineas.map(({ skuId, cantidad, nombre }) => ({ skuId, cantidad, nombre }))}
+          sinDescuento={sinDescuento}
+          actual={descuentoTotal}
+          revisar={revisar}
+          onAplicar={(d) => {
+            setDescuentoTotal(d);
+            if (d) {
+              // Reemplaza los descuentos por línea (sección 5).
+              setLineas((actuales) => actuales.map((x) => ({ ...x, descuento: null })));
+            }
+            cerrarDialogo();
+          }}
+          onCerrar={cerrarDialogo}
+        />
+      )}
+      {dialogo?.tipo === "aprobacion" && porAprobar.length > 0 && (
+        <DialogoAprobacion
+          lineas={porAprobar}
+          revisar={revisar}
+          onAprobado={(r) => alAprobar(r, porAprobar)}
+          onSolicitado={(r) => alSolicitar(r, porAprobar)}
+          onCerrar={cerrarDialogo}
         />
       )}
     </div>
