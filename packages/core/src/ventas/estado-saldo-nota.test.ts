@@ -17,9 +17,9 @@ describe("estadoSaldoNota", () => {
   });
 
   it("un milisegundo antes del vencimiento: todavía vigente", () => {
-    expect(
-      estadoSaldoNota({ venceEn: VENCE, usada: false }, new Date(VENCE.getTime() - 1)),
-    ).toBe("vigente");
+    expect(estadoSaldoNota({ venceEn: VENCE, usada: false }, new Date(VENCE.getTime() - 1))).toBe(
+      "vigente",
+    );
   });
 
   it("en el instante del vencimiento (medianoche en Lima): vencida", () => {
@@ -33,9 +33,9 @@ describe("estadoSaldoNota", () => {
   });
 
   it("usada: sigue usada aunque ya pasó la fecha de vencimiento", () => {
-    expect(
-      estadoSaldoNota({ venceEn: VENCE, usada: true }, new Date("2026-12-10T15:00:00Z")),
-    ).toBe("usada");
+    expect(estadoSaldoNota({ venceEn: VENCE, usada: true }, new Date("2026-12-10T15:00:00Z"))).toBe(
+      "usada",
+    );
   });
 
   it("liquidación: el saldo vence al terminar el mismo día de la devolución", () => {
@@ -56,8 +56,8 @@ describe("estadoSaldoNota", () => {
   });
 
   it("reembolsada por falla (sin fecha de vencimiento): no dejó saldo", () => {
-    expect(
-      estadoSaldoNota({ venceEn: null, usada: false }, new Date("2026-11-20T15:00:00Z")),
-    ).toBe("sin_saldo");
+    expect(estadoSaldoNota({ venceEn: null, usada: false }, new Date("2026-11-20T15:00:00Z"))).toBe(
+      "sin_saldo",
+    );
   });
 });
