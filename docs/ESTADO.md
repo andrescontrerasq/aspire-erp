@@ -24,7 +24,7 @@ Paso 7 (POS y caja por turno): spec, A, B1, B2, B3 y C1 en `main`. Siguiente: C2
 - **Pruebas:** 951 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui` en verde; e2e: 81 en verde dos veces seguidas. Integración: 151 más 1 nueva de `listarPorLiberar` (no se volvió a correr en `main` tras la tanda).
 
 ## En revisión
-- **E2e contra el build de producción** (`chore/e2e-build-produccion`, ADR 0014 propuesta): `next build` + `next start` en el puerto `PORT` + 100, sin reutilizar servidores, con la CSP y las cookies de producción; Turbo reutiliza el build (no guarda `.next/dev` ni cuenta las pruebas como entradas). De 6.2 min con un fallo a 2.5 y 2.0 min, 81/81 dos veces seguidas. Corrige una carrera de `caja.spec.ts`: navegaba antes de que terminara el cierre de sesión.
+- **E2e contra el build de producción** (PR #57, ADR 0014 aceptada): `next build` + `next start` en el puerto `PORT` + 100, sin reutilizar servidores, con la CSP y las cookies de producción; Turbo reutiliza el build (no guarda `.next/dev` ni cuenta las pruebas como entradas). De 6.2 min con un fallo a 2.5 y 2.0 min, 81/81 dos veces seguidas. Corrige una carrera de `caja.spec.ts`: navegaba antes de que terminara el cierre de sesión.
 
 ## Siguiente paso
 1. **C2**: pantalla de venta y cobro con ticket. Luego C3 (ventas del turno, anulación y devolución) y C4 (cierre con arqueo; contar solo los pagos sin `reemplazado_en`).
@@ -46,7 +46,6 @@ Paso 7 (POS y caja por turno): spec, A, B1, B2, B3 y C1 en `main`. Siguiente: C2
 - Régimen tributario definitivo y fecha de activación del RUC, con el contador.
 - Tienda donde se hará el piloto.
 - B3: una sola nota de crédito por venta (¿Andrés quiere varias?).
-- Aprobar la ADR 0014 (e2e contra el build de producción).
 - Aprobar la propuesta de colores del ERP en `docs/marca/marca.md` (sección "Aplicación en el ERP").
 
 ## Pendientes técnicos

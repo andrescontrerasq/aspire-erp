@@ -1,6 +1,6 @@
 # 0014. Las e2e corren contra el build de producción
 
-**Estado:** Propuesta (2026-11-22) · **Complementa:** [0009](0009-pruebas-e2e.md) y [0012](0012-worktrees-en-paralelo.md) · **Módulos:** pruebas e2e y entorno de desarrollo (no afecta producción)
+**Estado:** Aceptada (2026-11-22) · **Complementa:** [0009](0009-pruebas-e2e.md) y [0012](0012-worktrees-en-paralelo.md) · **Módulos:** pruebas e2e y entorno de desarrollo (no afecta producción)
 
 ## Contexto
 - Las e2e corrían contra `next dev`. Cada ruta se compila la primera vez que una prueba la pide (por eso la ADR 0009 subió las esperas a 10 s y 60 s), y en Windows ese servidor se cayó más de una vez (`0xC0000409`).
