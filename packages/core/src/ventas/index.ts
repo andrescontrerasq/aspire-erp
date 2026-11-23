@@ -62,12 +62,16 @@ export {
   aprobarConPin,
   cancelarSolicitudes,
   consultarSolicitudes,
+  listarAprobadores,
   listarPorAprobar,
   responderAprobacion,
   solicitarAprobacion,
+  type Aprobador,
+  type AprobacionesDeLinea,
+  type AprobacionesPedidas,
   type EstadoAprobacion,
   type LineaAAprobar,
-  type AprobacionesDeLinea,
+  type LineaPorAprobarVista,
   type SolicitudPorAprobar,
 } from "./servicio-aprobaciones";
 export { registrarVenta, type DatosVenta, type VentaRegistrada } from "./servicio-venta";

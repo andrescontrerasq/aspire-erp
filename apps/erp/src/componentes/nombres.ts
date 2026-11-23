@@ -6,6 +6,7 @@ import type {
   EstadoToma,
   EstadoTransferencia,
   MotivoAjuste,
+  MotivoDescuento,
   Rol,
   TipoMovimiento,
   TipoToma,
@@ -131,6 +132,14 @@ export const NOMBRE_ESTADO_FACTURA = {
   registrada: "Registrada",
   anulada: "Anulada",
 } as const;
+
+export const NOMBRE_MOTIVO_DESCUENTO: Record<MotivoDescuento, string> = {
+  cliente_frecuente: "Cliente frecuente",
+  producto_con_falla: "Producto con falla",
+  ajuste_precio: "Ajuste de precio",
+  liquidacion: "Liquidación",
+  otro: "Otro",
+};
 
 export const NOMBRE_MEDIO_PAGO: Record<MedioPago, string> = {
   efectivo: "Efectivo",

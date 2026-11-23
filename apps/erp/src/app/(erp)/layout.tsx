@@ -19,6 +19,7 @@ const MENU: (ItemMenu & { accion?: Accion | readonly Accion[] })[] = [
     etiqueta: "Caja",
     accion: ["ventas.vender", "caja.abrir_cerrar", "maestros.gestionar"],
   },
+  { href: "/ventas/por-aprobar", etiqueta: "Por aprobar", accion: "ventas.aprobar_bajo_costo" },
   { href: "/catalogo/productos", etiqueta: "Productos", accion: "catalogo.ver" },
   { href: "/catalogo/etiquetas", etiqueta: "Etiquetas", accion: "etiquetas.imprimir" },
   { href: "/catalogo/precios", etiqueta: "Precios", accion: "precios.gestionar" },

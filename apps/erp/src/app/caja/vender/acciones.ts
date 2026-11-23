@@ -1,18 +1,27 @@
 "use server";
 
-// Acciones de la pantalla de venta (docs/modulos/pos.md, secciones 5 y 6; entrega C2a).
+// Acciones de la pantalla de venta (docs/modulos/pos.md, secciones 5 a 7; entregas C2a y C2b).
 // Devuelven datos a la pantalla en lugar de redirigir: si la sesión del POS venció a la mitad de
 // una venta, la pantalla guarda el carrito y manda a ingresar de nuevo (sección 3).
 // Toda la autorización y la validación la hace `core`, con la caja del token del equipo.
 import {
+  aprobarConPin,
   buscarParaVender,
+  cancelarSolicitudes,
+  consultarSolicitudes,
   cotizarVenta,
   esErrorDeNegocio,
+  listarAprobadores,
   registrarVenta,
+  solicitarAprobacion,
   type ActorConDatos,
+  type AprobacionesPedidas,
+  type Aprobador,
   type Cotizacion,
   type DatosCotizacion,
   type DatosVenta,
+  type EstadoAprobacion,
+  type LineaAAprobar,
   type ResultadoBusquedaVenta,
   type VentaRegistrada,
 } from "@aspire/core";
@@ -70,4 +79,40 @@ export async function accionCobrar(datos: DatosVenta): Promise<Respuesta<VentaRe
   return responder(async (actor) =>
     registrarVenta(actor, await tokenEquipo(), datos, await obtenerIp()),
   );
+}
+
+/** Quiénes pueden aprobar con su PIN en esta caja (solo nombres). */
+export async function accionListarAprobadores(): Promise<Respuesta<Aprobador[]>> {
+  return responder(async (actor) => listarAprobadores(actor, await tokenEquipo()));
+}
+
+export async function accionAprobarConPin(datos: {
+  aprobadorId: string;
+  pin: string;
+  lineas: LineaAAprobar[];
+}): Promise<Respuesta<AprobacionesPedidas>> {
+  return responder(async (actor) =>
+    aprobarConPin(actor, await tokenEquipo(), datos, await obtenerIp()),
+  );
+}
+
+export async function accionSolicitarAprobacion(
+  lineas: LineaAAprobar[],
+): Promise<Respuesta<AprobacionesPedidas>> {
+  return responder(async (actor) =>
+    solicitarAprobacion(actor, await tokenEquipo(), lineas, await obtenerIp()),
+  );
+}
+
+export async function accionConsultarSolicitudes(
+  ids: string[],
+): Promise<Respuesta<EstadoAprobacion[]>> {
+  return responder(async (actor) => consultarSolicitudes(actor, await tokenEquipo(), ids));
+}
+
+export async function accionCancelarSolicitudes(ids: string[]): Promise<Respuesta<null>> {
+  return responder(async (actor) => {
+    await cancelarSolicitudes(actor, await tokenEquipo(), ids);
+    return null;
+  });
 }
