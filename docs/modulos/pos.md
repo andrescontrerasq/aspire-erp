@@ -274,6 +274,15 @@ Respondidas: 1 a 12 (revisión). Sigue abierta:
 - **Contexto de la sesión (punto 28):** cada pedido revisa si el navegador tiene la cookie del equipo; si la tiene, la sesión pasa a contexto `pos` (15 min sin uso), y si no, a `erp` (2 h). Lo hace `revisarSesion` al validar la sesión.
 - **Tienda activa (punto 29):** con una sola tienda (encargada, vendedora) no hay selector y esa es la activa. Stock pone primero la columna de la tienda activa y abre el kardex en su almacén; Valorización abre su detalle; Recepciones filtra por su almacén. «Todos» o «Cerrar detalle» mandan `almacenId=` vacío, que significa todos.
 - **Servicios nuevos en `core`:** `listarCajasParaVincular`, `listarEquiposDeLocal`, `listarMovimientosDelTurno` y `listarTiendasDelActor`.
+### Agregado al implementar la C2a (2026-11-22)
+- **La C2 se parte en tres entregas** (punto 30): **C2a** vender y cobrar con ticket (boleta a VARIOS, sin descuentos), **C2b** descuentos con aprobación por PIN o remota y la pantalla «Por aprobar», **C2c** cliente (F2, búsqueda por documento y registro rápido), factura, boleta identificada desde S/ 700 y pago con nota de crédito.
+- **Rutas:** `/caja/vender` (carrito a todo el ancho; el resto de `/caja` sigue en una columna) y `/hojas/ticket/[ventaId]` (80 mm; con `?imprimir=1` abre la impresión sola y deja el foco en «Nueva venta»). En `/caja`, el botón «Vender» aparece con el turno abierto del día.
+- **Servicios nuevos en `core`:** `cotizarVenta` (el carrito calculado con las mismas funciones que `registrarVenta`: precio, escala, montos, stock y qué aprobación haría falta; nunca el costo, solo `bajoCosto` sí o no), `buscarParaVender` (código de barras o de SKU exacto va directo; si no, por nombre), `listarQuienesAtienden` (encargadas y vendedoras activas de la tienda; quien cobra va primero) y `leerTicket` (con `comprobantes.ver` en la tienda; la vendedora, solo de un turno abierto).
+- **El navegador calcula el vuelto con `validarPagos`** de `core` (exportado en `@aspire/core/cliente` junto con `monto` y `aTexto`); el servidor lo vuelve a validar al cobrar.
+- **El carrito vive en `sessionStorage` de la pestaña** (solo SKU, cantidad y quién atendió; nada de precios): si la sesión del POS vence, al volver a ingresar sigue ahí. Una venta cobrada lo borra.
+- **La política del ticket es un borrador** (`POLITICA_TICKET` en `core`): resumen de la sección 9, pendiente del contador (pregunta 13).
+- **Una línea bajo costo** se marca «Requiere aprobación de admin» y bloquea el cobro hasta la C2b.
+
 ### Agregado al implementar la B3 (2026-11-15)
 - **Servicios:** `ventas/servicio-devolucion.ts` (buscar la venta por su comprobante con lo que queda por devolver, y registrar la devolución), `ventas/servicio-nota-credito.ts` (consultar la nota que trae el cliente y bloquearla al cobrar), `ventas/servicio-anulacion.ts` (anular y corregir el medio de pago) y `ventas/servicio-correlativo.ts` (el correlativo de la serie, compartido por la venta y la nota). Reglas puras nuevas en `ventas/anulacion.ts`.
 - **La devolución se hace en una caja** de la tienda de la venta, con el turno abierto: la nota sale de la serie 07 de esa caja con la letra del comprobante original (B para boletas, F para facturas), y el reembolso por falla es una salida de ese turno. Candados: turno → venta (dos devoluciones de la misma venta se esperan) → existencias → serie.
@@ -320,6 +329,9 @@ Cuarta ronda (2026-11-15), al aprobar las pruebas de la entrega A:
 Sexta ronda (2026-11-22), al aprobar el plan de la entrega C1 (los puntos 26 y 27 están en la B3):
 28. **Sesión del POS:** en un navegador vinculado a una caja, toda la sesión es del POS y vence a los 15 minutos sin uso, aunque se entre a otras pantallas del ERP. Si el admin vincula su propia laptop, esa laptop pasa a ser una caja; para volver a las 2 horas, la desvincula.
 29. **Tienda activa:** es el filtro por defecto en las pantallas que ya filtran por tienda o almacén (Stock, Valorización y Recepciones); se puede cambiar a mano en cada una. Las pantallas nuevas del POS y los reportes la usarán cuando existan.
+Séptima ronda (2026-11-22), al aprobar el plan de la entrega C2:
+30. **C2 en tres entregas** (C2a, C2b, C2c; sección 16). La pantalla **«Por aprobar»** (sección 12, punto 11) entra en la C2b: sin ella, la venta bajo costo no se aprueba desde el celular del admin.
+31. **Texto de la política en el ticket:** por ahora, un resumen de la sección 9 marcado como borrador; el definitivo, con el contador antes del piloto (pregunta 13).
 Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
 26. **Quién aprueba una anulación:** la pide quien cobra en la caja y la aprueba con su PIN otra persona con `ventas.aprobar` en esa tienda (la encargada, sin cerrar la sesión de la vendedora). Si cobró la encargada, aprueba otra encargada o el admin: nadie se aprueba a sí mismo (punto 6). En el piloto, con una sola encargada, sus anulaciones las aprueba el admin.
 27. **Venta pagada con nota de crédito:** no se anula (la nota no se puede volver a usar). Se corrige con una devolución, que entrega una nota nueva por ese monto.
