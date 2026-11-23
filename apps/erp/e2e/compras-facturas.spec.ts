@@ -1,3 +1,4 @@
+import { cerrarConexion } from "@aspire/core";
 import { expect, test } from "@playwright/test";
 import { ingresarComo, menu, prepararCompra, registrarCompraSinOrden } from "./ayudas";
 
@@ -5,11 +6,15 @@ import { ingresarComo, menu, prepararCompra, registrarCompraSinOrden } from "./a
 // ligada a sus recepciones; no mueve stock ni corrige el kardex, y las diferencias de costo solo
 // se reportan. El contador la ve con sus montos, sin líneas por SKU ni costos.
 
+test.afterAll(async () => {
+  await cerrarConexion();
+});
+
 test("compra sin orden con factura registrada: el contador la ve sin costos por SKU", async ({
   page,
 }) => {
   test.slow();
-  const { codigoSku, proveedor } = await prepararCompra(page);
+  const { codigoSku, proveedor } = await prepararCompra();
 
   // 10 unidades por S/ 800.00 con factura (S/ 67.7966 sin IGV), liberada por operaciones.
   await ingresarComo(page, "compras");

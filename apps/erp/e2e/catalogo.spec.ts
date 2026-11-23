@@ -1,5 +1,10 @@
+import { cerrarConexion } from "@aspire/core";
 import { expect, test } from "@playwright/test";
-import { crearProducto, ingresarComo, menu, sufijo } from "./ayudas";
+import { crearProducto, crearProductoPorPantalla, ingresarComo, menu, sufijo } from "./ayudas";
+
+test.afterAll(async () => {
+  await cerrarConexion();
+});
 
 test("el admin crea un producto por tallas × colores, con códigos y precio base", async ({
   page,
@@ -11,7 +16,7 @@ test("el admin crea un producto por tallas × colores, con códigos y precio bas
   for (const c of ["Azul", "Blanco"]) await page.getByLabel(c, { exact: true }).check();
   await expect(page.getByTestId("total-skus")).toHaveText("Se crearán 6 SKUs.");
 
-  const codigo = await crearProducto(page, {
+  const codigo = await crearProductoPorPantalla(page, {
     tallas: ["S", "M", "L"],
     colores: ["Azul", "Blanco"],
     precio: "59.90",
@@ -74,7 +79,7 @@ test("operaciones crea productos pero no pone precios", async ({ page }) => {
   await ingresarComo(page, "operaciones");
   await page.goto("/catalogo/productos/nuevo");
   await expect(page.getByLabel(/Precio base/)).toHaveCount(0);
-  await crearProducto(page, { tallas: ["M"], colores: ["Rojo"] });
+  await crearProductoPorPantalla(page, { tallas: ["M"], colores: ["Rojo"] });
   await expect(page.getByTestId("aviso-sin-precio")).toBeVisible();
 });
 

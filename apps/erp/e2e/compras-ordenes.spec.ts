@@ -1,8 +1,13 @@
+import { cerrarConexion } from "@aspire/core";
 import { expect, test, type Page } from "@playwright/test";
 import { crearBorrador, ingresarComo, menu, prepararCompra } from "./ayudas";
 
 // docs/modulos/compras.md, sección 5: orden de compra, liberación por monto y hoja A4.
 // Los montos asumen los límites vigentes de S/ 1,000 y S/ 5,000 (los del seed).
+
+test.afterAll(async () => {
+  await cerrarConexion();
+});
 
 async function abrirPorLiberar(page: Page, numero: string) {
   await menu(page).getByRole("link", { name: "Por liberar" }).click();
@@ -14,7 +19,7 @@ test("S/ 1,298 creada por compras: la libera operaciones y luego el gerente, y s
 }) => {
   // Flujo largo (cuatro personas): más de los 60 s por prueba (ADR 0009).
   test.slow();
-  const { codigoSku, proveedor } = await prepararCompra(page);
+  const { codigoSku, proveedor } = await prepararCompra();
 
   await ingresarComo(page, "compras");
   await menu(page).getByRole("link", { name: "Órdenes de compra" }).click();
@@ -87,7 +92,7 @@ test("S/ 1,298 creada por compras: la libera operaciones y luego el gerente, y s
 
 test("rechazada con motivo, copiada a un borrador, editada y anulada", async ({ page }) => {
   test.slow();
-  const { codigoSku, proveedor } = await prepararCompra(page);
+  const { codigoSku, proveedor } = await prepararCompra();
 
   await ingresarComo(page, "compras");
   const numero = await crearBorrador(page, { proveedor, codigoSku, cantidad: 3, total: "75.00" });

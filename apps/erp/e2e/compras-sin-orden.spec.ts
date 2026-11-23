@@ -1,8 +1,13 @@
+import { cerrarConexion } from "@aspire/core";
 import { expect, test, type Page } from "@playwright/test";
 import { ingresarComo, menu, prepararCompra, registrarCompraSinOrden } from "./ayudas";
 
 // docs/modulos/compras.md, sección 6: la compra sin orden no entra al stock hasta su última
 // liberación; si se rechaza, no entra. Los montos asumen el límite vigente de S/ 1,000 (seed).
+
+test.afterAll(async () => {
+  await cerrarConexion();
+});
 
 async function stockEnCentral(page: Page, codigoSku: string) {
   await page.goto(`/inventario/stock?texto=${codigoSku}`);
@@ -19,7 +24,7 @@ test("compra sin orden de S/ 800: no hay stock hasta que operaciones la libera",
   page,
 }) => {
   test.slow();
-  const { codigoSku, proveedor } = await prepararCompra(page);
+  const { codigoSku, proveedor } = await prepararCompra();
 
   // 10 unidades por S/ 800.00 con factura: S/ 67.796610 sin IGV por unidad.
   await ingresarComo(page, "compras");
@@ -73,7 +78,7 @@ test("compra sin orden de S/ 800: no hay stock hasta que operaciones la libera",
 
 test("compra sin orden rechazada: no entra al stock", async ({ page }) => {
   test.slow();
-  const { codigoSku, proveedor } = await prepararCompra(page);
+  const { codigoSku, proveedor } = await prepararCompra();
   await ingresarComo(page, "compras");
   const { numero } = await registrarCompraSinOrden(page, {
     proveedor,
