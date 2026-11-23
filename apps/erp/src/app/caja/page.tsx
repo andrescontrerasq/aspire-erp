@@ -49,6 +49,7 @@ export default async function PaginaCaja() {
   const abreCierra = puedeEn(actor, "caja.abrir_cerrar", localId);
   const movimientos = puedeEn(actor, "caja.movimientos", localId);
   const vende = puedeEn(actor, "ventas.vender", localId);
+  const veVentas = puedeEn(actor, "comprobantes.ver", localId);
 
   return (
     <div className="space-y-6">
@@ -91,11 +92,16 @@ export default async function PaginaCaja() {
             <dt className="text-muted-foreground">Fondo inicial</dt>
             <dd data-testid="turno-fondo">{formatoSoles(turno.fondoInicial)}</dd>
           </dl>
-          {(movimientos || (vende && !turno.deOtroDia)) && (
+          {(movimientos || veVentas || (vende && !turno.deOtroDia)) && (
             <div className="mt-6 flex flex-wrap gap-3">
               {vende && !turno.deOtroDia && (
                 <Link href="/caja/vender" className={variantesBoton()}>
                   Vender
+                </Link>
+              )}
+              {veVentas && (
+                <Link href="/caja/ventas" className={variantesBoton({ variant: "outline" })}>
+                  Ventas del turno
                 </Link>
               )}
               {movimientos && (

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { formatoSoles } from "@/componentes/formatos";
 import { formatoFechaHora, NOMBRE_MEDIO_PAGO } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
+import { svgCodigoComprobante } from "@/servidor/codigo-barras";
 import { requerirSesion } from "@/servidor/sesion";
 import { AccionesTicket } from "./imprimir";
 
@@ -31,6 +32,8 @@ const ESTILOS = `
 .ticket .marca { border: 1.5px solid #000; padding: 1mm; margin: 2mm 0; text-align: center; font-weight: 700; }
 .ticket .politica { font-size: 7pt; }
 .ticket .politica li { margin-bottom: 0.8mm; }
+.ticket .codigo { width: 52mm; margin: 2mm auto 1mm; }
+.ticket .codigo svg { display: block; width: 100%; height: auto; }
 @media screen {
   .ticket { box-shadow: 0 0 0 1px #d1d5db; padding: 4mm; width: 80mm; }
 }
@@ -67,8 +70,10 @@ function Fila({
   );
 }
 
-function VistaTicket({ t }: { t: Ticket }) {
-  const numero = `${t.comprobante.serie}-${String(t.comprobante.correlativo)}`;
+const numeroDe = (t: Ticket) => `${t.comprobante.serie}-${String(t.comprobante.correlativo)}`;
+
+function VistaTicket({ t, codigo }: { t: Ticket; codigo: string }) {
+  const numero = numeroDe(t);
   const efectivo = t.pagos.find((p) => p.medio === "efectivo");
   return (
     <article className="ticket" data-testid="ticket">
@@ -164,6 +169,14 @@ function VistaTicket({ t }: { t: Ticket }) {
         ))}
       </ul>
       <div className="separador" />
+      <div
+        className="codigo"
+        data-testid="ticket-codigo"
+        // SVG generado en el servidor por bwip-js a partir del número del comprobante.
+        dangerouslySetInnerHTML={{ __html: codigo }}
+      />
+      <p className="centro">Para cambios, presenta este ticket.</p>
+      <div className="separador" />
       <p className="centro fuerte">¡Gracias por tu compra!</p>
     </article>
   );
@@ -178,7 +191,7 @@ export default async function HojaTicket({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ imprimir?: string | string[] }>;
+  searchParams: Promise<{ imprimir?: string | string[]; desde?: string | string[] }>;
 }) {
   const { actor } = await requerirSesion();
   const { id } = await params;
@@ -196,7 +209,9 @@ export default async function HojaTicket({
     );
   }
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const alAbrir = (await searchParams).imprimir === "1";
+  const consulta = await searchParams;
+  const alAbrir = consulta.imprimir === "1";
+  const desdeTurno = consulta.desde === "turno";
   const vuelto = ticket.pagos.find((p) => p.medio === "efectivo")?.vuelto ?? null;
 
   return (
@@ -204,10 +219,10 @@ export default async function HojaTicket({
       <style nonce={nonce}>{ESTILOS}</style>
       <div className="no-imprimir mx-auto flex max-w-xl flex-col items-center gap-4 p-6">
         <p className="text-sm text-muted-foreground" data-testid="venta-registrada">
-          Venta registrada: {ticket.comprobante.serie}-{String(ticket.comprobante.correlativo)} por{" "}
-          {formatoSoles(ticket.total)}.
+          {desdeTurno ? "Ticket de la venta" : "Venta registrada"}: {ticket.comprobante.serie}-
+          {String(ticket.comprobante.correlativo)} por {formatoSoles(ticket.total)}.
         </p>
-        {vuelto && positivo(vuelto) && (
+        {!desdeTurno && vuelto && positivo(vuelto) && (
           <p
             className="font-display text-3xl font-bold text-aspire-azul"
             data-testid="vuelto-pantalla"
@@ -215,9 +230,9 @@ export default async function HojaTicket({
             Vuelto {formatoSoles(vuelto)}
           </p>
         )}
-        <AccionesTicket alAbrir={alAbrir} />
+        <AccionesTicket alAbrir={alAbrir} desdeTurno={desdeTurno} />
       </div>
-      <VistaTicket t={ticket} />
+      <VistaTicket t={ticket} codigo={svgCodigoComprobante(numeroDe(ticket))} />
     </main>
   );
 }

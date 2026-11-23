@@ -19,3 +19,12 @@ export function svgCodigoBarras(codigo: string, simbologia: Etiqueta["simbologia
     height: 10,
   });
 }
+
+/**
+ * Code 128 del número de un comprobante («B001-15») para el ticket y la nota de crédito: el lector
+ * lo escribe tal cual en el campo de búsqueda (pos.md, secciones 9 y 6). Sin texto: el número ya
+ * va impreso encima en grande.
+ */
+export function svgCodigoComprobante(numero: string): string {
+  return bwipjs.toSVG({ bcid: "code128", text: numero, height: 9 });
+}
