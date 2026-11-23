@@ -301,6 +301,14 @@ Respondidas: 1 a 12 (revisión). Sigue abierta:
 - **Pago con nota de crédito:** en el cobro, «+ Nota de crédito» y su número (`B001-15`, también `B001 15`). La caja aplica `validarPagoConNota` (entera, una vez, en su tienda, sin vencer, compra de igual o mayor total) y dice cuánto agregar si no alcanza. La nota queda en el carrito mientras se agregan productos. Escanearla llega con la nota impresa (C3). El ticket muestra «Nota de crédito B001-15».
 - **F4 no se pierde:** si se presiona mientras el lector busca el código o el carrito se está cotizando, queda pedido («Calculando…») y el cobro se abre cuando llega la cotización, si se puede cobrar (antes, desde la C2a, se ignoraba).
 
+### Agregado al implementar la C3a (2026-11-23)
+- **La C3 se parte en dos entregas** (punto 41): **C3a** ventas del turno (ticket de nuevo, anular y corregir el medio de pago) y **C3b** devolución con nota de crédito impresa.
+- **Rutas:** `/caja/ventas` (botón «Ventas del turno» en `/caja` para quien tiene `comprobantes.ver`). El ticket abierto desde ahí (`/hojas/ticket/[id]?desde=turno`) dice «Ticket de la venta» y su botón principal vuelve a la lista.
+- **Servicio nuevo en `core`:** `listarVentasDelTurno` (con `comprobantes.ver` en la tienda de la caja; solo el turno abierto, la más reciente primero): comprobante, cliente, total, quién cobró y atendió, pagos vigentes (sin los reemplazados; los corregidos, marcados) y, si no se puede anular, por qué, con la misma regla de `anularVenta`. Nunca el costo.
+- **Anular y corregir el pago** usan los servicios de la B3: quien está en la caja (con `ventas.vender`) elige quién aprueba entre las encargadas de la tienda y los admins con PIN, sin quien pide ni quien cobró, y esa persona escribe su PIN. Una venta pagada con nota de crédito, con devolución o de otro día muestra «Anular» deshabilitado con el motivo.
+- **El ticket lleva un Code 128 con su número** (`B001-15`) para escanearlo en la devolución (C3b), con `bwip-js` como las etiquetas.
+- **Corrección (venía de la C2a):** el ticket se abría con navegación del cliente y la CSP bloqueaba su `<style>` (lleva el nonce de su propia página): salía sin formato. Ahora se abre con carga completa, al cobrar y desde la lista; las e2e revisan que mida 80 mm.
+
 ### Agregado al implementar la B3 (2026-11-15)
 - **Servicios:** `ventas/servicio-devolucion.ts` (buscar la venta por su comprobante con lo que queda por devolver, y registrar la devolución), `ventas/servicio-nota-credito.ts` (consultar la nota que trae el cliente y bloquearla al cobrar), `ventas/servicio-anulacion.ts` (anular y corregir el medio de pago) y `ventas/servicio-correlativo.ts` (el correlativo de la serie, compartido por la venta y la nota). Reglas puras nuevas en `ventas/anulacion.ts`.
 - **La devolución se hace en una caja** de la tienda de la venta, con el turno abierto: la nota sale de la serie 07 de esa caja con la letra del comprobante original (B para boletas, F para facturas), y el reembolso por falla es una salida de ese turno. Candados: turno → venta (dos devoluciones de la misma venta se esperan) → existencias → serie.
@@ -361,6 +369,11 @@ Novena ronda (2026-11-22), al aprobar el plan de la entrega C2c:
 38. **Un cliente que ya existe no se edita desde la caja:** si cambió su dirección o le falta, se corrige en el módulo de clientes (por ahora, el admin). El registro rápido pide la dirección a todo cliente con RUC.
 39. **La nota de crédito la usa quien la traiga:** no tiene que ser el mismo cliente de la venta original (funciona como un vale de la tienda). Sigue valiendo solo en su tienda, entera y antes de vencer.
 40. **El alta del cliente no lleva auditoría propia:** basta `created_by` (la regla de auditoría no incluye clientes). Por ser datos personales, va en «Revisión manual».
+Décima ronda (2026-11-23), al aprobar el plan de la entrega C3:
+41. **C3 en dos entregas:** C3a (ventas del turno: ticket de nuevo, anular y corregir el pago) y C3b (devolución y nota de crédito impresa).
+42. **La devolución la aprueba la encargada con su PIN en la caja**, sin cerrar la sesión de la vendedora (como la anulación). Cambia el servicio de la B3, que hoy exige `ventas.devolver` a quien tiene la sesión: va en la C3b, con «Revisión manual».
+43. **«Saldos de notas de crédito» y «Devoluciones»** (pantallas 12 y 13): después de la C4; no bloquean el piloto.
+44. **El lector de la venta reconoce una nota de crédito:** un código con forma de comprobante (`B001-15`) se toma como nota para pagar, no como producto (C3b).
 Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
 26. **Quién aprueba una anulación:** la pide quien cobra en la caja y la aprueba con su PIN otra persona con `ventas.aprobar` en esa tienda (la encargada, sin cerrar la sesión de la vendedora). Si cobró la encargada, aprueba otra encargada o el admin: nadie se aprueba a sí mismo (punto 6). En el piloto, con una sola encargada, sus anulaciones las aprueba el admin.
 27. **Venta pagada con nota de crédito:** no se anula (la nota no se puede volver a usar). Se corrige con una devolución, que entrega una nota nueva por ese monto.
