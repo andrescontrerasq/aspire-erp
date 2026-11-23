@@ -1,7 +1,7 @@
 // Pantalla de venta y cobro con ticket (docs/modulos/pos.md, secciones 5, 6 y 12; entrega C2a).
 import { cerrarConexion } from "@aspire/core";
 import { expect, test, type Page } from "@playwright/test";
-import { cajaConTurno, ingresarComo, productoParaVender } from "./ayudas";
+import { cajaConTurno, esperarTicketDe80mm, ingresarComo, productoParaVender } from "./ayudas";
 
 test.afterAll(async () => {
   await cerrarConexion();
@@ -85,6 +85,7 @@ test("la vendedora vende con el lector: escala por volumen, cobro mixto y ticket
   const ticket = page.getByTestId("ticket");
   await expect(ticket).toContainText("BOLETA DE VENTA ELECTRÓNICA");
   await expect(ticket).toContainText("SIN VALOR TRIBUTARIO");
+  await esperarTicketDe80mm(page);
   await expect(ticket.getByTestId("ticket-linea")).toHaveCount(2);
   await expect(ticket.getByTestId("ticket-total")).toContainText("S/ 449.20");
   await expect(ticket).toContainText("Yape (op. 778899)");

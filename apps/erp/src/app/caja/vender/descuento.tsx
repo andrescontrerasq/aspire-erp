@@ -15,7 +15,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Selector } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
 import { NOMBRE_MOTIVO_DESCUENTO } from "@/componentes/nombres";
-import { accionCotizar, type Respuesta } from "./acciones";
+import type { Respuesta } from "../respuesta";
+import { accionCotizar } from "./acciones";
 import { Dialogo } from "./dialogo";
 
 /** El descuento de una línea tal como lo pidió la caja (sección 5). */
