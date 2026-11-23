@@ -1,27 +1,34 @@
 "use server";
 
-// Acciones de la pantalla de venta (docs/modulos/pos.md, secciones 5 a 7; entregas C2a y C2b).
+// Acciones de la pantalla de venta (docs/modulos/pos.md, secciones 5 a 7; entregas C2a a C2c).
 // Devuelven datos a la pantalla en lugar de redirigir: si la sesión del POS venció a la mitad de
 // una venta, la pantalla guarda el carrito y manda a ingresar de nuevo (sección 3).
 // Toda la autorización y la validación la hace `core`, con la caja del token del equipo.
 import {
   aprobarConPin,
+  buscarClientesPorDocumento,
   buscarParaVender,
   cancelarSolicitudes,
+  consultarNotaCredito,
   consultarSolicitudes,
   cotizarVenta,
   esErrorDeNegocio,
+  leerClienteEnCaja,
   listarAprobadores,
+  registrarClienteRapido,
   registrarVenta,
   solicitarAprobacion,
   type ActorConDatos,
   type AprobacionesPedidas,
   type Aprobador,
+  type ClienteEnCaja,
   type Cotizacion,
+  type DatosClienteRapido,
   type DatosCotizacion,
   type DatosVenta,
   type EstadoAprobacion,
   type LineaAAprobar,
+  type NotaCreditoConsultada,
   type ResultadoBusquedaVenta,
   type VentaRegistrada,
 } from "@aspire/core";
@@ -108,6 +115,36 @@ export async function accionConsultarSolicitudes(
   ids: string[],
 ): Promise<Respuesta<EstadoAprobacion[]>> {
   return responder(async (actor) => consultarSolicitudes(actor, await tokenEquipo(), ids));
+}
+
+/** Clientes con ese número de documento exacto (C2c): solo lo que va en el comprobante. */
+export async function accionBuscarClientes(numero: string): Promise<Respuesta<ClienteEnCaja[]>> {
+  return responder(async (actor) =>
+    buscarClientesPorDocumento(
+      actor,
+      await tokenEquipo(),
+      typeof numero === "string" ? numero : "",
+    ),
+  );
+}
+
+/** El cliente del carrito guardado en la pestaña (que solo guarda su id). */
+export async function accionLeerCliente(id: string): Promise<Respuesta<ClienteEnCaja>> {
+  return responder(async (actor) => leerClienteEnCaja(actor, await tokenEquipo(), id));
+}
+
+export async function accionRegistrarCliente(
+  datos: DatosClienteRapido,
+): Promise<Respuesta<ClienteEnCaja>> {
+  return responder(async (actor) => registrarClienteRapido(actor, await tokenEquipo(), datos));
+}
+
+/** La nota de crédito que trae el cliente, por su serie y número (C2c). */
+export async function accionConsultarNota(datos: {
+  serie: string;
+  correlativo: number;
+}): Promise<Respuesta<NotaCreditoConsultada>> {
+  return responder(async (actor) => consultarNotaCredito(actor, await tokenEquipo(), datos));
 }
 
 export async function accionCancelarSolicitudes(ids: string[]): Promise<Respuesta<null>> {

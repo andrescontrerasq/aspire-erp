@@ -1,7 +1,7 @@
 // Tipo de comprobante y cliente (docs/modulos/pos.md, sección 5). Función pura.
 import { comparar, monto } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
-import { esRucValido } from "../maestros";
+import { esRucValido } from "../maestros/validaciones";
 
 /** Catálogo SUNAT 01: `01` factura, `03` boleta. */
 export type TipoComprobanteVenta = "01" | "03";

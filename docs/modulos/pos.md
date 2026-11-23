@@ -293,6 +293,14 @@ Respondidas: 1 a 12 (revisión). Sigue abierta:
 - **«Por aprobar»:** una tarjeta por solicitud con precio, descuento y su %, total pedido, valor sin IGV, costo y margen por línea; se refresca cada 10 s. Al responder, la tarjeta muestra el resultado hasta el siguiente refresco.
 - **Usuarios e2e con PIN:** `e2e.aprobadora` y `e2e.pinbloqueo` (encargadas de TDA1); el PIN se genera en cada corrida y definirlo los desbloquea.
 
+### Agregado al implementar la C2c (2026-11-22)
+- **Módulo `clientes` en `core`** (por ahora, lo que usa la caja): `buscarClientesPorDocumento` (número exacto, activos, sin VARIOS; con `ventas.vender`), `leerClienteEnCaja` y `registrarClienteRapido` (`clientes.gestionar` en la tienda de la caja; `CLIENTE_YA_EXISTE`). La caja recibe solo documento, nombre y dirección, nunca el teléfono ni el correo. El esquema del registro (`esquemaClienteRapido`) es puro: el navegador lo usa para avisar y el servidor lo vuelve a validar. Carné y pasaporte: de 4 a 12 letras o números.
+- **En la caja:** F2 abre «Cliente»: se escribe el número y Enter. Si existe, Enter lo usa; si no, registro rápido en el mismo diálogo con el tipo adivinado (8 dígitos DNI, 11 RUC) y la dirección fiscal solo con RUC. Teléfono, correo y promociones van plegados (solo si el cliente quiere). «Quitar cliente» vuelve a VARIOS.
+- **Boleta o factura** al lado del cliente; la factura solo con RUC. La caja revisa el cliente con `validarClienteComprobante` (la misma regla de la venta): desde S/ 700 a VARIOS aparece el aviso y F4 abre el cliente diciendo por qué.
+- **Cambiar el cliente** recotiza (su lista de precios), y las aprobaciones y la solicitud en espera se descartan (se piden de nuevo). El carrito de la pestaña guarda solo el id del cliente y el tipo de comprobante; al volver, los datos se leen del servidor.
+- **Pago con nota de crédito:** en el cobro, «+ Nota de crédito» y su número (`B001-15`, también `B001 15`). La caja aplica `validarPagoConNota` (entera, una vez, en su tienda, sin vencer, compra de igual o mayor total) y dice cuánto agregar si no alcanza. La nota queda en el carrito mientras se agregan productos. Escanearla llega con la nota impresa (C3). El ticket muestra «Nota de crédito B001-15».
+- **F4 no se pierde:** si se presiona mientras el lector busca el código o el carrito se está cotizando, queda pedido («Calculando…») y el cobro se abre cuando llega la cotización, si se puede cobrar (antes, desde la C2a, se ignoraba).
+
 ### Agregado al implementar la B3 (2026-11-15)
 - **Servicios:** `ventas/servicio-devolucion.ts` (buscar la venta por su comprobante con lo que queda por devolver, y registrar la devolución), `ventas/servicio-nota-credito.ts` (consultar la nota que trae el cliente y bloquearla al cobrar), `ventas/servicio-anulacion.ts` (anular y corregir el medio de pago) y `ventas/servicio-correlativo.ts` (el correlativo de la serie, compartido por la venta y la nota). Reglas puras nuevas en `ventas/anulacion.ts`.
 - **La devolución se hace en una caja** de la tienda de la venta, con el turno abierto: la nota sale de la serie 07 de esa caja con la letra del comprobante original (B para boletas, F para facturas), y el reembolso por falla es una salida de ese turno. Candados: turno → venta (dos devoluciones de la misma venta se esperan) → existencias → serie.
@@ -348,6 +356,11 @@ Octava ronda (2026-11-22), al aprobar el plan de la entrega C2b:
 34. **Quién aprueba con PIN se elige de una lista** (encargadas de la tienda y admins, activos y con PIN, sin quien vende) y luego escribe su PIN.
 35. **Atajos:** **F3** descuento de la línea marcada y **F6** descuento sobre el total, además de F2, F4 y Esc.
 36. **«Por aprobar»** va en el menú del ERP debajo de «Caja», sin contador de pendientes por ahora.
+Novena ronda (2026-11-22), al aprobar el plan de la entrega C2c:
+37. **Cliente con RUC:** al elegirlo, el comprobante pasa solo a **factura** y se puede volver a boleta. Con DNI, carné o pasaporte, siempre boleta.
+38. **Un cliente que ya existe no se edita desde la caja:** si cambió su dirección o le falta, se corrige en el módulo de clientes (por ahora, el admin). El registro rápido pide la dirección a todo cliente con RUC.
+39. **La nota de crédito la usa quien la traiga:** no tiene que ser el mismo cliente de la venta original (funciona como un vale de la tienda). Sigue valiendo solo en su tienda, entera y antes de vencer.
+40. **El alta del cliente no lleva auditoría propia:** basta `created_by` (la regla de auditoría no incluye clientes). Por ser datos personales, va en «Revisión manual».
 Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
 26. **Quién aprueba una anulación:** la pide quien cobra en la caja y la aprueba con su PIN otra persona con `ventas.aprobar` en esa tienda (la encargada, sin cerrar la sesión de la vendedora). Si cobró la encargada, aprueba otra encargada o el admin: nadie se aprueba a sí mismo (punto 6). En el piloto, con una sola encargada, sus anulaciones las aprueba el admin.
 27. **Venta pagada con nota de crédito:** no se anula (la nota no se puede volver a usar). Se corrige con una devolución, que entrega una nota nueva por ese monto.

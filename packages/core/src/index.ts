@@ -4,6 +4,7 @@ export * from "./acceso";
 export * from "./auditoria";
 export * from "./caja";
 export * from "./catalogo";
+export * from "./clientes";
 export * from "./compras";
 export * from "./dinero";
 export * from "./errores";

@@ -1,6 +1,7 @@
 import {
   abrirTurno,
   buscarUsuarioParaIngreso,
+  buscarVentaParaDevolver,
   cargarStockDePrueba,
   crearCaja,
   crearProducto as crearProductoEnCore,
@@ -12,6 +13,8 @@ import {
   obtenerListaBase,
   obtenerLocal,
   obtenerProducto,
+  registrarDevolucion,
+  registrarVenta,
   vincularEquipo,
   listarCategorias,
   listarColores,
@@ -297,6 +300,11 @@ const COOKIE_EQUIPO = "aspire-equipo-caja";
  * S/ 100.00. Cada prueba la suya: un turno abierto queda abierto. Devuelve el nombre de la caja.
  */
 export async function cajaConTurno(page: Page): Promise<string> {
+  return (await cajaConTurnoYToken(page)).nombre;
+}
+
+/** Como `cajaConTurno`, y además el token del equipo para preparar datos con `core`. */
+export async function cajaConTurnoYToken(page: Page): Promise<{ nombre: string; token: string }> {
   const admin = await actorDe("admin");
   const encargada = await actorDe("encargada");
   const tienda = (await listarLocales(admin)).find((l) => l.codigo === "TDA1");
@@ -337,13 +345,58 @@ export async function cajaConTurno(page: Page): Promise<string> {
       { name: COOKIE_EQUIPO, value: token, url: base, httpOnly: true, sameSite: "Lax" },
     ]);
   await abrirTurno(encargada, token, { fondoContado: "100.00" }, null);
-  return nombre;
+  return { nombre, token };
 }
 
 /** Un SKU listo para vender: su código y el código de barras interno que lee el lector. */
 export interface SkuParaVenderE2E {
+  skuId: string;
   codigoSku: string;
   codigoBarras: string;
+}
+
+/**
+ * Una nota de crédito con saldo en TDA1, hecha con `core` en la caja del `token`: la vendedora
+ * vende una unidad a `precio` y la encargada la devuelve por cambio. Devuelve su número y total.
+ */
+export async function notaDeCreditoDePrueba(
+  token: string,
+  precio: string,
+): Promise<{ numero: string; total: string }> {
+  const { skus } = await productoParaVender({ tallas: ["M"], precio, stock: 1 });
+  const m = skus.M;
+  if (!m) throw new Error("Falta el SKU M.");
+  const vendida = await registrarVenta(
+    await actorDe("vendedora"),
+    token,
+    {
+      clienteId: null,
+      tipoComprobante: "03",
+      vendedoraId: null,
+      lineas: [{ skuId: m.skuId, cantidad: 1 }],
+      pagos: [{ medio: "efectivo", monto: precio }],
+    },
+    null,
+  );
+  const encargada = await actorDe("encargada");
+  const venta = await buscarVentaParaDevolver(encargada, {
+    serie: vendida.serie,
+    correlativo: vendida.correlativo,
+  });
+  const linea = venta.lineas[0];
+  if (!linea) throw new Error("La venta no tiene líneas.");
+  const nota = await registrarDevolucion(
+    encargada,
+    token,
+    {
+      ventaId: venta.ventaId,
+      lineas: [{ ventaLineaId: linea.ventaLineaId, cantidad: 1 }],
+      motivo: "cambio",
+      condicionesConfirmadas: true,
+    },
+    null,
+  );
+  return { numero: `${nota.serie}-${String(nota.correlativo)}`, total: nota.total };
 }
 
 /**
@@ -368,7 +421,7 @@ export async function productoParaVender(datos: {
     const codigoBarras = s.codigos.find((c) => c.principal)?.codigo ?? s.codigos[0]?.codigo;
     if (!s.talla || !codigoBarras)
       throw new Error(`El SKU ${s.codigoSku} no tiene talla o código.`);
-    skus[s.talla] = { codigoSku: s.codigoSku, codigoBarras };
+    skus[s.talla] = { skuId: s.id, codigoSku: s.codigoSku, codigoBarras };
     await cargarStockDePrueba({
       codigoSku: s.codigoSku,
       codigoLocal: "TDA1",

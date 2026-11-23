@@ -12,8 +12,8 @@ import { PantallaVenta } from "./pantalla";
 export const metadata: Metadata = { title: "Vender" };
 
 // Pantalla de venta (docs/modulos/pos.md, secciones 5, 6 y 12): carrito a pantalla completa con
-// el foco en el lector, pensada para la laptop de caja. Entrega C2a: sin descuentos ni cliente
-// (boleta a VARIOS); eso llega en la C2b y la C2c.
+// el foco en el lector, pensada para la laptop de caja. C2a vender y cobrar, C2b descuentos y
+// aprobaciones, C2c cliente, factura y pago con nota de crédito.
 export default async function PaginaVender() {
   const { actor } = await requerirSesion();
   const caja = await estadoDeEstaCaja(actor);

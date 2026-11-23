@@ -49,6 +49,8 @@ export interface PagoTicket {
   /** Solo en efectivo. */
   recibido: string | null;
   vuelto: string | null;
+  /** Solo en `nota_credito`: la nota usada («B001-15»). */
+  notaCredito: string | null;
 }
 
 export interface Ticket {
@@ -93,6 +95,7 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
   const db = obtenerDb();
   const cobra = alias(usuario, "cobra");
   const atiende = alias(usuario, "atiende");
+  const notaUsada = alias(comprobante, "nota_usada");
   const [v] = await db
     .select({
       id: venta.id,
@@ -161,8 +164,11 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
         numeroOperacion: ventaPago.numeroOperacion,
         recibido: ventaPago.montoRecibido,
         vuelto: ventaPago.vuelto,
+        notaSerie: notaUsada.serie,
+        notaCorrelativo: notaUsada.correlativo,
       })
       .from(ventaPago)
+      .leftJoin(notaUsada, eq(notaUsada.id, ventaPago.comprobanteId))
       // Un pago corregido (B3) se reemplaza por el nuevo: el ticket muestra el vigente.
       .where(and(eq(ventaPago.ventaId, id), isNull(ventaPago.reemplazadoEn)))
       .orderBy(asc(ventaPago.createdAt)),
@@ -215,7 +221,10 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
     igv: v.igv,
     descuento: v.descuento,
     total: v.total,
-    pagos,
+    pagos: pagos.map(({ notaSerie, notaCorrelativo, ...p }) => ({
+      ...p,
+      notaCredito: notaSerie && notaCorrelativo ? `${notaSerie}-${String(notaCorrelativo)}` : null,
+    })),
     politica: POLITICA_TICKET,
   };
 }

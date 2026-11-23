@@ -8,6 +8,8 @@ import type {
   MotivoAjuste,
   MotivoDescuento,
   Rol,
+  TipoComprobanteVenta,
+  TipoDocumentoIdentidad,
   TipoMovimiento,
   TipoToma,
 } from "@aspire/core";
@@ -148,4 +150,18 @@ export const NOMBRE_MEDIO_PAGO: Record<MedioPago, string> = {
   tarjeta: "Tarjeta",
   transferencia: "Transferencia",
   nota_credito: "Nota de crédito",
+};
+
+/** Catálogo SUNAT 06, como se dice en la caja. */
+export const NOMBRE_TIPO_DOCUMENTO_IDENTIDAD: Record<TipoDocumentoIdentidad, string> = {
+  "0": "Sin documento",
+  "1": "DNI",
+  "4": "Carné de extranjería",
+  "6": "RUC",
+  "7": "Pasaporte",
+};
+
+export const NOMBRE_TIPO_COMPROBANTE: Record<TipoComprobanteVenta, string> = {
+  "01": "Factura",
+  "03": "Boleta",
 };
