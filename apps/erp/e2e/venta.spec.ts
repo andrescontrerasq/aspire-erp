@@ -128,6 +128,25 @@ test("lo que no tiene stock no se cobra y el carrito sobrevive a una recarga", a
   await expect(page.getByTestId("carrito-vacio")).toBeVisible();
 });
 
+test("F4 apenas se escanea no se pierde: el cobro se abre cuando llega la cotización", async ({
+  page,
+}) => {
+  const { skus } = await productoParaVender({ tallas: ["S"], precio: "45.90", stock: 3 });
+  const s = skus.S;
+  if (!s) throw new Error("Falta el SKU S.");
+  await cajaConTurno(page);
+  await ingresarComo(page, "vendedora");
+  await page.goto("/caja/vender");
+
+  // Como el lector: el código, Enter y F4 seguidos, sin esperar el total.
+  const lector = page.getByTestId("lector");
+  await expect(lector).toBeFocused();
+  await lector.fill(s.codigoBarras);
+  await lector.press("Enter");
+  await page.keyboard.press("F4");
+  await expect(page.getByTestId("cobro-total")).toHaveText("S/ 45.90");
+});
+
 test("desde un navegador sin vincular no se vende", async ({ page }) => {
   await ingresarComo(page, "vendedora");
   await page.goto("/caja/vender");

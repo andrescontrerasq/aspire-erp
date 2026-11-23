@@ -639,12 +639,29 @@ function Carrito({
   // Atajos de la caja (sección 12 y punto 35): F2 cliente, F3 descuento de la línea, F4 cobra,
   // F6 descuento sobre el total; Esc quita la línea elegida.
   // Si solo falta el cliente (boleta desde S/ 700, factura), F4 abre el cliente y dice por qué.
+  // Un F4 apenas se escanea llega antes que la cotización: queda pedido y el cobro se abre
+  // cuando llega (si entonces se puede cobrar), en lugar de perderse.
+  // También mientras el lector todavía busca el código que se acaba de escanear.
+  const esperandoDatos =
+    buscando || (lineas.length > 0 && (cotizando || (clienteId !== null && datosCliente === null)));
+  const [cobroPedido, setCobroPedido] = useState(false);
   const abrirCobro = useCallback(() => {
-    if (puedeCobrar) setDialogo({ tipo: "cobro" });
+    if (esperandoDatos) setCobroPedido(true);
+    else if (puedeCobrar) setDialogo({ tipo: "cobro" });
     else if (carritoListo && problemaComprobante) {
       setDialogo({ tipo: "cliente", motivo: problemaComprobante });
     }
-  }, [puedeCobrar, carritoListo, problemaComprobante]);
+  }, [esperandoDatos, puedeCobrar, carritoListo, problemaComprobante]);
+  // Llegó la cotización con un F4 pedido: se resuelve en este mismo render (el patrón de React
+  // para ajustar el estado cuando cambian los datos, sin un efecto). Si mientras tanto se abrió
+  // otro diálogo, el pedido se descarta.
+  if (cobroPedido && !esperandoDatos) {
+    setCobroPedido(false);
+    if (!dialogo && puedeCobrar) setDialogo({ tipo: "cobro" });
+    else if (!dialogo && carritoListo && problemaComprobante) {
+      setDialogo({ tipo: "cliente", motivo: problemaComprobante });
+    }
+  }
   useEffect(() => {
     if (dialogo) return;
     function alPresionar(e: globalThis.KeyboardEvent) {
@@ -1188,10 +1205,14 @@ function Carrito({
           <Button
             type="button"
             className="h-14 w-full text-lg"
-            disabled={!puedeCobrar && !(carritoListo && problemaComprobante)}
+            disabled={
+              !puedeCobrar &&
+              !(carritoListo && problemaComprobante) &&
+              !(esperandoDatos && lineas.length > 0)
+            }
             onClick={abrirCobro}
           >
-            Cobrar (F4)
+            {cobroPedido ? "Calculando…" : "Cobrar (F4)"}
           </Button>
           <Button
             type="button"
