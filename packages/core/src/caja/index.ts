@@ -41,3 +41,11 @@ export {
   type ReporteCierre,
   type ResultadoCierre,
 } from "./servicio-cierre";
+export {
+  esquemaFiltrosTurnos,
+  LIMITE_TURNOS,
+  listarTurnos,
+  type DiferenciaArqueo,
+  type FiltrosTurnos,
+  type TurnoResumen,
+} from "./servicio-reporte-turnos";
