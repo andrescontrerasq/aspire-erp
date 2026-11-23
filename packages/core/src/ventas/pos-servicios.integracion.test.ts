@@ -35,6 +35,7 @@ import {
   aprobarConPin,
   cancelarSolicitudes,
   consultarSolicitudes,
+  listarAprobadores,
   listarPorAprobar,
   responderAprobacion,
   solicitarAprobacion,
@@ -424,7 +425,7 @@ describe("descuentos y aprobación con PIN", () => {
         aprobarConPin(
           encargada1,
           token,
-          { aprobadorId: vendedora.id, pin: PIN, linea: lineaAAprobar },
+          { aprobadorId: vendedora.id, pin: PIN, lineas: [lineaAAprobar] },
           null,
         ),
       ),
@@ -432,7 +433,7 @@ describe("descuentos y aprobación con PIN", () => {
     const { aprobacionIds } = await aprobarConPin(
       vendedora,
       token,
-      { aprobadorId: encargada2.id, pin: PIN, linea: lineaAAprobar },
+      { aprobadorId: encargada2.id, pin: PIN, lineas: [lineaAAprobar] },
       null,
     );
     expect(aprobacionIds).toHaveLength(1);
@@ -460,7 +461,7 @@ describe("descuentos y aprobación con PIN", () => {
       {
         aprobadorId: encargada2.id,
         pin: PIN,
-        linea: { skuId, cantidad: 1, total: "90.00", clienteId: null, motivo: "ajuste_precio" },
+        lineas: [{ skuId, cantidad: 1, total: "90.00", clienteId: null, motivo: "ajuste_precio" }],
       },
       null,
     );
@@ -493,7 +494,9 @@ describe("descuentos y aprobación con PIN", () => {
           {
             aprobadorId: encargada1.id,
             pin: PIN,
-            linea: { skuId, cantidad: 1, total: "90.00", clienteId: null, motivo: "ajuste_precio" },
+            lineas: [
+              { skuId, cantidad: 1, total: "90.00", clienteId: null, motivo: "ajuste_precio" },
+            ],
           },
           null,
         ),
@@ -512,7 +515,9 @@ describe("descuentos y aprobación con PIN", () => {
           {
             aprobadorId: encargada1.id,
             pin,
-            linea: { skuId, cantidad: 1, total: "90.00", clienteId: null, motivo: "ajuste_precio" },
+            lineas: [
+              { skuId, cantidad: 1, total: "90.00", clienteId: null, motivo: "ajuste_precio" },
+            ],
           },
           null,
         ),
@@ -551,19 +556,19 @@ describe("venta bajo costo y aprobación remota", () => {
     const { aprobacionIds } = await solicitarAprobacion(
       vendedora,
       token,
-      { skuId, cantidad: 1, total: "10.00", clienteId: null },
+      [{ skuId, cantidad: 1, total: "10.00", clienteId: null }],
       null,
     );
     const [id] = aprobacionIds;
     if (!id) throw new Error("Sin solicitud.");
     expect((await consultarSolicitudes(vendedora, token, [id]))[0]?.estado).toBe("pendiente");
 
-    expect(await codigoDe(responderAprobacion(encargada1, id, { aprobar: true }, null))).toBe(
+    expect(await codigoDe(responderAprobacion(encargada1, [id], { aprobar: true }, null))).toBe(
       "NO_AUTORIZADO",
     );
     expect(await codigoDe(listarPorAprobar(encargada1))).toBe("NO_AUTORIZADO");
     const lista = await listarPorAprobar(admin);
-    const vista = lista.find((s) => s.id === id);
+    const vista = lista.find((s) => s.ids.includes(id))?.lineas[0];
     expect(vista).toMatchObject({
       costoUnitario: "9.000000",
       totalLinea: "10.00",
@@ -571,10 +576,10 @@ describe("venta bajo costo y aprobación remota", () => {
     });
     expect(vista?.margen).toBe("-0.53");
 
-    await responderAprobacion(admin, id, { aprobar: true }, null);
+    await responderAprobacion(admin, [id], { aprobar: true }, null);
     expect((await consultarSolicitudes(vendedora, token, [id]))[0]?.estado).toBe("aprobada");
     expect(
-      await codigoDe(responderAprobacion(admin, id, { aprobar: false, motivo: "No" }, null)),
+      await codigoDe(responderAprobacion(admin, [id], { aprobar: false, motivo: "No" }, null)),
     ).toBe("SOLICITUD_RESPONDIDA");
 
     const r = await registrarVenta(
@@ -595,7 +600,7 @@ describe("venta bajo costo y aprobación remota", () => {
         await solicitarAprobacion(
           vendedora,
           token,
-          { skuId, cantidad: 1, total: "10.00", clienteId: null },
+          [{ skuId, cantidad: 1, total: "10.00", clienteId: null }],
           null,
         )
       ).aprobacionIds[0] ?? "";
@@ -604,7 +609,7 @@ describe("venta bajo costo y aprobación remota", () => {
       .update(aprobacion)
       .set({ venceEn: new Date(Date.now() - 1000) })
       .where(eq(aprobacion.id, vieja));
-    expect(await codigoDe(responderAprobacion(admin, vieja, { aprobar: true }, null))).toBe(
+    expect(await codigoDe(responderAprobacion(admin, [vieja], { aprobar: true }, null))).toBe(
       "SOLICITUD_VENCIDA",
     );
     expect((await consultarSolicitudes(vendedora, token, [vieja]))[0]?.estado).toBe("vencida");
@@ -612,7 +617,7 @@ describe("venta bajo costo y aprobación remota", () => {
     const cancelada = await pedir();
     await cancelarSolicitudes(vendedora, token, [cancelada]);
     expect((await consultarSolicitudes(vendedora, token, [cancelada]))[0]?.estado).toBe("vencida");
-    expect(await codigoDe(responderAprobacion(admin, cancelada, { aprobar: true }, null))).toBe(
+    expect(await codigoDe(responderAprobacion(admin, [cancelada], { aprobar: true }, null))).toBe(
       "SOLICITUD_VENCIDA",
     );
   });
@@ -623,16 +628,16 @@ describe("venta bajo costo y aprobación remota", () => {
     const { aprobacionIds } = await solicitarAprobacion(
       vendedora,
       token,
-      { skuId, cantidad: 1, total: "10.00", clienteId: null },
+      [{ skuId, cantidad: 1, total: "10.00", clienteId: null }],
       null,
     );
     const id = aprobacionIds[0] ?? "";
     expect(
-      await codigoDe(responderAprobacion(admin, id, { aprobar: false }, null)),
+      await codigoDe(responderAprobacion(admin, [id], { aprobar: false }, null)),
     ).not.toBeUndefined();
     await responderAprobacion(
       admin,
-      id,
+      [id],
       { aprobar: false, motivo: "Precio de liquidación vencido" },
       null,
     );
@@ -640,5 +645,204 @@ describe("venta bajo costo y aprobación remota", () => {
       estado: "rechazada",
       motivo: "Precio de liquidación vencido",
     });
+  });
+});
+
+describe("aprobaciones de varias líneas (C2b)", () => {
+  it("con PIN aprueba de una vez las líneas del descuento sobre el total; un PIN errado es un solo intento", async () => {
+    const { token } = await cajaLista();
+    const a = await skuConStock({ precio: "100.00", stock: 5, costo: "5" });
+    const b = await skuConStock({ precio: "100.00", stock: 5, costo: "5" });
+    const c = await skuConStock({ precio: "50.00", stock: 5, costo: "5" });
+    // S/ 180 por A y B: 10 % cada una (sobre el tope de 5 %). C va sin descuento.
+    const lineaA = {
+      skuId: a,
+      cantidad: 1,
+      total: "90.00",
+      clienteId: null,
+      motivo: "cliente_frecuente" as const,
+    };
+    const lineaB = { ...lineaA, skuId: b };
+    const lineaC = { skuId: c, cantidad: 1, total: "50.00", clienteId: null };
+    const lineas = [lineaA, lineaB, lineaC];
+    await db().update(usuario).set({ pinIntentosFallidos: 0 }).where(eq(usuario.id, encargada2.id));
+    expect(
+      await codigoDe(
+        aprobarConPin(
+          vendedora,
+          token,
+          { aprobadorId: encargada2.id, pin: "000000", lineas },
+          null,
+        ),
+      ),
+    ).toBe("PIN_INCORRECTO");
+    const [fallos] = await db()
+      .select({ n: usuario.pinIntentosFallidos })
+      .from(usuario)
+      .where(eq(usuario.id, encargada2.id));
+    expect(fallos?.n).toBe(1);
+
+    const r = await aprobarConPin(
+      vendedora,
+      token,
+      { aprobadorId: encargada2.id, pin: PIN, lineas },
+      null,
+    );
+    expect(r.aprobacionIds).toHaveLength(2);
+    expect(r.lineas.map((l) => l.skuId).sort()).toEqual([a, b].sort());
+    const idsDe = (skuId: string) => r.lineas.find((l) => l.skuId === skuId)?.aprobacionIds ?? [];
+
+    const venta = await registrarVenta(
+      vendedora,
+      token,
+      {
+        ...ventaSimple(a, 1, "180.00"),
+        lineas: [
+          { skuId: a, cantidad: 1, aprobacionIds: idsDe(a) },
+          { skuId: b, cantidad: 1, aprobacionIds: idsDe(b) },
+        ],
+        descuentoTotal: { total: "180.00", motivo: "cliente_frecuente" },
+      },
+      null,
+    );
+    expect(venta.total).toBe("180.00");
+    const vendidas = await db()
+      .select()
+      .from(ventaLinea)
+      .where(eq(ventaLinea.ventaId, venta.ventaId));
+    expect(vendidas.map((l) => l.descuentoAutorizadoPor)).toEqual([encargada2.id, encargada2.id]);
+
+    // Si ninguna línea lo necesita, no se pide.
+    expect(
+      await codigoDe(
+        aprobarConPin(
+          vendedora,
+          token,
+          { aprobadorId: encargada2.id, pin: PIN, lineas: [lineaC] },
+          null,
+        ),
+      ),
+    ).toBe("APROBACION_INNECESARIA");
+    // Un mismo SKU dos veces no es un carrito.
+    expect(
+      await codigoDe(
+        aprobarConPin(
+          vendedora,
+          token,
+          { aprobadorId: encargada2.id, pin: PIN, lineas: [lineaA, lineaA] },
+          null,
+        ),
+      ),
+    ).toBe("LINEA_REPETIDA");
+  });
+
+  it("una solicitud remota de varias líneas es una tarjeta en «Por aprobar» y se responde junta", async () => {
+    const { token } = await cajaLista();
+    const bajoCosto = await skuConStock({ precio: "10.00", stock: 5, costo: "9.000000" });
+    const conDescuento = await skuConStock({ precio: "100.00", stock: 5, costo: "5" });
+    const lineaBajoCosto = { skuId: bajoCosto, cantidad: 2, total: "20.00", clienteId: null };
+    // 10 %: lo podría aprobar una encargada, pero va al admin junto con el bajo costo.
+    const lineaDescuento = {
+      skuId: conDescuento,
+      cantidad: 1,
+      total: "90.00",
+      clienteId: null,
+      motivo: "liquidacion" as const,
+    };
+    // Solo con lo de la encargada, no se pide al admin.
+    expect(await codigoDe(solicitarAprobacion(vendedora, token, [lineaDescuento], null))).toBe(
+      "APROBACION_CON_PIN",
+    );
+
+    const pedida = await solicitarAprobacion(
+      vendedora,
+      token,
+      [lineaBajoCosto, lineaDescuento],
+      null,
+    );
+    expect(pedida.aprobacionIds).toHaveLength(2);
+    const solicitud = (await listarPorAprobar(admin)).find((s) =>
+      s.ids.includes(pedida.aprobacionIds[0] ?? ""),
+    );
+    expect([...(solicitud?.ids ?? [])].sort()).toEqual([...pedida.aprobacionIds].sort());
+    expect(solicitud?.total).toBe("110.00");
+    expect(solicitud?.lineas).toHaveLength(2);
+    expect(solicitud?.lineas.find((l) => l.skuId === conDescuento)).toMatchObject({
+      tipos: ["descuento_sobre_tope"],
+      descuento: "10.00",
+      motivo: "liquidacion",
+    });
+    expect(solicitud?.lineas.find((l) => l.skuId === bajoCosto)?.tipos).toEqual([
+      "venta_bajo_costo",
+    ]);
+
+    await responderAprobacion(admin, pedida.aprobacionIds, { aprobar: true }, null);
+    const estados = await consultarSolicitudes(vendedora, token, pedida.aprobacionIds);
+    expect(estados.map((e) => e.estado)).toEqual(["aprobada", "aprobada"]);
+
+    const idsDe = (skuId: string) =>
+      pedida.lineas.find((l) => l.skuId === skuId)?.aprobacionIds ?? [];
+    const venta = await registrarVenta(
+      vendedora,
+      token,
+      {
+        ...ventaSimple(bajoCosto, 2, "110.00"),
+        lineas: [
+          { skuId: bajoCosto, cantidad: 2, aprobacionIds: idsDe(bajoCosto) },
+          {
+            skuId: conDescuento,
+            cantidad: 1,
+            descuento: { tipo: "monto", valor: "10.00" },
+            motivo: "liquidacion",
+            aprobacionIds: idsDe(conDescuento),
+          },
+        ],
+      },
+      null,
+    );
+    expect(venta.total).toBe("110.00");
+  });
+
+  it("si una fila de la solicitud ya venció, no se responde ninguna", async () => {
+    const { token } = await cajaLista();
+    const x = await skuConStock({ precio: "10.00", stock: 5, costo: "9" });
+    const y = await skuConStock({ precio: "10.00", stock: 5, costo: "9" });
+    const pedida = await solicitarAprobacion(
+      vendedora,
+      token,
+      [
+        { skuId: x, cantidad: 1, total: "10.00", clienteId: null },
+        { skuId: y, cantidad: 1, total: "10.00", clienteId: null },
+      ],
+      null,
+    );
+    const [vieja, otra] = pedida.aprobacionIds;
+    await db()
+      .update(aprobacion)
+      .set({ venceEn: new Date(Date.now() - 1000) })
+      .where(eq(aprobacion.id, vieja ?? ""));
+    expect(
+      await codigoDe(responderAprobacion(admin, pedida.aprobacionIds, { aprobar: true }, null)),
+    ).toBe("SOLICITUD_VENCIDA");
+    const [fila] = await db()
+      .select({ estado: aprobacion.estado })
+      .from(aprobacion)
+      .where(eq(aprobacion.id, otra ?? ""));
+    expect(fila?.estado).toBe("pendiente");
+  });
+
+  it("lista a quienes aprueban con PIN: encargadas de la tienda y admins, sin quien vende", async () => {
+    const { token } = await cajaLista();
+    const ids = (await listarAprobadores(encargada1, token)).map((a) => a.id);
+    expect(ids).toContain(encargada2.id);
+    expect(ids).toContain(admin.id);
+    expect(ids).not.toContain(encargada1.id);
+    expect(ids).not.toContain(vendedora.id);
+    expect(ids).not.toContain(encargadaTda1.id);
+    const deLaVendedora = await listarAprobadores(vendedora, token);
+    expect(deLaVendedora.map((a) => a.id)).toContain(encargada1.id);
+    // Primero las encargadas.
+    expect(deLaVendedora[0]?.rol).toBe("encargada");
+    expect(await codigoDe(listarAprobadores(contador, token))).toBe("NO_AUTORIZADO");
   });
 });

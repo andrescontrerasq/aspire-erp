@@ -2,6 +2,9 @@
 // bajo costo. Con PIN en la caja nace `aprobada`; la remota nace `pendiente`, la responde el
 // admin desde «Por aprobar» y vence a los 10 minutos. Las dos guardan la línea tal como se pidió
 // (SKU, cantidad, precio, total y cliente): la venta solo la usa si la línea sigue igual.
+// Se piden varias líneas a la vez (punto 32 de la revisión): un solo PIN, todo o nada. Las filas
+// de una solicitud remota comparten caja, solicitante y fecha: así se agrupan en «Por aprobar»
+// (punto 33).
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
@@ -12,15 +15,17 @@ import {
   producto,
   sku,
   usuario,
+  usuarioLocal,
 } from "@aspire/db/schema";
-import { and, asc, eq, gt, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { obtenerActor } from "../acceso/servicio";
 import { verificarPinAprobador } from "../acceso/servicio-pin";
+import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
 import { exigirCajaDelEquipo, type CajaDelEquipo } from "../caja/servicio-equipos";
-import { aTexto, dividir, monto, multiplicar, restar } from "../dinero";
+import { aTexto, dividir, monto, multiplicar, restar, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import {
   aprobacionVale,
@@ -39,6 +44,7 @@ import {
   leerPoliticaDescuento,
   leerPreciosVigentes,
   leerSkusParaVenta,
+  LIMITE_LINEAS_VENTA,
   prepararLineaConTotal,
   requisitosDeLinea,
   type LineaPreparada,
@@ -59,56 +65,100 @@ export const esquemaLineaAAprobar = z
   .extend(esquemaMotivoDescuento.shape);
 export type LineaAAprobar = z.input<typeof esquemaLineaAAprobar>;
 
+const esquemaLineasAAprobar = z
+  .array(esquemaLineaAAprobar)
+  .min(1, "Elige qué líneas aprobar.")
+  .max(LIMITE_LINEAS_VENTA);
+
 interface LineaAnalizada {
   linea: LineaPreparada;
   requisitos: RequisitosLinea;
   clienteIdAprobacion: string | null;
 }
 
-/** Recalcula en el servidor la línea pedida y lo que necesita (descuento, bajo costo). */
-async function analizarLinea(
+/**
+ * Recalcula en el servidor las líneas pedidas y lo que necesita cada una (descuento, bajo
+ * costo). Todas son del mismo carrito: mismo cliente y sin SKUs repetidos.
+ */
+async function analizarLineas(
   db: Ejecutor,
   equipo: CajaDelEquipo,
   solicitanteId: string,
-  pedida: z.output<typeof esquemaLineaAAprobar>,
+  pedidas: readonly z.output<typeof esquemaLineaAAprobar>[],
   ahora: Date,
-): Promise<LineaAnalizada> {
-  const cliente = await leerClienteParaVenta(db, pedida.clienteId);
-  const skus = await leerSkusParaVenta(db, [pedida.skuId]);
-  const precios = await leerPreciosVigentes(db, [pedida.skuId], cliente.listaPrecioId);
-  const linea = prepararLineaConTotal({
-    skuId: pedida.skuId,
-    cantidad: pedida.cantidad,
-    total: pedida.total,
-    motivo: pedida.motivo ?? null,
-    motivoTexto: pedida.motivoTexto ?? null,
-    skus,
-    precios,
-    listaClienteId: cliente.listaPrecioId,
-    fecha: ahora,
+): Promise<LineaAnalizada[]> {
+  const [primera] = pedidas;
+  if (!primera) throw new Error("Sin líneas que analizar.");
+  if (pedidas.some((p) => p.clienteId !== primera.clienteId)) {
+    throw new ErrorDeNegocio("CLIENTE_DISTINTO", "Las líneas deben ser de la misma venta.");
+  }
+  const skuIds = pedidas.map((p) => p.skuId);
+  if (new Set(skuIds).size !== skuIds.length) {
+    throw new ErrorDeNegocio("LINEA_REPETIDA", "Un producto se repite en las líneas pedidas.");
+  }
+  const cliente = await leerClienteParaVenta(db, primera.clienteId);
+  const [skus, precios, costos, politica, otraEncargada] = await Promise.all([
+    leerSkusParaVenta(db, skuIds),
+    leerPreciosVigentes(db, skuIds, cliente.listaPrecioId),
+    db
+      .select({ skuId: existencia.skuId, costoPromedio: existencia.costoPromedio })
+      .from(existencia)
+      .where(and(eq(existencia.almacenId, equipo.almacenId), inArray(existencia.skuId, skuIds))),
+    leerPoliticaDescuento(db),
+    hayOtraEncargada(db, equipo.localId, solicitanteId, ahora),
+  ]);
+  const costoDe = new Map(costos.map((c) => [c.skuId, c.costoPromedio]));
+  return pedidas.map((pedida) => {
+    const linea = prepararLineaConTotal({
+      skuId: pedida.skuId,
+      cantidad: pedida.cantidad,
+      total: pedida.total,
+      motivo: pedida.motivo ?? null,
+      motivoTexto: pedida.motivoTexto ?? null,
+      skus,
+      precios,
+      listaClienteId: cliente.listaPrecioId,
+      fecha: ahora,
+    });
+    const requisitos = requisitosDeLinea(linea, {
+      politica,
+      hayOtraEncargada: otraEncargada,
+      costoPromedio: costoDe.get(pedida.skuId) ?? null,
+    });
+    return { linea, requisitos, clienteIdAprobacion: cliente.idAprobacion };
   });
-  const [stock] = await db
-    .select({ costoPromedio: existencia.costoPromedio })
-    .from(existencia)
-    .where(and(eq(existencia.almacenId, equipo.almacenId), eq(existencia.skuId, pedida.skuId)));
-  const requisitos = requisitosDeLinea(linea, {
-    politica: await leerPoliticaDescuento(db),
-    hayOtraEncargada: await hayOtraEncargada(db, equipo.localId, solicitanteId, ahora),
-    costoPromedio: stock?.costoPromedio ?? null,
-  });
-  return { linea, requisitos, clienteIdAprobacion: cliente.idAprobacion };
+}
+
+function necesitaAlgo(r: RequisitosLinea): boolean {
+  return r.descuento !== "ninguna" || r.bajoCosto;
+}
+
+/** Las líneas que necesitan aprobación; si ninguna, `APROBACION_INNECESARIA`. */
+function soloLasQueNecesitan(analizadas: readonly LineaAnalizada[]): LineaAnalizada[] {
+  const necesitan = analizadas.filter((a) => necesitaAlgo(a.requisitos));
+  if (necesitan.length === 0) {
+    throw new ErrorDeNegocio("APROBACION_INNECESARIA", "Estas líneas no necesitan aprobación.");
+  }
+  return necesitan;
+}
+
+function tiposDe(r: RequisitosLinea): TipoAprobacionLinea[] {
+  const tipos: TipoAprobacionLinea[] = [];
+  if (r.descuento !== "ninguna") tipos.push("descuento_sobre_tope");
+  if (r.bajoCosto) tipos.push("venta_bajo_costo");
+  return tipos;
 }
 
 function filaDeAprobacion(
   tipo: TipoAprobacionLinea,
   analizada: LineaAnalizada,
-  comun: { cajaId: string; solicitadoPor: string; motivo: string | null },
+  comun: { cajaId: string; solicitadoPor: string },
 ) {
   return {
     tipo,
     cajaId: comun.cajaId,
     solicitadoPor: comun.solicitadoPor,
-    motivo: comun.motivo,
+    motivo: motivoDeDescuento(analizada.linea),
     skuId: analizada.linea.skuId,
     cantidad: analizada.linea.cantidad,
     precioUnitario: analizada.linea.precioUnitario,
@@ -122,49 +172,83 @@ function motivoDeDescuento(linea: LineaPreparada): string | null {
   return linea.motivoTexto ? `${linea.motivo}: ${linea.motivoTexto}` : linea.motivo;
 }
 
-/** Lo que la caja necesita saber de lo que pidió. */
+/** Lo que la caja necesita saber de lo que pidió, por línea. */
 export interface AprobacionesDeLinea {
+  skuId: string;
+  /** El total de la línea que se aprobó (o pidió): la aprobación vale solo con ese total. */
+  total: string;
   aprobacionIds: string[];
   requisitos: RequisitosLinea;
+}
+
+export interface AprobacionesPedidas {
+  /** Solo las líneas que necesitaban aprobación. */
+  lineas: AprobacionesDeLinea[];
+  /** Todas las filas creadas. */
+  aprobacionIds: string[];
+}
+
+/** Inserta una fila por cada cosa que necesita cada línea y devuelve sus ids por línea. */
+async function insertarAprobaciones(
+  tx: Ejecutor,
+  analizadas: readonly LineaAnalizada[],
+  tiposDeLinea: (r: RequisitosLinea) => TipoAprobacionLinea[],
+  valores: (tipo: TipoAprobacionLinea, a: LineaAnalizada) => typeof aprobacion.$inferInsert,
+): Promise<AprobacionesPedidas> {
+  const pares = analizadas.flatMap((a) => tiposDeLinea(a.requisitos).map((tipo) => ({ a, tipo })));
+  const filas = await tx
+    .insert(aprobacion)
+    .values(pares.map(({ a, tipo }) => valores(tipo, a)))
+    .returning({ id: aprobacion.id, tipo: aprobacion.tipo, skuId: aprobacion.skuId });
+  const lineas = analizadas.map((a) => ({
+    skuId: a.linea.skuId,
+    total: a.linea.total,
+    aprobacionIds: filas.filter((f) => f.skuId === a.linea.skuId).map((f) => f.id),
+    requisitos: a.requisitos,
+  }));
+  return { lineas, aprobacionIds: filas.map((f) => f.id) };
 }
 
 const esquemaConPin = z.object({
   aprobadorId: z.uuid(),
   pin: z.string().max(20),
-  linea: esquemaLineaAAprobar,
+  lineas: esquemaLineasAAprobar,
 });
 
 /**
  * Aprobación con PIN en la caja: quien aprueba escribe su PIN sin cerrar la sesión de quien
- * vende. Crea una fila `aprobada` por cada cosa que la línea necesita (descuento, bajo costo);
- * quien aprueba debe poder aprobarlas todas. El PIN se verifica en su propia transacción.
+ * vende. Crea una fila `aprobada` por cada cosa que cada línea necesita (descuento, bajo costo);
+ * quien aprueba debe poder aprobarlas todas. El PIN se verifica una vez, en su propia
+ * transacción; las líneas que no necesitan nada se ignoran.
  */
 export async function aprobarConPin(
   solicitante: Actor,
   tokenEquipo: string | null | undefined,
   datos: z.input<typeof esquemaConPin>,
   ip: string | null,
-): Promise<AprobacionesDeLinea> {
+): Promise<AprobacionesPedidas> {
   const entrada = esquemaConPin.parse(datos);
   const ahora = new Date();
   const db = obtenerDb();
   const equipo = await exigirCajaDelEquipo(db, tokenEquipo);
   autorizar(solicitante, "ventas.vender", { localId: equipo.localId, ahora });
-  const analizada = await analizarLinea(db, equipo, solicitante.id, entrada.linea, ahora);
-  const { requisitos } = analizada;
-  if (requisitos.descuento === "ninguna" && !requisitos.bajoCosto) {
-    throw new ErrorDeNegocio("APROBACION_INNECESARIA", "Esta línea no necesita aprobación.");
-  }
+  const analizadas = soloLasQueNecesitan(
+    await analizarLineas(db, equipo, solicitante.id, entrada.lineas, ahora),
+  );
 
   // Primero se revisa que pueda aprobar (sin gastar intentos del PIN); luego el PIN.
   const candidato = await obtenerActor(entrada.aprobadorId);
   if (!candidato) throw new ErrorDeNegocio("APROBADOR_NO_EXISTE", "Ese usuario no existe.");
+  const requiereDescuento = analizadas.some((a) => a.requisitos.descuento === "admin")
+    ? ("admin" as const)
+    : analizadas.some((a) => a.requisitos.descuento === "encargada")
+      ? ("encargada" as const)
+      : null;
+  const requiereBajoCosto = analizadas.some((a) => a.requisitos.bajoCosto);
   const validar = (aprobador: Actor) => {
     const comun = { aprobador, solicitanteId: solicitante.id, localId: equipo.localId, ahora };
-    if (requisitos.descuento !== "ninguna") {
-      validarAprobadorDescuento({ ...comun, requerida: requisitos.descuento });
-    }
-    if (requisitos.bajoCosto) validarAprobadorBajoCosto(comun);
+    if (requiereDescuento) validarAprobadorDescuento({ ...comun, requerida: requiereDescuento });
+    if (requiereBajoCosto) validarAprobadorBajoCosto(comun);
   };
   validar(candidato);
   const aprobador = await verificarPinAprobador({
@@ -176,67 +260,53 @@ export async function aprobarConPin(
   validar(aprobador);
 
   return db.transaction(async (tx) => {
-    const comun = {
-      cajaId: equipo.cajaId,
-      solicitadoPor: solicitante.id,
-      motivo: motivoDeDescuento(analizada.linea),
-    };
-    const tipos: TipoAprobacionLinea[] = [];
-    if (requisitos.descuento !== "ninguna") tipos.push("descuento_sobre_tope");
-    if (requisitos.bajoCosto) tipos.push("venta_bajo_costo");
-    const filas = await tx
-      .insert(aprobacion)
-      .values(
-        tipos.map((tipo) => ({
-          ...filaDeAprobacion(tipo, analizada, comun),
-          estado: "aprobada" as const,
-          canal: "pin" as const,
-          aprobadoPor: aprobador.id,
-          respondidaEn: ahora,
-          fecha: ahora,
-        })),
-      )
-      .returning({ id: aprobacion.id, tipo: aprobacion.tipo });
-    for (const f of filas) {
+    const comun = { cajaId: equipo.cajaId, solicitadoPor: solicitante.id };
+    const resultado = await insertarAprobaciones(tx, analizadas, tiposDe, (tipo, a) => ({
+      ...filaDeAprobacion(tipo, a, comun),
+      estado: "aprobada" as const,
+      canal: "pin" as const,
+      aprobadoPor: aprobador.id,
+      respondidaEn: ahora,
+      fecha: ahora,
+    }));
+    for (const id of resultado.aprobacionIds) {
       await registrarAuditoria(tx, {
         usuarioId: aprobador.id,
         accion: "aprobar",
         entidad: "aprobacion",
-        entidadId: f.id,
-        despues: {
-          tipo: f.tipo,
-          canal: "pin",
-          solicitadoPor: solicitante.id,
-          cajaId: equipo.cajaId,
-        },
+        entidadId: id,
+        despues: { canal: "pin", solicitadoPor: solicitante.id, cajaId: equipo.cajaId },
         ip,
       });
     }
-    return { aprobacionIds: filas.map((f) => f.id), requisitos };
+    return resultado;
   });
 }
 
 /**
- * Solicitud remota al admin (desde su celular, en «Por aprobar»): venta bajo costo o descuento
- * que solo puede aprobar el admin. Lo que aprueba una encargada se hace con su PIN.
+ * Solicitud remota al admin (desde su celular, en «Por aprobar»): sirve cuando alguna línea
+ * necesita al admin (venta bajo costo, o descuento sobre el 15 % o sin otra encargada). Si se
+ * pide, el admin aprueba todo lo que esas líneas necesitan, también un descuento que hubiera
+ * podido aprobar una encargada. Lo que solo necesita a una encargada se hace con su PIN.
  */
 export async function solicitarAprobacion(
   solicitante: Actor,
   tokenEquipo: string | null | undefined,
-  datos: LineaAAprobar,
+  datos: readonly LineaAAprobar[],
   ip: string | null,
-): Promise<AprobacionesDeLinea> {
-  const pedida = esquemaLineaAAprobar.parse(datos);
+): Promise<AprobacionesPedidas> {
+  const pedidas = esquemaLineasAAprobar.parse(datos);
   const ahora = new Date();
   const db = obtenerDb();
   const equipo = await exigirCajaDelEquipo(db, tokenEquipo);
   autorizar(solicitante, "ventas.vender", { localId: equipo.localId, ahora });
-  const analizada = await analizarLinea(db, equipo, solicitante.id, pedida, ahora);
-  const { requisitos } = analizada;
-  if (requisitos.descuento === "ninguna" && !requisitos.bajoCosto) {
-    throw new ErrorDeNegocio("APROBACION_INNECESARIA", "Esta línea no necesita aprobación.");
-  }
-  if (requisitos.descuento === "encargada") {
+  const analizadas = soloLasQueNecesitan(
+    await analizarLineas(db, equipo, solicitante.id, pedidas, ahora),
+  );
+  const necesitaAdmin = analizadas.some(
+    (a) => a.requisitos.bajoCosto || a.requisitos.descuento === "admin",
+  );
+  if (!necesitaAdmin) {
     throw new ErrorDeNegocio(
       "APROBACION_CON_PIN",
       "Este descuento lo aprueba una encargada de la tienda con su PIN.",
@@ -244,38 +314,73 @@ export async function solicitarAprobacion(
   }
 
   return db.transaction(async (tx) => {
-    const comun = {
-      cajaId: equipo.cajaId,
-      solicitadoPor: solicitante.id,
-      motivo: motivoDeDescuento(analizada.linea),
-    };
-    const tipos: TipoAprobacionLinea[] = [];
-    if (requisitos.descuento === "admin") tipos.push("descuento_sobre_tope");
-    if (requisitos.bajoCosto) tipos.push("venta_bajo_costo");
-    const filas = await tx
-      .insert(aprobacion)
-      .values(
-        tipos.map((tipo) => ({
-          ...filaDeAprobacion(tipo, analizada, comun),
-          estado: "pendiente" as const,
-          canal: "remota" as const,
-          venceEn: venceEnSolicitud(ahora),
-          fecha: ahora,
-        })),
-      )
-      .returning({ id: aprobacion.id, tipo: aprobacion.tipo });
-    for (const f of filas) {
+    const comun = { cajaId: equipo.cajaId, solicitadoPor: solicitante.id };
+    const venceEn = venceEnSolicitud(ahora);
+    const resultado = await insertarAprobaciones(tx, analizadas, tiposDe, (tipo, a) => ({
+      ...filaDeAprobacion(tipo, a, comun),
+      estado: "pendiente" as const,
+      canal: "remota" as const,
+      venceEn,
+      // La misma fecha en todas las filas: así se agrupan en «Por aprobar».
+      fecha: ahora,
+    }));
+    for (const id of resultado.aprobacionIds) {
       await registrarAuditoria(tx, {
         usuarioId: solicitante.id,
         accion: "crear",
         entidad: "aprobacion",
-        entidadId: f.id,
-        despues: { tipo: f.tipo, canal: "remota", cajaId: equipo.cajaId },
+        entidadId: id,
+        despues: { canal: "remota", cajaId: equipo.cajaId },
         ip,
       });
     }
-    return { aprobacionIds: filas.map((f) => f.id), requisitos };
+    return resultado;
   });
+}
+
+export interface Aprobador {
+  id: string;
+  nombre: string;
+  rol: "admin" | "encargada";
+}
+
+/**
+ * Quiénes pueden aprobar con su PIN en la caja del equipo (punto 34): las encargadas de la
+ * tienda y los admins, activos, vigentes y con PIN, sin quien vende. Solo nombres: si alguien
+ * no alcanza para lo pedido (una encargada para un descuento del admin), lo dice al aprobar.
+ */
+export async function listarAprobadores(
+  solicitante: Actor,
+  tokenEquipo: string | null | undefined,
+): Promise<Aprobador[]> {
+  const ahora = new Date();
+  const db = obtenerDb();
+  const equipo = await exigirCajaDelEquipo(db, tokenEquipo);
+  autorizar(solicitante, "ventas.vender", { localId: equipo.localId, ahora });
+  const deLaTienda = db
+    .select({ id: usuarioLocal.usuarioId })
+    .from(usuarioLocal)
+    .where(eq(usuarioLocal.localId, equipo.localId));
+  const filas = await db
+    .select({ id: usuario.id, nombre: usuario.name, rol: usuario.rol })
+    .from(usuario)
+    .where(
+      and(
+        eq(usuario.activo, true),
+        isNotNull(usuario.pinAprobacionHash),
+        ne(usuario.id, solicitante.id),
+        or(isNull(usuario.vigenteHasta), gte(usuario.vigenteHasta, diaEnLima(ahora))),
+        or(
+          eq(usuario.rol, "admin"),
+          and(eq(usuario.rol, "encargada"), inArray(usuario.id, deLaTienda)),
+        ),
+      ),
+    )
+    .orderBy(asc(usuario.name));
+  // Primero las encargadas de la tienda: son las que aprueban en el día a día.
+  return filas
+    .map((f) => ({ id: f.id, nombre: f.nombre, rol: f.rol as Aprobador["rol"] }))
+    .sort((a, b) => (a.rol === b.rol ? 0 : a.rol === "encargada" ? -1 : 1));
 }
 
 /** Pasa a `vencida` las solicitudes remotas cuyo plazo ya pasó. */
@@ -286,7 +391,11 @@ async function marcarVencidas(db: Ejecutor, ahora: Date): Promise<void> {
     .where(and(eq(aprobacion.estado, "pendiente"), lte(aprobacion.venceEn, ahora)));
 }
 
-const esquemaIds = z.array(z.uuid()).min(1).max(20);
+/** Hasta dos filas por línea (descuento y bajo costo). */
+const esquemaIds = z
+  .array(z.uuid())
+  .min(1)
+  .max(2 * LIMITE_LINEAS_VENTA);
 
 export interface EstadoAprobacion {
   id: string;
@@ -294,6 +403,8 @@ export interface EstadoAprobacion {
   estado: EstadoSolicitud;
   /** Motivo del rechazo, si lo hubo. */
   motivo: string | null;
+  /** Hasta cuándo espera la solicitud remota. */
+  venceEn: Date | null;
 }
 
 /** La caja consulta cada pocos segundos el estado de lo que pidió. */
@@ -329,6 +440,7 @@ export async function consultarSolicitudes(
     tipo: f.tipo,
     estado: f.venceEn ? estadoSolicitud({ estado: f.estado, venceEn: f.venceEn }, ahora) : f.estado,
     motivo: f.estado === "rechazada" ? f.motivo : null,
+    venceEn: f.venceEn,
   }));
 }
 
@@ -355,27 +467,40 @@ export async function cancelarSolicitudes(
     );
 }
 
-export interface SolicitudPorAprobar {
-  id: string;
-  tipo: string;
-  fecha: Date;
-  venceEn: Date;
-  local: string;
-  caja: string;
-  solicitante: string;
+/** Una línea de una solicitud en «Por aprobar» (con costo: lo ve el admin). */
+export interface LineaPorAprobarVista {
+  skuId: string;
   codigoSku: string;
   producto: string;
   cantidad: number;
-  /** Con IGV. */
+  /** Por unidad, antes del descuento, con IGV. */
   precioUnitario: string;
+  /** Lo que pide la caja para la línea, con descuento e IGV. */
   totalLinea: string;
+  descuento: string;
   /** Sin IGV. */
   valorUnitario: string;
   /** Sin IGV; `null` si el SKU no tiene costo en la tienda. */
   costoUnitario: string | null;
   /** Base de la línea − costo total; `null` sin costo. */
   margen: string | null;
+  /** Qué se pide para esta línea: descuento, bajo costo o los dos. */
+  tipos: TipoAprobacionLinea[];
   motivo: string | null;
+}
+
+/** Una solicitud de la caja: las filas que se pidieron juntas (punto 33). */
+export interface SolicitudPorAprobar {
+  /** Todas las filas de `aprobacion` de la solicitud (se responden juntas). */
+  ids: string[];
+  fecha: Date;
+  venceEn: Date;
+  local: string;
+  caja: string;
+  solicitante: string;
+  lineas: LineaPorAprobarVista[];
+  /** Suma de las líneas pedidas. */
+  total: string;
 }
 
 /** «Por aprobar» (admin, usable en celular): las solicitudes remotas que esperan respuesta. */
@@ -391,6 +516,8 @@ export async function listarPorAprobar(actor: Actor): Promise<SolicitudPorAproba
       tipo: aprobacion.tipo,
       fecha: aprobacion.fecha,
       venceEn: aprobacion.venceEn,
+      cajaId: aprobacion.cajaId,
+      solicitadoPor: aprobacion.solicitadoPor,
       local: local.nombre,
       localId: local.id,
       caja: caja.nombre,
@@ -417,49 +544,78 @@ export async function listarPorAprobar(actor: Actor): Promise<SolicitudPorAproba
         gt(aprobacion.venceEn, ahora),
       ),
     )
-    .orderBy(asc(aprobacion.fecha));
+    .orderBy(asc(aprobacion.fecha), asc(aprobacion.id));
+  if (filas.length === 0) return [];
 
-  const resultado: SolicitudPorAprobar[] = [];
+  // El costo en el almacén normal de la tienda de cada caja, en una sola consulta.
+  const costos = await db
+    .select({
+      skuId: existencia.skuId,
+      localId: almacen.localId,
+      costoPromedio: existencia.costoPromedio,
+    })
+    .from(existencia)
+    .innerJoin(almacen, eq(almacen.id, existencia.almacenId))
+    .where(
+      and(
+        inArray(existencia.skuId, [...new Set(filas.flatMap((f) => (f.skuId ? [f.skuId] : [])))]),
+        inArray(almacen.localId, [...new Set(filas.map((f) => f.localId))]),
+        eq(almacen.tipo, "normal"),
+      ),
+    );
+  const costoDe = new Map(costos.map((c) => [`${c.localId}|${c.skuId}`, c.costoPromedio]));
+
+  const solicitudes = new Map<string, SolicitudPorAprobar>();
   for (const f of filas) {
     if (!f.venceEn || !f.skuId || !f.cantidad || !f.precioUnitario || !f.totalLinea) continue;
-    // El costo en el almacén de la tienda de la caja.
-    const [costo] = await db
-      .select({ costoPromedio: existencia.costoPromedio })
-      .from(existencia)
-      .innerJoin(almacen, eq(almacen.id, existencia.almacenId))
-      .where(
-        and(
-          eq(existencia.skuId, f.skuId),
-          eq(almacen.localId, f.localId),
-          eq(almacen.tipo, "normal"),
-        ),
-      );
+    const clave = `${f.cajaId ?? ""}|${f.solicitadoPor}|${f.fecha.toISOString()}`;
+    let solicitud = solicitudes.get(clave);
+    if (!solicitud) {
+      solicitud = {
+        ids: [],
+        fecha: f.fecha,
+        venceEn: f.venceEn,
+        local: f.local,
+        caja: f.caja,
+        solicitante: f.solicitante,
+        lineas: [],
+        total: "0.00",
+      };
+      solicitudes.set(clave, solicitud);
+    }
+    solicitud.ids.push(f.id);
+    const tipo = f.tipo as TipoAprobacionLinea;
+    const existente = solicitud.lineas.find((l) => l.skuId === f.skuId);
+    if (existente) {
+      // La misma línea pide descuento y bajo costo: dos filas, una sola línea en pantalla.
+      if (!existente.tipos.includes(tipo)) existente.tipos.push(tipo);
+      continue;
+    }
+    const cantidad = monto(String(f.cantidad));
     const { base, baseExacta } = desglosarTotal(monto(f.totalLinea), f.afectacionIgv);
-    const valorUnitario = aTexto(dividir(baseExacta, monto(String(f.cantidad))), 6);
-    const costoUnitario = costo?.costoPromedio ?? null;
-    resultado.push({
-      id: f.id,
-      tipo: f.tipo,
-      fecha: f.fecha,
-      venceEn: f.venceEn,
-      local: f.local,
-      caja: f.caja,
-      solicitante: f.solicitante,
+    const costoUnitario = costoDe.get(`${f.localId}|${f.skuId}`) ?? null;
+    solicitud.lineas.push({
+      skuId: f.skuId,
       codigoSku: f.codigoSku,
       producto: f.producto,
       cantidad: f.cantidad,
       precioUnitario: f.precioUnitario,
       totalLinea: f.totalLinea,
-      valorUnitario,
+      descuento: aTexto(
+        restar(multiplicar(monto(f.precioUnitario), cantidad), monto(f.totalLinea)),
+      ),
+      valorUnitario: aTexto(dividir(baseExacta, cantidad), 6),
       costoUnitario,
       margen:
         costoUnitario === null
           ? null
-          : aTexto(restar(base, multiplicar(monto(costoUnitario), monto(String(f.cantidad))))),
+          : aTexto(restar(base, multiplicar(monto(costoUnitario), cantidad))),
+      tipos: [tipo],
       motivo: f.motivo,
     });
+    solicitud.total = aTexto(sumar(monto(solicitud.total), monto(f.totalLinea)));
   }
-  return resultado;
+  return [...solicitudes.values()];
 }
 
 const esquemaRespuesta = z
@@ -472,21 +628,25 @@ const esquemaRespuesta = z
     path: ["motivo"],
   });
 
-/** El admin aprueba o rechaza (con motivo) una solicitud remota que sigue pendiente. */
+/**
+ * El admin aprueba o rechaza (con motivo) una solicitud remota que sigue pendiente: todas sus
+ * filas a la vez (punto 33). Si alguna ya venció o se respondió, no cambia ninguna.
+ */
 export async function responderAprobacion(
   actor: Actor,
-  aprobacionId: string,
+  aprobacionIds: readonly string[],
   datos: z.input<typeof esquemaRespuesta>,
   ip: string | null,
 ): Promise<void> {
-  const id = z.uuid().parse(aprobacionId);
+  const ids = esquemaIds.parse(aprobacionIds);
   const respuesta = esquemaRespuesta.parse(datos);
   const ahora = new Date();
   await obtenerDb().transaction(async (tx) => {
     // Drizzle califica `FOR UPDATE OF` con el esquema y PostgreSQL no lo acepta: primero se
-    // bloquea la fila y luego se lee la tienda de la caja.
-    const [fila] = await tx
+    // bloquean las filas (siempre en el mismo orden) y luego se lee la tienda de la caja.
+    const filas = await tx
       .select({
+        id: aprobacion.id,
         tipo: aprobacion.tipo,
         estado: aprobacion.estado,
         canal: aprobacion.canal,
@@ -496,54 +656,71 @@ export async function responderAprobacion(
         cajaId: aprobacion.cajaId,
       })
       .from(aprobacion)
-      .where(eq(aprobacion.id, id))
+      .where(inArray(aprobacion.id, ids))
+      .orderBy(asc(aprobacion.id))
       .for("update");
-    if (!fila || fila.canal !== "remota" || !fila.venceEn || !fila.cajaId) {
+    const [primera] = filas;
+    if (
+      !primera ||
+      filas.length !== new Set(ids).size ||
+      filas.some(
+        (f) =>
+          f.canal !== "remota" ||
+          !f.venceEn ||
+          !f.cajaId ||
+          f.cajaId !== primera.cajaId ||
+          f.solicitadoPor !== primera.solicitadoPor,
+      )
+    ) {
       throw new ErrorDeNegocio("SOLICITUD_NO_EXISTE", "Esa solicitud no existe.");
     }
     const [cajaFila] = await tx
       .select({ localId: caja.localId })
       .from(caja)
-      .where(eq(caja.id, fila.cajaId));
+      .where(eq(caja.id, primera.cajaId ?? ""));
     if (!cajaFila) throw new Error("La solicitud apunta a una caja inexistente.");
-    const estado = estadoSolicitud({ estado: fila.estado, venceEn: fila.venceEn }, ahora);
-    if (estado === "vencida") {
-      throw new ErrorDeNegocio(
-        "SOLICITUD_VENCIDA",
-        "La solicitud venció: la caja debe pedirla de nuevo.",
-      );
+    for (const f of filas) {
+      const estado = estadoSolicitud({ estado: f.estado, venceEn: f.venceEn ?? ahora }, ahora);
+      if (estado === "vencida") {
+        throw new ErrorDeNegocio(
+          "SOLICITUD_VENCIDA",
+          "La solicitud venció: la caja debe pedirla de nuevo.",
+        );
+      }
+      if (estado !== "pendiente") {
+        throw new ErrorDeNegocio("SOLICITUD_RESPONDIDA", "Esa solicitud ya fue respondida.");
+      }
+      const comun = {
+        aprobador: actor,
+        solicitanteId: f.solicitadoPor,
+        localId: cajaFila.localId,
+        ahora,
+      };
+      if (f.tipo === "venta_bajo_costo") validarAprobadorBajoCosto(comun);
+      else validarAprobadorDescuento({ ...comun, requerida: "admin" });
     }
-    if (estado !== "pendiente") {
-      throw new ErrorDeNegocio("SOLICITUD_RESPONDIDA", "Esa solicitud ya fue respondida.");
-    }
-    const comun = {
-      aprobador: actor,
-      solicitanteId: fila.solicitadoPor,
-      localId: cajaFila.localId,
-      ahora,
-    };
-    if (fila.tipo === "venta_bajo_costo") validarAprobadorBajoCosto(comun);
-    else validarAprobadorDescuento({ ...comun, requerida: "admin" });
 
-    await tx
-      .update(aprobacion)
-      .set({
-        estado: respuesta.aprobar ? "aprobada" : "rechazada",
-        aprobadoPor: actor.id,
-        respondidaEn: ahora,
-        // Al rechazar, el motivo es el del rechazo (lo ve la caja).
-        motivo: respuesta.aprobar ? fila.motivo : (respuesta.motivo ?? null),
-        updatedAt: ahora,
-      })
-      .where(eq(aprobacion.id, id));
-    await registrarAuditoria(tx, {
-      usuarioId: actor.id,
-      accion: respuesta.aprobar ? "aprobar" : "rechazar",
-      entidad: "aprobacion",
-      entidadId: id,
-      despues: { tipo: fila.tipo, canal: "remota", motivo: respuesta.motivo ?? null },
-      ip,
-    });
+    for (const f of filas) {
+      await tx
+        .update(aprobacion)
+        .set({
+          estado: respuesta.aprobar ? "aprobada" : "rechazada",
+          aprobadoPor: actor.id,
+          respondidaEn: ahora,
+          // Al rechazar, el motivo es el del rechazo (lo ve la caja).
+          motivo: respuesta.aprobar ? f.motivo : (respuesta.motivo ?? null),
+          updatedAt: ahora,
+        })
+        .where(eq(aprobacion.id, f.id));
+      await registrarAuditoria(tx, {
+        usuarioId: actor.id,
+        accion: respuesta.aprobar ? "aprobar" : "rechazar",
+        entidad: "aprobacion",
+        entidadId: f.id,
+        despues: { tipo: f.tipo, canal: "remota", motivo: respuesta.motivo ?? null },
+        ip,
+      });
+    }
   });
 }
 
