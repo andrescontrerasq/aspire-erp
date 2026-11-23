@@ -1,0 +1,221 @@
+// Ticket de la venta para la ticketera de 80 mm (docs/modulos/pos.md, secciones 6 y 9; entrega
+// C2a). Hasta el paso 8 sale marcado «SIN VALOR TRIBUTARIO»: no lleva QR ni hash.
+import { obtenerDb } from "@aspire/db";
+import {
+  caja,
+  comprobante,
+  comprobanteLinea,
+  empresa,
+  local,
+  turnoCaja,
+  usuario,
+  venta,
+  ventaPago,
+} from "@aspire/db/schema";
+import { alias } from "drizzle-orm/pg-core";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { autorizar, type Actor } from "../acceso/permisos";
+import { aTexto, monto, multiplicar, restar, sumar } from "../dinero";
+import { ErrorDeNegocio } from "../errores";
+import type { MedioPago } from "./pagos";
+
+/**
+ * Política de cambios y devoluciones que va impresa en cada ticket (sección 9: si no se informa
+ * antes de la compra, no se puede aplicar).
+ * BORRADOR: el texto final se revisa con el contador antes del piloto (pregunta 13 de pos.md).
+ */
+export const POLITICA_TICKET: readonly string[] = [
+  "Hasta 15 días desde la compra, con este comprobante.",
+  "La prenda debe estar sin uso, con sus etiquetas y en su empaque.",
+  "No se devuelve dinero: el monto queda como saldo para una sola compra en esta tienda, de igual o mayor valor, y vence a los 15 días.",
+  "Sin cambio: medias, ropa interior y productos en liquidación.",
+  "Producto con falla de fábrica: cambio, reparación o devolución del dinero, según ley.",
+];
+
+export interface LineaTicket {
+  descripcion: string;
+  cantidad: number;
+  /** Precio por unidad antes del descuento, con IGV. */
+  precioUnitario: string;
+  descuento: string;
+  total: string;
+}
+
+export interface PagoTicket {
+  medio: MedioPago;
+  monto: string;
+  numeroOperacion: string | null;
+  /** Solo en efectivo. */
+  recibido: string | null;
+  vuelto: string | null;
+}
+
+export interface Ticket {
+  ventaId: string;
+  anulada: boolean;
+  empresa: {
+    ruc: string;
+    razonSocial: string;
+    nombreComercial: string | null;
+    direccionFiscal: string;
+  } | null;
+  local: { nombre: string; direccion: string };
+  cajaNombre: string;
+  comprobante: { tipo: "01" | "03"; serie: string; correlativo: number };
+  fecha: Date;
+  cliente: {
+    tipoDocumento: string;
+    numeroDocumento: string;
+    nombre: string;
+    direccion: string | null;
+  };
+  cobro: string;
+  atendio: string;
+  lineas: LineaTicket[];
+  /** Base imponible por afectación del IGV, el IGV y el total. */
+  gravada: string;
+  exonerada: string;
+  inafecta: string;
+  igv: string;
+  descuento: string;
+  total: string;
+  pagos: PagoTicket[];
+  politica: readonly string[];
+}
+
+/**
+ * El ticket de una venta. Lo ve quien tiene `comprobantes.ver` en la tienda de la venta; la
+ * vendedora, solo los de un turno abierto (sección 11: las de su turno).
+ */
+export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket> {
+  const id = z.uuid().parse(ventaId);
+  const db = obtenerDb();
+  const cobra = alias(usuario, "cobra");
+  const atiende = alias(usuario, "atiende");
+  const [v] = await db
+    .select({
+      id: venta.id,
+      localId: venta.localId,
+      estado: venta.estado,
+      fecha: venta.fecha,
+      descuento: venta.descuentoTotal,
+      igv: venta.igv,
+      total: venta.total,
+      turnoEstado: turnoCaja.estado,
+      localNombre: local.nombre,
+      localDireccion: local.direccion,
+      cajaNombre: caja.nombre,
+      cobra: cobra.name,
+      atiende: atiende.name,
+    })
+    .from(venta)
+    .innerJoin(turnoCaja, eq(turnoCaja.id, venta.turnoCajaId))
+    .innerJoin(local, eq(local.id, venta.localId))
+    .innerJoin(caja, eq(caja.id, venta.cajaId))
+    .innerJoin(cobra, eq(cobra.id, venta.createdBy))
+    .innerJoin(atiende, eq(atiende.id, venta.vendedoraId))
+    .where(eq(venta.id, id));
+  if (!v) throw new ErrorDeNegocio("VENTA_NO_EXISTE", "Esa venta no existe.");
+  autorizar(actor, "comprobantes.ver", { localId: v.localId });
+  if (actor.rol === "vendedora" && v.turnoEstado !== "abierto") {
+    throw new ErrorDeNegocio(
+      "VENTA_NO_EXISTE",
+      "Solo ves los tickets del turno abierto. Pídeselo a la encargada.",
+    );
+  }
+
+  const [c] = await db
+    .select({
+      id: comprobante.id,
+      tipo: comprobante.tipoDocumento,
+      serie: comprobante.serie,
+      correlativo: comprobante.correlativo,
+      clienteTipoDocumento: comprobante.clienteTipoDocumento,
+      clienteNumeroDocumento: comprobante.clienteNumeroDocumento,
+      clienteNombre: comprobante.clienteNombre,
+      clienteDireccion: comprobante.clienteDireccion,
+    })
+    .from(comprobante)
+    .where(eq(comprobante.ventaId, id));
+  if (!c || (c.tipo !== "01" && c.tipo !== "03")) {
+    throw new Error("La venta no tiene su boleta o factura.");
+  }
+  const [lineas, pagos, [datosEmpresa]] = await Promise.all([
+    db
+      .select({
+        descripcion: comprobanteLinea.descripcion,
+        cantidad: comprobanteLinea.cantidad,
+        precioUnitario: comprobanteLinea.precioUnitario,
+        afectacionIgv: comprobanteLinea.afectacionIgv,
+        baseImponible: comprobanteLinea.baseImponible,
+        total: comprobanteLinea.total,
+      })
+      .from(comprobanteLinea)
+      .where(eq(comprobanteLinea.comprobanteId, c.id))
+      .orderBy(asc(comprobanteLinea.createdAt), asc(comprobanteLinea.descripcion)),
+    db
+      .select({
+        medio: ventaPago.medioPago,
+        monto: ventaPago.monto,
+        numeroOperacion: ventaPago.numeroOperacion,
+        recibido: ventaPago.montoRecibido,
+        vuelto: ventaPago.vuelto,
+      })
+      .from(ventaPago)
+      // Un pago corregido (B3) se reemplaza por el nuevo: el ticket muestra el vigente.
+      .where(and(eq(ventaPago.ventaId, id), isNull(ventaPago.reemplazadoEn)))
+      .orderBy(asc(ventaPago.createdAt)),
+    db
+      .select({
+        ruc: empresa.ruc,
+        razonSocial: empresa.razonSocial,
+        nombreComercial: empresa.nombreComercial,
+        direccionFiscal: empresa.direccionFiscal,
+      })
+      .from(empresa),
+  ]);
+
+  const basePor = (afectacion: string) =>
+    aTexto(
+      sumar(
+        ...lineas.filter((l) => l.afectacionIgv === afectacion).map((l) => monto(l.baseImponible)),
+      ),
+    );
+
+  return {
+    ventaId: v.id,
+    anulada: v.estado === "anulada",
+    empresa: datosEmpresa ?? null,
+    local: { nombre: v.localNombre, direccion: v.localDireccion },
+    cajaNombre: v.cajaNombre,
+    comprobante: { tipo: c.tipo, serie: c.serie, correlativo: c.correlativo },
+    fecha: v.fecha,
+    cliente: {
+      tipoDocumento: c.clienteTipoDocumento,
+      numeroDocumento: c.clienteNumeroDocumento,
+      nombre: c.clienteNombre,
+      direccion: c.clienteDireccion,
+    },
+    cobro: v.cobra,
+    atendio: v.atiende,
+    lineas: lineas.map((l) => ({
+      descripcion: l.descripcion,
+      cantidad: l.cantidad,
+      precioUnitario: l.precioUnitario,
+      // El comprobante guarda el precio antes del descuento (B2): el descuento es la diferencia.
+      descuento: aTexto(
+        restar(multiplicar(monto(l.precioUnitario), monto(String(l.cantidad))), monto(l.total)),
+      ),
+      total: l.total,
+    })),
+    gravada: basePor("10"),
+    exonerada: basePor("20"),
+    inafecta: basePor("30"),
+    igv: v.igv,
+    descuento: v.descuento,
+    total: v.total,
+    pagos,
+    politica: POLITICA_TICKET,
+  };
+}
