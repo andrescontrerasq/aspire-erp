@@ -84,6 +84,12 @@ export {
   type VentaParaDevolver,
 } from "./servicio-devolucion";
 export { consultarNotaCredito, type NotaCreditoConsultada } from "./servicio-nota-credito";
+export {
+  listarVentasDelTurno,
+  type PagoDelTurno,
+  type VentaDelTurno,
+  type VentasDelTurno,
+} from "./servicio-ventas-turno";
 export { validarAnulacion, validarAprobadorDeVenta, validarCorreccionPago } from "./anulacion";
 export {
   anularVenta,
