@@ -57,7 +57,13 @@ export {
   type MotivoDevolucion,
   type MotivoNotaCredito,
 } from "./devolucion";
-export { validarPagoConNota, validarReembolso, type NotaCreditoSaldo } from "./saldo-nota";
+export {
+  estadoSaldoNota,
+  validarPagoConNota,
+  validarReembolso,
+  type EstadoSaldoNota,
+  type NotaCreditoSaldo,
+} from "./saldo-nota";
 export {
   aprobarConPin,
   cancelarSolicitudes,

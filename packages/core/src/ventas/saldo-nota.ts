@@ -86,3 +86,18 @@ export function validarReembolso(datos: {
     );
   }
 }
+
+export type EstadoSaldoNota = "vigente" | "usada" | "vencida" | "sin_saldo";
+
+/**
+ * Estado del saldo de una nota de crédito (pantalla 12 de `pos.md`). Una nota reembolsada por
+ * falla no tiene vencimiento: no dejó saldo. Una usada sigue usada aunque haya pasado la fecha.
+ */
+export function estadoSaldoNota(
+  nota: { venceEn: Date | null; usada: boolean },
+  ahora: Date,
+): EstadoSaldoNota {
+  if (nota.venceEn === null) return "sin_saldo";
+  if (nota.usada) return "usada";
+  return ahora >= nota.venceEn ? "vencida" : "vigente";
+}
