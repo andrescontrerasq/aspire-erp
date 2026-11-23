@@ -139,7 +139,7 @@ test("el contador filtra las devoluciones por SKU y ve las de falla", async ({ p
   await expect(filas.first()).toContainText("Falla · reembolso");
   await expect(filas.first()).toContainText("S/ 52.00");
   await expect(page.getByTestId("total-devoluciones")).toHaveText("1");
-  await expect(page.getByTestId("total-falla")).toHaveText("1 (1 prendas)");
+  await expect(page.getByTestId("total-falla")).toHaveText("1 (1 prenda)");
 
   await page.getByRole("combobox", { name: "Motivo" }).selectOption("cambio");
   await page.getByRole("button", { name: "Buscar" }).click();

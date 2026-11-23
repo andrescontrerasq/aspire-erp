@@ -25,6 +25,8 @@ function valor(v: string | string[] | undefined): string | null {
   return x && x.trim() !== "" ? x : null;
 }
 
+const prendas = (n: number) => `${String(n)} ${n === 1 ? "prenda" : "prendas"}`;
+
 function Cifra({ titulo, valor, testId }: { titulo: string; valor: string; testId: string }) {
   return (
     <div className="rounded-xl border bg-card p-3">
@@ -142,7 +144,7 @@ export default async function PaginaDevoluciones({
         <Cifra titulo="Monto" valor={formatoSoles(totales.total)} testId="total-monto" />
         <Cifra
           titulo="Por falla"
-          valor={`${String(totales.devolucionesPorFalla)} (${String(totales.unidadesPorFalla)} prendas)`}
+          valor={`${String(totales.devolucionesPorFalla)} (${prendas(totales.unidadesPorFalla)})`}
           testId="total-falla"
         />
       </div>
@@ -179,14 +181,14 @@ export default async function PaginaDevoluciones({
                   data-devolucion-id={l.devolucionId}
                 >
                   <td className="p-3 whitespace-nowrap">{formatoFechaHora(l.fecha)}</td>
-                  {tiendas.length > 1 && <td className="p-3">{l.localNombre}</td>}
-                  <td className="p-3">
+                  {tiendas.length > 1 && <td className="p-3 whitespace-nowrap">{l.localNombre}</td>}
+                  <td className="min-w-56 p-3">
                     <p>{l.descripcion}</p>
                     <p className="text-xs text-muted-foreground">{l.codigoSku}</p>
                   </td>
                   <td className="p-3 text-right">{l.cantidad}</td>
                   <td className="p-3 text-right whitespace-nowrap">{formatoSoles(l.total)}</td>
-                  <td className="p-3">
+                  <td className="p-3 whitespace-nowrap">
                     {l.motivo === "falla" ? (
                       <span className="font-semibold text-destructive">
                         Falla{l.reembolso && " · reembolso"}
@@ -195,8 +197,8 @@ export default async function PaginaDevoluciones({
                       "Cambio"
                     )}
                   </td>
-                  <td className="p-3">{l.vendedora}</td>
-                  <td className="p-3">{l.registro}</td>
+                  <td className="p-3 whitespace-nowrap">{l.vendedora}</td>
+                  <td className="p-3 whitespace-nowrap">{l.registro}</td>
                   <td className="p-3 whitespace-nowrap">
                     {l.ventaOriginal ?? "—"}
                     {" · "}
