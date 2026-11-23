@@ -1,6 +1,6 @@
 # 0015. Las e2e reutilizan la sesión de cada rol y preparan sus datos con `core`
 
-**Estado:** Propuesta · **Complementa:** [0009](0009-pruebas-e2e.md) y [0014](0014-e2e-contra-el-build.md) · **Módulos:** pruebas e2e (no afecta producción)
+**Estado:** Aceptada (2026-11-22) · **Complementa:** [0009](0009-pruebas-e2e.md) y [0014](0014-e2e-contra-el-build.md) · **Módulos:** pruebas e2e (no afecta producción)
 
 ## Contexto
 - Cada `ingresarComo` entraba por la pantalla: abre `/ingresar`, llena el formulario y espera la acción del servidor, que verifica la contraseña, revisa el bloqueo y el límite por IP y registra la auditoría. Son 98 llamadas en 17 specs (algunas dentro de bucles): **unos 123 ingresos por corrida**, contados en la auditoría el 2026-11-22. Casi todas solo necesitan la sesión para probar otra cosa. El ingreso en sí lo prueba `acceso.spec.ts` (usuario, correo, contraseña errada, bloqueo, cambio obligatorio y `desde`), que no usa `ingresarComo`.
