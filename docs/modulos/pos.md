@@ -157,7 +157,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
   - Yape, Plin, tarjeta, transferencia: la suma de las ventas por ese medio menos reembolsos y anuladas. Lo «contado» sale del reporte del día de cada app o del cierre del POS del banco.
   - Nota de crédito: no es dinero, no se cuenta. El reporte de cierre muestra cuánto se pagó con saldos.
 - Toda diferencia distinta de cero pide **observación**. No se bloquea el cierre: la diferencia se registra, no se esconde.
-- Al cerrar se cierra la sesión del POS en ese equipo (`acceso.md` sección 3) y se imprime el **reporte de cierre** (ticket): fondo, ventas por medio, movimientos, esperado, contado y diferencias.
+- Al cerrar se cierra la sesión del POS en ese equipo (`acceso.md` sección 3; con «Terminar» en los resultados, punto 48) y se imprime el **reporte de cierre** (ticket): fondo, ventas por medio, movimientos, esperado, contado y diferencias.
 - Al cerrar, en la caja **quedan S/ 100.00 de fondo** para el siguiente turno y el resto sale como **retiro a bóveda** (el POS calcula cuánto retirar sobre lo contado). Si no alcanza para dejar S/ 100.00, se deja lo que hay y se anota.
 
 ## 11. Permisos (matriz aprobada en `acceso.md`, sin cambios)
@@ -382,6 +382,12 @@ Décima ronda (2026-11-23), al aprobar el plan de la entrega C3:
 42. **La devolución la aprueba la encargada con su PIN en la caja**, sin cerrar la sesión de la vendedora (como la anulación). Cambia el servicio de la B3, que hoy exige `ventas.devolver` a quien tiene la sesión: va en la C3b, con «Revisión manual».
 43. **«Saldos de notas de crédito» y «Devoluciones»** (pantallas 12 y 13): después de la C4; no bloquean el piloto.
 44. **El lector de la venta reconoce una nota de crédito:** un código con forma de comprobante (`B001-15`) se toma como nota para pagar, no como producto (C3b).
+Undécima ronda (2026-11-23), al aprobar el plan de la entrega C4:
+45. **C4 en dos entregas:** C4a (cerrar el turno con arqueo y el reporte de cierre impreso) y C4b («Turnos» en el ERP).
+46. **Diferencia sin observación:** el cierre dice en qué medios hay diferencia («Hay una diferencia en Efectivo: cuenta de nuevo o anota qué pasó»), **sin el monto ni si falta o sobra**. Se puede contar de nuevo; el arqueo sigue siendo ciego. Después de cerrar se ve todo.
+47. **El retiro a bóveda no es un movimiento de caja:** es lo contado en efectivo menos `fondo_queda`, y así sale en el reporte (un egreso del turno ensuciaría lo esperado). Si lo contado no alcanza para el fondo, el reporte lo dice; no pide observación por eso.
+48. **La sesión se cierra con «Terminar»** en la pantalla de resultados del cierre (o a los 15 minutos sin uso), no en el instante de cerrar: así se ven las diferencias y se imprime el reporte. Con el turno cerrado ya no se vende. Ajusta la sección 10 y `acceso.md` sección 3.
+49. **«Turnos»** en `/ventas/turnos`, en el menú debajo de «Por aprobar», con `reportes.ventas` (la encargada, solo su tienda). Desde ahí se vuelve a imprimir el reporte de cierre.
 Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
 26. **Quién aprueba una anulación:** la pide quien cobra en la caja y la aprueba con su PIN otra persona con `ventas.aprobar` en esa tienda (la encargada, sin cerrar la sesión de la vendedora). Si cobró la encargada, aprueba otra encargada o el admin: nadie se aprueba a sí mismo (punto 6). En el piloto, con una sola encargada, sus anulaciones las aprueba el admin.
 27. **Venta pagada con nota de crédito:** no se anula (la nota no se puede volver a usar). Se corrige con una devolución, que entrega una nota nueva por ese monto.

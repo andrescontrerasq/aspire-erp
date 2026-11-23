@@ -4,8 +4,13 @@ export { repartirEfectivoAlCerrar, validarApertura } from "./fondo";
 export {
   calcularArqueo,
   calcularEsperado,
+  ErrorDiferenciaArqueo,
   MEDIOS_ARQUEO,
+  NOMBRE_MEDIO_ARQUEO,
+  resumirTurno,
+  type DatosResumenTurno,
   type DatosTurno,
+  type ResumenTurno,
   type FilaArqueo,
   type MedioArqueo,
 } from "./arqueo";

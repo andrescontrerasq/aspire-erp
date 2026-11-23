@@ -1,7 +1,7 @@
 // Arqueo del turno por medio de pago (docs/modulos/pos.md, sección 10). Funciones puras.
 import { aTexto, comparar, monto, restar, sumar, type Monto } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
-import type { MedioPago } from "../ventas";
+import { MEDIOS_PAGO, type MedioPago } from "../ventas/pagos";
 import { montoContado } from "./fondo";
 
 const CERO = monto("0");
@@ -9,6 +9,39 @@ const CERO = monto("0");
 /** Los medios que se cuentan. La nota de crédito no es dinero: se informa, no se cuenta. */
 export const MEDIOS_ARQUEO = ["efectivo", "yape", "plin", "tarjeta", "transferencia"] as const;
 export type MedioArqueo = (typeof MEDIOS_ARQUEO)[number];
+
+/** Cómo se nombra cada medio en los mensajes de la caja. */
+export const NOMBRE_MEDIO_ARQUEO: Record<MedioArqueo, string> = {
+  efectivo: "Efectivo",
+  yape: "Yape",
+  plin: "Plin",
+  tarjeta: "Tarjeta",
+  transferencia: "Transferencia",
+};
+
+/** «a», «a y b», «a, b y c». */
+function enumerar(nombres: readonly string[]): string {
+  if (nombres.length <= 1) return nombres.join("");
+  return `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
+}
+
+/**
+ * Hay diferencia y falta la observación. Dice en qué medios, **sin el monto ni si falta o
+ * sobra**: el arqueo sigue siendo ciego y se puede contar de nuevo (pos.md, punto 46).
+ */
+export class ErrorDiferenciaArqueo extends ErrorDeNegocio {
+  override readonly name: string = "ErrorDiferenciaArqueo";
+  readonly medios: readonly MedioArqueo[];
+
+  constructor(medios: readonly MedioArqueo[]) {
+    const nombres = enumerar(medios.map((m) => NOMBRE_MEDIO_ARQUEO[m]));
+    super(
+      "OBSERVACION_REQUERIDA",
+      `Hay una diferencia en ${nombres}: cuenta de nuevo o anota qué pasó.`,
+    );
+    this.medios = medios;
+  }
+}
 
 export interface DatosTurno {
   fondoInicial: string;
@@ -87,15 +120,82 @@ export function calcularArqueo(datos: {
       diferencia: restar(contado, esperado),
     };
   });
-  const hayDiferencia = filas.some((f) => comparar(f.diferencia, CERO) !== 0);
+  const conDiferencia = filas.filter((f) => comparar(f.diferencia, CERO) !== 0);
+  const hayDiferencia = conDiferencia.length > 0;
   if (hayDiferencia && !datos.observacion?.trim()) {
-    throw new ErrorDeNegocio(
-      "OBSERVACION_REQUERIDA",
-      "Hay diferencias en el arqueo: anota qué pasó.",
-    );
+    throw new ErrorDiferenciaArqueo(conDiferencia.map((f) => f.medio));
   }
   return {
     hayDiferencia,
     filas: filas.map((f) => ({ ...f, diferencia: aTexto(f.diferencia) })),
+  };
+}
+
+export interface DatosResumenTurno {
+  /** Las ventas del turno con sus pagos vigentes (sin los reemplazados). */
+  ventas: readonly {
+    total: string;
+    anulada: boolean;
+    pagos: readonly { medio: MedioPago; monto: string }[];
+  }[];
+  movimientos: readonly { tipo: "ingreso" | "egreso"; monto: string }[];
+  reembolsos: readonly { medio: MedioArqueo; monto: string }[];
+}
+
+export interface ResumenTurno {
+  ventas: { cantidad: number; total: string };
+  anuladas: { cantidad: number; total: string };
+  /** Pagos de las ventas no anuladas; una venta mixta cuenta un pago en cada medio. */
+  porMedio: Record<MedioPago, { pagos: number; total: string }>;
+  ingresos: string;
+  egresos: string;
+  reembolsos: Record<MedioArqueo, string>;
+}
+
+/** Las cifras del reporte de cierre (sección 10). Lo esperado y el arqueo van aparte. */
+export function resumirTurno(datos: DatosResumenTurno): ResumenTurno {
+  const ventas = { cantidad: 0, total: CERO };
+  const anuladas = { cantidad: 0, total: CERO };
+  const porMedio = Object.fromEntries(
+    MEDIOS_PAGO.map((m) => [m, { pagos: 0, total: CERO }]),
+  ) as Record<MedioPago, { pagos: number; total: Monto }>;
+
+  for (const venta of datos.ventas) {
+    const grupo = venta.anulada ? anuladas : ventas;
+    grupo.cantidad += 1;
+    grupo.total = sumar(grupo.total, monto(venta.total));
+    if (venta.anulada) continue;
+    for (const pago of venta.pagos) {
+      porMedio[pago.medio].pagos += 1;
+      porMedio[pago.medio].total = sumar(porMedio[pago.medio].total, monto(pago.monto));
+    }
+  }
+
+  let ingresos = CERO;
+  let egresos = CERO;
+  for (const mov of datos.movimientos) {
+    if (mov.tipo === "ingreso") ingresos = sumar(ingresos, monto(mov.monto));
+    else egresos = sumar(egresos, monto(mov.monto));
+  }
+
+  const reembolsos = Object.fromEntries(MEDIOS_ARQUEO.map((m) => [m, CERO])) as Record<
+    MedioArqueo,
+    Monto
+  >;
+  for (const r of datos.reembolsos) {
+    reembolsos[r.medio] = sumar(reembolsos[r.medio], monto(r.monto));
+  }
+
+  return {
+    ventas: { cantidad: ventas.cantidad, total: aTexto(ventas.total) },
+    anuladas: { cantidad: anuladas.cantidad, total: aTexto(anuladas.total) },
+    porMedio: Object.fromEntries(
+      MEDIOS_PAGO.map((m) => [m, { pagos: porMedio[m].pagos, total: aTexto(porMedio[m].total) }]),
+    ) as ResumenTurno["porMedio"],
+    ingresos: aTexto(ingresos),
+    egresos: aTexto(egresos),
+    reembolsos: Object.fromEntries(
+      MEDIOS_ARQUEO.map((m) => [m, aTexto(reembolsos[m])]),
+    ) as ResumenTurno["reembolsos"],
   };
 }
