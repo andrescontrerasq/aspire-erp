@@ -118,16 +118,23 @@ function VistaNota({ n, codigo }: { n: HojaNotaCredito; codigo: string }) {
   );
 }
 
+/** Reportes del ERP desde los que se abre la nota (`?desde=`). */
+const VOLVER_A: Partial<Record<string, { href: string; etiqueta: string }>> = {
+  saldos: { href: "/ventas/saldos-notas", etiqueta: "Saldos de notas de crédito" },
+  devoluciones: { href: "/ventas/devoluciones", etiqueta: "Devoluciones" },
+};
+
 /**
  * Nota de crédito para la ticketera de 80 mm (pos.md, sección 9). Con `?imprimir=1` (recién
- * registrada) abre la impresión sola. Lo autoriza `core` (`comprobantes.ver` en la tienda).
+ * registrada) abre la impresión sola. Con `?desde=saldos` o `?desde=devoluciones` (desde un
+ * reporte del ERP), vuelve a ese reporte. Lo autoriza `core` (`comprobantes.ver` en la tienda).
  */
 export default async function HojaNotaCreditoPagina({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ imprimir?: string | string[] }>;
+  searchParams: Promise<{ imprimir?: string | string[]; desde?: string | string[] }>;
 }) {
   const { actor } = await requerirSesion();
   const { id } = await params;
@@ -145,7 +152,9 @@ export default async function HojaNotaCreditoPagina({
     );
   }
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const alAbrir = (await searchParams).imprimir === "1";
+  const consulta = await searchParams;
+  const volverA = typeof consulta.desde === "string" ? (VOLVER_A[consulta.desde] ?? null) : null;
+  const alAbrir = consulta.imprimir === "1" && !volverA;
 
   return (
     <main className="min-h-dvh bg-white">
@@ -155,7 +164,11 @@ export default async function HojaNotaCreditoPagina({
           Nota de crédito {nota.numero} por {formatoSoles(nota.total)}
           {nota.saldo?.usada ? " (ya se usó)." : "."}
         </p>
-        <AccionesNota alAbrir={alAbrir} usarSaldo={nota.saldo?.vigente ? nota.numero : null} />
+        <AccionesNota
+          alAbrir={alAbrir}
+          usarSaldo={nota.saldo?.vigente ? nota.numero : null}
+          volverA={volverA}
+        />
       </div>
       <VistaNota n={nota} codigo={svgCodigoComprobante(nota.numero)} />
     </main>
