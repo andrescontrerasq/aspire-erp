@@ -1,5 +1,6 @@
 import type {
   EstadoAjuste,
+  MedioPago,
   EstadoOrden,
   EstadoRecepcion,
   EstadoToma,
@@ -130,3 +131,12 @@ export const NOMBRE_ESTADO_FACTURA = {
   registrada: "Registrada",
   anulada: "Anulada",
 } as const;
+
+export const NOMBRE_MEDIO_PAGO: Record<MedioPago, string> = {
+  efectivo: "Efectivo",
+  yape: "Yape",
+  plin: "Plin",
+  tarjeta: "Tarjeta",
+  transferencia: "Transferencia",
+  nota_credito: "Nota de crédito",
+};

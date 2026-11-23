@@ -53,7 +53,10 @@ export default async function LayoutCaja({ children }: { children: ReactNode }) 
           </form>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-4xl flex-1 p-4 md:p-6">{children}</main>
+      {/* La pantalla de venta usa todo el ancho de la laptop; las demás, una columna. */}
+      <main className="mx-auto w-full max-w-4xl flex-1 p-4 has-[[data-pantalla=venta]]:max-w-none md:p-6">
+        {children}
+      </main>
     </div>
   );
 }
