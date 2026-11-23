@@ -2,7 +2,7 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
-**Última actualización:** 2026-11-22 (trabajo en paralelo y primera tanda)
+**Última actualización:** 2026-11-22 (e2e contra el build de producción)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
@@ -23,6 +23,9 @@ Paso 7 (POS y caja por turno): spec, A, B1, B2, B3 y C1 en `main`. Siguiente: C2
 - **Primera tanda en paralelo:** `listarPorLiberar` con un número fijo de consultas (#52; de 4–28 s a ~0.4 s con 235 compras), el login vuelve a la página de `?desde=` validada con `rutaDestinoSegura` en `core` (#55) y la lista de copias de Etiquetas en tarjetas en celular (#53).
 - **Pruebas:** 951 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui` en verde; e2e: 81 en verde dos veces seguidas. Integración: 151 más 1 nueva de `listarPorLiberar` (no se volvió a correr en `main` tras la tanda).
 
+## En revisión
+- **E2e contra el build de producción** (PR #57, ADR 0014 aceptada): `next build` + `next start` en el puerto `PORT` + 100, sin reutilizar servidores, con la CSP y las cookies de producción; Turbo reutiliza el build (no guarda `.next/dev` ni cuenta las pruebas como entradas). De 6.2 min con un fallo a 2.5 y 2.0 min, 81/81 dos veces seguidas. Corrige una carrera de `caja.spec.ts`: navegaba antes de que terminara el cierre de sesión.
+
 ## Siguiente paso
 1. **C2**: pantalla de venta y cobro con ticket. Luego C3 (ventas del turno, anulación y devolución) y C4 (cierre con arqueo; contar solo los pagos sin `reemplazado_en`).
 2. **Con el contador** (pregunta 13 de `pos.md`): saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
@@ -35,7 +38,6 @@ Paso 7 (POS y caja por turno): spec, A, B1, B2, B3 y C1 en `main`. Siguiente: C2
 - Guía de remisión electrónica de las transferencias (motivo 04): con la facturación (paso 8); desde entonces será obligatoria para enviar.
 - Andrés debe crear su propio usuario admin desde Usuarios (en local ya hay admins demo).
 - Los PR de C4 (#31), B1, B3 (#37), C1a (#38), C1b (#39), C2a (#40), C2b (#41) C3 (#42) y #51 se fusionaron con *merge commit*, no con squash: revisar el botón por defecto en GitHub.
-- `pnpm test:e2e` con un `pnpm dev` ya encendido falla en masa por el límite de ingresos por IP (en memoria, 20 fallos en 15 min): corre las e2e con el servidor apagado para que Playwright levante uno limpio.
 - Compras de más de S/ 5,000 creadas por operaciones o por el admin: hoy se pueden enviar a liberación aunque no haya tres personas para liberarlas (tabla de la sección 5 de `compras.md`). Decidir si se avisa al enviar.
 
 ## Decisiones abiertas (las toma Andrés)
@@ -50,7 +52,8 @@ Paso 7 (POS y caja por turno): spec, A, B1, B2, B3 y C1 en `main`. Siguiente: C2
 - Logo en SVG: pedirlo al estudio; hoy se usan PNG recortados.
 - PostgreSQL en la CI para pruebas de integración y e2e (hoy solo locales).
 - Usuarios de PostgreSQL con mínimo privilegio (app, migraciones, analytics): con la infraestructura del VPS.
+- Propuestas de la revisión del 2026-11-22 (sin aprobar): e2e con una sesión guardada por rol y worker (hoy ~100 ingresos por pantalla), datos preparados con `core` y no por la interfaz, una base desechable `aspire_test` desde una plantilla, y la CI con `next build`, integración y e2e. En seguridad: una marca de «base de producción» que revisen los comandos de prueba (hoy solo `NODE_ENV`), hash de relleno en el login para no delatar usuarios por el tiempo de respuesta, snapshot de las exportaciones de `core` y acciones de la CI fijadas por SHA.
 
 ## Problemas conocidos
-- **E2e inestables en Windows de vez en cuando** (2026-11-22): una corrida con el `next dev` de siempre tuvo 2 fallos porque el servidor se cayó (código `0xC0000409`). Los fallos repetidos en `compras-facturas` y `compras-ordenes` venían, al parecer, de la consulta lenta de «Por liberar» (#52): después de fusionarla, 81/81 dos veces seguidas. Si una corrida falla, repetirla y anotar si vuelve a pasar.
+- **E2e inestables en Windows de vez en cuando** (2026-11-22): con `next dev`, el servidor se cayó alguna vez (código `0xC0000409`) y lanzaba errores de stream. Con el build de producción (ADR 0014) no se ha visto en tres corridas. Si una corrida falla, repetirla y anotar si vuelve a pasar.
 - `pnpm audit`: 2 avisos moderados solo en herramientas de desarrollo (esbuild dentro de drizzle-kit; minimatch dentro de eslint-config-next). No afectan a la app.
