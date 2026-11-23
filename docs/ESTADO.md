@@ -2,7 +2,7 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
-**Última actualización:** 2026-11-22 (e2e contra el build de producción)
+**Última actualización:** 2026-11-22 (e2e con la sesión de cada rol y datos con `core`)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
@@ -25,6 +25,7 @@ Paso 7 (POS y caja por turno): spec, A, B1, B2, B3 y C1 en `main`. Siguiente: C2
 
 ## En revisión
 - **E2e contra el build de producción** (PR #57, ADR 0014 aceptada): `next build` + `next start` en el puerto `PORT` + 100, sin reutilizar servidores, con la CSP y las cookies de producción; Turbo reutiliza el build (no guarda `.next/dev` ni cuenta las pruebas como entradas). De 6.2 min con un fallo a 2.5 y 2.0 min, 81/81 dos veces seguidas. Corrige una carrera de `caja.spec.ts`: navegaba antes de que terminara el cierre de sesión.
+- **E2e con la sesión de cada rol y datos con `core`** (rama `chore/e2e-sesiones-por-rol`, apilada sobre #57; ADR 0015 propuesta): `ingresarComo` guarda la sesión de cada rol en la memoria del worker (nunca en disco) y la reutiliza; `crearProducto` y `prepararCompra` usan `core` con el admin de las e2e. De ~123 ingresos por pantalla por corrida a 30, y de 2.5 y 2.0 min a 2.0 y 1.8 min, 81/81 dos veces seguidas. Las dos pruebas del formulario de producto siguen por la pantalla.
 
 ## Siguiente paso
 1. **C2**: pantalla de venta y cobro con ticket. Luego C3 (ventas del turno, anulación y devolución) y C4 (cierre con arqueo; contar solo los pagos sin `reemplazado_en`).
@@ -52,7 +53,7 @@ Paso 7 (POS y caja por turno): spec, A, B1, B2, B3 y C1 en `main`. Siguiente: C2
 - Logo en SVG: pedirlo al estudio; hoy se usan PNG recortados.
 - PostgreSQL en la CI para pruebas de integración y e2e (hoy solo locales).
 - Usuarios de PostgreSQL con mínimo privilegio (app, migraciones, analytics): con la infraestructura del VPS.
-- Propuestas de la revisión del 2026-11-22 (sin aprobar): e2e con una sesión guardada por rol y worker (hoy ~100 ingresos por pantalla), datos preparados con `core` y no por la interfaz, una base desechable `aspire_test` desde una plantilla, y la CI con `next build`, integración y e2e. En seguridad: una marca de «base de producción» que revisen los comandos de prueba (hoy solo `NODE_ENV`), hash de relleno en el login para no delatar usuarios por el tiempo de respuesta, snapshot de las exportaciones de `core` y acciones de la CI fijadas por SHA.
+- Propuestas de la revisión del 2026-11-22 (sin aprobar): una base desechable `aspire_test` desde una plantilla, y la CI con `next build`, integración y e2e. En seguridad: una marca de «base de producción» que revisen los comandos de prueba (hoy solo `NODE_ENV`), hash de relleno en el login para no delatar usuarios por el tiempo de respuesta, snapshot de las exportaciones de `core` y acciones de la CI fijadas por SHA.
 
 ## Problemas conocidos
 - **E2e inestables en Windows de vez en cuando** (2026-11-22): con `next dev`, el servidor se cayó alguna vez (código `0xC0000409`) y lanzaba errores de stream. Con el build de producción (ADR 0014) no se ha visto en tres corridas. Si una corrida falla, repetirla y anotar si vuelve a pasar.
