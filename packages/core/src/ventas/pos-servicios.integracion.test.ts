@@ -770,6 +770,7 @@ describe("aprobaciones de varias líneas (C2b)", () => {
     expect(solicitud?.lineas.find((l) => l.skuId === conDescuento)).toMatchObject({
       tipos: ["descuento_sobre_tope"],
       descuento: "10.00",
+      porcentajeDescuento: "10.00",
       motivo: "liquidacion",
     });
     expect(solicitud?.lineas.find((l) => l.skuId === bajoCosto)?.tipos).toEqual([

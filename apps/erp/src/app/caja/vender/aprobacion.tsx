@@ -114,7 +114,7 @@ export function DialogoAprobacion({
               <span className="block text-xs text-amber-700">{l.razon}</span>
             </span>
             <span className="shrink-0 text-right">
-              {l.cantidad} × · {formatoSoles(l.total)}
+              {l.cantidad} {l.cantidad === 1 ? "unidad" : "unidades"} · {formatoSoles(l.total)}
             </span>
           </li>
         ))}

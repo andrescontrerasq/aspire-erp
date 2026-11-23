@@ -258,6 +258,7 @@ export function DialogoDescuentoLinea({
           <Input
             id={`${base}-valor`}
             autoFocus
+            data-autofocus
             inputMode="decimal"
             autoComplete="off"
             value={valor}
@@ -425,6 +426,7 @@ export function DialogoDescuentoTotal({
           <Input
             id={`${base}-total`}
             autoFocus
+            data-autofocus
             inputMode="decimal"
             autoComplete="off"
             value={total}

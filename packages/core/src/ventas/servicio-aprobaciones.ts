@@ -34,7 +34,7 @@ import {
   venceEnSolicitud,
   type EstadoSolicitud,
 } from "./aprobaciones";
-import { validarAprobadorDescuento } from "./descuentos";
+import { porcentajeDescuento, validarAprobadorDescuento } from "./descuentos";
 import { desglosarTotal } from "./montos";
 import {
   esquemaMontoVenta,
@@ -478,6 +478,8 @@ export interface LineaPorAprobarVista {
   /** Lo que pide la caja para la línea, con descuento e IGV. */
   totalLinea: string;
   descuento: string;
+  /** Porcentaje real del descuento sobre el bruto, con 2 decimales. */
+  porcentajeDescuento: string;
   /** Sin IGV. */
   valorUnitario: string;
   /** Sin IGV; `null` si el SKU no tiene costo en la tienda. */
@@ -592,6 +594,8 @@ export async function listarPorAprobar(actor: Actor): Promise<SolicitudPorAproba
       continue;
     }
     const cantidad = monto(String(f.cantidad));
+    const bruto = aTexto(multiplicar(monto(f.precioUnitario), cantidad));
+    const descuento = aTexto(restar(monto(bruto), monto(f.totalLinea)));
     const { base, baseExacta } = desglosarTotal(monto(f.totalLinea), f.afectacionIgv);
     const costoUnitario = costoDe.get(`${f.localId}|${f.skuId}`) ?? null;
     solicitud.lineas.push({
@@ -601,9 +605,8 @@ export async function listarPorAprobar(actor: Actor): Promise<SolicitudPorAproba
       cantidad: f.cantidad,
       precioUnitario: f.precioUnitario,
       totalLinea: f.totalLinea,
-      descuento: aTexto(
-        restar(multiplicar(monto(f.precioUnitario), cantidad), monto(f.totalLinea)),
-      ),
+      descuento,
+      porcentajeDescuento: porcentajeDescuento(bruto, descuento),
       valorUnitario: aTexto(dividir(baseExacta, cantidad), 6),
       costoUnitario,
       margen:

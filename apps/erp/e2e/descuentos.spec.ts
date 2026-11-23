@@ -32,7 +32,11 @@ async function vendedoraEnCaja(page: Page) {
 async function descontar(page: Page, porcentaje: string, motivo: string) {
   await page.keyboard.press("F3");
   const dialogo = page.getByTestId("dialogo-descuento");
-  await dialogo.getByLabel("Descuento (%)").fill(porcentaje);
+  // El foco va directo al campo: se escribe sin tocar el mouse.
+  const campo = dialogo.getByLabel("Descuento (%)");
+  await expect(campo).toBeFocused();
+  await campo.press("ControlOrMeta+a");
+  await page.keyboard.type(porcentaje);
   await dialogo.getByLabel("Motivo").selectOption({ label: motivo });
   return dialogo;
 }

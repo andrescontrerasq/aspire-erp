@@ -108,7 +108,11 @@ export function TarjetaSolicitud({ solicitud }: { solicitud: SolicitudEnTarjeta 
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Descuento</dt>
-                  <dd>{conDescuento ? `−${formatoSoles(l.descuento)}` : "—"}</dd>
+                  <dd>
+                    {conDescuento
+                      ? `−${formatoSoles(l.descuento)} (${l.porcentajeDescuento} %)`
+                      : "—"}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Total pedido</dt>
