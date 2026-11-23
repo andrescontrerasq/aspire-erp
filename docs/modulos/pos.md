@@ -348,6 +348,11 @@ Octava ronda (2026-11-22), al aprobar el plan de la entrega C2b:
 34. **Quién aprueba con PIN se elige de una lista** (encargadas de la tienda y admins, activos y con PIN, sin quien vende) y luego escribe su PIN.
 35. **Atajos:** **F3** descuento de la línea marcada y **F6** descuento sobre el total, además de F2, F4 y Esc.
 36. **«Por aprobar»** va en el menú del ERP debajo de «Caja», sin contador de pendientes por ahora.
+Novena ronda (2026-11-22), al aprobar el plan de la entrega C2c:
+37. **Cliente con RUC:** al elegirlo, el comprobante pasa solo a **factura** y se puede volver a boleta. Con DNI, carné o pasaporte, siempre boleta.
+38. **Un cliente que ya existe no se edita desde la caja:** si cambió su dirección o le falta, se corrige en el módulo de clientes (por ahora, el admin). El registro rápido pide la dirección a todo cliente con RUC.
+39. **La nota de crédito la usa quien la traiga:** no tiene que ser el mismo cliente de la venta original (funciona como un vale de la tienda). Sigue valiendo solo en su tienda, entera y antes de vencer.
+40. **El alta del cliente no lleva auditoría propia:** basta `created_by` (la regla de auditoría no incluye clientes). Por ser datos personales, va en «Revisión manual».
 Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
 26. **Quién aprueba una anulación:** la pide quien cobra en la caja y la aprueba con su PIN otra persona con `ventas.aprobar` en esa tienda (la encargada, sin cerrar la sesión de la vendedora). Si cobró la encargada, aprueba otra encargada o el admin: nadie se aprueba a sí mismo (punto 6). En el piloto, con una sola encargada, sus anulaciones las aprueba el admin.
 27. **Venta pagada con nota de crédito:** no se anula (la nota no se puede volver a usar). Se corrige con una devolución, que entrega una nota nueva por ese monto.

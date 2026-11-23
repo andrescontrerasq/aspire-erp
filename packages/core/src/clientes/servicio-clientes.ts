@@ -1,0 +1,136 @@
+// El cliente en la caja (docs/modulos/pos.md, sección 5; entrega C2c): buscar por número de
+// documento exacto y registro rápido. Datos personales (Ley 29733): la caja solo recibe lo que
+// va en el comprobante (documento, nombre y dirección), nunca el teléfono ni el correo.
+import { obtenerDb } from "@aspire/db";
+import { cliente } from "@aspire/db/schema";
+import { and, asc, eq, ne } from "drizzle-orm";
+import { z } from "zod";
+import { autorizar, type Actor } from "../acceso/permisos";
+import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
+import { ErrorDeNegocio } from "../errores";
+import { esUnicoDuplicado } from "../errores/bd";
+import type { TipoDocumentoIdentidad } from "../ventas/comprobante";
+import {
+  esquemaClienteRapido,
+  MAX_NUMERO_DOCUMENTO,
+  type DatosClienteRapido,
+} from "./cliente-rapido";
+
+/** Lo que la caja ve del cliente: lo mismo que se imprime en el comprobante. */
+export interface ClienteEnCaja {
+  id: string;
+  tipoDocumento: TipoDocumentoIdentidad;
+  numeroDocumento: string;
+  nombre: string;
+  direccion: string | null;
+}
+
+const columnas = {
+  id: cliente.id,
+  tipoDocumento: cliente.tipoDocumento,
+  numeroDocumento: cliente.numeroDocumento,
+  nombre: cliente.nombre,
+  direccion: cliente.direccion,
+};
+
+const esquemaNumero = z
+  .string("Escribe el número de documento.")
+  .trim()
+  .toUpperCase()
+  .min(1, "Escribe el número de documento.")
+  .max(MAX_NUMERO_DOCUMENTO + 3, "Ese número es demasiado largo.");
+
+/**
+ * Los clientes activos con ese número de documento exacto (la vendedora no navega la lista).
+ * Casi siempre uno o ninguno; dos si un carné y un pasaporte comparten número. VARIOS no sale.
+ */
+export async function buscarClientesPorDocumento(
+  actor: Actor,
+  tokenEquipo: string | null | undefined,
+  numero: string,
+): Promise<ClienteEnCaja[]> {
+  const db = obtenerDb();
+  const { localId } = await exigirCajaDelEquipo(db, tokenEquipo);
+  autorizar(actor, "ventas.vender", { localId });
+  const n = esquemaNumero.parse(numero);
+  return db
+    .select(columnas)
+    .from(cliente)
+    .where(
+      and(eq(cliente.numeroDocumento, n), ne(cliente.tipoDocumento, "0"), eq(cliente.activo, true)),
+    )
+    .orderBy(asc(cliente.tipoDocumento))
+    .limit(5);
+}
+
+/**
+ * El cliente elegido en la caja, para mostrarlo de nuevo (el carrito de la pestaña guarda solo
+ * su id). Lanza `CLIENTE_NO_EXISTE` o `CLIENTE_INACTIVO`.
+ */
+export async function leerClienteEnCaja(
+  actor: Actor,
+  tokenEquipo: string | null | undefined,
+  id: string,
+): Promise<ClienteEnCaja> {
+  const db = obtenerDb();
+  const { localId } = await exigirCajaDelEquipo(db, tokenEquipo);
+  autorizar(actor, "ventas.vender", { localId });
+  const [fila] = await db
+    .select({ ...columnas, activo: cliente.activo })
+    .from(cliente)
+    .where(and(eq(cliente.id, z.uuid().parse(id)), ne(cliente.tipoDocumento, "0")));
+  if (!fila) throw new ErrorDeNegocio("CLIENTE_NO_EXISTE", "Ese cliente no existe.");
+  if (!fila.activo) {
+    throw new ErrorDeNegocio("CLIENTE_INACTIVO", "Ese cliente está desactivado.");
+  }
+  return {
+    id: fila.id,
+    tipoDocumento: fila.tipoDocumento,
+    numeroDocumento: fila.numeroDocumento,
+    nombre: fila.nombre,
+    direccion: fila.direccion,
+  };
+}
+
+/**
+ * Registro rápido desde la caja (`clientes.gestionar` en su tienda): documento, nombre y, con
+ * RUC, dirección; teléfono, correo y marketing solo si el cliente quiere. Un cliente que ya
+ * existe no se edita aquí (punto 38). Lanza `CLIENTE_YA_EXISTE`.
+ */
+export async function registrarClienteRapido(
+  actor: Actor,
+  tokenEquipo: string | null | undefined,
+  datos: DatosClienteRapido,
+): Promise<ClienteEnCaja> {
+  const db = obtenerDb();
+  const ahora = new Date();
+  const { localId } = await exigirCajaDelEquipo(db, tokenEquipo);
+  autorizar(actor, "clientes.gestionar", { localId, ahora });
+  const entrada = esquemaClienteRapido.parse(datos);
+  try {
+    const [creado] = await db
+      .insert(cliente)
+      .values({
+        tipoDocumento: entrada.tipoDocumento,
+        numeroDocumento: entrada.numeroDocumento,
+        nombre: entrada.nombre,
+        direccion: entrada.direccion,
+        telefono: entrada.telefono,
+        email: entrada.email,
+        aceptaMarketing: entrada.aceptaMarketing,
+        consentimientoEn: entrada.aceptaMarketing ? ahora : null,
+        createdBy: actor.id,
+      })
+      .returning(columnas);
+    if (!creado) throw new Error("No se pudo registrar al cliente.");
+    return creado;
+  } catch (error) {
+    if (esUnicoDuplicado(error, "cliente_documento")) {
+      throw new ErrorDeNegocio(
+        "CLIENTE_YA_EXISTE",
+        "Ya hay un cliente con ese documento: búscalo por su número.",
+      );
+    }
+    throw error;
+  }
+}

@@ -23,3 +23,20 @@ export {
   type MedioPago,
   type PagoIngresado,
 } from "./ventas/pagos";
+export {
+  UMBRAL_BOLETA_IDENTIFICADA,
+  validarClienteComprobante,
+  type ClienteDeVenta,
+  type TipoComprobanteVenta,
+  type TipoDocumentoIdentidad,
+} from "./ventas/comprobante";
+export { validarPagoConNota, type NotaCreditoSaldo } from "./ventas/saldo-nota";
+export {
+  esquemaClienteRapido,
+  MAX_NUMERO_DOCUMENTO,
+  problemaDocumento,
+  tipoDocumentoProbable,
+  TIPOS_DOCUMENTO_CLIENTE,
+  type DatosClienteRapido,
+  type TipoDocumentoCliente,
+} from "./clientes/cliente-rapido";
