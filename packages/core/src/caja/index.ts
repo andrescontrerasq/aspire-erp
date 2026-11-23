@@ -34,3 +34,10 @@ export {
   type MovimientoDelTurno,
   type TurnoAbierto,
 } from "./servicio-turnos";
+export {
+  cerrarTurno,
+  leerReporteCierre,
+  type DatosCierre,
+  type ReporteCierre,
+  type ResultadoCierre,
+} from "./servicio-cierre";
