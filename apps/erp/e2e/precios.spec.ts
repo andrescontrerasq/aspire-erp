@@ -1,5 +1,10 @@
+import { cerrarConexion } from "@aspire/core";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { crearProducto, ingresarComo, menu, sufijo } from "./ayudas";
+
+test.afterAll(async () => {
+  await cerrarConexion();
+});
 
 /** Llena las filas de escalas (desde, precio) de un formulario. */
 async function llenarEscalas(page: Page, prefijo: string, escalas: [string, string][]) {

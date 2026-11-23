@@ -1,7 +1,12 @@
+import { cerrarConexion } from "@aspire/core";
 import { expect, test, type Page } from "@playwright/test";
 import { crearProducto, ingresarComo, menu } from "./ayudas";
 
 // docs/modulos/catalogo.md, sección 8: etiquetas para la Xprinter.
+
+test.afterAll(async () => {
+  await cerrarConexion();
+});
 
 /** Abre la vista de impresión en la misma pestaña (el botón la abre en otra). */
 async function abrirVistaPrevia(page: Page) {
