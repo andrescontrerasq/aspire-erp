@@ -1,7 +1,18 @@
 import {
+  abrirTurno,
   buscarUsuarioParaIngreso,
+  cargarStockDePrueba,
+  crearCaja,
   crearProducto as crearProductoEnCore,
   crearProveedor,
+  crearSerie,
+  esErrorDeNegocio,
+  guardarEscalas,
+  listarLocales,
+  obtenerListaBase,
+  obtenerLocal,
+  obtenerProducto,
+  vincularEquipo,
   listarCategorias,
   listarColores,
   listarGruposTalla,
@@ -9,7 +20,7 @@ import {
   obtenerActor,
   type ActorConDatos,
 } from "@aspire/core";
-import { expect, type Cookie, type Page } from "@playwright/test";
+import { expect, test, type Cookie, type Page } from "@playwright/test";
 import { USUARIOS_E2E, claveDe, type ClaveUsuarioE2E } from "./preparar";
 
 // ── Sesiones (ADR 0015) ─────────────────────────────────────────────────────
@@ -273,4 +284,111 @@ export async function registrarCompraSinOrden(
   if (!numero) throw new Error(`No se encontró el número de la recepción en «${titulo}».`);
   const id = page.url().split("?")[0]?.split("/").pop() ?? "";
   return { numero, id };
+}
+
+// POS (docs/modulos/pos.md).
+
+/** La cookie del equipo de caja (apps/erp/src/servidor/caja.ts). */
+const COOKIE_EQUIPO = "aspire-equipo-caja";
+
+/**
+ * Prepara con `core` una caja nueva en TDA1 con sus series (boleta, factura y notas de crédito),
+ * la vincula a este navegador (pone la cookie del equipo) y la encargada abre su turno con
+ * S/ 100.00. Cada prueba la suya: un turno abierto queda abierto. Devuelve el nombre de la caja.
+ */
+export async function cajaConTurno(page: Page): Promise<string> {
+  const admin = await actorDe("admin");
+  const encargada = await actorDe("encargada");
+  const tienda = (await listarLocales(admin)).find((l) => l.codigo === "TDA1");
+  if (!tienda) throw new Error("Falta TDA1: corre pnpm db:seed:demo.");
+  const nombre = `Caja E2E ${sufijo(4)}`;
+  await crearCaja(admin, tienda.id, { nombre }, null);
+  const cajaId = (await obtenerLocal(admin, tienda.id)).cajas.find((c) => c.nombre === nombre)?.id;
+  if (!cajaId) throw new Error(`No se creó la caja ${nombre}.`);
+  for (const [tipoDocumento, letra] of [
+    ["03", "B"],
+    ["01", "F"],
+    ["07", "B"],
+    ["07", "F"],
+  ] as const) {
+    // Las corridas se acumulan en la base: si la serie al azar ya existe, se prueba otra.
+    for (let intento = 0; ; intento++) {
+      try {
+        await crearSerie(
+          admin,
+          tienda.id,
+          { tipoDocumento, serie: `${letra}${sufijo(3)}`, cajaId },
+          null,
+        );
+        break;
+      } catch (error) {
+        if (!esErrorDeNegocio(error) || error.codigo !== "SERIE_DUPLICADA" || intento > 20) {
+          throw error;
+        }
+      }
+    }
+  }
+  const { token } = await vincularEquipo(admin, { cajaId, nombre: "Laptop E2E" }, null);
+  const base = test.info().project.use.baseURL;
+  if (!base) throw new Error("Falta baseURL en playwright.config.ts.");
+  await page
+    .context()
+    .addCookies([
+      { name: COOKIE_EQUIPO, value: token, url: base, httpOnly: true, sameSite: "Lax" },
+    ]);
+  await abrirTurno(encargada, token, { fondoContado: "100.00" }, null);
+  return nombre;
+}
+
+/** Un SKU listo para vender: su código y el código de barras interno que lee el lector. */
+export interface SkuParaVenderE2E {
+  codigoSku: string;
+  codigoBarras: string;
+}
+
+/**
+ * Producto de ropa con las tallas dadas (color Azul), precio base, escala opcional desde 6 y
+ * stock en TDA1 (costo S/ 20.00). Devuelve su nombre y, por talla, el SKU y su código de barras.
+ */
+export async function productoParaVender(datos: {
+  tallas: string[];
+  precio: string;
+  escala6?: string;
+  stock: number;
+}): Promise<{ nombre: string; skus: Record<string, SkuParaVenderE2E> }> {
+  const { id, codigo } = await crearProductoConCore({
+    tallas: datos.tallas,
+    colores: ["Azul"],
+    precio: datos.precio,
+  });
+  const admin = await actorDe("admin");
+  const lista = datos.escala6 ? await obtenerListaBase(admin) : null;
+  const skus: Record<string, SkuParaVenderE2E> = {};
+  for (const s of (await obtenerProducto(admin, id)).skus) {
+    const codigoBarras = s.codigos.find((c) => c.principal)?.codigo ?? s.codigos[0]?.codigo;
+    if (!s.talla || !codigoBarras)
+      throw new Error(`El SKU ${s.codigoSku} no tiene talla o código.`);
+    skus[s.talla] = { codigoSku: s.codigoSku, codigoBarras };
+    await cargarStockDePrueba({
+      codigoSku: s.codigoSku,
+      codigoLocal: "TDA1",
+      cantidad: datos.stock,
+      costo: "20.00",
+      creadoPor: USUARIOS_E2E.operaciones.usuario,
+      aprobadoPor: USUARIOS_E2E.admin.usuario,
+    });
+    if (lista && datos.escala6) {
+      await guardarEscalas(
+        admin,
+        lista.id,
+        s.id,
+        [
+          { cantidadMinima: 1, precio: datos.precio },
+          { cantidadMinima: 6, precio: datos.escala6 },
+        ],
+        null,
+      );
+    }
+  }
+  return { nombre: `Camiseta ${codigo}`, skus };
 }

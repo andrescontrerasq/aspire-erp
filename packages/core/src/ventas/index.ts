@@ -40,6 +40,7 @@ export {
 } from "./comprobante";
 export {
   MEDIOS_PAGO,
+  pideNumeroOperacion,
   validarPagos,
   type MedioPago,
   type PagoIngresado,
@@ -88,3 +89,21 @@ export {
   type PagoCorregido,
   type VentaAnulada,
 } from "./servicio-anulacion";
+export {
+  buscarParaVender,
+  cotizarVenta,
+  listarQuienesAtienden,
+  type Cotizacion,
+  type DatosCotizacion,
+  type LineaCotizada,
+  type QuienAtiende,
+  type ResultadoBusquedaVenta,
+  type SkuParaVender,
+} from "./servicio-carrito";
+export {
+  leerTicket,
+  POLITICA_TICKET,
+  type LineaTicket,
+  type PagoTicket,
+  type Ticket,
+} from "./servicio-ticket";
