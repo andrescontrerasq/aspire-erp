@@ -1,6 +1,6 @@
 // Anulación de una venta y corrección del medio de pago (docs/modulos/pos.md, secciones 6 y 8;
-// revisión, puntos 26 y 27). Funciones puras.
-import { autorizar, diaEnLima, type Actor } from "../acceso";
+// revisión, puntos 26 y 27) y quién aprueba una devolución (punto 42). Funciones puras.
+import { autorizar, diaEnLima, ErrorNoAutorizado, type Actor } from "../acceso";
 import { ErrorDeNegocio } from "../errores";
 import { validarQueNoSeaQuienPide } from "./descuentos";
 import { pideNumeroOperacion, type MedioPago } from "./pagos";
@@ -118,4 +118,40 @@ export function validarCorreccionPago(datos: {
       `Escribe el número de operación del pago con ${nuevo.medio}.`,
     );
   }
+}
+
+/**
+ * Si quien está en la caja necesita el PIN de otra persona para registrar una devolución
+ * (revisión, punto 42): con `ventas.devolver` en la tienda (encargada, admin) la registra sola;
+ * con `ventas.vender` (la vendedora), con el PIN de quien puede devolver.
+ * Lanza `ErrorDeNegocio` `NO_AUTORIZADO` si no puede ni lo uno ni lo otro.
+ */
+export function necesitaAprobadorParaDevolver(
+  solicitante: Actor,
+  localId: string,
+  ahora: Date,
+): boolean {
+  try {
+    autorizar(solicitante, "ventas.devolver", { localId, ahora });
+    return false;
+  } catch (error) {
+    if (!(error instanceof ErrorNoAutorizado)) throw error;
+  }
+  autorizar(solicitante, "ventas.vender", { localId, ahora });
+  return true;
+}
+
+/**
+ * Quién aprueba con su PIN la devolución que registra la vendedora: alguien con
+ * `ventas.devolver` en la tienda (encargada del local o admin) que no sea quien pide.
+ * Lanza `ErrorDeNegocio`: `AUTOAPROBACION`, `NO_AUTORIZADO`.
+ */
+export function validarAprobadorDeDevolucion(datos: {
+  aprobador: Actor;
+  solicitanteId: string;
+  localId: string;
+  ahora: Date;
+}): void {
+  validarQueNoSeaQuienPide(datos.aprobador.id, datos.solicitanteId);
+  autorizar(datos.aprobador, "ventas.devolver", { localId: datos.localId, ahora: datos.ahora });
 }

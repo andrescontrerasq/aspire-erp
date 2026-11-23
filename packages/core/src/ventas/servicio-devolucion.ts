@@ -4,6 +4,7 @@
 // Orden de los candados: turno (compartido) → venta → existencias (ADR 0010) → serie.
 import { obtenerDb } from "@aspire/db";
 import {
+  aprobacion,
   comprobante,
   comprobanteLinea,
   devolucion,
@@ -17,14 +18,18 @@ import {
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { autorizar, type Actor } from "../acceso/permisos";
+import { autorizar, ErrorNoAutorizado, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
+import { obtenerActor } from "../acceso/servicio";
+import { verificarPinAprobador } from "../acceso/servicio-pin";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { exigirTurnoParaVender } from "../caja/servicio-turnos";
 import { ErrorDeNegocio } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
+import { necesitaAprobadorParaDevolver, validarAprobadorDeDevolucion } from "./anulacion";
 import { calcularDevolucion, type LineaVendida, type MontosDevueltos } from "./devolucion";
+import type { MedioPago } from "./pagos";
 import { validarReembolso } from "./saldo-nota";
 import { tomarCorrelativo } from "./servicio-correlativo";
 
@@ -52,6 +57,11 @@ const esquemaDevolucion = z.object({
       numeroOperacion: z.string().trim().max(40).nullish(),
     })
     .nullish(),
+  /**
+   * Si quien está en la caja no puede devolver (la vendedora): quién aprueba y su PIN (revisión,
+   * punto 42). La encargada o el admin en la caja no lo necesitan.
+   */
+  aprobacion: z.object({ aprobadorId: z.uuid(), pin: z.string().max(20) }).nullish(),
 });
 export type DatosDevolucion = z.input<typeof esquemaDevolucion>;
 
@@ -69,12 +79,23 @@ export interface LineaParaDevolver {
 export interface VentaParaDevolver {
   ventaId: string;
   localId: string;
+  /** Medios con que se pagó (vigentes, sin nota de crédito): para el reembolso por falla. */
+  medios: Exclude<MedioPago, "nota_credito">[];
   estado: "completada" | "anulada";
   fecha: Date;
   comprobante: string;
   total: string;
   clienteNombre: string;
   lineas: LineaParaDevolver[];
+}
+
+/** Lo que haría la devolución pedida, sin registrarla ni mostrar costos. */
+export interface DevolucionCotizada {
+  tipo: "parcial" | "total";
+  total: string;
+  lineas: { ventaLineaId: string; cantidad: number; total: string }[];
+  /** Hasta cuándo vale el saldo si no se reembolsa. */
+  saldoVenceEn: Date;
 }
 
 export interface DevolucionRegistrada {
@@ -169,8 +190,73 @@ async function comprobanteDeVenta(db: Ejecutor, ventaId: string) {
 }
 
 /**
+ * Buscar y cotizar: quien devuelve, o la vendedora que la registra con el PIN de la encargada
+ * (punto 42), en la tienda de la venta.
+ */
+function autorizarConsulta(actor: Actor, localId: string, ahora: Date): void {
+  try {
+    autorizar(actor, "ventas.devolver", { localId, ahora });
+  } catch (error) {
+    if (!(error instanceof ErrorNoAutorizado)) throw error;
+    autorizar(actor, "ventas.vender", { localId, ahora });
+  }
+}
+
+/** Lo que `calcularDevolucion` necesita de cada línea vendida. */
+function aLineaVendida(l: Awaited<ReturnType<typeof leerLineasVendidas>>[number]): LineaVendida {
+  return {
+    ventaLineaId: l.ventaLineaId,
+    cantidad: l.cantidad,
+    total: l.total,
+    baseImponible: l.baseImponible,
+    igv: l.igv,
+    afectacionIgv: l.afectacionIgv,
+    costoUnitario: l.costoUnitario,
+    admiteCambio: l.admiteCambio,
+    descuentoMotivo: l.descuentoMotivo,
+    devuelto: l.devuelto,
+  };
+}
+
+/**
+ * La vendedora registra la devolución con el PIN de quien puede devolver (revisión, punto 42).
+ * Antes del PIN se revisa que esa persona pueda aprobar, para no gastar sus intentos; después,
+ * de nuevo con sus datos al día.
+ * Lanza `ErrorDeNegocio`: `APROBACION_REQUERIDA`, `APROBADOR_NO_EXISTE`, los de
+ * `validarAprobadorDeDevolucion` y los del PIN.
+ */
+async function aprobadorConPin(
+  solicitante: Actor,
+  localId: string,
+  pedido: { aprobadorId: string; pin: string } | null,
+  ahora: Date,
+  ip: string | null,
+): Promise<Actor> {
+  if (!pedido) {
+    throw new ErrorDeNegocio(
+      "APROBACION_REQUERIDA",
+      "La devolución la aprueba la encargada con su PIN.",
+    );
+  }
+  const candidato = await obtenerActor(pedido.aprobadorId);
+  if (!candidato) throw new ErrorDeNegocio("APROBADOR_NO_EXISTE", "Ese usuario no existe.");
+  const validar = (aprobador: Actor) => {
+    validarAprobadorDeDevolucion({ aprobador, solicitanteId: solicitante.id, localId, ahora });
+  };
+  validar(candidato);
+  const aprobador = await verificarPinAprobador({
+    aprobadorId: candidato.id,
+    pin: pedido.pin,
+    ip,
+    ahora,
+  });
+  validar(aprobador);
+  return aprobador;
+}
+
+/**
  * Busca una venta por su comprobante (serie y número, o escaneando el ticket) con lo que aún se
- * puede devolver por línea. Solo quien devuelve en la tienda de la venta. No muestra costos.
+ * puede devolver por línea. Quien devuelve o vende en la tienda de la venta. No muestra costos.
  * Lanza `ErrorDeNegocio` `VENTA_NO_ENCONTRADA`.
  */
 export async function buscarVentaParaDevolver(
@@ -198,11 +284,18 @@ export async function buscarVentaParaDevolver(
   if (!fila) {
     throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No hay una venta con ese comprobante.");
   }
-  autorizar(actor, "ventas.devolver", { localId: fila.localId, ahora });
+  autorizarConsulta(actor, fila.localId, ahora);
   const lineas = await leerLineasVendidas(db, fila.ventaId, fila.comprobanteId);
+  const pagos = await db
+    .selectDistinct({ medio: ventaPago.medioPago })
+    .from(ventaPago)
+    .where(and(eq(ventaPago.ventaId, fila.ventaId), isNull(ventaPago.reemplazadoEn)));
   return {
     ventaId: fila.ventaId,
     localId: fila.localId,
+    medios: pagos
+      .map((p) => p.medio)
+      .filter((m): m is Exclude<MedioPago, "nota_credito"> => m !== "nota_credito"),
     estado: fila.estado,
     fecha: fila.fecha,
     comprobante: `${entrada.serie}-${String(entrada.correlativo)}`,
@@ -221,10 +314,57 @@ export async function buscarVentaParaDevolver(
   };
 }
 
+const esquemaCotizacion = esquemaDevolucion.pick({ ventaId: true, lineas: true, motivo: true });
+
+/**
+ * Lo que haría la devolución (monto de la nota, tipo y vencimiento del saldo) antes de
+ * registrarla, con la misma regla. Las condiciones se dan por confirmadas: la pantalla las pide
+ * aparte. Sin costos.
+ * Lanza `ErrorDeNegocio`: `VENTA_NO_ENCONTRADA`, `VENTA_ANULADA` y los de `calcularDevolucion`.
+ */
+export async function cotizarDevolucion(
+  actor: Actor,
+  datos: z.input<typeof esquemaCotizacion>,
+): Promise<DevolucionCotizada> {
+  const entrada = esquemaCotizacion.parse(datos);
+  const ahora = new Date();
+  const db = obtenerDb();
+  const [vendida] = await db
+    .select({ id: venta.id, localId: venta.localId, estado: venta.estado, fecha: venta.fecha })
+    .from(venta)
+    .where(eq(venta.id, entrada.ventaId));
+  if (!vendida) throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No se encontró la venta.");
+  autorizarConsulta(actor, vendida.localId, ahora);
+  if (vendida.estado === "anulada") {
+    throw new ErrorDeNegocio("VENTA_ANULADA", "Esta venta está anulada: no tiene devolución.");
+  }
+  const original = await comprobanteDeVenta(db, vendida.id);
+  const lineasVendidas = await leerLineasVendidas(db, vendida.id, original.id);
+  const calculada = calcularDevolucion({
+    fechaVenta: vendida.fecha,
+    lineasVendidas: lineasVendidas.map(aLineaVendida),
+    pedido: entrada.lineas,
+    motivo: entrada.motivo,
+    condicionesConfirmadas: true,
+    ahora,
+  });
+  return {
+    tipo: calculada.tipo,
+    total: calculada.total,
+    lineas: calculada.lineas.map(({ ventaLineaId, cantidad, total }) => ({
+      ventaLineaId,
+      cantidad,
+      total,
+    })),
+    saldoVenceEn: calculada.saldoVenceEn,
+  };
+}
+
 /**
  * Registra la devolución en la caja del equipo (de la tienda de la venta), con su turno abierto.
  * La nota de crédito sale de la serie 07 de la caja con la letra del comprobante original. El
- * total queda como saldo (vence en `saldoVenceEn`), salvo por falla con `reembolso`.
+ * total queda como saldo (vence en `saldoVenceEn`), salvo por falla con `reembolso`. La registra quien
+ * tiene `ventas.devolver`, o la vendedora con el PIN de quien lo tiene (`aprobacion`; punto 42).
  * Lanza `ErrorDeNegocio`: `VENTA_NO_ENCONTRADA`, `VENTA_ANULADA`, `DEVOLUCION_OTRA_TIENDA`,
  * `SIN_SERIE` y los de `calcularDevolucion` y `validarReembolso`.
  */
@@ -236,10 +376,14 @@ export async function registrarDevolucion(
 ): Promise<DevolucionRegistrada> {
   const entrada = esquemaDevolucion.parse(datos);
   const ahora = new Date();
+  const db = obtenerDb();
+  const equipo = await exigirCajaDelEquipo(db, tokenEquipo);
+  // El PIN se verifica en su propia transacción, antes de la devolución (como en la anulación).
+  const aprobador = necesitaAprobadorParaDevolver(actor, equipo.localId, ahora)
+    ? await aprobadorConPin(actor, equipo.localId, entrada.aprobacion ?? null, ahora, ip)
+    : null;
 
-  return obtenerDb().transaction(async (tx) => {
-    const equipo = await exigirCajaDelEquipo(tx, tokenEquipo);
-    autorizar(actor, "ventas.devolver", { localId: equipo.localId, ahora });
+  return db.transaction(async (tx) => {
     const turno = await exigirTurnoParaVender(tx, equipo.cajaId, ahora);
 
     // La venta se bloquea: dos devoluciones de la misma venta se esperan.
@@ -271,18 +415,7 @@ export async function registrarDevolucion(
     const lineasVendidas = await leerLineasVendidas(tx, vendida.id, original.id);
     const calculada = calcularDevolucion({
       fechaVenta: vendida.fecha,
-      lineasVendidas: lineasVendidas.map((l): LineaVendida => ({
-        ventaLineaId: l.ventaLineaId,
-        cantidad: l.cantidad,
-        total: l.total,
-        baseImponible: l.baseImponible,
-        igv: l.igv,
-        afectacionIgv: l.afectacionIgv,
-        costoUnitario: l.costoUnitario,
-        admiteCambio: l.admiteCambio,
-        descuentoMotivo: l.descuentoMotivo,
-        devuelto: l.devuelto,
-      })),
+      lineasVendidas: lineasVendidas.map(aLineaVendida),
       pedido: entrada.lineas,
       motivo: entrada.motivo,
       condicionesConfirmadas: entrada.condicionesConfirmadas,
@@ -343,6 +476,27 @@ export async function registrarDevolucion(
       })
       .returning({ numero: devolucion.numero });
     if (!creada) throw new Error("No se creó la devolución.");
+
+    let aprobacionId: string | null = null;
+    if (aprobador) {
+      const [aprobada] = await tx
+        .insert(aprobacion)
+        .values({
+          tipo: "devolucion",
+          estado: "aprobada",
+          canal: "pin",
+          cajaId: equipo.cajaId,
+          solicitadoPor: actor.id,
+          aprobadoPor: aprobador.id,
+          motivo: entrada.motivo,
+          ventaId: vendida.id,
+          respondidaEn: ahora,
+          fecha: ahora,
+        })
+        .returning({ id: aprobacion.id });
+      if (!aprobada) throw new Error("No se creó la aprobación.");
+      aprobacionId = aprobada.id;
+    }
 
     const lineaIds = calculada.lineas.map(() => randomUUID());
     await tx.insert(devolucionLinea).values(
@@ -418,7 +572,7 @@ export async function registrarDevolucion(
     });
 
     await registrarAuditoria(tx, {
-      usuarioId: actor.id,
+      usuarioId: aprobador?.id ?? actor.id,
       accion: "crear",
       entidad: "devolucion",
       entidadId: devolucionId,
@@ -429,6 +583,7 @@ export async function registrarDevolucion(
         tipo: calculada.tipo,
         total: calculada.total,
         reembolso: reembolsoMedio,
+        ...(aprobador ? { solicitadoPor: actor.id, aprobacionId } : {}),
         lineas: calculada.lineas.map((l) => ({
           ventaLineaId: l.ventaLineaId,
           cantidad: l.cantidad,

@@ -17,7 +17,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
-import { codigoDe, rucAlAzar } from "../pruebas/integracion";
+import { actorDemo, codigoDe, rucAlAzar } from "../pruebas/integracion";
 import {
   cajaLista,
   PIN,
@@ -28,7 +28,12 @@ import {
   ventaSimple,
 } from "../pruebas/pos";
 import { anularVenta, corregirMedioPago } from "./servicio-anulacion";
-import { buscarVentaParaDevolver, registrarDevolucion } from "./servicio-devolucion";
+import {
+  buscarVentaParaDevolver,
+  cotizarDevolucion,
+  registrarDevolucion,
+} from "./servicio-devolucion";
+import { leerHojaNotaCredito } from "./servicio-hoja-nota";
 import { consultarNotaCredito } from "./servicio-nota-credito";
 import { registrarVenta, type VentaRegistrada } from "./servicio-venta";
 
@@ -231,7 +236,125 @@ describe("devolución con nota de crédito", () => {
     expect(await ultimoCorrelativo(cajaId, "07", "B")).toBe(antesB);
   });
 
-  it("la vendedora no devuelve; más de lo vendido y sin condiciones: rechazadas", async () => {
+  it("la vendedora la registra con el PIN de la encargada (punto 42)", async () => {
+    const { token, skuId, venta } = await ventaHecha({ precio: "20.00", cantidad: 2, pago: "40" });
+    const buscada = await buscarVentaParaDevolver(vendedora, {
+      serie: venta.serie,
+      correlativo: venta.correlativo,
+    });
+    const linea = buscada.lineas[0];
+    const pedido = {
+      ventaId: venta.ventaId,
+      lineas: [{ ventaLineaId: linea?.ventaLineaId ?? "", cantidad: 1 }],
+      motivo: "cambio" as const,
+      condicionesConfirmadas: true,
+    };
+    expect(await codigoDe(registrarDevolucion(vendedora, token, pedido, null))).toBe(
+      "APROBACION_REQUERIDA",
+    );
+    const conPin = (aprobadorId: string, pin: string) =>
+      registrarDevolucion(vendedora, token, { ...pedido, aprobacion: { aprobadorId, pin } }, null);
+    expect(await codigoDe(conPin(encargada1.id, "000000"))).toBe("PIN_INCORRECTO");
+    expect(await codigoDe(conPin(vendedora.id, PIN))).toBe("AUTOAPROBACION");
+    expect(await stockDe(skuId)).toBe(8);
+
+    const r = await conPin(encargada1.id, PIN);
+    expect(r.total).toBe("20.00");
+    expect(await stockDe(skuId)).toBe(9);
+    const [dev] = await db().select().from(devolucion).where(eq(devolucion.id, r.devolucionId));
+    expect(dev?.createdBy).toBe(vendedora.id);
+    const [apr] = await db()
+      .select()
+      .from(aprobacion)
+      .where(and(eq(aprobacion.ventaId, venta.ventaId), eq(aprobacion.tipo, "devolucion")));
+    expect(apr).toMatchObject({
+      estado: "aprobada",
+      canal: "pin",
+      solicitadoPor: vendedora.id,
+      aprobadoPor: encargada1.id,
+    });
+  });
+
+  it("cotizar dice lo mismo que registra, sin guardar; la búsqueda trae los medios de pago", async () => {
+    const { token, cajaId, skuId } = await ventaHecha({ precio: "34.90", cantidad: 1, pago: "40" });
+    const venta = await registrarVenta(
+      vendedora,
+      token,
+      {
+        ...ventaSimple(skuId, 3, "0"),
+        pagos: [
+          { medio: "efectivo", monto: "4.70" },
+          { medio: "yape", monto: "100.00", numeroOperacion: "9911" },
+        ],
+      },
+      null,
+    );
+    const buscada = await buscarVentaParaDevolver(vendedora, {
+      serie: venta.serie,
+      correlativo: venta.correlativo,
+    });
+    expect([...buscada.medios].sort()).toEqual(["efectivo", "yape"]);
+    const lineas = [{ ventaLineaId: buscada.lineas[0]?.ventaLineaId ?? "", cantidad: 1 }];
+    const antesNotas = await ultimoCorrelativo(cajaId, "07", "B");
+    // 104.70 / 3 = 34.90 exacto.
+    const cotizada = await cotizarDevolucion(vendedora, {
+      ventaId: venta.ventaId,
+      lineas,
+      motivo: "cambio",
+    });
+    expect(cotizada).toMatchObject({ tipo: "parcial", total: "34.90" });
+    expect(cotizada.lineas).toEqual([{ ...lineas[0], total: "34.90" }]);
+    expect(JSON.stringify(cotizada)).not.toContain("5.000000");
+    expect(await ultimoCorrelativo(cajaId, "07", "B")).toBe(antesNotas);
+    expect(await stockDe(skuId)).toBe(6);
+
+    const registrada = await registrarDevolucion(
+      encargada1,
+      token,
+      { ventaId: venta.ventaId, lineas, motivo: "cambio", condicionesConfirmadas: true },
+      null,
+    );
+    expect(registrada.total).toBe(cotizada.total);
+    expect(registrada.saldoVenceEn).toEqual(cotizada.saldoVenceEn);
+    expect(
+      await codigoDe(
+        cotizarDevolucion(vendedora, {
+          ventaId: venta.ventaId,
+          lineas: [{ ventaLineaId: lineas[0]?.ventaLineaId ?? "", cantidad: 3 }],
+          motivo: "cambio",
+        }),
+      ),
+    ).toBe("CANTIDAD_EXCEDE");
+  });
+
+  it("la encargada en la caja la registra sin PIN; quien no vende ni devuelve, no busca", async () => {
+    const { token, venta } = await ventaHecha({ precio: "20.00", cantidad: 1, pago: "20" });
+    const [linea] = await lineasDe(venta.ventaId);
+    await registrarDevolucion(
+      encargada1,
+      token,
+      {
+        ventaId: venta.ventaId,
+        lineas: [{ ventaLineaId: linea?.id ?? "", cantidad: 1 }],
+        motivo: "cambio",
+        condicionesConfirmadas: true,
+      },
+      null,
+    );
+    const aprobaciones = await db()
+      .select()
+      .from(aprobacion)
+      .where(eq(aprobacion.ventaId, venta.ventaId));
+    expect(aprobaciones).toHaveLength(0);
+    const contador = await actorDemo("demo.contador");
+    expect(
+      await codigoDe(
+        buscarVentaParaDevolver(contador, { serie: venta.serie, correlativo: venta.correlativo }),
+      ),
+    ).toBe("NO_AUTORIZADO");
+  });
+
+  it("sin PIN la vendedora no devuelve; más de lo vendido y sin condiciones: rechazadas", async () => {
     const { token, venta } = await ventaHecha({ precio: "20.00", cantidad: 1, pago: "20" });
     const [linea] = await lineasDe(venta.ventaId);
     const pedido = {
@@ -241,7 +364,7 @@ describe("devolución con nota de crédito", () => {
       condicionesConfirmadas: true,
     };
     expect(await codigoDe(registrarDevolucion(vendedora, token, pedido, null))).toBe(
-      "NO_AUTORIZADO",
+      "APROBACION_REQUERIDA",
     );
     expect(
       await codigoDe(
@@ -460,6 +583,53 @@ describe("pago con el saldo de una nota de crédito", () => {
     const fallida = resultados.find((r) => r.status === "rejected");
     expect((fallida?.reason as { codigo?: string }).codigo).toBe("NOTA_USADA");
     expect(await stockDe(skuId)).toBe(4);
+  });
+});
+
+describe("hoja de la nota de crédito", () => {
+  it("trae la referencia, las líneas devueltas, el saldo y quién la registró", async () => {
+    const { token, venta } = await ventaHecha({ precio: "25.00", cantidad: 3, pago: "75" });
+    const [linea] = await lineasDe(venta.ventaId);
+    const nota = await registrarDevolucion(
+      encargada1,
+      token,
+      {
+        ventaId: venta.ventaId,
+        lineas: [{ ventaLineaId: linea?.id ?? "", cantidad: 2 }],
+        motivo: "cambio",
+        condicionesConfirmadas: true,
+      },
+      null,
+    );
+    const hoja = await leerHojaNotaCredito(vendedora, nota.notaCreditoId);
+    expect(hoja).toMatchObject({
+      numero: `${nota.serie}-${String(nota.correlativo)}`,
+      referencia: { tipo: "03", numero: `${venta.serie}-${String(venta.correlativo)}` },
+      motivoNota: "07",
+      motivo: "cambio",
+      total: "50.00",
+      registro: encargada1.nombre,
+      reembolso: null,
+    });
+    expect(hoja.lineas).toEqual([
+      { descripcion: expect.any(String) as string, cantidad: 2, total: "50.00" },
+    ]);
+    expect(hoja.saldo).toMatchObject({ usada: false, vigente: true });
+    expect(hoja.saldo?.venceEn).toEqual(nota.saldoVenceEn);
+    // 50.00 ÷ 1.18 = 42.37; IGV 7.63.
+    expect(hoja.gravada).toBe("42.37");
+    expect(hoja.igv).toBe("7.63");
+    expect(JSON.stringify(hoja)).not.toContain("5.000000");
+
+    const contador = await actorDemo("demo.contador");
+    expect((await leerHojaNotaCredito(contador, nota.notaCreditoId)).total).toBe("50.00");
+    const otraTienda = await actorDemo("demo.vendedora");
+    expect(await codigoDe(leerHojaNotaCredito(otraTienda, nota.notaCreditoId))).toBe(
+      "NO_AUTORIZADO",
+    );
+    expect(await codigoDe(leerHojaNotaCredito(vendedora, venta.comprobanteId))).toBe(
+      "NOTA_NO_ENCONTRADA",
+    );
   });
 });
 

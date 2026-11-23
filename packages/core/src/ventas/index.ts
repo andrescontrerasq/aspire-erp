@@ -77,20 +77,29 @@ export {
 export { registrarVenta, type DatosVenta, type VentaRegistrada } from "./servicio-venta";
 export {
   buscarVentaParaDevolver,
+  cotizarDevolucion,
   registrarDevolucion,
   type DatosDevolucion,
+  type DevolucionCotizada,
   type DevolucionRegistrada,
   type LineaParaDevolver,
   type VentaParaDevolver,
 } from "./servicio-devolucion";
 export { consultarNotaCredito, type NotaCreditoConsultada } from "./servicio-nota-credito";
+export { leerHojaNotaCredito, type HojaNotaCredito } from "./servicio-hoja-nota";
 export {
   listarVentasDelTurno,
   type PagoDelTurno,
   type VentaDelTurno,
   type VentasDelTurno,
 } from "./servicio-ventas-turno";
-export { validarAnulacion, validarAprobadorDeVenta, validarCorreccionPago } from "./anulacion";
+export {
+  necesitaAprobadorParaDevolver,
+  validarAnulacion,
+  validarAprobadorDeDevolucion,
+  validarAprobadorDeVenta,
+  validarCorreccionPago,
+} from "./anulacion";
 export {
   anularVenta,
   corregirMedioPago,

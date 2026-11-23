@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../acceso";
-import { validarAnulacion, validarAprobadorDeVenta, validarCorreccionPago } from "./anulacion";
+import {
+  necesitaAprobadorParaDevolver,
+  validarAnulacion,
+  validarAprobadorDeDevolucion,
+  validarAprobadorDeVenta,
+  validarCorreccionPago,
+} from "./anulacion";
 
 // docs/modulos/pos.md, secciones 6 («Corregir el medio de pago») y 8; revisión, puntos 26 y 27.
 const TIENDA = "local-tienda-2";
@@ -194,5 +200,74 @@ describe("validarCorreccionPago", () => {
     expect(() =>
       validarCorreccionPago({ ...ok, nuevo: { medio: "nota_credito", numeroOperacion: null } }),
     ).toThrow(expect.objectContaining({ codigo: "CORRECCION_CON_NOTA" }));
+  });
+});
+
+// Revisión, punto 42: la devolución la aprueba la encargada con su PIN en la caja, sin cerrar la
+// sesión de la vendedora.
+describe("necesitaAprobadorParaDevolver", () => {
+  it("la encargada o el admin en la caja la registran sin PIN", () => {
+    expect(necesitaAprobadorParaDevolver(actor("u-encargada", "encargada"), TIENDA, AHORA)).toBe(
+      false,
+    );
+    expect(necesitaAprobadorParaDevolver(actor("u-admin", "admin", []), TIENDA, AHORA)).toBe(false);
+  });
+
+  it("la vendedora de la tienda la registra con el PIN de otra persona", () => {
+    expect(necesitaAprobadorParaDevolver(actor("u-rosa", "vendedora"), TIENDA, AHORA)).toBe(true);
+  });
+
+  it("una vendedora de otra tienda o un rol que no vende, no", () => {
+    expect(() =>
+      necesitaAprobadorParaDevolver(
+        actor("u-otra", "vendedora", ["local-tienda-1"]),
+        TIENDA,
+        AHORA,
+      ),
+    ).toThrow(expect.objectContaining({ codigo: "NO_AUTORIZADO" }));
+    expect(() =>
+      necesitaAprobadorParaDevolver(actor("u-contador", "contador", []), TIENDA, AHORA),
+    ).toThrow(expect.objectContaining({ codigo: "NO_AUTORIZADO" }));
+  });
+
+  it("una encargada de otra tienda tampoco devuelve aquí", () => {
+    expect(() =>
+      necesitaAprobadorParaDevolver(
+        actor("u-encargada-tda1", "encargada", ["local-tienda-1"]),
+        TIENDA,
+        AHORA,
+      ),
+    ).toThrow(expect.objectContaining({ codigo: "NO_AUTORIZADO" }));
+  });
+});
+
+describe("validarAprobadorDeDevolucion", () => {
+  const base = { solicitanteId: "u-rosa", localId: TIENDA, ahora: AHORA };
+
+  it("la encargada de la tienda o el admin aprueban", () => {
+    expect(() =>
+      validarAprobadorDeDevolucion({ ...base, aprobador: actor("u-encargada", "encargada") }),
+    ).not.toThrow();
+    expect(() =>
+      validarAprobadorDeDevolucion({ ...base, aprobador: actor("u-admin", "admin", []) }),
+    ).not.toThrow();
+  });
+
+  it("otra vendedora o una encargada de otra tienda no aprueban", () => {
+    expect(() =>
+      validarAprobadorDeDevolucion({ ...base, aprobador: actor("u-otra", "vendedora") }),
+    ).toThrow(expect.objectContaining({ codigo: "NO_AUTORIZADO" }));
+    expect(() =>
+      validarAprobadorDeDevolucion({
+        ...base,
+        aprobador: actor("u-encargada-tda1", "encargada", ["local-tienda-1"]),
+      }),
+    ).toThrow(expect.objectContaining({ codigo: "NO_AUTORIZADO" }));
+  });
+
+  it("quien pide no se aprueba a sí misma", () => {
+    expect(() =>
+      validarAprobadorDeDevolucion({ ...base, aprobador: actor("u-rosa", "vendedora") }),
+    ).toThrow(expect.objectContaining({ codigo: "AUTOAPROBACION" }));
   });
 });
