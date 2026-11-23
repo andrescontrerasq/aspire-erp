@@ -165,3 +165,11 @@ export const NOMBRE_TIPO_COMPROBANTE: Record<TipoComprobanteVenta, string> = {
   "01": "Factura",
   "03": "Boleta",
 };
+
+/**
+ * Último día en que vale un saldo que vence en `venceEn` (inicio de un día en Lima, exclusivo):
+ * «23 nov 2026». Para la nota de crédito (pos.md, sección 9).
+ */
+export function ultimoDiaDeSaldo(venceEn: Date): string {
+  return formatoFecha(hoyLima(new Date(venceEn.getTime() - 1)));
+}

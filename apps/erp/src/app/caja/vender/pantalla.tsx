@@ -40,8 +40,10 @@ import {
   accionCobrar,
   accionConsultarSolicitudes,
   accionCotizar,
+  accionConsultarNota,
   accionLeerCliente,
 } from "./acciones";
+import { leerNumeroComprobante } from "../numero";
 import type { Respuesta } from "../respuesta";
 import {
   DialogoAprobacion,
@@ -243,6 +245,8 @@ interface Props {
   atienden: QuienAtiende[];
   usuarioId: string;
   cajaId: string;
+  /** El número de una nota de crédito para pagar con ella (viene de la devolución: «B001-15»). */
+  notaInicial: string | null;
 }
 
 /**
@@ -265,6 +269,7 @@ export function PantallaVenta(props: Props) {
 function Carrito({
   atienden,
   usuarioId,
+  notaInicial,
   clave,
   inicial,
 }: Props & { clave: string; inicial: CarritoGuardado | null }) {
@@ -498,10 +503,57 @@ function Carrito({
     [enfocarLector, cambiarLineas],
   );
 
+  /**
+   * Busca la nota de crédito y la deja para el cobro (sección 6). Devuelve el error si no se
+   * puede usar; `null` si quedó puesta (o si venció la sesión).
+   */
+  const ponerNota = useCallback(
+    async (leido: { serie: string; correlativo: number }): Promise<string | null> => {
+      const r = await accionConsultarNota(leido);
+      if (!revisar(r)) return r.sesionVencida ? null : r.error;
+      setNotaCredito({ consultada: r.datos, vistaEn: new Date() });
+      setNota(`Paga con la nota ${r.datos.numero}: agrega lo que lleva el cliente.`);
+      return null;
+    },
+    [revisar],
+  );
+
+  // Desde la devolución («Usar el saldo en una venta»): la nota llega en la dirección.
+  useEffect(() => {
+    if (!notaInicial) return;
+    const leido = leerNumeroComprobante(notaInicial);
+    router.replace(RUTA);
+    if (!leido) return;
+    void accionConsultarNota(leido).then((r) => {
+      if (!revisar(r)) {
+        if (!r.sesionVencida) setAviso(r.error);
+        return;
+      }
+      setNotaCredito({ consultada: r.datos, vistaEn: new Date() });
+      setNota(`Paga con la nota ${r.datos.numero}: agrega lo que lleva el cliente.`);
+    });
+  }, [notaInicial, revisar, router]);
+
   async function buscar() {
     const t = texto.trim();
     if (t.length < 2 || buscando) return;
     setBuscando(true);
+    // Un número con forma de comprobante («B001-15»), escrito o escaneado de la nota impresa, es
+    // la nota de crédito con que paga el cliente (punto 44). Si no hay nota con ese número, se
+    // busca como producto.
+    const leido = leerNumeroComprobante(t);
+    let errorNota: string | null = null;
+    if (leido) {
+      errorNota = await ponerNota(leido);
+      if (errorNota === null) {
+        setBuscando(false);
+        setTexto("");
+        setAviso(null);
+        setResultados(null);
+        enfocarLector();
+        return;
+      }
+    }
     const r = await accionBuscarParaVender(t);
     setBuscando(false);
     if (!revisar(r)) {
@@ -514,7 +566,7 @@ function Carrito({
       return;
     }
     if (r.datos.resultados.length === 0) {
-      setAviso(`No hay productos para «${t}».`);
+      setAviso(errorNota ?? `No hay productos para «${t}».`);
       setResultados(null);
       return;
     }

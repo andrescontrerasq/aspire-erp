@@ -50,6 +50,8 @@ export default async function PaginaCaja() {
   const movimientos = puedeEn(actor, "caja.movimientos", localId);
   const vende = puedeEn(actor, "ventas.vender", localId);
   const veVentas = puedeEn(actor, "comprobantes.ver", localId);
+  // La vendedora también: la registra con el PIN de la encargada (pos.md, revisión, punto 42).
+  const devuelve = vende || puedeEn(actor, "ventas.devolver", localId);
 
   return (
     <div className="space-y-6">
@@ -97,6 +99,11 @@ export default async function PaginaCaja() {
               {vende && !turno.deOtroDia && (
                 <Link href="/caja/vender" className={variantesBoton()}>
                   Vender
+                </Link>
+              )}
+              {devuelve && !turno.deOtroDia && (
+                <Link href="/caja/devolucion" className={variantesBoton({ variant: "outline" })}>
+                  Devolución
                 </Link>
               )}
               {veVentas && (

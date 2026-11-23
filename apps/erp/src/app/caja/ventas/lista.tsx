@@ -6,28 +6,18 @@ import { Button, variantesBoton } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { cn } from "@aspire/ui/utils";
 import { useRouter } from "next/navigation";
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-  type FormEvent,
-  type RefObject,
-} from "react";
+import { useCallback, useId, useState, useTransition, type FormEvent } from "react";
 import { Selector } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
 import { NOMBRE_MEDIO_PAGO } from "@/componentes/nombres";
 import type { Respuesta } from "../respuesta";
-import { accionListarAprobadores } from "../vender/acciones";
+import { CamposAprobacionPin, useAprobacionPin, type Revisar } from "../aprobacion-pin";
 import { Dialogo } from "../vender/dialogo";
 import { accionAnularVenta, accionCorregirPago } from "./acciones";
 
 export type FilaVenta = Omit<VentaDelTurno, "fecha"> & { hora: string };
 
 const RUTA = "/caja/ventas";
-type Revisar = <T>(r: Respuesta<T>) => r is Extract<Respuesta<T>, { ok: true }>;
 type Pedido = { tipo: "anular" | "corregir"; venta: FilaVenta };
 
 /** Medios a los que se puede pasar un pago (nunca a nota de crédito). */
@@ -238,7 +228,10 @@ function DialogoAnular({
 }) {
   const base = useId();
   const [motivo, setMotivo] = useState("");
-  const { campoPin, ...aprobacion } = useAprobacion({ venta, usuarioId, revisar });
+  const { campoPin, ...aprobacion } = useAprobacionPin({
+    excluir: [venta.cobradaPor, usuarioId],
+    revisar,
+  });
   const listo = motivo.trim() !== "" && aprobacion.listo;
 
   async function enviar(e: FormEvent) {
@@ -286,7 +279,7 @@ function DialogoAnular({
             }}
           />
         </div>
-        <CamposAprobacion a={aprobacion} campoPin={campoPin} />
+        <CamposAprobacionPin a={aprobacion} campoPin={campoPin} />
         <Botones enviando={aprobacion.enviando} listo={listo} onCerrar={onCerrar}>
           Anular venta
         </Botones>
@@ -316,7 +309,10 @@ function DialogoCorregir({
   const [medio, setMedio] = useState<MedioCorregible>(opciones[0] ?? "efectivo");
   const [numeroOperacion, setNumeroOperacion] = useState("");
   const [motivo, setMotivo] = useState("");
-  const { campoPin, ...aprobacion } = useAprobacion({ venta, usuarioId, revisar });
+  const { campoPin, ...aprobacion } = useAprobacionPin({
+    excluir: [venta.cobradaPor, usuarioId],
+    revisar,
+  });
   const pideNumero = pideNumeroOperacion(medio);
   const listo =
     pago !== undefined &&
@@ -429,150 +425,12 @@ function DialogoCorregir({
             }}
           />
         </div>
-        <CamposAprobacion a={aprobacion} campoPin={campoPin} />
+        <CamposAprobacionPin a={aprobacion} campoPin={campoPin} />
         <Botones enviando={aprobacion.enviando} listo={listo} onCerrar={onCerrar}>
           Corregir pago
         </Botones>
       </form>
     </Dialogo>
-  );
-}
-
-/**
- * Quién aprueba y su PIN (sección 7): las encargadas de la tienda y los admins con PIN, sin quien
- * pide ni quien cobró la venta (punto 26). El servidor lo vuelve a revisar.
- */
-function useAprobacion({
-  venta,
-  usuarioId,
-  revisar,
-}: {
-  venta: FilaVenta;
-  usuarioId: string;
-  revisar: Revisar;
-}) {
-  const [aprobadores, setAprobadores] = useState<{ id: string; etiqueta: string }[] | null>(null);
-  const [aprobadorId, setAprobadorId] = useState("");
-  const [pin, setPin] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const campoPin = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    void accionListarAprobadores().then((r) => {
-      if (!revisar(r)) {
-        if (!r.sesionVencida) setError(r.error);
-        return;
-      }
-      const posibles = r.datos
-        .filter((a) => a.id !== venta.cobradaPor && a.id !== usuarioId)
-        .map((a) => ({
-          id: a.id,
-          etiqueta: `${a.nombre} (${a.rol === "admin" ? "admin" : "encargada"})`,
-        }));
-      setAprobadores(posibles);
-      setAprobadorId(posibles[0]?.id ?? "");
-    });
-  }, [revisar, venta.cobradaPor, usuarioId]);
-
-  async function enviar<T>(llamar: () => Promise<Respuesta<T>>, onOk: () => void) {
-    if (enviando) return;
-    setEnviando(true);
-    setError(null);
-    const r = await llamar();
-    // Si salió bien, el diálogo sigue ocupado hasta que se cierra con la lista nueva.
-    if (revisar(r)) {
-      onOk();
-      return;
-    }
-    setEnviando(false);
-    if (r.sesionVencida) return;
-    setError(r.error);
-    setPin("");
-    campoPin.current?.focus();
-  }
-
-  return {
-    aprobadores,
-    aprobadorId,
-    setAprobadorId,
-    pin,
-    setPin,
-    enviando,
-    error,
-    setError,
-    campoPin,
-    enviar,
-    listo: aprobadorId !== "" && /^\d{6}$/.test(pin) && !enviando,
-  };
-}
-
-function CamposAprobacion({
-  a,
-  campoPin,
-}: {
-  a: Omit<ReturnType<typeof useAprobacion>, "campoPin">;
-  campoPin: RefObject<HTMLInputElement | null>;
-}) {
-  const base = useId();
-  return (
-    <>
-      {a.aprobadores === null && !a.error && (
-        <p className="text-sm text-muted-foreground">Cargando…</p>
-      )}
-      {a.aprobadores?.length === 0 && (
-        <p className="text-sm text-muted-foreground" data-testid="sin-aprobadores">
-          No hay otra persona con PIN de aprobación en esta tienda.
-        </p>
-      )}
-      {a.aprobadores && a.aprobadores.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
-          <div className="space-y-1">
-            <label htmlFor={`${base}-aprobador`} className="block text-sm font-semibold">
-              Aprueba
-            </label>
-            <Selector
-              id={`${base}-aprobador`}
-              value={a.aprobadorId}
-              onChange={(e) => {
-                a.setAprobadorId(e.target.value);
-                a.setError(null);
-              }}
-            >
-              {a.aprobadores.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.etiqueta}
-                </option>
-              ))}
-            </Selector>
-          </div>
-          <div className="space-y-1">
-            <label htmlFor={`${base}-pin`} className="block text-sm font-semibold">
-              PIN
-            </label>
-            <Input
-              id={`${base}-pin`}
-              ref={campoPin}
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={6}
-              value={a.pin}
-              onChange={(e) => {
-                a.setPin(e.target.value.replace(/\D/g, ""));
-                a.setError(null);
-              }}
-              className="text-center text-lg tracking-widest"
-            />
-          </div>
-        </div>
-      )}
-      {a.error && (
-        <p role="alert" className="text-sm font-semibold text-destructive" data-testid="error-pin">
-          {a.error}
-        </p>
-      )}
-    </>
   );
 }
 

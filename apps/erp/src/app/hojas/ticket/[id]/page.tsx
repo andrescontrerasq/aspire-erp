@@ -8,67 +8,14 @@ import { formatoFechaHora, NOMBRE_MEDIO_PAGO } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { svgCodigoComprobante } from "@/servidor/codigo-barras";
 import { requerirSesion } from "@/servidor/sesion";
+import { ESTILOS_ROLLO, Fila, NOMBRE_DOCUMENTO } from "../../rollo";
 import { AccionesTicket } from "./imprimir";
 
 export const metadata: Metadata = { title: "Ticket" };
 
-/**
- * Rollo de 80 mm: unos 72 mm imprimibles, página del alto del contenido y sin márgenes.
- * Estático, pero va en un <style> con el nonce de la CSP porque `@page` no sale de Tailwind.
- */
-const ESTILOS = `
-@page { size: 80mm auto; margin: 0; }
-.ticket {
-  width: 72mm; margin: 0 auto; padding: 3mm 0 6mm; box-sizing: border-box;
-  background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif;
-  font-size: 8.5pt; line-height: 1.25;
-}
-.ticket .centro { text-align: center; }
-.ticket .fuerte { font-weight: 700; }
-.ticket .grande { font-size: 11pt; font-weight: 700; }
-.ticket .separador { border-top: 1px dashed #000; margin: 2mm 0; }
-.ticket .fila { display: flex; justify-content: space-between; gap: 2mm; }
-.ticket .fila > :last-child { text-align: right; white-space: nowrap; }
-.ticket .marca { border: 1.5px solid #000; padding: 1mm; margin: 2mm 0; text-align: center; font-weight: 700; }
-.ticket .politica { font-size: 7pt; }
-.ticket .politica li { margin-bottom: 0.8mm; }
-.ticket .codigo { width: 52mm; margin: 2mm auto 1mm; }
-.ticket .codigo svg { display: block; width: 100%; height: auto; }
-@media screen {
-  .ticket { box-shadow: 0 0 0 1px #d1d5db; padding: 4mm; width: 80mm; }
-}
-@media print {
-  .no-imprimir { display: none !important; }
-  html, body { margin: 0; padding: 0; background: #fff; }
-}
-`;
-
 const NOMBRE_COMPROBANTE = { "01": "FACTURA ELECTRÓNICA", "03": "BOLETA DE VENTA ELECTRÓNICA" };
-const NOMBRE_DOCUMENTO: Record<string, string> = {
-  "1": "DNI",
-  "4": "Carné de extranjería",
-  "6": "RUC",
-  "7": "Pasaporte",
-};
 
 const positivo = (valor: string) => comparar(monto(valor), monto("0")) > 0;
-
-function Fila({
-  izquierda,
-  derecha,
-  testId,
-}: {
-  izquierda: string;
-  derecha: string;
-  testId?: string;
-}) {
-  return (
-    <div className="fila" data-testid={testId}>
-      <span>{izquierda}</span>
-      <span>{derecha}</span>
-    </div>
-  );
-}
 
 const numeroDe = (t: Ticket) => `${t.comprobante.serie}-${String(t.comprobante.correlativo)}`;
 
@@ -216,7 +163,7 @@ export default async function HojaTicket({
 
   return (
     <main className="min-h-dvh bg-white">
-      <style nonce={nonce}>{ESTILOS}</style>
+      <style nonce={nonce}>{ESTILOS_ROLLO}</style>
       <div className="no-imprimir mx-auto flex max-w-xl flex-col items-center gap-4 p-6">
         <p className="text-sm text-muted-foreground" data-testid="venta-registrada">
           {desdeTurno ? "Ticket de la venta" : "Venta registrada"}: {ticket.comprobante.serie}-

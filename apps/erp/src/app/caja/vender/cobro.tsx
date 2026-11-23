@@ -19,6 +19,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { Selector } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
 import { formatoFechaHora, NOMBRE_MEDIO_PAGO } from "@/componentes/nombres";
+import { leerNumeroComprobante } from "../numero";
 import { accionConsultarNota } from "./acciones";
 import type { Revisar } from "./descuento";
 
@@ -42,14 +43,6 @@ export interface NotaEnCobro {
 
 interface Fila extends PagoDigitado {
   id: number;
-}
-
-/** «B001-15», «B001 15» o «B00115» → serie y correlativo; `null` si no es un número de nota. */
-function leerNumeroNota(texto: string): { serie: string; correlativo: number } | null {
-  const m = /^([BF][A-Z0-9]{3})[\s-]*(\d{1,8})$/i.exec(texto.trim());
-  if (!m?.[1] || !m[2]) return null;
-  const correlativo = Number(m[2]);
-  return correlativo > 0 ? { serie: m[1].toUpperCase(), correlativo } : null;
 }
 
 /**
@@ -120,7 +113,7 @@ export function Cobro({
   const [agregado, setAgregado] = useState<number | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
-  /** Buscar la nota: se escribe su serie y número (la nota impresa se escaneará desde la C3). */
+  /** Buscar la nota: se escribe su serie y número o se escanea la nota impresa. */
   const [buscarNota, setBuscarNota] = useState(false);
   const [numeroNota, setNumeroNota] = useState("");
   const [consultandoNota, setConsultandoNota] = useState(false);
@@ -176,7 +169,7 @@ export function Cobro({
   const falta = restar(monto(total), pagado);
 
   async function consultarNota() {
-    const leido = leerNumeroNota(numeroNota);
+    const leido = leerNumeroComprobante(numeroNota);
     if (!leido) {
       setErrorNota("Escribe la serie y el número de la nota, por ejemplo B001-15.");
       return;
