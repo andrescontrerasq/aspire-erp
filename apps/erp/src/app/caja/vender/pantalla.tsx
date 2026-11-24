@@ -41,8 +41,8 @@ import {
   accionConsultarSolicitudes,
   accionCotizar,
   accionLeerCliente,
-  type Respuesta,
 } from "./acciones";
+import type { Respuesta } from "../respuesta";
 import {
   DialogoAprobacion,
   EsperaAprobacion,
@@ -766,7 +766,10 @@ function Carrito({
       return r.error;
     }
     guardar(clave, null);
-    router.push(`/hojas/ticket/${r.datos.ventaId}?imprimir=1`);
+    // Carga completa, no navegación del cliente: los estilos del ticket van en un <style> con el
+    // nonce de la CSP de su propia página, y la CSP de esta página lo bloquearía.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a propósito.
+    window.location.assign(`/hojas/ticket/${r.datos.ventaId}?imprimir=1`);
     return null;
   }
 

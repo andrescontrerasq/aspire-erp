@@ -12,13 +12,11 @@ import {
   consultarNotaCredito,
   consultarSolicitudes,
   cotizarVenta,
-  esErrorDeNegocio,
   leerClienteEnCaja,
   listarAprobadores,
   registrarClienteRapido,
   registrarVenta,
   solicitarAprobacion,
-  type ActorConDatos,
   type AprobacionesPedidas,
   type Aprobador,
   type ClienteEnCaja,
@@ -32,43 +30,9 @@ import {
   type ResultadoBusquedaVenta,
   type VentaRegistrada,
 } from "@aspire/core";
-import { ZodError } from "zod";
 import { tokenEquipo } from "@/servidor/caja";
-import { obtenerIp, obtenerSesionActual } from "@/servidor/sesion";
-
-export type Respuesta<T> =
-  | { ok: true; datos: T }
-  | {
-      ok: false;
-      error: string;
-      /** La sesión venció: la pantalla manda a ingresar y conserva el carrito. */
-      sesionVencida?: boolean;
-      /** Los SKUs del carrito a los que se refiere el error (stock, aprobación…). */
-      skuIds?: string[];
-    };
-
-async function responder<T>(accion: (actor: ActorConDatos) => Promise<T>): Promise<Respuesta<T>> {
-  const sesion = await obtenerSesionActual();
-  if (!sesion || sesion.actor.debeCambiarClave) {
-    return { ok: false, error: "Tu sesión venció. Vuelve a ingresar.", sesionVencida: true };
-  }
-  try {
-    return { ok: true, datos: await accion(sesion.actor) };
-  } catch (error) {
-    if (esErrorDeNegocio(error)) {
-      const conSkus = error as {
-        skuIds?: readonly string[];
-        faltantes?: readonly { skuId: string }[];
-      };
-      const skuIds = conSkus.skuIds ?? conSkus.faltantes?.map((f) => f.skuId);
-      return { ok: false, error: error.message, ...(skuIds ? { skuIds: [...skuIds] } : {}) };
-    }
-    if (error instanceof ZodError) {
-      return { ok: false, error: error.issues[0]?.message ?? "Revisa los datos." };
-    }
-    throw error;
-  }
-}
+import { obtenerIp } from "@/servidor/sesion";
+import { responder, type Respuesta } from "../respuesta";
 
 export async function accionBuscarParaVender(
   texto: string,

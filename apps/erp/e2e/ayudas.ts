@@ -92,7 +92,7 @@ export function sufijo(largo: number): string {
 // `test.afterAll(cerrarConexion)`.
 
 /** El actor de `core` de un usuario de las e2e, armado desde la base como lo arma el ERP. */
-async function actorDe(quien: ClaveUsuarioE2E): Promise<ActorConDatos> {
+export async function actorDe(quien: ClaveUsuarioE2E): Promise<ActorConDatos> {
   const fila = await buscarUsuarioParaIngreso({
     tipo: "usuario",
     valor: USUARIOS_E2E[quien].usuario,
@@ -444,4 +444,14 @@ export async function productoParaVender(datos: {
     }
   }
   return { nombre: `Camiseta ${codigo}`, skus };
+}
+
+/**
+ * El ticket se ve con sus estilos de 80 mm (unos 302 px en pantalla). Si se llegó a él navegando
+ * en el cliente, la CSP bloquea su <style> y sale a todo el ancho.
+ */
+export async function esperarTicketDe80mm(page: Page) {
+  const ancho = await page.getByTestId("ticket").evaluate((e) => e.getBoundingClientRect().width);
+  expect(ancho).toBeGreaterThan(290);
+  expect(ancho).toBeLessThan(310);
 }
