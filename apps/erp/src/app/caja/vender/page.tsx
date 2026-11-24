@@ -14,7 +14,11 @@ export const metadata: Metadata = { title: "Vender" };
 // Pantalla de venta (docs/modulos/pos.md, secciones 5, 6 y 12): carrito a pantalla completa con
 // el foco en el lector, pensada para la laptop de caja. C2a vender y cobrar, C2b descuentos y
 // aprobaciones, C2c cliente, factura y pago con nota de crédito.
-export default async function PaginaVender() {
+export default async function PaginaVender({
+  searchParams,
+}: {
+  searchParams: Promise<{ nota?: string | string[] }>;
+}) {
   const { actor } = await requerirSesion();
   const caja = await estadoDeEstaCaja(actor);
   if (caja.tipo !== "lista") redirect("/caja");
@@ -37,9 +41,15 @@ export default async function PaginaVender() {
   }
 
   const atienden = await listarQuienesAtienden(actor, token);
+  const { nota } = await searchParams;
   return (
     <div data-pantalla="venta">
-      <PantallaVenta atienden={atienden} usuarioId={actor.id} cajaId={estado.caja.cajaId} />
+      <PantallaVenta
+        atienden={atienden}
+        usuarioId={actor.id}
+        cajaId={estado.caja.cajaId}
+        notaInicial={typeof nota === "string" ? nota.slice(0, 20) : null}
+      />
     </div>
   );
 }
