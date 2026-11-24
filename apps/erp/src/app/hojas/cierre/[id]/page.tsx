@@ -121,7 +121,8 @@ function VistaCierre({ r }: { r: ReporteCierre }) {
 
 /**
  * Reporte de cierre para la ticketera de 80 mm (pos.md, sección 10). Solo de un turno cerrado.
- * Con `?imprimir=1` (recién cerrado) abre la impresión sola y muestra «Terminar». Lo autoriza
+ * Con `?imprimir=1` (recién cerrado) abre la impresión sola y muestra «Terminar»; con
+ * `?desde=turnos` (desde «Turnos» del ERP), vuelve a esa lista y no muestra «Terminar». Lo autoriza
  * `core` (`caja.abrir_cerrar` o `reportes.ventas` en la tienda).
  */
 export default async function HojaCierrePagina({
@@ -129,7 +130,7 @@ export default async function HojaCierrePagina({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ imprimir?: string | string[] }>;
+  searchParams: Promise<{ imprimir?: string | string[]; desde?: string | string[] }>;
 }) {
   const { actor } = await requerirSesion();
   const { id } = await params;
@@ -149,7 +150,9 @@ export default async function HojaCierrePagina({
     );
   }
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const alAbrir = (await searchParams).imprimir === "1";
+  const consulta = await searchParams;
+  const alAbrir = consulta.imprimir === "1";
+  const desdeTurnos = consulta.desde === "turnos";
 
   return (
     <main className="min-h-dvh bg-white">
@@ -158,7 +161,11 @@ export default async function HojaCierrePagina({
         <p className="text-sm text-muted-foreground" data-testid="cierre-registrado">
           Turno de {reporte.cajaNombre} cerrado el {formatoFechaHora(reporte.cerradoEn)}
         </p>
-        <AccionesCierre alAbrir={alAbrir} enCaja={alAbrir} />
+        <AccionesCierre
+          alAbrir={alAbrir}
+          enCaja={alAbrir && !desdeTurnos}
+          desdeTurnos={desdeTurnos}
+        />
       </div>
       <VistaCierre r={reporte} />
     </main>
