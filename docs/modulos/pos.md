@@ -157,7 +157,7 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
   - Yape, Plin, tarjeta, transferencia: la suma de las ventas por ese medio menos reembolsos y anuladas. Lo «contado» sale del reporte del día de cada app o del cierre del POS del banco.
   - Nota de crédito: no es dinero, no se cuenta. El reporte de cierre muestra cuánto se pagó con saldos.
 - Toda diferencia distinta de cero pide **observación**. No se bloquea el cierre: la diferencia se registra, no se esconde.
-- Al cerrar se cierra la sesión del POS en ese equipo (`acceso.md` sección 3) y se imprime el **reporte de cierre** (ticket): fondo, ventas por medio, movimientos, esperado, contado y diferencias.
+- Al cerrar se cierra la sesión del POS en ese equipo (`acceso.md` sección 3; con «Terminar» en los resultados, punto 48) y se imprime el **reporte de cierre** (ticket): fondo, ventas por medio, movimientos, esperado, contado y diferencias.
 - Al cerrar, en la caja **quedan S/ 100.00 de fondo** para el siguiente turno y el resto sale como **retiro a bóveda** (el POS calcula cuánto retirar sobre lo contado). Si no alcanza para dejar S/ 100.00, se deja lo que hay y se anota.
 
 ## 11. Permisos (matriz aprobada en `acceso.md`, sin cambios)
@@ -301,6 +301,13 @@ Respondidas: 1 a 12 (revisión). Sigue abierta:
 - **Pago con nota de crédito:** en el cobro, «+ Nota de crédito» y su número (`B001-15`, también `B001 15`). La caja aplica `validarPagoConNota` (entera, una vez, en su tienda, sin vencer, compra de igual o mayor total) y dice cuánto agregar si no alcanza. La nota queda en el carrito mientras se agregan productos. Escanearla llegó con la nota impresa (C3b). El ticket muestra «Nota de crédito B001-15».
 - **F4 no se pierde:** si se presiona mientras el lector busca el código o el carrito se está cotizando, queda pedido («Calculando…») y el cobro se abre cuando llega la cotización, si se puede cobrar (antes, desde la C2a, se ignoraba).
 
+### Agregado al implementar la C4a (2026-11-23)
+- **Rutas:** `/caja/cerrar` (botón «Cerrar turno» en `/caja` para quien tiene `caja.abrir_cerrar`, también con un turno de otro día) y `/hojas/cierre/[turnoId]` (80 mm; con `?imprimir=1` abre la impresión sola y muestra «Terminar»). Solo de un turno cerrado: con el turno abierto no existe (lo esperado no se ve antes de cerrar).
+- **Reglas puras:** `calcularArqueo` lanza `ErrorDiferenciaArqueo` con los medios con diferencia (punto 46); `resumirTurno` da las cifras del reporte (ventas, anuladas, pagos por medio, movimientos y reembolsos).
+- **`cerrarTurno`:** bloquea el turno en exclusiva (ventas, anulaciones, devoluciones y movimientos lo bloquean en modo compartido: el cierre los espera y lo que llega después responde `SIN_TURNO`); lo esperado cuenta solo los pagos sin `reemplazado_en` y descuenta las anuladas y los reembolsos del turno; guarda una fila de `arqueo` por medio (la observación en todas), `cerrado_por`, `fondo_queda` y la auditoría (`cerrar`, `turno_caja`); las solicitudes «Por aprobar» pendientes de la caja pasan a `vencida`. Un medio en blanco cuenta como cero.
+- **`leerReporteCierre`:** con `caja.abrir_cerrar` o `reportes.ventas` en la tienda; el arqueo sale de lo guardado y el resumen se recalcula (las ventas de un turno cerrado ya no se anulan ni corrigen). Retiro a bóveda = contado en efectivo − `fondo_queda` (punto 47). Sin costos.
+- **Pantalla:** si la pestaña tiene un carrito sin cobrar, lo avisa (al cerrar se borra). Después de cerrar, la cabecera de la caja sigue diciendo «Turno abierto» hasta salir de la página: refrescarla mandaría a `/caja` antes de ver las diferencias.
+
 ### Agregado al implementar la C3b (2026-11-23)
 - **Rutas:** `/caja/devolucion` (botón «Devolución» en `/caja` con el turno del día abierto) y `/hojas/nota-credito/[id]` (80 mm; con `?imprimir=1` abre la impresión sola). La nota se abre con carga completa, como el ticket (CSP).
 - **Quién la registra (punto 42):** quien tiene `ventas.devolver` en la tienda (encargada, admin), sin PIN; la vendedora, con `ventas.vender` y el PIN de quien puede devolver (encargadas de la tienda y admins, sin ella misma). Reglas puras `necesitaAprobadorParaDevolver` y `validarAprobadorDeDevolucion`; `registrarDevolucion` recibe `aprobacion` (`APROBACION_REQUERIDA` si falta), verifica el PIN en su propia transacción antes de la devolución y guarda una fila de `aprobacion` de tipo `devolucion`. La devolución queda con `created_by` = quien la registró; la auditoría, a nombre de quien aprobó (como la anulación). `buscarVentaParaDevolver` acepta también a quien vende en la tienda y trae los medios con que se pagó (para el reembolso por falla).
@@ -382,6 +389,12 @@ Décima ronda (2026-11-23), al aprobar el plan de la entrega C3:
 42. **La devolución la aprueba la encargada con su PIN en la caja**, sin cerrar la sesión de la vendedora (como la anulación). Cambia el servicio de la B3, que hoy exige `ventas.devolver` a quien tiene la sesión: va en la C3b, con «Revisión manual».
 43. **«Saldos de notas de crédito» y «Devoluciones»** (pantallas 12 y 13): después de la C4; no bloquean el piloto.
 44. **El lector de la venta reconoce una nota de crédito:** un código con forma de comprobante (`B001-15`) se toma como nota para pagar, no como producto (C3b).
+Undécima ronda (2026-11-23), al aprobar el plan de la entrega C4:
+45. **C4 en dos entregas:** C4a (cerrar el turno con arqueo y el reporte de cierre impreso) y C4b («Turnos» en el ERP).
+46. **Diferencia sin observación:** el cierre dice en qué medios hay diferencia («Hay una diferencia en Efectivo: cuenta de nuevo o anota qué pasó»), **sin el monto ni si falta o sobra**. Se puede contar de nuevo; el arqueo sigue siendo ciego. Después de cerrar se ve todo.
+47. **El retiro a bóveda no es un movimiento de caja:** es lo contado en efectivo menos `fondo_queda`, y así sale en el reporte (un egreso del turno ensuciaría lo esperado). Si lo contado no alcanza para el fondo, el reporte lo dice; no pide observación por eso.
+48. **La sesión se cierra con «Terminar»** en la pantalla de resultados del cierre (o a los 15 minutos sin uso), no en el instante de cerrar: así se ven las diferencias y se imprime el reporte. Con el turno cerrado ya no se vende. Ajusta la sección 10 y `acceso.md` sección 3.
+49. **«Turnos»** en `/ventas/turnos`, en el menú debajo de «Por aprobar», con `reportes.ventas` (la encargada, solo su tienda). Desde ahí se vuelve a imprimir el reporte de cierre.
 Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
 26. **Quién aprueba una anulación:** la pide quien cobra en la caja y la aprueba con su PIN otra persona con `ventas.aprobar` en esa tienda (la encargada, sin cerrar la sesión de la vendedora). Si cobró la encargada, aprueba otra encargada o el admin: nadie se aprueba a sí mismo (punto 6). En el piloto, con una sola encargada, sus anulaciones las aprueba el admin.
 27. **Venta pagada con nota de crédito:** no se anula (la nota no se puede volver a usar). Se corrige con una devolución, que entrega una nota nueva por ese monto.

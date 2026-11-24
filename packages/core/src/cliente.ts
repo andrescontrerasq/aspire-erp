@@ -40,3 +40,9 @@ export {
   type DatosClienteRapido,
   type TipoDocumentoCliente,
 } from "./clientes/cliente-rapido";
+export {
+  MEDIOS_ARQUEO,
+  NOMBRE_MEDIO_ARQUEO,
+  type FilaArqueo,
+  type MedioArqueo,
+} from "./caja/arqueo";

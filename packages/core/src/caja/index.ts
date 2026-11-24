@@ -4,8 +4,13 @@ export { repartirEfectivoAlCerrar, validarApertura } from "./fondo";
 export {
   calcularArqueo,
   calcularEsperado,
+  ErrorDiferenciaArqueo,
   MEDIOS_ARQUEO,
+  NOMBRE_MEDIO_ARQUEO,
+  resumirTurno,
+  type DatosResumenTurno,
   type DatosTurno,
+  type ResumenTurno,
   type FilaArqueo,
   type MedioArqueo,
 } from "./arqueo";
@@ -29,3 +34,10 @@ export {
   type MovimientoDelTurno,
   type TurnoAbierto,
 } from "./servicio-turnos";
+export {
+  cerrarTurno,
+  leerReporteCierre,
+  type DatosCierre,
+  type ReporteCierre,
+  type ResultadoCierre,
+} from "./servicio-cierre";
