@@ -66,6 +66,8 @@ test("cierre con arqueo ciego y una diferencia en efectivo", async ({ page }) =>
   await page.getByTestId("cerrar-turno").click();
 
   await expect(page.getByTestId("cierre-hecho")).toContainText("Turno cerrado con diferencias");
+  // La cabecera ya no dice «Turno abierto», sin refrescar la página.
+  await expect(page.getByTestId("estado-turno")).toHaveText("Caja cerrada");
   await expect(page.getByTestId("diferencia-efectivo")).toHaveText("-S/ 9.90 (falta)");
   await expect(page.getByTestId("diferencia-yape")).toHaveText("—");
   await expect(page.getByTestId("fondo-queda")).toHaveText("S/ 100.00");

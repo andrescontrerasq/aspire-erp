@@ -23,6 +23,7 @@ import {
 import { Tarjeta } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
 import { cerrarSesion } from "../../acciones-sesion";
+import { avisarTurnoCerrado } from "../estado-turno";
 import { accionCerrarTurno } from "./acciones";
 
 const RUTA = "/caja/cerrar";
@@ -90,6 +91,7 @@ export function PantallaCierre({ cajaId }: { cajaId: string }) {
           // Sin sessionStorage no hay carrito que borrar.
         }
         setResultado(r.datos);
+        avisarTurnoCerrado();
         return;
       }
       if (r.sesionVencida) {

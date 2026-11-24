@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { requerirSesion } from "@/servidor/sesion";
 import { cerrarSesion } from "../acciones-sesion";
 import { estadoDeEstaCaja } from "./estado";
+import { EstadoTurnoCabecera } from "./estado-turno";
 
 // Pantallas de la caja (docs/modulos/pos.md, sección 12): sin el menú del ERP, con la caja, el
 // usuario y el turno siempre a la vista. Pensadas para la laptop del mostrador.
@@ -24,13 +25,15 @@ export default async function LayoutCaja({ children }: { children: ReactNode }) 
               <p className="font-semibold">
                 {caja.estado.caja.localNombre} · {caja.estado.caja.cajaNombre}
               </p>
-              <p className="text-white/75">
-                {caja.estado.turno
-                  ? caja.estado.turno.deOtroDia
-                    ? "Turno de otro día"
-                    : "Turno abierto"
-                  : "Caja cerrada"}
-              </p>
+              <EstadoTurnoCabecera
+                inicial={
+                  caja.estado.turno
+                    ? caja.estado.turno.deOtroDia
+                      ? "Turno de otro día"
+                      : "Turno abierto"
+                    : "Caja cerrada"
+                }
+              />
             </div>
           )}
         </div>
