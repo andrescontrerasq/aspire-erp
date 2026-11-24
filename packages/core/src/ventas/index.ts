@@ -57,7 +57,13 @@ export {
   type MotivoDevolucion,
   type MotivoNotaCredito,
 } from "./devolucion";
-export { validarPagoConNota, validarReembolso, type NotaCreditoSaldo } from "./saldo-nota";
+export {
+  estadoSaldoNota,
+  validarPagoConNota,
+  validarReembolso,
+  type EstadoSaldoNota,
+  type NotaCreditoSaldo,
+} from "./saldo-nota";
 export {
   aprobarConPin,
   cancelarSolicitudes,
@@ -126,3 +132,18 @@ export {
   type PagoTicket,
   type Ticket,
 } from "./servicio-ticket";
+export {
+  ESTADOS_SALDO_LISTA,
+  esquemaFiltrosDevoluciones,
+  esquemaFiltrosSaldos,
+  LIMITE_REPORTE_DEVOLUCIONES,
+  listarDevoluciones,
+  listarSaldosNotas,
+  type EstadoSaldoLista,
+  type FiltrosDevoluciones,
+  type FiltrosSaldos,
+  type FilaDevolucion,
+  type ResumenDevoluciones,
+  type ResumenSaldos,
+  type SaldoNotaCredito,
+} from "./servicio-reportes-devoluciones";

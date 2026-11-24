@@ -21,6 +21,8 @@ const MENU: (ItemMenu & { accion?: Accion | readonly Accion[] })[] = [
   },
   { href: "/ventas/por-aprobar", etiqueta: "Por aprobar", accion: "ventas.aprobar_bajo_costo" },
   { href: "/ventas/turnos", etiqueta: "Turnos", accion: "reportes.ventas" },
+  { href: "/ventas/saldos-notas", etiqueta: "Saldos de notas", accion: "reportes.ventas" },
+  { href: "/ventas/devoluciones", etiqueta: "Devoluciones", accion: "reportes.ventas" },
   { href: "/catalogo/productos", etiqueta: "Productos", accion: "catalogo.ver" },
   { href: "/catalogo/etiquetas", etiqueta: "Etiquetas", accion: "etiquetas.imprimir" },
   { href: "/catalogo/precios", etiqueta: "Precios", accion: "precios.gestionar" },
