@@ -70,6 +70,8 @@ test("cierre con arqueo ciego y una diferencia en efectivo", async ({ page }) =>
   await expect(page.getByTestId("diferencia-yape")).toHaveText("—");
   await expect(page.getByTestId("fondo-queda")).toHaveText("S/ 100.00");
   await expect(page.getByTestId("retiro-boveda")).toHaveText("S/ 50.00");
+  // La cabecera ya no dice «Turno abierto», sin refrescar la página.
+  await expect(page.getByTestId("caja-actual")).toContainText("Turno cerrado");
 
   // Reporte de cierre de 80 mm.
   await page.getByTestId("imprimir-cierre").click();

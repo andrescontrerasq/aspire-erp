@@ -26,7 +26,7 @@ Paso 7 (POS y caja por turno): spec, A, B1–B3, C1, C2, C3, C4 y C5 en `main`. 
 - **Pruebas** (rama de la C5, `feat/pos-saldos-devoluciones`): 984 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui`; integración 206/206; e2e 107/107 dos veces seguidas (3.1 y 2.6 min).
 
 ## Siguiente paso
-1. Detalle de la C4a (tras cerrar, la cabecera de la caja dice «Turno abierto» hasta salir de la página; anotado en `pos.md`). Luego, el paso 8 (facturación SUNAT): primero elegir el PSE/OSE.
+1. El paso 8 (facturación SUNAT): primero elegir el PSE/OSE.
 2. **Con el contador** (pregunta 13 de `pos.md`): saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket (hoy un borrador en `POLITICA_TICKET`) y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel (la spec lo permite; hoy solo por pantalla).
