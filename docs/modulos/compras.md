@@ -265,6 +265,9 @@ Séptima ronda (2026-11-14), ajustes aprobados al planear la entrega B3:
 34. **El contador tampoco ve las líneas por SKU de la recepción** (2026-11-14): el valor unitario por SKU ya es un costo. Ve los totales del documento (base, IGV y total).
 35. **La orden de compra sí muestra sus líneas al contador** (2026-11-14): Andrés prefirió dejarla así; solo la recepción y la factura las ocultan.
 
+Cambio aprobado con la spec de facturación (2026-11-26, `facturacion.md`, sección 11):
+36. **Factura de gasto:** se puede registrar una factura del proveedor **sin recepciones** (alquiler, luz, internet, servicios). Lleva local obligatorio y solo líneas de gasto con su categoría, y no mueve stock ni costo. El punto 33 («al menos una recepción») sigue valiendo para la factura de mercadería. Toda factura del proveedor gana su local, que en la de mercadería sale de las recepciones.
+
 **Para tener presente:**
 - Las compras de más de S/ 5,000 las debe registrar la persona de compras (tabla de la sección 5). Si eso no sirve en la práctica, se revisa con un cambio fechado.
 - Conviene confirmar con el contador el costo de las compras sin factura (sección 4).

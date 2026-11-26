@@ -67,6 +67,17 @@ Además, este paso deja fijado lo que la contabilidad y las finanzas van a neces
 - **Lo que se envía es la copia** en `comprobante` y `comprobante_linea`, nunca la venta. Si el cliente se corrige después, el comprobante no cambia.
 - **Descuentos:** la línea declara `precio_unitario` antes del descuento y el descuento por separado (`pos.md`, punto agregado al implementar). La suma de las líneas tiene que cuadrar con el total del comprobante (prueba de `core`).
 
+### Bolsas de plástico (ICBPER)
+Las bolsas se cobran (punto 4 de la revisión), así que llevan el impuesto al consumo de bolsas de plástico (ICBPER). Monto por bolsa: el vigente que fija SUNAT (hoy S/ 0.50; se confirma con el contador).
+- **La bolsa es un producto del catálogo** marcado `afecto_icbper`, con su SKU, precio y stock como cualquier otro: se compra al proveedor y sale por kardex. En el POS se agrega con un botón «Bolsa» o se escanea.
+- **Montos de la línea** (regla de `core` con TDD). Propuesta: el precio de la etiqueta incluye todo, como el IGV en el resto de la tienda (pregunta 12).
+  - Primero se separa el ICBPER (cantidad × monto vigente).
+  - Del resto salen la base y el IGV, igual que en cualquier línea.
+  - Ejemplo con una bolsa a S/ 1.00: ICBPER S/ 0.50; base S/ 0.42; IGV S/ 0.08.
+- **El ICBPER no es venta ni lleva IGV:** va en su propia columna en la línea y en el total del comprobante, y se declara aparte en el XML.
+- Una bolsa no admite descuento. Si se devuelve, la nota de crédito devuelve también su ICBPER.
+- Esto toca `pos.md` y `catalogo.md`. Se anota en su revisión cuando esta spec se apruebe.
+
 ## 5. Representación impresa
 - **Ticket de 80 mm:**
   - Ya no dice «SIN VALOR TRIBUTARIO».
@@ -95,10 +106,10 @@ Además, este paso deja fijado lo que la contabilidad y las finanzas van a neces
   - Serie `T001` del local de partida, correlativo en la misma transacción y motivo `04`.
   - Las líneas son las de la transferencia.
   - Peso bruto estimado (pregunta 6).
-- **Modalidad privada:**
-  - Lleva el DNI, el nombre y la licencia del conductor, y la placa. Son datos personales: solo los ven `admin` y `operaciones`, y no van a los logs.
-  - Se eligen de un maestro corto de conductores y vehículos, no se escriben cada vez.
-  - Si el traslado va en un vehículo menor, se confirma qué datos pide SUNAT (pregunta 6).
+- **La forma de traslado varía** (punto 3 de la revisión): quien envía la elige en cada transferencia.
+  - **Privada** (vehículo propio o de la familia): DNI, nombre y licencia del conductor, y la placa. Son datos personales: solo los ven `admin` y `operaciones`, y no van a los logs. Se eligen de un maestro corto de conductores y vehículos, no se escriben cada vez.
+  - **Pública** (courier o empresa de transporte): RUC y razón social del transportista, de un maestro corto de transportistas.
+  - **Taxi o aplicativo:** se confirma con el contador si va como pública, como privada o con otros datos (pregunta 6). Hasta tener la respuesta, esta opción no aparece.
 - La guía se envía por la misma cola que los comprobantes.
 - **Sin guía aceptada la transferencia no sale de `enviada`:** la mercadería no debe moverse sin guía válida. Si SUNAT tarda, la hoja A4 de la transferencia sigue sirviendo como control interno.
 - La recepción ciega y los faltantes no cambian (`inventario.md`).
@@ -118,9 +129,9 @@ Se usan los que ya existen en `acceso.md`:
 - `comprobantes.ver`: admin y contador en todos los locales; encargada y vendedora en el suyo.
 - `comprobantes.reintentar`: admin y contador.
 
-Se proponen dos nuevos:
-- **`comprobantes.reemplazar`** (emitir otro comprobante tras un rechazo): admin y contador. Toca comprobantes, así que lo revisa Andrés.
-- **`guias.ver_transportista`** (ver los datos del conductor): admin y operaciones.
+Dos nuevos:
+- **`comprobantes.reemplazar`** (emitir otro comprobante tras un rechazo): admin y contador, con motivo obligatorio y auditoría (aprobado, punto 2 de la revisión).
+- **`guias.ver_transportista`** (ver los datos del conductor y elegir conductor, vehículo o transportista): admin y operaciones.
 
 ## 10. Reglas puras en `core` (con TDD donde hay montos)
 - `documentoElectronico`: del comprobante al documento del proveedor. Con TDD:
@@ -129,6 +140,7 @@ Se proponen dos nuevos:
   - Nota de crédito parcial.
   - Boleta desde S/ 700.00 con documento del cliente.
   - Factura solo con RUC.
+  - Bolsa con ICBPER: una y varias bolsas, junto con otras líneas, y devolución de una bolsa.
 - Transiciones de `estado_sunat` y cuándo se reintenta un error.
 - Texto del QR y de la leyenda del ticket.
 - Plazos de envío y de baja (cuando estén confirmados), y qué comprobantes van en el resumen diario de una fecha.
@@ -145,7 +157,7 @@ Principio (ADR 0016): **los asientos se calculan desde los documentos; no se dig
 - Pagos de la venta con su medio y su número de operación. Arqueo, movimientos de caja y retiro a bóveda por turno.
 - Local en cada venta, turno y almacén.
 
-### Falta (propuestas para aprobar)
+### Falta (puntos 1 a 4 aprobados el 2026-11-26, punto 1 de la revisión)
 1. **Adónde llega cada pago** (para cuadrar con el banco en Fase 2). Hoy un pago dice «yape», pero no a qué Yape ni a qué cuenta. Propuesta:
    - Una tabla **`cuenta_financiera`**: caja de cada tienda, bóveda, cuenta bancaria, Yape o Plin, y POS de tarjeta.
    - Otra **`destino_pago`**: local × medio de pago → cuenta, con vigencia desde una fecha.
@@ -153,7 +165,11 @@ Principio (ADR 0016): **los asientos se calculan desde los documentos; no se dig
    - El número de cuenta se muestra enmascarado.
 2. **Centro de costo en las compras.** `factura_proveedor` no tiene local. Si se liga a recepciones, el local sale de ellas, pero una factura de gasto no lo tiene. Propuesta: `factura_proveedor.local_id` opcional, que se llena solo desde las recepciones y es obligatorio en la factura de gasto (punto 4). Sin esto no hay rentabilidad por tienda.
 3. **Tipo de gasto.** Una línea sin SKU (flete, embalaje) solo tiene una descripción libre. Propuesta: `categoria_gasto` con un catálogo corto que el contador revisa (flete, embalaje, servicios, alquiler, publicidad, otros). La cuenta contable se le asigna en Fase 2.
-4. **Facturas que no son de mercadería** (alquiler, luz, internet, contador). Hoy una factura del proveedor exige al menos una recepción, así que no se pueden registrar. Para el registro de compras y para la utilidad real hacen falta todas. Pregunta 7: ¿se habilita la «factura de gasto» en este paso o el contador las lleva fuera hasta la Fase 2?
+4. **Facturas que no son de mercadería** (alquiler, luz, internet, contador). Hoy una factura del proveedor exige al menos una recepción, así que no se pueden registrar. Para el registro de compras y para la utilidad real hacen falta todas. **Se habilita la «factura de gasto» en este paso:**
+   - Es una factura del proveedor **sin recepciones**, con local obligatorio y solo líneas de gasto, cada una con su categoría.
+   - La registra quien tiene `compras.gestionar` y la ve quien tiene `compras.ver_documentos` (incluido el contador). Se anula igual que una factura de mercadería.
+   - No mueve stock ni costo.
+   - Cambia el punto 33 de `compras.md` (anotado en su revisión con fecha). Qué categorías se usan: pregunta 7.
 5. **Periodo.** El periodo de un documento es el mes de su `fecha_emision` en Lima. Una nota de crédito cae en su propio mes, no en el del comprobante original. Los documentos ya guardan la fecha; aquí solo se deja escrito. El **cierre de periodo**, que impide registrar documentos con fecha de un mes declarado, llega con la contabilidad. Mientras tanto, la factura del proveedor puede tener fecha pasada, como hoy.
 6. **Moneda y tipo de cambio.** Todo es en soles (`CHECK` en `comprobante`). Las importaciones (Fase 2) traerán el tipo de cambio de SUNAT por fecha. No se agrega nada ahora.
 7. **Cobros con retención.** Si un cliente con factura es agente de retención del IGV, paga menos que el total y entrega un comprobante de retención. Hoy el POS no lo contempla (pregunta 8).
@@ -180,7 +196,12 @@ Con los puntos 1 a 4, cada sol que entra o sale queda en un documento con su loc
 - **Lote de baja y resumen diario:** `resumen_diario` y `comunicacion_baja` (fecha, identificador, estado ante SUNAT, ticket del proveedor) con sus líneas, ligadas a los comprobantes.
 - **`envio_sunat`:** como está en el modelo (sección 10), más la referencia al resumen o a la baja.
 - **`guia_remision` y `guia_remision_linea`:** como en el modelo. `transferencia.guia_remision_id` ya tiene el hueco. Más **`conductor`** y **`vehiculo`** (maestros cortos con `activo`).
-- **Contabilidad y finanzas** (sección 11, si se aprueban): `cuenta_financiera`, `destino_pago`, `factura_proveedor.local_id`, `factura_proveedor_linea.categoria_gasto` y lo que salga de la pregunta 7.
+- **Contabilidad y finanzas** (sección 11, aprobada): `cuenta_financiera`, `destino_pago`, `factura_proveedor.local_id` y `factura_proveedor.clase` (`mercaderia` | `gasto`; la de gasto no lleva recepciones y exige local), y `factura_proveedor_linea.categoria_gasto` (obligatoria en las líneas sin SKU).
+- **Bolsas (ICBPER, sección 4):**
+  - Columna `icbper` (`numeric(14,2)`, cero por defecto) en `venta`, `venta_linea`, `devolucion`, `devolucion_linea`, `comprobante` y `comprobante_linea`.
+  - Los `CHECK` de cuadre pasan a total = base + IGV + ICBPER, con una migración nueva.
+  - `producto.afecto_icbper` (booleano).
+- **Transportistas:** `transportista` (RUC y razón social, con `activo`) y `guia_remision.modalidad` con su transportista o su conductor y vehículo, según corresponda.
 - **Auditoría:** acciones `enviar`, `reintentar`, `dar_de_baja` y `reemplazar` sobre comprobantes y guías.
 
 ## 14. Entregas (propuesta)
@@ -190,22 +211,34 @@ Con los puntos 1 a 4, cada sol que entra o sale queda en un documento con su loc
 - **B3:** adaptador del proveedor elegido y pruebas contra su ambiente de pruebas.
 - **C1:** ticket con QR y hash, y el PDF de la factura. **C2:** pantalla «Comprobantes».
 - **D:** guía de remisión de las transferencias (tablas, servicio y pantalla).
-- **E:** datos para contabilidad y finanzas (sección 11). Toca otras tablas y archivos que B1, así que podría ir en paralelo, pero **no al mismo tiempo que otra migración** (ADR 0012).
+- **E1:** datos para contabilidad y finanzas (sección 11): migración, cuentas financieras y destinos de pago (pantalla de admin), local y categoría en la factura del proveedor. **E2:** pantalla «Factura de gasto».
+- **F:** bolsas con ICBPER. Las reglas de montos van con TDD en A; la migración, el producto «Bolsa» y su línea en el POS y en el ticket van aquí.
+- E y F tocan otras tablas y archivos que B1, así que pueden ir en paralelo, pero **nunca dos migraciones al mismo tiempo** (ADR 0012).
 
 ## 15. Preguntas
 **Para Andrés**
 - **1.** ¿Qué proveedor PSE/OSE? (sección 3; antes de B3).
-- **4.** ¿Quién emite el comprobante que reemplaza a uno rechazado? Propuesta: admin o contador, con motivo, desde «Comprobantes».
-- **6.** Guías: ¿con qué vehículo se hacen las transferencias (propio, taxi, courier)? ¿Quién maneja? ¿Hace falta pesar o basta un peso estimado por tipo de producto?
-- **9.** ¿Las tiendas entregan **bolsas de plástico**? Si se cobran o se regalan, aplica el impuesto a las bolsas (ICBPER), que va en el comprobante.
+- **11.** Guías: ¿basta un peso estimado (por ejemplo, por bulto) o hace falta pesar?
+- **12.** Bolsas: ¿el precio de la etiqueta incluye el ICBPER, como el IGV en todo lo demás (propuesta de la sección 4)? ¿Cuántos tamaños de bolsa hay y a qué precio?
 
 **Para el contador** (se suman a la pregunta 13 de `pos.md`)
 - **2.** Plazos vigentes: de envío de boletas y facturas, del resumen diario, y de la comunicación de baja. Y si una venta anulada de un mes ya declarado va con nota de crédito.
 - **3.** ¿Le basta que el ticket salga con QR y hash al firmar, aunque SUNAT responda unos minutos después?
 - **5.** Una nota de crédito que SUNAT rechaza después de que el cliente usó su saldo: ¿qué se hace?
-- **7.** Facturas de gasto (alquiler, servicios): ¿las registra en el ERP desde el piloto o fuera hasta la Fase 2? ¿Qué categorías de gasto quiere?
+- **6.** Transferencias en taxi o aplicativo: ¿cómo va la guía (modalidad y datos)?
+- **7.** Facturas de gasto: ¿qué categorías quiere? Propuesta: flete, embalaje, servicios, alquiler, publicidad y otros.
 - **8.** ¿Habrá clientes con factura que sean agentes de retención? ¿Con qué frecuencia?
 - **10.** ¿Qué registros electrónicos le corresponden a la empresa según su régimen y tamaño, y desde cuándo? ¿Le sirve el Excel de «Comprobantes» para cuadrar con la propuesta del registro de ventas que arma SUNAT?
 
 ## 16. Revisión
-(Vacía: aquí van las respuestas de Andrés y del contador, con fecha.)
+Respuestas de Andrés (2026-11-26):
+1. **Sección 11, puntos 1 a 4: aprobados.**
+   - Cuentas financieras y destinos de pago.
+   - Local en la factura del proveedor.
+   - Categoría en las líneas de gasto.
+   - **Factura de gasto desde este paso**, sin esperar a la Fase 2.
+2. **Comprobante que reemplaza a uno rechazado:** lo emiten **admin o contador**, desde «Comprobantes», con motivo y auditoría (sección 9).
+3. **Traslado de las transferencias: varía.** En cada transferencia se elige privada (conductor y vehículo) o pública (transportista). El caso del taxi o aplicativo queda para el contador (sección 7, pregunta 6).
+4. **Las bolsas de plástico se cobran:** cada bolsa es una línea del comprobante con su ICBPER (sección 4).
+
+Siguen abiertas: la pregunta 1 (proveedor PSE/OSE), la 11 y la 12 para Andrés, y las del contador. La spec no está aprobada completa todavía.
