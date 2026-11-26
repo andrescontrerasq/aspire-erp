@@ -1,7 +1,7 @@
 # Módulo: tienda web (catálogo con botón de WhatsApp)
 
 **Estado:** borrador para revisión de Andrés (2026-11-26). No se programa hasta aprobarlo.
-**Roadmap:** V1, paso 7b (adelantado de Fase 2 el 2026-11-26). **Arquitectura:** ADR 0016. **Tablas:** `docs/modelo-datos.md`, sección 5, con los cambios de la sección 10 de esta spec.
+**Roadmap:** V1, paso 8b (adelantado de Fase 2 el 2026-11-26; se hace después de la facturación SUNAT). **Arquitectura:** ADR 0016. **Tablas:** `docs/modelo-datos.md`, sección 5, con los cambios de la sección 10 de esta spec.
 
 ## 1. Objetivo
 Que cualquiera pueda ver en internet qué vende Aspire, en qué tallas y colores, a qué precio y si hay, y que escriba por WhatsApp con el producto ya elegido. La vendedora recibe el mensaje sabiendo exactamente qué SKU quiere el cliente.
@@ -10,7 +10,7 @@ Los datos salen del mismo catálogo y del mismo kardex del ERP: no hay nada que 
 
 ## 2. Alcance
 
-**Entra (paso 7b)**
+**Entra (paso 8b)**
 - **Fotos de producto**, por producto y por color, subidas desde el ERP (sección 4).
 - **Publicar o despublicar** un producto en la web desde su ficha del ERP (sección 5).
 - La web `apps/shop` (ADR 0016): inicio, listado por categoría, búsqueda, ficha de producto, tiendas y políticas (sección 7).

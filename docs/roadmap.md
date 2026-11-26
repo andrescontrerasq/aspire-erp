@@ -13,8 +13,8 @@ Orden de construcción:
 5. Inventario y kardex: ingresos, ajustes, conteos, transferencias con guía.
 6. Compras locales: orden de compra, recepción, factura del proveedor con IGV.
 7. POS y caja por turno: venta, descuentos con tope, arqueo por medio de pago, devoluciones con nota de crédito.
-7b. Catálogo web con botón de WhatsApp (`apps/shop`, `docs/modulos/tienda-web.md`), con fotos de producto. Adelantado de Fase 2 por decisión de Andrés (2026-11-26): sin carrito, pagos ni cuentas de cliente. Se publica con el despliegue del paso 10.
 8. Facturación SUNAT vía PSE/OSE, con cola de reintento (primero en modo de pruebas del proveedor).
+8b. Catálogo web con botón de WhatsApp (`apps/shop`, `docs/modulos/tienda-web.md`), con fotos de producto. Adelantado de Fase 2 por decisión de Andrés (2026-11-26), después de la facturación: sin carrito, pagos ni cuentas de cliente. Se publica con el despliegue del paso 10.
 9. Dashboard básico de ventas, margen y stock; registro de auditoría; backups.
 10. Despliegue en el VPS y piloto.
 
@@ -29,7 +29,7 @@ Requisito de datos desde el día 1, aunque el módulo contable llegue después: 
 - Pedidos de personalización con adelanto (sublimado).
 - Ficha de trabajador y asistencia por turno.
 - 2FA para `admin` y `contador`.
-- ~~Catálogo web con botón de WhatsApp~~ (adelantado a la V1 como paso 7b, 2026-11-26) → tienda virtual completa con pago y despacho (mes 5–6).
+- ~~Catálogo web con botón de WhatsApp~~ (adelantado a la V1 como paso 8b, 2026-11-26) → tienda virtual completa con pago y despacho (mes 5–6).
 - Importaciones con costeo.
 - Cuentas por cobrar y por pagar; conciliación bancaria y de pagos.
 - Libros electrónicos, cierres mensuales y estados financieros.
