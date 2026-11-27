@@ -1,0 +1,110 @@
+# Módulo: Facturación electrónica (SUNAT vía Nubefact)
+
+**Estado:** BORRADOR para revisión de Andrés (2026-11-27). No se programa nada hasta aprobarlo.
+**Roadmap:** V1, paso 8. **Proveedor:** Nubefact como PSE (decisión de Andrés, 2026-11-27), primero en su cuenta demo.
+**Documentación del proveedor:** `docs/Proveedor PSE/` (API JSON V1 y guía de remisión; retención y percepción no se usan en la V1).
+**Tablas:** `docs/modelo-datos.md`, sección 10 (`comprobante`, `comprobante_linea`, `envio_sunat`).
+
+## 1. Qué registra y qué decisión ayuda a tomar
+- **Registra:** que cada boleta, factura y nota de crédito del POS llegó a SUNAT (o por qué no), con su hash, QR y enlaces al XML, CDR y PDF; cada intento de envío; cada baja.
+- **Ayuda a decidir:** cuántos comprobantes quedan pendientes o rechazados y desde cuándo (riesgo de multa por plazo), y qué tienda o caja los genera. Es la base para el Análisis de ventas formales y para el asiento contable de Fase 2.
+
+## 2. Alcance de este módulo
+**Entra:** emitir boleta (`03`), factura (`01`) y nota de crédito (`07`) de lo que ya crea el POS; consultar su estado; dar de baja; cola de reintento; pantallas de estado y pendientes; el ticket con QR y hash cuando el comprobante se acepta.
+**No entra (entregas aparte):** guía de remisión de las transferencias (motivo 04), con su propia sección en esta spec cuando toque; notas de débito; ventas a crédito, detracción, percepción, retención, anticipos, exportación y dólares (la V1 vende en soles, al contado, operación gravada).
+
+## 3. Lo que dice la documentación de Nubefact y cómo lo usamos
+| Tema | Nubefact | Nuestra decisión |
+|---|---|---|
+| Autenticación | `POST` a una **ruta** única por cuenta, con el **token** en el header `Authorization` y `Content-Type: application/json` | `NUBEFACT_RUTA` y `NUBEFACT_TOKEN` solo en variables de entorno. Nunca en logs, en `envio_sunat` ni en el navegador: solo el worker y `core` llaman |
+| Operaciones | `generar_comprobante`, `consultar_comprobante`, `generar_anulacion`, `consultar_anulacion` | Se mapean a `emitir`, `consultar` y `anular` de la interfaz `ProveedorComprobantes` (`packages/sunat`) |
+| Correlativo | **Lo enviamos nosotros** (`serie` de 4 caracteres y `numero` entero sin ceros), consecutivo desde 1 por tipo. Las notas de crédito de facturas (serie F) y de boletas (serie B) llevan correlativo propio | Ya lo asigna el POS en la transacción de la venta. El adaptador solo lo transmite |
+| Duplicados | Error `23` «ya existe» | Es **éxito idempotente**: se consulta el documento y se toma su estado |
+| Tipo de documento | `1` factura, `2` boleta, `3` nota de crédito | Mapeo en el adaptador desde `01`, `03`, `07` |
+| Cliente | `6` RUC, `1` DNI, `4` carné de extranjería, `7` pasaporte, `-` VARIOS (ventas menores a S/ 700) | `clientes` ya guarda el tipo; VARIOS se manda con documento `-` y nombre `VARIOS` |
+| Líneas | `valor_unitario` (sin IGV) y `precio_unitario` (con IGV) hasta con 10 decimales; `descuento` **antes de impuestos**; `subtotal`, `igv` y `total` por línea; `tipo_de_igv` `1` = gravado oneroso; unidad `NIU` | `comprobante_linea` ya guarda esos valores. El descuento por línea se convierte a base sin IGV (ver 4) |
+| Totales | `total_gravada`, `total_igv`, `total`; **la suma de las líneas debe coincidir con los totales** | Una función pura de `core` arma el documento y comprueba el cuadre antes de enviar |
+| Nota de crédito | `documento_que_se_modifica_tipo`, `_serie`, `_numero` y `tipo_de_nota_de_credito` (`6` devolución total, `7` devolución por ítem) | Coincide con los motivos `06` y `07` del POS |
+| Respuesta | `aceptada_por_sunat`, `sunat_description`, `sunat_note`, `sunat_responsecode`, `sunat_soap_error`, `enlace`, `enlace_del_pdf`, `_xml`, `_cdr`, `cadena_para_codigo_qr`, `codigo_hash` | Se guardan en las columnas de estado de `comprobante` (las únicas mutables) |
+| Baja | `generar_anulacion` con `motivo` (hasta 100 caracteres) devuelve un ticket de SUNAT; `consultar_anulacion` da el resultado | La baja es asíncrona: se registra el ticket y la cola consulta hasta que SUNAT responda |
+| Errores | `10` token, `11` ruta, `12` content-type, `20` formato, `21` operación con mensaje, `22` fuera de plazo, `23` ya existe, `24` no existe, `40` interno, `50` y `51` cuenta suspendida | Ver sección 6 |
+| Producción | Antes de activar piden documentos de prueba: factura y boleta en soles y dólares, exoneradas, combinadas, notas de crédito y débito, bajas y consultas | Lista de aceptación en la sección 9 |
+
+## 4. Reglas de negocio (van en `packages/core/src/facturacion`, con TDD)
+1. **Armar el documento** desde `comprobante` y `comprobante_linea` ya guardados. Nunca se recalcula nada del POS: se transcribe lo declarado.
+2. **Descuento por línea:** el POS guarda `precio_unitario` antes del descuento y el total de la línea. Para Nubefact, `descuento = (precio × cantidad − total) / 1.18` (base sin IGV), `valor_unitario = precio / 1.18` con 10 decimales, y `subtotal = valor_unitario × cantidad − descuento` redondeado a 2. Prueba obligatoria con cantidades y descuentos que no dividen exacto.
+3. **Cuadre:** la suma de `subtotal` = `total_gravada`, la suma de `igv` = `total_igv`, la suma de `total` = `total`. Si no cuadra a 0.01, **no se envía**: se marca error de cuadre y se alerta (es un defecto de montos, no de red).
+4. **Cliente:** boleta de S/ 700 o más exige documento (ya lo valida el POS). Factura solo con RUC. VARIOS solo para boletas menores a S/ 700.
+5. **Textos:** UTF-8, sin comillas dobles sin escapar, descripción hasta 250 caracteres, dirección hasta 100.
+6. **Fecha de emisión:** la del comprobante, en `America/Lima`, formato `DD-MM-AAAA`. Nubefact la exige «actual»: un reintento tardío puede chocar con el plazo (error `22`).
+7. **Estados** (mapeo desde la respuesta; el grafo de la migración 0019 se revisa contra esto, ver 7):
+   - `aceptada_por_sunat = true` y sin `sunat_note` → `aceptado`.
+   - `aceptada_por_sunat = true` con `sunat_note` → `observado`.
+   - `aceptada_por_sunat = false` con `sunat_responsecode` de rechazo → `rechazado` (terminal; se corrige con una nota de crédito o una venta nueva, nunca editando).
+   - Error de red, `40`, o respuesta sin definir → sigue `pendiente`, se reintenta.
+   - Baja aceptada → `de_baja`.
+
+## 5. Flujo
+1. **Venta o devolución (POS, ya existe):** crea el comprobante `pendiente` con su correlativo en la misma transacción y publica un trabajo `emitir_comprobante` en pg-boss **dentro de esa transacción** (si la venta no se confirma, el trabajo tampoco existe).
+2. **Worker:** toma el trabajo, arma el documento, llama a Nubefact y guarda el resultado y el intento en `envio_sunat`. Reintenta con espera creciente y un tope de intentos; después de eso queda `pendiente` visible y alertado.
+3. **Cobro en caja:** la caja **nunca espera a SUNAT para cobrar**. Imprime el ticket al instante; ver pregunta 1 sobre qué trae ese ticket.
+4. **Anulación o devolución:** una venta anulada el mismo día marca `por_dar_de_baja` (ya existe) y el worker emite la baja; una devolución genera la nota de crédito (`07`) y se emite como cualquier comprobante.
+5. **Conciliación:** un trabajo periódico consulta (`consultar_comprobante`) los `pendiente` y `enviado` con más de N minutos y los que quedaron `por_dar_de_baja`, para cerrar los que se enviaron pero cuya respuesta se perdió.
+
+## 6. Errores y reintentos
+| Caso | Qué hace el worker |
+|---|---|
+| Red, timeout, `40`, HTTP 500 | Reintenta con espera creciente |
+| `23` ya existe | Consulta y toma el estado real; no cuenta como error |
+| `20` formato o `21` con mensaje | **No reintenta solo**: es un defecto del documento; queda visible con el mensaje para corregir el código |
+| `22` fuera de plazo | No reintenta; alerta a admin y contador (decisión de ellos) |
+| `10`, `11`, `12`, `50`, `51` | Pausa la cola y alerta a admin: es configuración o cuenta, reintentar no sirve |
+| Rechazo de SUNAT | `rechazado`, sin reintento; alerta |
+
+Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin token ni datos personales.
+
+## 7. Datos
+- **Tablas existentes:** `comprobante` (columnas de estado, `por_dar_de_baja`, `hash`, `enlace_xml`, `enlace_cdr`; falta confirmar `enlace_pdf` y el `ticket` de la baja) y `comprobante_linea`. **`envio_sunat` aún no existe en el esquema** (solo en el modelo): se crea en este módulo.
+- **Migración nueva** (la numera la coordinadora; no se lanza otra en paralelo): `envio_sunat`, cualquier columna que falte (`enlace_pdf`, `qr_cadena`, `ticket_baja`) y el ajuste del grafo de `estado_sunat` de la 0019 si hace falta. Un cambio a la 0019 se hace con una migración nueva, no editándola.
+- **Permisos:** ya existen `comprobantes.ver` y `comprobantes.reintentar` (admin y contador). Reenviar a mano no cambia el comprobante, solo pide al worker que lo intente de nuevo. **Se señala para revisión manual.**
+- **Variables de entorno nuevas:** `NUBEFACT_RUTA` y `NUBEFACT_TOKEN` (sin valor en `.env.example`), más `NUBEFACT_MODO` (`demo` o `produccion`) para que el worker no emita en producción por accidente.
+
+## 8. Pantallas (sin diseño aún; se detallan al llegar a esa entrega)
+- **Ticket:** QR y hash cuando el comprobante esté aceptado; hasta entonces mantiene el aviso actual (ver pregunta 1).
+- **Ventas del turno:** estado del comprobante por venta.
+- **Comprobantes** (admin, contador): lista con filtros por estado, tienda, fecha y tipo; los pendientes y rechazados primero, con el mensaje de SUNAT y el botón «Reintentar» (`comprobantes.reintentar`).
+- **Análisis:** pendientes por antigüedad, rechazados por tienda y caja.
+
+## 9. Pruebas
+- **Unitarias en `core` (TDD, se muestran antes de implementar):** armado del documento y cuadre con totales que no dividen exacto; descuento por línea convertido a base; boleta en S/ 699.99 y 700.00; factura sin RUC rechazada; nota de crédito total y parcial; mapeo de respuestas (aceptado, observado, rechazado, red, `23`, `22`); backoff de reintentos; textos con comillas y tildes.
+- **Adaptador Nubefact:** contra un servidor HTTP falso con respuestas copiadas de la documentación. Las pruebas normales **no llaman** a Nubefact.
+- **Integración con PostgreSQL:** el comprobante se crea y su trabajo se publica en la misma transacción; si la venta falla, no queda trabajo; dos workers no emiten el mismo comprobante.
+- **Contra la cuenta demo (manual y opt-in, `NUBEFACT_MODO=demo`):** la lista de aceptación que pide Nubefact para pasar a producción, en la medida que aplique a la V1: boleta y factura en soles, boleta con descuento, nota de crédito de boleta y de factura, consulta de estado, baja de boleta y de factura, consulta de baja. Anotar en esta spec qué se probó y qué no.
+- **E2e:** una venta en caja muestra el comprobante `pendiente` y luego `aceptado` (con el adaptador falso). El e2e no usa la cuenta demo.
+
+## 10. Entregas
+- **A:** esta spec aprobada, con las preguntas resueltas.
+- **B:** reglas puras en `core` con TDD.
+- **C:** `packages/sunat`: tipos y adaptador Nubefact más doble de pruebas.
+- **D:** migración, servicios de `core` (emitir, consultar, anular, conciliar) y cola en `apps/worker`.
+- **E:** pantallas.
+- **F:** pasada manual contra la cuenta demo y lista de producción.
+- Guía de remisión: su propia secuencia después, con la spec ampliada.
+
+## 11. Preguntas abiertas
+**Para Andrés**
+1. **El ticket del cobro:** ¿se imprime al instante, aunque aún no tenga QR ni hash (con el aviso «comprobante en proceso») y la cliente pide el PDF o se reimprime después, o la caja espera unos segundos (con tope de 5 s) la respuesta de Nubefact para imprimir ya con QR? La segunda se ve mejor y falla bien (pasado el tope, imprime «en proceso»), pero hace depender el cobro de la red.
+2. **Series de la cuenta demo:** ¿qué series dejó creadas Nubefact (sus ejemplos usan `FFF1` y similares)? Hay que igualar el seed de la demo para no chocar con `B001` y `F001`.
+3. **Correos:** ¿se activa `enviar_automaticamente_al_cliente` cuando la cliente deja su correo? Es dato personal y exige consentimiento.
+4. **¿Quién ve los rechazados?** Hoy solo admin y contador; ¿la encargada también ve los de su tienda (sin poder reintentar)?
+
+**Para el contador**
+5. Régimen tributario y fecha de activación del RUC.
+6. **Plazos de envío** de boletas y facturas y qué hacer con un comprobante fuera de plazo.
+7. **DNI desde S/ 700 en boleta** (lo aplicamos así; confirmar el umbral y qué documentos valen).
+8. **Notas de crédito:** motivos que usará (hoy `06` y `07`), el saldo que vence sin usarse y el cambio de talla con nota más venta nueva (pregunta 13 de `pos.md`).
+9. **Código de producto SUNAT** (opcional en Nubefact): ¿uno genérico para todo o por categoría?
+10. ¿Venden bolsas plásticas? (impuesto ICBPER).
+
+## 12. Revisión
+(Se llena con fecha al resolver las preguntas.)
