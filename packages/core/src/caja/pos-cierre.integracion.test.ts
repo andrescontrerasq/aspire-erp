@@ -234,6 +234,18 @@ describe("cerrar el turno", () => {
     });
   });
 
+  it("el cierre nunca queda antes de la apertura, aunque el reloj de la app vaya atrasado", async () => {
+    const { token } = await cajaLista();
+    // La app y la base no comparten reloj, y la base guarda microsegundos: un cierre en el mismo
+    // milisegundo (o con la app un poco atrasada) quedaba antes de la apertura y la base lo
+    // rechazaba (turno_cierre_despues_de_apertura). Aquí el reloj de la app va un minuto atrás.
+    const atrasado = new Date(Date.now() - 60_000);
+    const r = await cerrarTurno(encargada1, token, { contado: contado("100.00") }, null, atrasado);
+    const turno = await estadoTurno(r.turnoId);
+    expect(turno?.estado).toBe("cerrado");
+    expect(turno?.cerradoEn?.getTime()).toBeGreaterThanOrEqual(turno?.abiertoEn.getTime() ?? 0);
+  });
+
   it("la vendedora no cierra ni lee el reporte", async () => {
     const { token } = await cajaLista();
     expect(await codigoDe(cerrarTurno(vendedora, token, { contado: contado("100") }, null))).toBe(
