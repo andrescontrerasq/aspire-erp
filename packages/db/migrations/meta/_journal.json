@@ -120,6 +120,13 @@
       "when": 1795790957040,
       "tag": "0016_devolucion_linea_validar_definer",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795792989881,
+      "tag": "0017_indices_claves_foraneas",
+      "breakpoints": true
     }
   ]
 }

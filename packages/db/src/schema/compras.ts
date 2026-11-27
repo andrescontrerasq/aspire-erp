@@ -160,6 +160,7 @@ export const ordenCompra = erp.table(
     check("orden_compra_total", sql`${t.total} > 0 AND ${t.total} = ${t.baseImponible} + ${t.igv}`),
     index("orden_compra_estado").on(t.estado),
     index("orden_compra_proveedor").on(t.proveedorId),
+    index("orden_compra_almacen_destino_idx").on(t.almacenDestinoId),
   ],
 );
 
@@ -188,6 +189,7 @@ export const ordenCompraLinea = erp.table(
       "orden_compra_linea_montos",
       sql`${t.valorUnitario} > 0 AND ${t.igv} >= 0 AND ${t.total} = ${t.baseImponible} + ${t.igv}`,
     ),
+    index("orden_compra_linea_sku_idx").on(t.skuId),
   ],
 );
 
@@ -246,6 +248,7 @@ export const recepcion = erp.table(
     index("recepcion_estado").on(t.estado),
     index("recepcion_orden").on(t.ordenCompraId),
     index("recepcion_proveedor").on(t.proveedorId),
+    index("recepcion_almacen_idx").on(t.almacenId),
   ],
 );
 
@@ -327,6 +330,7 @@ export const liberacionCompra = erp.table(
     uniqueIndex("liberacion_recepcion_usuario")
       .on(t.recepcionId, t.ronda, t.usuarioId)
       .where(sql`${t.recepcionId} IS NOT NULL`),
+    index("liberacion_compra_usuario_idx").on(t.usuarioId),
   ],
 );
 
@@ -408,6 +412,7 @@ export const facturaProveedorLinea = erp.table(
       sql`${t.valorUnitario} > 0 AND ${t.igv} >= 0 AND ${t.total} = ${t.baseImponible} + ${t.igv}`,
     ),
     index("factura_linea_factura").on(t.facturaProveedorId),
+    index("factura_proveedor_linea_sku_idx").on(t.skuId),
   ],
 );
 
