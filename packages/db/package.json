@@ -12,7 +12,8 @@
     "migrate": "drizzle-kit migrate",
     "studio": "drizzle-kit studio",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --exclude \"**/*.integracion.test.ts\"",
+    "test:integracion": "vitest run integracion",
     "seed": "tsx --env-file-if-exists=../../.env src/seed.ts",
     "worktree": "tsx --env-file-if-exists=../../.env src/comandos/worktree.ts",
     "roles": "tsx --env-file-if-exists=../../.env src/comandos/roles.ts"
