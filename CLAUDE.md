@@ -9,6 +9,7 @@ Lee solo lo que la tarea necesite:
 - `docs/ESTADO.md` — qué se hizo en la última sesión y cuál es el siguiente paso. **Léelo al iniciar cada sesión.**
 - `docs/negocio.md` — contexto del negocio, roles y flujos de tienda.
 - `docs/roadmap.md` — fases y alcance.
+- `docs/organizacion.md` — áreas de la empresa y qué rol del ERP cubre cada una. Léelo antes de diseñar permisos o roles.
 - `docs/modelo-datos.md` — tablas y relaciones.
 - `docs/modulos/<modulo>.md` — especificación de cada módulo. Si no existe, se escribe y se aprueba ANTES de programar el módulo.
 - `docs/adr/` — decisiones de arquitectura (índice en `docs/adr/README.md`). Léelas antes de tocar autenticación, permisos, dinero, la base o la CSP.
@@ -42,6 +43,8 @@ El detalle está en `.claude/rules/`.
 
 ## Roles
 `admin` (todo) · `operaciones` (compras, almacén, transferencias, despacho; todas las tiendas) · `encargada` (su tienda, caja, aprobaciones) · `vendedora` (POS y stock de su tienda) · `contador` (finanzas y contabilidad; sin precios ni stock) · `compras` (proveedores, órdenes y facturas de compra; no libera ni recibe contra una orden) · `gerente` (libera compras y consulta costos y reportes; no administra).
+
+Previstos pero **no se crean en V1**: `comercial` y `producto` (ADR 0016). Los roles siguen las áreas de la empresa, no las personas; se agregan cuando haya quien los ocupe.
 
 ## Forma de trabajar
 - Tarea no trivial: primero un plan, y espera aprobación.
