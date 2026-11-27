@@ -4,6 +4,9 @@ ERP propio para una empresa familiar de artículos deportivos en Lima, Perú. Un
 
 Interfaz en español (Perú). Moneda PEN (S/). Zona horaria America/Lima.
 
+## Visión (ADR 0018)
+El ERP tiene dos fines con el mismo peso: **operar** (registrar bien cada venta, compra, movimiento de stock y caja) y **decidir** (convertir esos registros en información para decisiones estratégicas: qué comprar, a quién, qué liquidar, qué tienda reforzar). Todo módulo nuevo se diseña respondiendo qué registra y qué decisión ayuda a tomar. Los indicadores tienen una sola definición, en `packages/core`. El menú se organiza en módulos conectados; las lecturas para decidir viven en «Análisis».
+
 ## Dónde está cada cosa
 Lee solo lo que la tarea necesite:
 - `docs/ESTADO.md` — qué se hizo en la última sesión y cuál es el siguiente paso. **Léelo al iniciar cada sesión.**
