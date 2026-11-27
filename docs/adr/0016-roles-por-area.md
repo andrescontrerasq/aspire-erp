@@ -1,6 +1,6 @@
 # 0016 — Roles por área de la empresa
 
-**Estado:** Propuesta
+**Estado:** Aceptada (2026-11-26)
 
 ## Contexto
 La estructura de la empresa (`docs/organizacion.md`) define seis áreas. Hoy Andrés cubre varias y el equipo es de 6 a 15 personas. Los permisos son una lista cerrada en `core` (ADR 0002).

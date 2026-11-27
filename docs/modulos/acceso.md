@@ -214,4 +214,4 @@ Cambio pedido el 2026-11-12: **liberación de compras por monto** (1, 2 o 3 pers
 
 Cambio pedido el 2026-11-12: **rol nuevo `gerente`** (el otro gerente), que da la 2.ª y la 3.ª liberación junto con `admin`. Su columna (`docs/modulos/compras.md`, sección 9) fue **aprobada el 2026-11-12** y ya está en la matriz de la sección 4.
 
-Decisión del 2026-11-26 (ADR 0016, propuesta): los roles siguen las áreas de la empresa (`docs/organizacion.md`). Andrés sigue como `admin`. Los roles `comercial` y `producto` **no se crean en V1**; se agregan cuando haya quien los ocupe, con su columna en la matriz y una migración al `CHECK`. `comercial` podrá cambiar precios y escalas directamente mientras la empresa sea pequeña.
+Decisión del 2026-11-26 (ADR 0016, aceptada): los roles siguen las áreas de la empresa (`docs/organizacion.md`). Andrés sigue como `admin`. Los roles `comercial` y `producto` **no se crean en V1**; se agregan cuando haya quien los ocupe, con su columna en la matriz y una migración al `CHECK`. `comercial` podrá cambiar precios y escalas directamente mientras la empresa sea pequeña.
