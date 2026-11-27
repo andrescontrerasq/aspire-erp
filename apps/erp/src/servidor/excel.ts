@@ -8,6 +8,7 @@ import {
   type GrupoConTallas,
 } from "@aspire/core";
 import { readSheet } from "read-excel-file/universal";
+import { verificarTamanoZip } from "./zip";
 import writeExcelFile, { type SheetData } from "write-excel-file/node";
 
 export const HOJA_PRODUCTOS = "Productos";
@@ -31,6 +32,8 @@ export async function leerExcel(archivo: File): Promise<Celda[][]> {
     );
   }
   const contenido = await archivo.arrayBuffer();
+  // Un .xlsx es un zip: se mira su tamaño descomprimido antes de abrirlo (bomba de zip).
+  verificarTamanoZip(contenido);
   try {
     return (await leerHojaProductos(contenido)) as Celda[][];
   } catch (error) {

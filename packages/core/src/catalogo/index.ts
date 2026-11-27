@@ -81,6 +81,7 @@ export {
   type VistaImportacion,
 } from "./importacion";
 export {
+  autorizarImportacion,
   confirmarImportacion,
   previsualizarImportacion,
   type ResultadoImportacion,
