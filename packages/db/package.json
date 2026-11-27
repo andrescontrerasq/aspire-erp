@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "seed": "tsx --env-file-if-exists=../../.env src/seed.ts",
-    "worktree": "tsx src/comandos/worktree.ts",
+    "worktree": "tsx --env-file-if-exists=../../.env src/comandos/worktree.ts",
     "roles": "tsx --env-file-if-exists=../../.env src/comandos/roles.ts"
   },
   "dependencies": {

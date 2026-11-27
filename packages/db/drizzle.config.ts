@@ -1,5 +1,5 @@
 import { defineConfig } from "drizzle-kit";
-import { leerUrlBaseDatos } from "./src/config";
+import { leerUrlMigraciones } from "./src/config";
 
 cargarEnvRaiz();
 
@@ -7,7 +7,8 @@ export default defineConfig({
   dialect: "postgresql",
   schema: "./src/schema/index.ts",
   out: "./migrations",
-  dbCredentials: { url: leerUrlBaseDatos() },
+  // Las migraciones corren como aspire_migrator (dueño de los esquemas); la app usa DATABASE_URL.
+  dbCredentials: { url: leerUrlMigraciones() },
   strict: true,
   verbose: true,
 });

@@ -10,16 +10,16 @@ Tres roles de inicio de sesión, ninguno superusuario, creados por un script de 
 
 | Rol | Quién lo usa | Qué puede |
 |---|---|---|
-| `aspire_migrator` | `db:migrate`, seeds y `db:roles` | Es dueño de los esquemas `erp` y `auditoria` y de todo lo que hay en ellos. Hace DDL. |
-| `aspire_app` | ERP y worker (`DATABASE_URL`) | Sin DDL ni propiedad. `SELECT/INSERT/UPDATE` en `erp`; en las tablas inmutables solo lo que sus triggers ya permiten. `SELECT/INSERT` en `auditoria.registro`. `USAGE` en esquemas y secuencias. Dueño solo del esquema `pgboss`. |
+| `aspire_migrator` | `db:migrate` | Es dueño de los esquemas `erp` y `auditoria` y de todo lo que hay en ellos. Hace DDL. |
+| `aspire_app` | ERP, worker y seeds (`DATABASE_URL`) | Sin DDL ni propiedad. `SELECT/INSERT/UPDATE` en `erp`; en las tablas inmutables solo lo que sus triggers ya permiten. `SELECT/INSERT` en `auditoria.registro`. `USAGE` en esquemas y secuencias. Dueño solo del esquema `pgboss`. |
 | `aspire_analytics` | `analytics/` (aún no existe) | `SELECT` en el esquema `analytics`; `ALL` en `ml`. Nada en `erp` ni en `auditoria`. |
 
 Detalles:
 - **Nadie borra.** `aspire_app` no recibe `DELETE` en ninguna tabla del esquema `erp` salvo las pocas que hoy se borran de verdad (se listan en la migración con su motivo). `TRUNCATE` no se otorga.
 - **Los permisos de las tablas se declaran en una migración** (`GRANT`/`REVOKE`), idempotente, y `ALTER DEFAULT PRIVILEGES` da a la app `SELECT/INSERT/UPDATE` en las tablas nuevas de `erp` y `USAGE` en sus secuencias. Una tabla nueva inmutable hace su `REVOKE` en su propia migración, junto a su trigger. El script `db:roles` (no la migración) crea roles, esquemas y propiedad, porque necesita un administrador.
 - **`pgboss`:** pg-boss crea y migra sus propias tablas al arrancar, así que su esquema es de `aspire_app` y queda separado de `erp`. Los roles no se pisan: `aspire_app` no puede crear objetos en `erp` ni en `auditoria`.
-- **Dos URL:** `DATABASE_URL` es la de `aspire_app` y `MIGRATION_DATABASE_URL` la de `aspire_migrator`. Solo `drizzle.config.ts`, los seeds y `db:roles` leen la segunda; la app nunca la ve.
-- **Desarrollo y worktrees:** `pnpm db:roles` crea los roles en el PostgreSQL local (el usuario `aspire` del compose hace de administrador) y `worktree:preparar` los reutiliza (los roles son del servidor, no de cada base `aspire_wt<n>`).
+- **Dos URL:** `DATABASE_URL` es la de `aspire_app` y `MIGRATION_DATABASE_URL` la de `aspire_migrator`. Solo `drizzle.config.ts` lee la segunda; la app nunca la ve. Los seeds y los comandos de `core` pasan por `core` y corren como `aspire_app`: no necesitan DDL. `db:roles` y `worktree:preparar` usan una tercera, `ADMIN_DATABASE_URL`, que ni la app ni las migraciones leen.
+- **Desarrollo y worktrees:** `pnpm db:roles` crea los roles en el PostgreSQL local (el usuario `aspire` del compose hace de administrador) y `worktree:preparar` crea la base `aspire_wt<n>` con ese administrador y corre el mismo aprovisionamiento en ella (los roles son del servidor, pero la propiedad y los permisos son de cada base).
 - **Producción:** el administrador del servidor corre `db:roles` una vez; no hay superusuario en la app.
 
 ## Alternativas descartadas
@@ -30,6 +30,6 @@ Detalles:
 
 ## Consecuencias
 - Toda migración con una tabla inmutable nueva debe incluir su `REVOKE` (lo que no se revoca, la app lo hereda de los privilegios por defecto). La prueba de integración de la entrega 4 lista las tablas y falla si una inmutable conserva `UPDATE` o `DELETE`.
-- Las pruebas de integración y las e2e corren con `aspire_app`; los seeds con `aspire_migrator`.
-- Cada worktree y cada desarrollador corre `pnpm db:roles` una vez y actualiza su `.env`.
+- Las pruebas de integración y las e2e corren con `aspire_app`; las migraciones con `aspire_migrator`; los seeds también con `aspire_app`.
+- Cada desarrollador corre `pnpm db:roles` una vez en `aspire_dev` y actualiza su `.env` con las tres URL y las tres claves. Los worktrees nuevos salen listos de `worktree:preparar`.
 - Revisión manual en cada PR que toque estos permisos.

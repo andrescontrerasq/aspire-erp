@@ -58,6 +58,23 @@ describe("ajustarEnvWorktree", () => {
     expect(resultado).toContain("BETTER_AUTH_SECRET=secreto");
   });
 
+  it("cambia también la URL del migrador y la del administrador si existen", () => {
+    const conRoles = [
+      envBase,
+      "MIGRATION_DATABASE_URL=postgres://aspire_migrator:m@localhost:5432/aspire_dev",
+      "ADMIN_DATABASE_URL=postgres://aspire:admin@localhost:5432/aspire_dev",
+      "",
+    ].join("\n");
+    const resultado = ajustarEnvWorktree(conRoles, 5);
+    expect(resultado).toContain(
+      "MIGRATION_DATABASE_URL=postgres://aspire_migrator:m@localhost:5432/aspire_wt5",
+    );
+    expect(resultado).toContain(
+      "ADMIN_DATABASE_URL=postgres://aspire:admin@localhost:5432/aspire_wt5",
+    );
+    expect(resultado).not.toContain("aspire_dev");
+  });
+
   it("falla si no hay DATABASE_URL", () => {
     expect(() => ajustarEnvWorktree("BETTER_AUTH_SECRET=x\n", 2)).toThrow(/DATABASE_URL/);
   });
