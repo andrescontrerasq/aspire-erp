@@ -92,7 +92,7 @@ test("el admin no puede desactivarse a sí mismo", async ({ page }) => {
 
 test("la encargada define su PIN en Mi cuenta, confirmando con su contraseña", async ({ page }) => {
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "Mi cuenta" }).click();
+  await page.getByTestId("usuario-actual").click();
 
   await page.getByLabel("PIN", { exact: true }).fill("123456");
   await page.getByLabel("Repite el PIN").fill("123456");

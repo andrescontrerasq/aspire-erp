@@ -25,3 +25,4 @@ Una ADR por decisión técnica que no se deduce del código y que costaría reha
 | [0015](0015-e2e-sesion-por-rol-y-datos-con-core.md) | Las e2e reutilizan la sesión de cada rol (en memoria, por worker) y preparan sus datos con `core` | Aceptada |
 | [0016](0016-roles-por-area.md) | Roles por área de la empresa; `comercial` y `producto` después de V1 | Aceptada |
 | [0017](0017-roles-de-base-de-datos.md) | Roles de base de datos con mínimo privilegio: migrador, app y analytics | Aceptada |
+| [0018](0018-menu-por-modulos-y-erp-para-decidir.md) | Menú por módulos y un ERP que sirve para operar y para decidir con datos | Aceptada |

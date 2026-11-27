@@ -2,7 +2,7 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
-**Última actualización:** 2026-11-27 (roles de base de datos, ADR 0017, y revisión de código: PR #76 a #83 abiertos, apilados)
+**Última actualización:** 2026-11-27 (menú por módulos y visión de «decidir con datos», ADR 0018; antes: roles de base de datos y revisión de código, PR #76 a #87)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
@@ -27,6 +27,7 @@ Paso 7 (POS y caja por turno): spec, A, B1–B3, C1, C2, C3, C4 y C5 en `main`. 
 - **Revisión de código, entregas de base de datos** (PR #80 y #81, apilados sobre #79): migración 0017 con 36 índices en claves foráneas; migración 0018 con triggers diferidos que cuadran `existencia` con el último saldo del kardex (el último es el de mayor `id`) y un índice `(almacen_id, sku_id, id)`. Integración 222 + 2 y e2e 107/107 dos veces (3.5 y 2.4 min).
 - **Devolución bajo el mínimo** (PR #84, apilado sobre #83): una devolución parcial que vale menos de S/ 0.10 se rechaza con `DEVOLUCION_BAJO_MINIMO`. Unitarias 23/23. Los PR #84 a #86, juntos (la punta de la pila): e2e 107/107 dos veces seguidas; integración 249–250/251 con **una falla intermitente que no viene de ellos**: el check `turno_cierre_despues_de_apertura` rechaza un cierre en el mismo milisegundo que la apertura (el cierre usa la hora de JS, con milisegundos; la apertura la de la base, con microsegundos). Arreglado en el PR #87: el cierre guarda `greatest(hora de la app, abierto_en)`; integración 252/252 tres veces y e2e 107/107 dos veces. Siguen: helper `exigir` para los `?? "0"` de `core` y la prueba inestable `descuentos.spec.ts:106`.
 - **Revisión de código, xlsx y comprobante** (PR #82 y #83, apilados): la importación autoriza antes de abrir el `.xlsx` y limita lo que descomprime (20 MB, 100 partes, 100:1); migración 0019: el comprobante solo admite transiciones válidas de `estado_sunat` (pendiente → enviado/aceptado/observado/rechazado; enviado → también pendiente; aceptado y observado → de_baja; rechazado y de_baja terminales) y fija `hash`, `enlace_xml` y `enlace_cdr`. **El grafo depende del PSE/OSE (paso 8): revisarlo al elegirlo.** Integración 251 + 2; e2e 107/107 (una corrida falló en `descuentos.spec.ts:106` por foco de un diálogo, y las dos siguientes pasaron).
+- **Menú por módulos y visión** (ADR 0018, rama `feat/menu-modulos`): el menú lateral pasó de 28 enlaces planos a módulos plegables (Análisis, Ventas y caja, Catálogo, Inventario, Compras, Administración); «Mi cuenta» al encabezado. «Análisis» reúne las lecturas para decidir (Turnos, Saldos de notas, Valorización, Diferencias de costo, Último costo). Arrancan abiertos para no romper las e2e. La visión (operar y decidir con datos) quedó en `CLAUDE.md` y en la ADR. Sin tocar permisos ni rutas. Unitarias y e2e 107/107 dos veces seguidas (2.4 min).
 - **Pruebas** (rama de la C5, `feat/pos-saldos-devoluciones`): 984 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui`; integración 206/206; e2e 107/107 dos veces seguidas (3.1 y 2.6 min).
 
 ## Siguiente paso
@@ -37,6 +38,7 @@ Paso 7 (POS y caja por turno): spec, A, B1–B3, C1, C2, C3, C4 y C5 en `main`. 
 5. **Fotos de producto:** su sección en `docs/modulos/catalogo.md`, aprobada antes de programar.
 
 ## Pendientes que no se olvidan
+- **Visión «decidir con datos» (ADR 0018), siguientes entregas con su spec:** inicio distinto por rol con pendientes por módulo; reportes de margen, rotación y compras por proveedor con filtros de periodo, tienda y categoría, comparación y exportación a Excel; íconos del menú. Antes de priorizar: preguntar a Andrés qué decisión quiere poder tomar primero con datos.
 - **Revisión de código del 2026-11-26** (sin críticos; falta): PIN de la encargada bloqueable por una vendedora (decisión de la ADR 0003); lecturas entre módulos (`caja` lee `venta`, `compras` lee `existencia`); `?? "0"` en costos de transferencias y ventas; devolución parcial con total 0.00; HSTS y `x-forwarded-for` en el Caddyfile de producción.
 - Asignar una lista de precios a un cliente: con el módulo de clientes.
 - Guía de remisión electrónica de las transferencias (motivo 04): con la facturación (paso 8); desde entonces será obligatoria para enviar.
