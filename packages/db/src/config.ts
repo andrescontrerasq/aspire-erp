@@ -1,12 +1,10 @@
 import { z } from "zod";
 
-const esquemaEnv = z.object({
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-});
+const urlPostgres = z.url({ protocol: /^postgres(ql)?$/ });
 
-/** Lee y valida la URL de la base de datos desde las variables de entorno. */
+/** Lee y valida la URL de la app (rol aspire_app) desde las variables de entorno. */
 export function leerUrlBaseDatos(env: NodeJS.ProcessEnv = process.env): string {
-  const resultado = esquemaEnv.safeParse(env);
+  const resultado = z.object({ DATABASE_URL: urlPostgres }).safeParse(env);
   if (!resultado.success) {
     // No se incluye el valor recibido: puede contener la contraseña.
     throw new Error(
@@ -14,4 +12,15 @@ export function leerUrlBaseDatos(env: NodeJS.ProcessEnv = process.env): string {
     );
   }
   return resultado.data.DATABASE_URL;
+}
+
+/** Lee y valida la URL del migrador (rol aspire_migrator). Solo la usan las migraciones. */
+export function leerUrlMigraciones(env: NodeJS.ProcessEnv = process.env): string {
+  const resultado = z.object({ MIGRATION_DATABASE_URL: urlPostgres }).safeParse(env);
+  if (!resultado.success) {
+    throw new Error(
+      "MIGRATION_DATABASE_URL falta o no es una URL postgres:// válida (rol aspire_migrator, ADR 0017). Mira .env.example.",
+    );
+  }
+  return resultado.data.MIGRATION_DATABASE_URL;
 }

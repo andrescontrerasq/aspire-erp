@@ -79,7 +79,7 @@ Previstos pero **no se crean en V1**: `comercial` y `producto` (ADR 0016). Los r
 - Modelo por tipo de tarea: **Opus** para specs, reglas de dinero, stock, caja o contabilidad en `core`, migraciones y todo lo de permisos; **Sonnet** para pantallas con spec aprobada, bugs acotados, e2e y documentación; **Haiku** para búsquedas y lecturas (subagentes).
 - Las reglas no cambian por delegar: el TDD con aprobación de Andrés, la sección «Revisión manual» del PR y las pruebas en verde valen igual en cada sesión.
 - No se lanzan en paralelo dos tareas que toquen los mismos archivos, ni dos con migraciones nuevas (el número de migración chocaría). `docs/ESTADO.md` lo actualiza solo la sesión coordinadora.
-- Primeros pasos en un worktree que corra integración o e2e: `pnpm install`, `pnpm worktree:preparar <n>` (el `n` del 1 al 9 lo asigna el coordinador, sin repetir entre sesiones activas), `pnpm db:migrate`, `pnpm db:seed:demo`, `pnpm db:seed:usuarios`. Las e2e construyen el ERP y lo levantan en `http://localhost:310<n>` solas (ADR 0014); para verlo en el navegador, `.claude/launch.json` con `runtimeArgs: ["--filter", "@aspire/erp", "dev", "--port", "300<n>"]` y `port: 300<n>`. Al terminar: `pnpm worktree:borrar-base <n>`.
+- Primeros pasos en un worktree que corra integración o e2e: `pnpm install`, `pnpm worktree:preparar <n>` (el `n` del 1 al 9 lo asigna el coordinador, sin repetir entre sesiones activas; crea la base y sus roles con `ADMIN_DATABASE_URL`), `pnpm db:migrate`, `pnpm db:seed:demo`, `pnpm db:seed:usuarios`. Las e2e construyen el ERP y lo levantan en `http://localhost:310<n>` solas (ADR 0014); para verlo en el navegador, `.claude/launch.json` con `runtimeArgs: ["--filter", "@aspire/erp", "dev", "--port", "300<n>"]` y `port: 300<n>`. Al terminar: `pnpm worktree:borrar-base <n>`.
 - **Las e2e corren de una sesión a la vez** (ADR 0013): el coordinador da el turno. Mientras esperan, las sesiones corren lint, typecheck, test e integración y pueden abrir su PR con las e2e pendientes. Una corrida con `--workers=1` o que coincidió con la de otra sesión no cuenta.
 - Máximo 3 sesiones a la vez al empezar: cada una puede pedir aprobaciones.
 
@@ -89,6 +89,7 @@ Previstos pero **no se crean en V1**: `comercial` y `producto` (ADR 0016). Los r
 
 ## Comandos
 - Primera vez: copiar `.env.example` a `.env` (raíz), generar `BETTER_AUTH_SECRET` (comando en `.env.example`) y `pnpm install`.
+- Roles de base de datos (ADR 0017): en el `.env` llena las tres claves `DB_*_PASSWORD` y pon cada una en su URL (`DATABASE_URL` = `aspire_app`, `MIGRATION_DATABASE_URL` = `aspire_migrator`); luego `pnpm db:up`, `pnpm db:roles` y `pnpm db:migrate`. Sin eso, las migraciones y la app no conectan.
 - `pnpm db:up` · `pnpm db:down` — encender o apagar PostgreSQL local (Docker)
 - `pnpm db:reset` — borrar la base local y crearla de nuevo con la clave del `.env` (se pierden los datos locales)
 - `pnpm dev` — levantar todo en local (ERP en http://localhost:3000 y worker)
@@ -96,7 +97,8 @@ Previstos pero **no se crean en V1**: `comercial` y `producto` (ADR 0016). Los r
 - `pnpm test:e2e` corre contra el build de producción (Turbo lo reutiliza si el código no cambió) en el puerto 3100 (`310<n>` en un worktree): un `pnpm dev` encendido no estorba (ADR 0014)
 - `pnpm test:integracion` — pruebas contra el PostgreSQL local (`*.integracion.test.ts`; no corren en `pnpm test` ni en la CI; ver ADR 0010)
 - Probar la cámara en un celular (ADR 0011): necesita HTTPS. Opciones: `next dev --experimental-https -H 0.0.0.0` en `apps/erp` y abrir la IP de la laptop aceptando el certificado de desarrollo, o un túnel. Aún no se probó en un equipo real; anotar aquí lo que funcione.
-- `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle
+- `pnpm db:roles` — crea o actualiza los roles `aspire_migrator`, `aspire_app` y `aspire_analytics` en la base de `ADMIN_DATABASE_URL` (idempotente; en un worktree lo hace `worktree:preparar`)
+- `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle (corren como `aspire_migrator`)
 - `pnpm db:crear-admin` — crear el primer admin, solo con la base sin admins (producción); en desarrollo ya hay admins demo: el usuario propio se crea desde Usuarios · `pnpm db:seed:usuarios` — un usuario demo por rol; contraseñas en `.usuarios-demo.local.txt` (solo desarrollo)
 - `pnpm db:seed` — datos base (almacén de tránsito, tallas, colores, lista base) · `pnpm db:seed:demo` — además, empresa, locales, cajas, series, categorías y marcas ficticios (solo desarrollo; lo necesitan las pruebas e2e) · `pnpm db:seed:stock` — productos demo con stock en el central y las tiendas (solo desarrollo; requiere los usuarios demo)
 

@@ -4,7 +4,13 @@ import { PgBoss } from "pg-boss";
 // Procesa trabajos en segundo plano: envío a SUNAT, guías de remisión y correos.
 // Las colas se registran cuando se construye cada módulo (paso 8 del roadmap en adelante).
 
-const boss = new PgBoss({ connectionString: leerUrlBaseDatos(), schema: "pgboss" });
+// El esquema pgboss lo crea `pnpm db:roles` y es de aspire_app (ADR 0017): la app no puede crear
+// esquemas en la base, así que pg-boss no debe intentarlo.
+const boss = new PgBoss({
+  connectionString: leerUrlBaseDatos(),
+  schema: "pgboss",
+  createSchema: false,
+});
 
 boss.on("error", (error) => {
   console.error("[worker] error de pg-boss:", error);

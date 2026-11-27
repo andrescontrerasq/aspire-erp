@@ -6,6 +6,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
+import { prepararRoles } from "../preparar-roles";
+import { leerConfigRoles } from "../roles";
 import {
   ajustarEnvWorktree,
   leerNumeroWorktree,
@@ -30,12 +32,6 @@ function exigirWorktree(): void {
   }
 }
 
-function leerUrlDelEnv(texto: string): string {
-  const linea = texto.split(/\r?\n/).find((l) => l.startsWith("DATABASE_URL="));
-  if (!linea) throw new Error("El .env del worktree no tiene DATABASE_URL (¿se copió el .env?).");
-  return linea.slice("DATABASE_URL=".length).trim();
-}
-
 async function main(): Promise<void> {
   const [accion, textoNumero] = process.argv.slice(2);
   const numero = leerNumeroWorktree(textoNumero);
@@ -48,18 +44,21 @@ async function main(): Promise<void> {
   } catch {
     throw new Error("Falta el .env en la raíz del worktree: revisa .worktreeinclude.");
   }
-  // Se conecta a la base de mantenimiento para crear o borrar la del worktree.
-  const sql = postgres(urlConBase(leerUrlDelEnv(textoEnv), "postgres"), { max: 1 });
+  // El administrador (ADMIN_DATABASE_URL, ADR 0017) crea o borra la base del worktree: aspire_app
+  // no puede. Sus claves llegan por el entorno (el script `worktree` carga el .env de la raíz).
+  const config = leerConfigRoles();
+  const sql = postgres(urlConBase(config.urlAdmin, "postgres"), { max: 1 });
   try {
     if (accion === "preparar") {
       const existe = await sql`select 1 from pg_database where datname = ${base}`;
       if (existe.length === 0) await sql`create database ${sql(base)}`;
+      await prepararRoles({ ...config, urlAdmin: urlConBase(config.urlAdmin, base) });
       writeFileSync(rutaEnv, ajustarEnvWorktree(textoEnv, numero));
       console.log(
         `Listo: base ${base}${existe.length > 0 ? " (ya existía)" : ""} y puerto ${puertoWorktree(numero)}.`,
       );
       console.log(
-        "Siguiente: pnpm db:migrate && pnpm db:seed:demo && pnpm db:seed:usuarios (y db:seed:stock si hace falta).",
+        "Roles listos en esa base. Siguiente: pnpm db:migrate && pnpm db:seed:demo && pnpm db:seed:usuarios (y db:seed:stock si hace falta).",
       );
     } else if (accion === "borrar") {
       await sql`drop database if exists ${sql(base)} with (force)`;
