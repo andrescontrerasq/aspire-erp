@@ -9,6 +9,7 @@ import {
   comprobante,
   devolucion,
   devolucionLinea,
+  ESTADOS_SUNAT,
   listaPrecio,
   local,
   movimientoKardex,
@@ -20,7 +21,7 @@ import {
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, type SQL } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
@@ -587,5 +588,186 @@ describe("kardex y precios", () => {
       });
     expect(await rechazo(nuevo("59.95"))).toBe("precio_multiplo_010");
     expect(await rechazo(nuevo("59.90"))).toBeUndefined();
+  });
+});
+
+// Estado del comprobante ante SUNAT (hallazgo de la revisión del 2026-11-26). Lo que fijan estas
+// pruebas (el grafo depende del PSE/OSE que se elija en el paso 8; ampliarlo es un cambio aprobado):
+//  - pendiente → enviado | aceptado | observado | rechazado (el PSE puede responder en el mismo paso)
+//  - enviado → aceptado | observado | rechazado | pendiente (pendiente: reintento tras una caída)
+//  - aceptado → de_baja · observado → de_baja · rechazado y de_baja son terminales
+//  - repetir el mismo estado se permite (para actualizar el código y la descripción de la respuesta)
+//  - hash, enlace_xml y enlace_cdr se fijan una vez: de vacío a un valor; después no cambian ni se
+//    vacían. enlace_pdf es una representación y puede regenerarse.
+//  - Un UPDATE que mezcla un cambio permitido con uno prohibido se rechaza entero.
+type EstadoSunat = (typeof ESTADOS_SUNAT)[number];
+
+const TRANSICIONES: Record<EstadoSunat, readonly EstadoSunat[]> = {
+  pendiente: ["enviado", "aceptado", "observado", "rechazado"],
+  enviado: ["pendiente", "aceptado", "observado", "rechazado"],
+  aceptado: ["de_baja"],
+  observado: ["de_baja"],
+  rechazado: [],
+  de_baja: [],
+};
+
+/** Una boleta nueva, llevada a `estado` por un camino permitido. */
+async function boletaEn(estado: EstadoSunat): Promise<SQL> {
+  const v = await crearVenta();
+  const donde = eq(comprobante.id, v.boletaId);
+  const camino: EstadoSunat[] =
+    estado === "pendiente" ? [] : estado === "de_baja" ? ["aceptado", "de_baja"] : [estado];
+  for (const paso of camino) {
+    await obtenerDb().update(comprobante).set({ estadoSunat: paso }).where(donde);
+  }
+  return donde;
+}
+
+async function estadoDe(donde: SQL): Promise<EstadoSunat | undefined> {
+  const [fila] = await obtenerDb()
+    .select({ estado: comprobante.estadoSunat })
+    .from(comprobante)
+    .where(donde);
+  return fila?.estado;
+}
+
+describe("comprobante: transiciones de estado ante SUNAT", () => {
+  const pares = ESTADOS_SUNAT.flatMap((desde) =>
+    TRANSICIONES[desde].map((hacia) => [desde, hacia] as const),
+  );
+
+  it.each(pares)("%s → %s se permite", async (desde, hacia) => {
+    const donde = await boletaEn(desde);
+    expect(
+      await rechazo(obtenerDb().update(comprobante).set({ estadoSunat: hacia }).where(donde)),
+    ).toBeUndefined();
+    expect(await estadoDe(donde)).toBe(hacia);
+  });
+
+  it.each(ESTADOS_SUNAT)(
+    "desde %s, todo lo demás se rechaza y el estado no cambia",
+    async (desde) => {
+      const donde = await boletaEn(desde);
+      const prohibidos = ESTADOS_SUNAT.filter(
+        (e) => e !== desde && !TRANSICIONES[desde].includes(e),
+      );
+      for (const hacia of prohibidos) {
+        expect(
+          await rechazo(obtenerDb().update(comprobante).set({ estadoSunat: hacia }).where(donde)),
+          `${desde} → ${hacia}`,
+        ).toBe("registro_protegido");
+      }
+      expect(await estadoDe(donde)).toBe(desde);
+    },
+  );
+
+  it.each(ESTADOS_SUNAT)(
+    "en %s se puede repetir el estado y actualizar la respuesta",
+    async (e) => {
+      const donde = await boletaEn(e);
+      expect(
+        await rechazo(
+          obtenerDb()
+            .update(comprobante)
+            .set({ estadoSunat: e, codigoRespuesta: "0", descripcionRespuesta: "Procesado" })
+            .where(donde),
+        ),
+      ).toBeUndefined();
+    },
+  );
+
+  it("un UPDATE que mezcla un cambio permitido con uno prohibido se rechaza entero", async () => {
+    const donde = await boletaEn("rechazado");
+    expect(
+      await rechazo(
+        obtenerDb()
+          .update(comprobante)
+          .set({ estadoSunat: "aceptado", codigoRespuesta: "0" })
+          .where(donde),
+      ),
+    ).toBe("registro_protegido");
+    const [fila] = await obtenerDb()
+      .select({ estado: comprobante.estadoSunat, codigo: comprobante.codigoRespuesta })
+      .from(comprobante)
+      .where(donde);
+    expect(fila).toEqual({ estado: "rechazado", codigo: null });
+  });
+
+  it("la marca de baja de una anulación sigue funcionando junto con el estado", async () => {
+    const donde = await boletaEn("aceptado");
+    expect(
+      await rechazo(
+        obtenerDb()
+          .update(comprobante)
+          .set({ porDarDeBaja: true, estadoSunat: "de_baja" })
+          .where(donde),
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("comprobante: hash y enlaces se fijan una vez", () => {
+  it.each(["hash", "enlaceXml", "enlaceCdr"] as const)(
+    "%s pasa de vacío a un valor y después ni cambia ni se vacía",
+    async (campo) => {
+      const donde = await boletaEn("pendiente");
+      const db = obtenerDb();
+      expect(
+        await rechazo(
+          db
+            .update(comprobante)
+            .set({ [campo]: "valor-1" })
+            .where(donde),
+        ),
+      ).toBeUndefined();
+      // Repetir el mismo valor no es un cambio.
+      expect(
+        await rechazo(
+          db
+            .update(comprobante)
+            .set({ [campo]: "valor-1" })
+            .where(donde),
+        ),
+      ).toBeUndefined();
+      expect(
+        await rechazo(
+          db
+            .update(comprobante)
+            .set({ [campo]: "valor-2" })
+            .where(donde),
+        ),
+      ).toBe("registro_protegido");
+      expect(
+        await rechazo(
+          db
+            .update(comprobante)
+            .set({ [campo]: null })
+            .where(donde),
+        ),
+      ).toBe("registro_protegido");
+      const [fila] = await db.select().from(comprobante).where(donde);
+      expect(fila?.[campo]).toBe("valor-1");
+    },
+  );
+
+  it("el hash fijado no se cambia aunque el comprobante esté rechazado o dado de baja", async () => {
+    for (const estado of ["rechazado", "de_baja"] as const) {
+      const donde = await boletaEn(estado);
+      const db = obtenerDb();
+      await db.update(comprobante).set({ hash: "h1" }).where(donde);
+      expect(await rechazo(db.update(comprobante).set({ hash: "h2" }).where(donde))).toBe(
+        "registro_protegido",
+      );
+    }
+  });
+
+  it("enlace_pdf es una representación: se fija, se cambia y se vacía", async () => {
+    const donde = await boletaEn("aceptado");
+    const db = obtenerDb();
+    for (const valor of ["pdf-1", "pdf-2", null]) {
+      expect(
+        await rechazo(db.update(comprobante).set({ enlacePdf: valor }).where(donde)),
+      ).toBeUndefined();
+    }
   });
 });
