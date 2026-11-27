@@ -61,3 +61,38 @@ describe("estadoSaldoNota", () => {
     );
   });
 });
+
+// docs/modulos/facturacion.md, sección 6: una nota que SUNAT rechazó o que se dio de baja no vale
+// como pago. Mientras SUNAT no responde (pendiente o enviada) se puede usar.
+describe("estadoSaldoNota · estado ante SUNAT", () => {
+  const ANTES = new Date("2026-11-20T15:00:00Z");
+
+  it("pendiente, enviada, aceptada u observada: como siempre", () => {
+    for (const estadoSunat of ["pendiente", "enviado", "aceptado", "observado"] as const) {
+      expect(estadoSaldoNota({ venceEn: VENCE, usada: false, estadoSunat }, ANTES)).toBe("vigente");
+    }
+  });
+
+  it("rechazada o de baja, sin usar: sin validez (no se puede pagar con ella)", () => {
+    for (const estadoSunat of ["rechazado", "de_baja"] as const) {
+      expect(estadoSaldoNota({ venceEn: VENCE, usada: false, estadoSunat }, ANTES)).toBe(
+        "sin_validez",
+      );
+    }
+  });
+
+  it("rechazada después de usarse: sigue usada (el aviso a admin y contador va aparte)", () => {
+    expect(estadoSaldoNota({ venceEn: VENCE, usada: true, estadoSunat: "rechazado" }, ANTES)).toBe(
+      "usada",
+    );
+  });
+
+  it("rechazada y además vencida: sin validez (pesa más que el vencimiento)", () => {
+    expect(
+      estadoSaldoNota(
+        { venceEn: VENCE, usada: false, estadoSunat: "rechazado" },
+        new Date("2026-12-10T15:00:00Z"),
+      ),
+    ).toBe("sin_validez");
+  });
+});

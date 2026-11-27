@@ -227,7 +227,9 @@ export async function listarSaldosNotas(
       motivo: f.motivo,
       total: f.total,
       venceEn,
-      estado: estado === "sin_saldo" ? entrada.estado : estado,
+      // Aquí aún no se pasa `estadoSunat`, así que `sin_validez` no sale: la lista de notas sin
+      // validez llega con el envío a SUNAT (facturacion.md, entrega B2).
+      estado: estado === "sin_saldo" || estado === "sin_validez" ? entrada.estado : estado,
       usadaEn: uso ? { numero: `${uso.serie}-${String(uso.correlativo)}`, fecha: uso.fecha } : null,
     };
   });

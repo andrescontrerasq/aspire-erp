@@ -2,6 +2,7 @@
 // Funciones puras.
 import { aTexto, comparar, monto, restar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
+import type { EstadoSunat } from "../facturacion/tipos";
 import type { MotivoDevolucion } from "./devolucion";
 import { pideNumeroOperacion, type MedioPago } from "./pagos";
 
@@ -87,17 +88,20 @@ export function validarReembolso(datos: {
   }
 }
 
-export type EstadoSaldoNota = "vigente" | "usada" | "vencida" | "sin_saldo";
+export type EstadoSaldoNota = "vigente" | "usada" | "vencida" | "sin_saldo" | "sin_validez";
 
 /**
  * Estado del saldo de una nota de crédito (pantalla 12 de `pos.md`). Una nota reembolsada por
  * falla no tiene vencimiento: no dejó saldo. Una usada sigue usada aunque haya pasado la fecha.
+ * Una que SUNAT rechazó o que se dio de baja no vale como pago (`facturacion.md`, sección 6);
+ * si ya se usó, sigue «usada» y el aviso va aparte.
  */
 export function estadoSaldoNota(
-  nota: { venceEn: Date | null; usada: boolean },
+  nota: { venceEn: Date | null; usada: boolean; estadoSunat?: EstadoSunat },
   ahora: Date,
 ): EstadoSaldoNota {
   if (nota.venceEn === null) return "sin_saldo";
   if (nota.usada) return "usada";
+  if (nota.estadoSunat === "rechazado" || nota.estadoSunat === "de_baja") return "sin_validez";
   return ahora >= nota.venceEn ? "vencida" : "vigente";
 }

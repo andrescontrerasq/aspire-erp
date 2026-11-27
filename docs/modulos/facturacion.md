@@ -242,3 +242,18 @@ Respuestas de Andrés (2026-11-26):
 4. **Las bolsas de plástico se cobran:** cada bolsa es una línea del comprobante con su ICBPER (sección 4).
 
 Siguen abiertas: la pregunta 1 (proveedor PSE/OSE), la 11 y la 12 para Andrés, y las del contador. La spec no está aprobada completa todavía.
+
+## 17. Agregado al implementar
+
+**Entrega A** (2026-11-26, pruebas aprobadas por Andrés), en `packages/core/src/facturacion`:
+- `montoEnLetras`: en mayúsculas, con tildes y sin el prefijo «SON:». Por ejemplo, «CUATROCIENTOS DIECINUEVE CON 30/100 SOLES». Llega hasta S/ 999,999,999.99.
+- `calcularLineaBolsa`: el precio de la etiqueta incluye el ICBPER (responde a la pregunta 12, salvo los tamaños y precios). El monto por bolsa se recibe como dato (`ICBPER_POR_BOLSA`).
+- `documentoElectronico`:
+  - No recalcula montos: verifica que cada línea cuadre (base + IGV + ICBPER = total) y que la cabecera sea la suma de las líneas (`COMPROBANTE_DESCUADRADO`).
+  - El descuento sin IGV es el redondeo de (cantidad × precio − ICBPER) ÷ 1.18, menos la base.
+  - Repite las validaciones del cliente (`validarClienteComprobante`) y las de la nota de crédito: referencia obligatoria y serie con la letra del comprobante que corrige.
+- `siguienteEstadoSunat`: repetir el mismo estado no es error.
+- `planDeBajas`: recibe el plazo (`diasPlazoBaja`) como dato, hasta que el contador confirme el vigente (pregunta 2).
+- `validarTraslado` y `normalizarPlaca`.
+- `estadoSaldoNota` devuelve `sin_validez` cuando la nota fue rechazada o se dio de baja. Los servicios todavía no le pasan `estadoSunat`; eso llega con la entrega B2, junto con la lista de notas sin validez en «Saldos de notas».
+- Quedan fuera: el texto del QR (lo entrega el proveedor), qué errores se reintentan (dependen del proveedor) y la devolución de bolsas (entrega F).
