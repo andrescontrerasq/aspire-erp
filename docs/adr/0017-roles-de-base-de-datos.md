@@ -1,6 +1,6 @@
 # 0017. Roles de base de datos con mínimo privilegio
 
-**Estado:** Propuesta (2026-11-26) · **Módulos:** db, todos
+**Estado:** Aceptada (2026-11-26) · **Módulos:** db, todos
 
 ## Contexto
 Hoy una sola URL (`DATABASE_URL`) sirve a la app, al worker, a las migraciones y a los seeds, y apunta al usuario `aspire`, dueño de todas las tablas. Las reglas de `.claude/rules/seguridad.md` piden usuarios con mínimo privilegio (app, analytics, migraciones), y la migración 0001 y la ADR 0005 dan por hecho que «el rol de la aplicación solo puede insertar» en `auditoria.registro`. Mientras la app sea dueña de las tablas eso no se cumple: cualquier SQL ejecutado con su conexión puede hacer `ALTER TABLE … DISABLE TRIGGER` o `SET session_replication_role = replica`, y apagar de una vez los triggers de inmutabilidad del kardex, los comprobantes y la auditoría (hallazgo de la revisión del 2026-11-26).
@@ -16,7 +16,7 @@ Tres roles de inicio de sesión, ninguno superusuario, creados por un script de 
 
 Detalles:
 - **Nadie borra.** `aspire_app` no recibe `DELETE` en ninguna tabla del esquema `erp` salvo las pocas que hoy se borran de verdad (se listan en la migración con su motivo). `TRUNCATE` no se otorga.
-- **Los permisos se declaran en una migración** (`GRANT`/`REVOKE`, `ALTER DEFAULT PRIVILEGES` para el migrador), idempotente. Una tabla nueva queda sin acceso para la app hasta que su migración lo otorga.
+- **Los permisos de las tablas se declaran en una migración** (`GRANT`/`REVOKE`), idempotente, y `ALTER DEFAULT PRIVILEGES` da a la app `SELECT/INSERT/UPDATE` en las tablas nuevas de `erp` y `USAGE` en sus secuencias. Una tabla nueva inmutable hace su `REVOKE` en su propia migración, junto a su trigger. El script `db:roles` (no la migración) crea roles, esquemas y propiedad, porque necesita un administrador.
 - **`pgboss`:** pg-boss crea y migra sus propias tablas al arrancar, así que su esquema es de `aspire_app` y queda separado de `erp`. Los roles no se pisan: `aspire_app` no puede crear objetos en `erp` ni en `auditoria`.
 - **Dos URL:** `DATABASE_URL` es la de `aspire_app` y `MIGRATION_DATABASE_URL` la de `aspire_migrator`. Solo `drizzle.config.ts`, los seeds y `db:roles` leen la segunda; la app nunca la ve.
 - **Desarrollo y worktrees:** `pnpm db:roles` crea los roles en el PostgreSQL local (el usuario `aspire` del compose hace de administrador) y `worktree:preparar` los reutiliza (los roles son del servidor, no de cada base `aspire_wt<n>`).
@@ -29,7 +29,7 @@ Detalles:
 - **Contraseñas dentro de la migración:** quedarían en el repositorio.
 
 ## Consecuencias
-- Toda migración nueva con tablas nuevas debe incluir sus `GRANT` (o heredarlos de `ALTER DEFAULT PRIVILEGES`, que dan lo mínimo y se ajustan tabla por tabla).
+- Toda migración con una tabla inmutable nueva debe incluir su `REVOKE` (lo que no se revoca, la app lo hereda de los privilegios por defecto). La prueba de integración de la entrega 4 lista las tablas y falla si una inmutable conserva `UPDATE` o `DELETE`.
 - Las pruebas de integración y las e2e corren con `aspire_app`; los seeds con `aspire_migrator`.
 - Cada worktree y cada desarrollador corre `pnpm db:roles` una vez y actualiza su `.env`.
 - Revisión manual en cada PR que toque estos permisos.
