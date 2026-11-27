@@ -148,6 +148,93 @@ describe("calcularDevolucion · cantidades y montos", () => {
   });
 });
 
+/** 20 cordones a S/ 0.05 cada uno: la línea vale S/ 1.00. */
+const CORDONES: LineaVendida = {
+  ventaLineaId: "vl-cordones",
+  cantidad: 20,
+  total: "1.00",
+  baseImponible: "0.85",
+  igv: "0.15",
+  afectacionIgv: "10",
+  costoUnitario: "0.020000",
+  admiteCambio: true,
+  descuentoMotivo: null,
+  devuelto: NADA_DEVUELTO,
+};
+
+/** Decisión del 2026-11-27 (opción A): una devolución parcial cuya línea sale en S/ 0.00 se rechaza.
+ *  La parte proporcional baja a múltiplo de S/ 0.10; si queda en cero, la nota de crédito sería de
+ *  S/ 0.00 y SUNAT no la admite. Se pide devolver más unidades o la línea completa. */
+describe("calcularDevolucion · monto mínimo de S/ 0.10 por línea", () => {
+  const devolverCordones = (cantidad: number, linea: LineaVendida = CORDONES) =>
+    devolver([{ ventaLineaId: linea.ventaLineaId, cantidad }], { lineasVendidas: [linea] });
+
+  it("1 de 20 cordones (S/ 0.05) sale en S/ 0.00: rechazada, y el mensaje dice cómo seguir", () => {
+    expect(() => devolverCordones(1)).toThrow(
+      expect.objectContaining({
+        codigo: "DEVOLUCION_BAJO_MINIMO",
+        message: expect.stringContaining("S/ 0.10") as unknown,
+      }),
+    );
+  });
+
+  it("en el borde: 2 de 20 cordones valen justo S/ 0.10 y pasan", () => {
+    expect(devolverCordones(2).lineas).toMatchObject([{ cantidad: 2, total: "0.10" }]);
+  });
+
+  it("un céntimo por debajo del borde: 1 de 10 unidades de una línea de S/ 0.99 (0.099) se rechaza", () => {
+    const linea: LineaVendida = { ...CORDONES, cantidad: 10, total: "0.99" };
+    expect(() => devolverCordones(1, linea)).toThrow(
+      expect.objectContaining({ codigo: "DEVOLUCION_BAJO_MINIMO" }),
+    );
+  });
+
+  it("en el borde: 1 de 10 unidades de una línea de S/ 1.00 vale justo S/ 0.10 y pasa", () => {
+    const linea: LineaVendida = { ...CORDONES, cantidad: 10, total: "1.00" };
+    expect(devolverCordones(1, linea).lineas).toMatchObject([{ cantidad: 1, total: "0.10" }]);
+  });
+
+  it("devolver la línea completa siempre pasa: lleva el total, aunque sea chico (S/ 0.10)", () => {
+    const linea: LineaVendida = {
+      ...CORDONES,
+      cantidad: 9,
+      total: "0.10",
+      baseImponible: "0.08",
+      igv: "0.02",
+    };
+    expect(() => devolverCordones(1, linea)).toThrow(
+      expect.objectContaining({ codigo: "DEVOLUCION_BAJO_MINIMO" }),
+    );
+    expect(devolverCordones(9, linea).lineas).toMatchObject([{ cantidad: 9, total: "0.10" }]);
+  });
+
+  it("la devolución que completa una línea ya devuelta en parte también pasa", () => {
+    const yaDevuelta: LineaVendida = {
+      ...CORDONES,
+      devuelto: { cantidad: 19, total: "0.90", baseImponible: "0.76", igv: "0.14" },
+    };
+    expect(devolverCordones(1, yaDevuelta).lineas).toMatchObject([{ cantidad: 1, total: "0.10" }]);
+  });
+
+  it("si una sola línea del pedido queda bajo el mínimo, se rechaza todo el pedido", () => {
+    expect(() =>
+      devolver(
+        [
+          { ventaLineaId: "vl-camisetas", cantidad: 2 },
+          { ventaLineaId: "vl-cordones", cantidad: 1 },
+        ],
+        { lineasVendidas: [CAMISETAS, CORDONES] },
+      ),
+    ).toThrow(expect.objectContaining({ codigo: "DEVOLUCION_BAJO_MINIMO" }));
+  });
+
+  it("no cambia lo ya aprobado: una parcial normal sigue igual", () => {
+    expect(devolver([{ ventaLineaId: "vl-medias", cantidad: 1 }]).lineas).toMatchObject([
+      { total: "11.60" },
+    ]);
+  });
+});
+
 describe("calcularDevolucion · plazo de 15 días", () => {
   it("el día 15 (hasta las 23:59 en Lima): permitida", () => {
     const dia15Noche = new Date("2026-11-17T04:59:00Z"); // 16 nov, 23:59 en Lima
