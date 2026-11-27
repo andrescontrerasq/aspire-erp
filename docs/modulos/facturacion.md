@@ -93,7 +93,7 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 
 ## 11. Preguntas abiertas
 **Para Andrés**
-1. **El ticket del cobro:** ¿se imprime al instante, aunque aún no tenga QR ni hash (con el aviso «comprobante en proceso») y la cliente pide el PDF o se reimprime después, o la caja espera unos segundos (con tope de 5 s) la respuesta de Nubefact para imprimir ya con QR? La segunda se ve mejor y falla bien (pasado el tope, imprime «en proceso»), pero hace depender el cobro de la red.
+1. ~~**El ticket del cobro**~~ **Resuelta (2026-11-27):** la caja espera la respuesta de Nubefact hasta 5 s y imprime con QR y hash; pasado el tope o sin red, imprime «comprobante en proceso» y el worker sigue. Ver sección 12.
 2. **Series de la cuenta demo:** ¿qué series dejó creadas Nubefact (sus ejemplos usan `FFF1` y similares)? Hay que igualar el seed de la demo para no chocar con `B001` y `F001`.
 3. **Correos:** ¿se activa `enviar_automaticamente_al_cliente` cuando la cliente deja su correo? Es dato personal y exige consentimiento.
 4. **¿Quién ve los rechazados?** Hoy solo admin y contador; ¿la encargada también ve los de su tienda (sin poder reintentar)?
@@ -107,4 +107,9 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 10. ¿Venden bolsas plásticas? (impuesto ICBPER).
 
 ## 12. Revisión
-(Se llena con fecha al resolver las preguntas.)
+**2026-11-27 — Ticket al cobrar (Andrés):** el cobro llama a Nubefact con **tope de 5 s**.
+- Responde a tiempo: el ticket sale con QR y hash, como comprobante completo.
+- Pasa el tope, hay error de red o Nubefact no contesta: la venta se confirma igual, el ticket sale con «comprobante en proceso» y el trabajo queda en la cola del worker. Nunca se bloquea ni se revierte el cobro por SUNAT.
+- Si Nubefact recibió el documento pero la respuesta se perdió, el reintento recibe el error `23` y se consulta el estado (sin duplicar).
+- Consecuencia técnica: la llamada inline y el worker usan la **misma función de emisión**, idempotente por serie y correlativo; solo cambia quién la dispara. El comprobante «en proceso» se puede reimprimir con QR en cuanto se acepte (desde «Ventas del turno»).
+- Pendiente de probar con la cuenta demo: cuánto tarda Nubefact en responder (para validar que 5 s alcanza).
