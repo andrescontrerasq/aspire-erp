@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  autorizarImportacion,
   confirmarImportacion,
   previsualizarImportacion,
   type ResultadoImportacion,
@@ -38,6 +39,8 @@ export async function accionImportar(
 
   let estado: EstadoImportacion = {};
   const resultado = await ejecutar(async () => {
+    // Primero el permiso: abrir un .xlsx cuesta memoria y CPU, y no es para quien no importa.
+    autorizarImportacion(actor);
     const hoja = await leerExcel(archivo);
     if (paso === "previsualizar") {
       estado = { vista: await previsualizarImportacion(actor, hoja) };

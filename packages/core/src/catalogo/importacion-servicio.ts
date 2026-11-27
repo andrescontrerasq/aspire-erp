@@ -165,6 +165,14 @@ async function armarVista(db: Lector, actor: Actor, entrada: unknown): Promise<V
   return { ...vista, errores };
 }
 
+/**
+ * Quien puede importar productos. La acción del servidor la llama ANTES de leer el archivo:
+ * descomprimir un .xlsx cuesta memoria y CPU, y no debe hacerlo quien no tiene permiso.
+ */
+export function autorizarImportacion(actor: Actor): void {
+  autorizar(actor, "catalogo.gestionar");
+}
+
 /** Vista previa: no escribe nada. */
 export async function previsualizarImportacion(
   actor: Actor,
