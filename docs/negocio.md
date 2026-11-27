@@ -14,6 +14,10 @@
 | Tía | Gestora de tienda | `encargada` |
 | Vendedoras (fijas y temporales) | Vendedora | `vendedora` |
 | Contador externo | Contador | `contador` |
+| Otro gerente | Gerente | `gerente` |
+| Jefe de compras (futuro) | Compras | `compras` |
+
+La estructura por áreas y los roles futuros (`comercial`, `producto`) están en [organizacion.md](organizacion.md) y en la ADR 0016.
 
 Las vendedoras trabajan por turnos. Las temporales tienen usuario solo mientras dura su contrato.
 
