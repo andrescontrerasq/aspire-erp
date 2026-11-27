@@ -256,7 +256,7 @@ describe("integridad en la base", () => {
         from erp.movimiento_kardex group by almacen_id, sku_id
       ), ultimo as (
         select distinct on (almacen_id, sku_id) almacen_id, sku_id, saldo_cantidad, saldo_costo_promedio
-        from erp.movimiento_kardex order by almacen_id, sku_id, fecha desc, id desc
+        from erp.movimiento_kardex order by almacen_id, sku_id, id desc
       )
       select coalesce(e.sku_id, s.sku_id) as sku_id
       from erp.existencia e

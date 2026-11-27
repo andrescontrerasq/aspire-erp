@@ -127,6 +127,13 @@
       "when": 1795792989881,
       "tag": "0017_indices_claves_foraneas",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795793825589,
+      "tag": "0018_cuadre_existencia_kardex",
+      "breakpoints": true
     }
   ]
 }
