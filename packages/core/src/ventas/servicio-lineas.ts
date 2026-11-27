@@ -20,7 +20,7 @@ import { diaEnLima } from "../acceso/vigencia";
 import type { Ejecutor } from "../auditoria";
 import { elegirPrecio, type OrigenPrecio, type PrecioVigente } from "../catalogo/precios";
 import { aTexto, comparar, monto, restar } from "../dinero";
-import { ErrorDeNegocio } from "../errores";
+import { ErrorDeNegocio, exigir } from "../errores";
 import { esBajoCosto } from "./aprobaciones";
 import type { ClienteDeVenta } from "./comprobante";
 import { repartirDescuentoTotal } from "./descuento-total";
@@ -331,7 +331,7 @@ export function prepararLineas(datos: {
     : null;
 
   return base.map(({ pedida, sku: s, elegido }, i) => {
-    const bruto = sinDescuento[i]?.bruto ?? "0";
+    const bruto = exigir(sinDescuento[i]?.bruto, "Falta el precio bruto de una línea.");
     const totalReparto = reparto?.lineas[i]?.total;
     const descuento: DescuentoPedido | null =
       totalReparto !== undefined

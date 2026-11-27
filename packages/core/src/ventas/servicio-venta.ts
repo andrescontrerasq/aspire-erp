@@ -21,7 +21,7 @@ import { registrarAuditoria } from "../auditoria";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { exigirTurnoParaVender } from "../caja/servicio-turnos";
 import { aTexto, comparar, monto, multiplicar, restar, sumar } from "../dinero";
-import { ErrorDeNegocio } from "../errores";
+import { ErrorDeNegocio, exigir } from "../errores";
 import { ErrorDeSkus, StockInsuficiente, type Faltante } from "../inventario/errores";
 import { bloquearExistencias, clave, registrarMovimientos } from "../inventario/servicio-kardex";
 import { vendedoraQueAtendio } from "./atendio";
@@ -288,7 +288,7 @@ export async function registrarVenta(
     const lineaIds = lineas.map(() => randomUUID());
     await tx.insert(ventaLinea).values(
       lineas.map((l, i) => {
-        const costoUnitario = costos[i] ?? "0";
+        const costoUnitario = exigir(costos[i], "Falta el costo de una línea de la venta.");
         return {
           id: lineaIds[i],
           ventaId,
@@ -387,7 +387,7 @@ export async function registrarVenta(
         almacenId,
         skuId: l.skuId,
         pedido: { tipo: "salida_venta", cantidad: l.cantidad },
-        origen: { ventaLineaId: lineaIds[i] ?? "" },
+        origen: { ventaLineaId: exigir(lineaIds[i], "Falta el id de una línea de la venta.") },
       })),
     });
 

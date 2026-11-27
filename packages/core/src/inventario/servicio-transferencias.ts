@@ -8,7 +8,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
-import { ErrorDeNegocio } from "../errores";
+import { ErrorDeNegocio, exigir } from "../errores";
 import { crearAjusteEn } from "./servicio-ajustes";
 import {
   bloquearExistencias,
@@ -193,7 +193,10 @@ export async function enviarTransferencia(
         pedido: {
           tipo: "ingreso_transferencia",
           cantidad: l.cantidadEnviada,
-          costoUnitario: salidas[i]?.movimiento.costoUnitario ?? "0",
+          costoUnitario: exigir(
+            salidas[i]?.movimiento.costoUnitario,
+            "Falta el costo de la salida de esa línea.",
+          ),
         },
         origen: { transferenciaLineaId: l.id },
       })),
@@ -299,7 +302,12 @@ export async function recibirTransferencia(
         almacenId: transito,
         skuId: l.skuId,
         pedido: { tipo: "salida_transferencia", cantidad: l.cantidadRecibida },
-        origen: { transferenciaLineaId: lineaPorSku.get(l.skuId)?.id ?? "" },
+        origen: {
+          transferenciaLineaId: exigir(
+            lineaPorSku.get(l.skuId)?.id,
+            "Una línea recibida no es de esta transferencia.",
+          ),
+        },
       })),
     });
     await registrarMovimientos(tx, {
@@ -312,9 +320,17 @@ export async function recibirTransferencia(
         pedido: {
           tipo: "ingreso_transferencia",
           cantidad: l.cantidadRecibida,
-          costoUnitario: salidas[i]?.movimiento.costoUnitario ?? "0",
+          costoUnitario: exigir(
+            salidas[i]?.movimiento.costoUnitario,
+            "Falta el costo de la salida de esa línea.",
+          ),
         },
-        origen: { transferenciaLineaId: lineaPorSku.get(l.skuId)?.id ?? "" },
+        origen: {
+          transferenciaLineaId: exigir(
+            lineaPorSku.get(l.skuId)?.id,
+            "Una línea recibida no es de esta transferencia.",
+          ),
+        },
       })),
     });
 

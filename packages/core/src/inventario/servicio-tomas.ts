@@ -21,7 +21,7 @@ import { and, desc, eq, gt, gte, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
-import { ErrorDeNegocio } from "../errores";
+import { ErrorDeNegocio, exigir } from "../errores";
 import { asignarCostosIniciales } from "./ajustes";
 import { crearAjusteEn } from "./servicio-ajustes";
 import type { Tx } from "./servicio-kardex";
@@ -588,7 +588,9 @@ export async function guardarCostosIniciales(
       await tx
         .update(ajusteLinea)
         .set({ costoUnitario: l.costoUnitario, costoEstimado: l.costoEstimado })
-        .where(eq(ajusteLinea.id, porSku.get(l.skuId) ?? ""));
+        .where(
+          eq(ajusteLinea.id, exigir(porSku.get(l.skuId), "Una línea no corresponde a la toma.")),
+        );
     }
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
