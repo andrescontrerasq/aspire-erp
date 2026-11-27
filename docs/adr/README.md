@@ -23,3 +23,4 @@ Una ADR por decisión técnica que no se deduce del código y que costaría reha
 | [0013](0013-e2e-de-una-sesion-a-la-vez.md) | Las e2e corren de una sesión a la vez; el turno lo da la sesión coordinadora | Aceptada |
 | [0014](0014-e2e-contra-el-build.md) | Las e2e corren contra el build de producción, en el puerto `PORT` + 100 y sin reutilizar servidores | Aceptada |
 | [0015](0015-e2e-sesion-por-rol-y-datos-con-core.md) | Las e2e reutilizan la sesión de cada rol (en memoria, por worker) y preparan sus datos con `core` | Aceptada |
+| [0016](0016-roles-por-area.md) | Roles por área de la empresa; `comercial` y `producto` después de V1 | Propuesta |
