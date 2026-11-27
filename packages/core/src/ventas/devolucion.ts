@@ -102,6 +102,12 @@ function montosDevueltos(linea: LineaVendida, cantidad: number) {
     monto(String(linea.cantidad)),
   );
   const total = redondearHaciaAbajo(proporcional, 1);
+  if (aTexto(total) === "0.00") {
+    throw new ErrorDeNegocio(
+      "DEVOLUCION_BAJO_MINIMO",
+      "Esa devolución vale menos de S/ 0.10: devuelve más unidades o toda la línea.",
+    );
+  }
   const { base, igv } = desglosarTotal(total, linea.afectacionIgv);
   return { total, base, igv };
 }
@@ -118,7 +124,7 @@ function montosDevueltos(linea: LineaVendida, cantidad: number) {
  *   motivo no es falla), vence al terminar el mismo día.
  * - `total` y motivo SUNAT `06` solo si devuelve toda la venta de una vez.
  * Lanza `ErrorDeNegocio`: `SIN_LINEAS`, `LINEA_INVALIDA`, `CANTIDAD_INVALIDA`,
- * `CANTIDAD_EXCEDE`, `PLAZO_VENCIDO`, `PRODUCTO_SIN_CAMBIO`, `CONDICIONES_NO_CONFIRMADAS`.
+ * `CANTIDAD_EXCEDE`, `DEVOLUCION_BAJO_MINIMO` (una parcial que vale menos de S/ 0.10), `PLAZO_VENCIDO`, `PRODUCTO_SIN_CAMBIO`, `CONDICIONES_NO_CONFIRMADAS`.
  */
 export function calcularDevolucion(datos: {
   fechaVenta: Date;
