@@ -393,6 +393,8 @@ export const movimientoKardex = erp.table(
     index("kardex_recepcion_linea").on(t.recepcionLineaId),
     index("kardex_venta_linea").on(t.ventaLineaId),
     index("kardex_devolucion_linea").on(t.devolucionLineaId),
+    // El último movimiento de un par (el mayor id, uuidv7) lo busca el trigger que cuadra existencia.
+    index("kardex_almacen_sku_id").on(t.almacenId, t.skuId, t.id),
     index("movimiento_kardex_sku_idx").on(t.skuId),
     index("movimiento_kardex_transferencia_linea_idx").on(t.transferenciaLineaId),
     index("movimiento_kardex_ajuste_linea_idx").on(t.ajusteLineaId),
