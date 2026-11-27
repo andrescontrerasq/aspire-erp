@@ -21,7 +21,7 @@ import {
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
@@ -270,7 +270,7 @@ describe("turno de caja", () => {
       .set({
         estado: "cerrado",
         cerradoPor: encargada.id,
-        cerradoEn: new Date(),
+        cerradoEn: sql`clock_timestamp()`,
         fondoQueda: "100.00",
       })
       .where(eq(turnoCaja.id, primero!.id));
@@ -282,7 +282,7 @@ describe("turno de caja", () => {
     const [turno] = await abrirTurno(cajaId);
     const cerrarIncompleto = obtenerDb()
       .update(turnoCaja)
-      .set({ estado: "cerrado", cerradoPor: encargada.id, cerradoEn: new Date() })
+      .set({ estado: "cerrado", cerradoPor: encargada.id, cerradoEn: sql`clock_timestamp()` })
       .where(eq(turnoCaja.id, turno!.id));
     expect(await rechazo(cerrarIncompleto)).toBe("turno_cierre_completo");
   });

@@ -13,7 +13,7 @@ import {
   venta,
   ventaPago,
 } from "@aspire/db/schema";
-import { and, asc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, type Actor } from "../acceso/permisos";
@@ -174,7 +174,9 @@ export async function cerrarTurno(
       .set({
         estado: "cerrado",
         cerradoPor: actor.id,
-        cerradoEn: ahora,
+        // Nunca antes de la apertura: la app y la base no comparten reloj y la base guarda
+        // microsegundos (check turno_cierre_despues_de_apertura).
+        cerradoEn: sql`greatest(${ahora.toISOString()}::timestamptz, ${turnoCaja.abiertoEn})`,
         fondoQueda: reparto.fondoQueda,
         updatedAt: ahora,
       })
