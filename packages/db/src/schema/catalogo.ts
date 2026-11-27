@@ -143,6 +143,8 @@ export const producto = erp.table(
     check("producto_unidad_valida", enLista("unidad_medida", UNIDADES_MEDIDA)),
     check("producto_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
     index("producto_categoria_idx").on(t.categoriaId),
+    index("producto_marca_idx").on(t.marcaId),
+    index("producto_grupo_talla_idx").on(t.grupoTallaId),
   ],
 );
 
@@ -165,6 +167,8 @@ export const sku = erp.table(
     // No puede haber dos "camiseta X, talla M, azul", tampoco con talla o color vacíos.
     unique("sku_combinacion_unica").on(t.productoId, t.tallaId, t.colorId).nullsNotDistinct(),
     check("sku_codigo_formato", sql`${t.codigoSku} ~ '^[A-Z0-9.-]{2,40}$'`),
+    index("sku_talla_idx").on(t.tallaId),
+    index("sku_color_idx").on(t.colorId),
   ],
 );
 

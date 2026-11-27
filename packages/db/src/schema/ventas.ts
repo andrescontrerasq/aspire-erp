@@ -160,6 +160,7 @@ export const movimientoCaja = erp.table(
     check("movimiento_caja_monto_positivo", sql`${t.monto} > 0`),
     check("movimiento_caja_motivo_no_vacio", sql`btrim(${t.motivo}) <> ''`),
     index("movimiento_caja_turno").on(t.turnoCajaId),
+    index("movimiento_caja_usuario_idx").on(t.usuarioId),
   ],
 );
 
@@ -256,6 +257,9 @@ export const venta = erp.table(
     index("venta_turno").on(t.turnoCajaId),
     index("venta_local_fecha").on(t.localId, t.fecha),
     index("venta_cliente").on(t.clienteId),
+    index("venta_caja_idx").on(t.cajaId),
+    index("venta_almacen_idx").on(t.almacenId),
+    index("venta_vendedora_idx").on(t.vendedoraId),
   ],
 );
 
@@ -375,6 +379,7 @@ export const ventaPago = erp.table(
       .on(t.reemplazaAId)
       .where(sql`${t.reemplazaAId} IS NOT NULL`),
     index("venta_pago_venta").on(t.ventaId),
+    index("venta_pago_aprobacion_idx").on(t.aprobacionId),
   ],
 );
 
@@ -435,6 +440,8 @@ export const aprobacion = erp.table(
       .on(t.cajaId, t.fecha)
       .where(sql`${t.estado} = 'pendiente'`),
     index("aprobacion_venta").on(t.ventaId),
+    index("aprobacion_sku_idx").on(t.skuId),
+    index("aprobacion_cliente_idx").on(t.clienteId),
   ],
 );
 
@@ -499,6 +506,7 @@ export const devolucion = erp.table(
     ),
     index("devolucion_venta").on(t.ventaId),
     index("devolucion_turno").on(t.turnoCajaId),
+    index("devolucion_almacen_idx").on(t.almacenId),
   ],
 );
 
@@ -651,5 +659,6 @@ export const comprobanteLinea = erp.table(
     check("comprobante_linea_total_positivo", sql`${t.total} > 0`),
     check("comprobante_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
     index("comprobante_linea_comprobante").on(t.comprobanteId),
+    index("comprobante_linea_sku_idx").on(t.skuId),
   ],
 );

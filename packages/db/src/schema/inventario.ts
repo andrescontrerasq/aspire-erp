@@ -125,6 +125,7 @@ export const tomaInventario = erp.table(
     uniqueIndex("toma_una_abierta_por_almacen")
       .on(t.almacenId)
       .where(sql`${t.estado} IN ('abierta', 'en_recuento')`),
+    index("toma_inventario_ajuste_idx").on(t.ajusteId),
   ],
 );
 
@@ -173,6 +174,8 @@ export const tomaLectura = erp.table(
       "toma_lectura_zona_segun_ronda",
       sql`(${t.ronda} = 'conteo') = (${t.zonaId} IS NOT NULL)`,
     ),
+    index("toma_lectura_zona_idx").on(t.zonaId),
+    index("toma_lectura_sku_idx").on(t.skuId),
   ],
 );
 
@@ -201,6 +204,7 @@ export const tomaResultado = erp.table(
       "toma_resultado_no_negativos",
       sql`${t.sistema} >= 0 AND ${t.conteo} >= 0 AND coalesce(${t.recuento}, 0) >= 0 AND coalesce(${t.final}, 0) >= 0`,
     ),
+    index("toma_resultado_sku_idx").on(t.skuId),
   ],
 );
 
@@ -245,6 +249,8 @@ export const transferencia = erp.table(
       sql`${t.recibidaPor} IS NULL OR ${t.recibidaPor} IS DISTINCT FROM ${t.enviadaPor}`,
     ),
     index("transferencia_estado").on(t.estado),
+    index("transferencia_almacen_origen_idx").on(t.almacenOrigenId),
+    index("transferencia_almacen_destino_idx").on(t.almacenDestinoId),
   ],
 );
 
@@ -269,6 +275,7 @@ export const transferenciaLinea = erp.table(
       "transferencia_linea_recibida",
       sql`${t.cantidadRecibida} IS NULL OR ${t.cantidadRecibida} BETWEEN 0 AND ${t.cantidadEnviada}`,
     ),
+    index("transferencia_linea_sku_idx").on(t.skuId),
   ],
 );
 
@@ -301,6 +308,9 @@ export const ajusteInventario = erp.table(
     // Separación de funciones también en la base: quien lo creó no lo aprueba.
     check("ajuste_aprobador_distinto", sql`${t.aprobadoPor} IS DISTINCT FROM ${t.createdBy}`),
     index("ajuste_estado").on(t.estado),
+    index("ajuste_inventario_almacen_idx").on(t.almacenId),
+    index("ajuste_inventario_toma_idx").on(t.tomaId),
+    index("ajuste_inventario_transferencia_idx").on(t.transferenciaId),
   ],
 );
 
@@ -329,6 +339,7 @@ export const ajusteLinea = erp.table(
     unique("ajuste_linea_sku").on(t.ajusteId, t.skuId),
     check("ajuste_linea_contada", sql`${t.cantidadContada} IS NULL OR ${t.cantidadContada} >= 0`),
     check("ajuste_linea_costo", sql`${t.costoUnitario} IS NULL OR ${t.costoUnitario} > 0`),
+    index("ajuste_linea_sku_idx").on(t.skuId),
   ],
 );
 
@@ -382,5 +393,8 @@ export const movimientoKardex = erp.table(
     index("kardex_recepcion_linea").on(t.recepcionLineaId),
     index("kardex_venta_linea").on(t.ventaLineaId),
     index("kardex_devolucion_linea").on(t.devolucionLineaId),
+    index("movimiento_kardex_sku_idx").on(t.skuId),
+    index("movimiento_kardex_transferencia_linea_idx").on(t.transferenciaLineaId),
+    index("movimiento_kardex_ajuste_linea_idx").on(t.ajusteLineaId),
   ],
 );

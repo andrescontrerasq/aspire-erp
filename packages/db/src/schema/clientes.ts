@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { boolean, char, check, date, numeric, text, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  char,
+  check,
+  date,
+  index,
+  numeric,
+  text,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { listaPrecio } from "./catalogo";
 import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
 import { ROLES_USUARIO, usuario } from "./usuarios";
@@ -68,6 +78,7 @@ export const cliente = erp.table(
       sql`${t.fechaNacimiento} IS NULL
         OR (${t.consienteFechaNacimiento} AND ${t.consentimientoFechaNacimientoEn} IS NOT NULL)`,
     ),
+    index("cliente_lista_precio_idx").on(t.listaPrecioId),
   ],
 );
 

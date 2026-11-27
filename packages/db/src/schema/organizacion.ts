@@ -132,7 +132,10 @@ export const usuarioLocal = erp.table(
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
     createdBy: creadoPor(),
   },
-  (t) => [primaryKey({ columns: [t.usuarioId, t.localId] })],
+  (t) => [
+    primaryKey({ columns: [t.usuarioId, t.localId] }),
+    index("usuario_local_local_idx").on(t.localId),
+  ],
 );
 
 /** Punto de venta de un local. */
@@ -216,5 +219,7 @@ export const serie = erp.table(
         OR (${t.tipoDocumento} = '09' AND ${t.serie} ~ '^T[A-Z0-9]{3}$')`,
     ),
     check("serie_correlativo_rango", sql`${t.ultimoCorrelativo} BETWEEN 0 AND 99999999`),
+    index("serie_local_idx").on(t.localId),
+    index("serie_caja_idx").on(t.cajaId),
   ],
 );
