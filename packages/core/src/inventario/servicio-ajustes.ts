@@ -6,7 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
-import { ErrorDeNegocio } from "../errores";
+import { ErrorDeNegocio, exigir } from "../errores";
 import {
   MOTIVOS_MANUALES,
   calcularAprobacion,
@@ -225,7 +225,12 @@ export async function aprobarAjuste(
         almacenId: alm.id,
         skuId: m.skuId,
         pedido,
-        origen: { ajusteLineaId: lineaPorSku.get(m.skuId) ?? "" },
+        origen: {
+          ajusteLineaId: exigir(
+            lineaPorSku.get(m.skuId),
+            "Un movimiento no corresponde a una línea del ajuste.",
+          ),
+        },
       });
     }
     await registrarMovimientos(tx, {
@@ -243,7 +248,12 @@ export async function aprobarAjuste(
           cantidadContada: l.cantidadContada,
           diferencia: l.diferencia,
         })
-        .where(eq(ajusteLinea.id, lineaPorSku.get(l.skuId) ?? ""));
+        .where(
+          eq(
+            ajusteLinea.id,
+            exigir(lineaPorSku.get(l.skuId), "Una línea no corresponde al ajuste."),
+          ),
+        );
     }
     await tx
       .update(ajusteInventario)

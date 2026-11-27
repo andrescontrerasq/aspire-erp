@@ -25,7 +25,7 @@ import { obtenerActor } from "../acceso/servicio";
 import { verificarPinAprobador } from "../acceso/servicio-pin";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { exigirTurnoParaVender } from "../caja/servicio-turnos";
-import { ErrorDeNegocio } from "../errores";
+import { ErrorDeNegocio, exigir } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
 import { necesitaAprobadorParaDevolver, validarAprobadorDeDevolucion } from "./anulacion";
 import { calcularDevolucion, type LineaVendida, type MontosDevueltos } from "./devolucion";
@@ -441,7 +441,7 @@ export async function registrarDevolucion(
       tx,
       calculada.lineas.map((l) => ({
         almacenId: vendida.almacenId,
-        skuId: porId.get(l.ventaLineaId)?.skuId ?? "",
+        skuId: exigir(porId.get(l.ventaLineaId)?.skuId, "Una línea devuelta no es de esta venta."),
       })),
     );
     const numero = await tomarCorrelativo(tx, {
@@ -561,13 +561,15 @@ export async function registrarDevolucion(
       fecha: ahora,
       movimientos: calculada.lineas.map((l, i) => ({
         almacenId: vendida.almacenId,
-        skuId: porId.get(l.ventaLineaId)?.skuId ?? "",
+        skuId: exigir(porId.get(l.ventaLineaId)?.skuId, "Una línea devuelta no es de esta venta."),
         pedido: {
           tipo: "ingreso_devolucion",
           cantidad: l.cantidad,
           costoUnitario: l.costoUnitario,
         },
-        origen: { devolucionLineaId: lineaIds[i] ?? "" },
+        origen: {
+          devolucionLineaId: exigir(lineaIds[i], "Falta el id de una línea de la devolución."),
+        },
       })),
     });
 
