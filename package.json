@@ -20,6 +20,7 @@
     "db:down": "docker compose -f infra/docker-compose.dev.yml --env-file .env down",
     "db:reset": "docker compose -f infra/docker-compose.dev.yml --env-file .env down -v && pnpm db:up",
     "db:generate": "pnpm --filter @aspire/db generate",
+    "db:roles": "pnpm --filter @aspire/db roles",
     "db:migrate": "pnpm --filter @aspire/db migrate",
     "db:seed": "pnpm --filter @aspire/db seed",
     "db:seed:demo": "pnpm --filter @aspire/db seed --demo",

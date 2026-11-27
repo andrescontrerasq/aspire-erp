@@ -1,0 +1,48 @@
+import { z } from "zod";
+
+/** Roles de base de datos (ADR 0017). Los nombres son constantes: se usan dentro de SQL. */
+export const ROL_MIGRADOR = "aspire_migrator";
+export const ROL_APP = "aspire_app";
+export const ROL_ANALYTICS = "aspire_analytics";
+
+const clave = z.string().min(16, "mínimo 16 caracteres");
+
+const esquemaEnv = z.object({
+  ADMIN_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  DB_MIGRATOR_PASSWORD: clave,
+  DB_APP_PASSWORD: clave,
+  DB_ANALYTICS_PASSWORD: clave,
+});
+
+export type ConfigRoles = {
+  /** URL de un administrador (superusuario) de la base que se prepara. */
+  urlAdmin: string;
+  claves: { migrador: string; app: string; analytics: string };
+};
+
+/** Lee y valida lo que necesita `pnpm db:roles`. Los mensajes nunca incluyen los valores. */
+export function leerConfigRoles(env: NodeJS.ProcessEnv = process.env): ConfigRoles {
+  const resultado = esquemaEnv.safeParse(env);
+  if (!resultado.success) {
+    const variables = [...new Set(resultado.error.issues.map((i) => String(i.path[0])))];
+    throw new Error(
+      `Faltan o son inválidas estas variables del .env: ${variables.join(", ")}. Mira .env.example.`,
+    );
+  }
+  const datos = resultado.data;
+  const claves = [datos.DB_MIGRATOR_PASSWORD, datos.DB_APP_PASSWORD, datos.DB_ANALYTICS_PASSWORD];
+  if (new Set(claves).size !== claves.length) {
+    throw new Error("Cada rol necesita su propia contraseña: no repitas valores.");
+  }
+  return {
+    urlAdmin: datos.ADMIN_DATABASE_URL,
+    claves: {
+      migrador: datos.DB_MIGRATOR_PASSWORD,
+      app: datos.DB_APP_PASSWORD,
+      analytics: datos.DB_ANALYTICS_PASSWORD,
+    },
+  };
+}
+
+/** Esquemas del ERP cuya propiedad pasa al migrador. `drizzle` guarda el historial de migraciones. */
+export const ESQUEMAS_DEL_MIGRADOR = ["erp", "auditoria", "drizzle"] as const;
