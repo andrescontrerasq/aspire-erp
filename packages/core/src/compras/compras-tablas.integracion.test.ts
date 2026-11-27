@@ -69,7 +69,14 @@ async function restriccionDe(promesa: Promise<unknown>): Promise<string | undefi
     while (actual instanceof Error) {
       const nombre = (actual as { constraint_name?: string }).constraint_name;
       if (nombre) return nombre;
-      if (/registro protegido/.test(actual.message)) return "registro_protegido";
+      // Un trigger de registro protegido o, antes que él, la falta de permiso de aspire_app
+      // (ADR 0017): las dos barreras rechazan con el código 42501.
+      if (
+        /registro protegido/.test(actual.message) ||
+        (actual as { code?: string }).code === "42501"
+      ) {
+        return "registro_protegido";
+      }
       actual = actual.cause;
     }
     return String(error);

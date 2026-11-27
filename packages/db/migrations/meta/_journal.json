@@ -113,6 +113,13 @@
       "when": 1795749858920,
       "tag": "0015_permisos_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795790957040,
+      "tag": "0016_devolucion_linea_validar_definer",
+      "breakpoints": true
     }
   ]
 }

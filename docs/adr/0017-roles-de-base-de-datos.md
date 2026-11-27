@@ -32,4 +32,5 @@ Detalles:
 - Toda migración con una tabla inmutable nueva debe incluir su `REVOKE` (lo que no se revoca, la app lo hereda de los privilegios por defecto). La prueba de integración de la entrega 4 lista las tablas y falla si una inmutable conserva `UPDATE` o `DELETE`.
 - Las pruebas de integración y las e2e corren con `aspire_app`; las migraciones con `aspire_migrator`; los seeds también con `aspire_app`.
 - Cada desarrollador corre `pnpm db:roles` una vez en `aspire_dev` y actualiza su `.env` con las tres URL y las tres claves. Los worktrees nuevos salen listos de `worktree:preparar`.
+- Un trigger que bloquea con `FOR UPDATE` una tabla de solo inserción necesita `SECURITY DEFINER` con `search_path` fijo, porque `FOR UPDATE` exige `UPDATE` y la app no lo tiene (caso real: `devolucion_linea_validar`, migración 0016).
 - Revisión manual en cada PR que toque estos permisos.

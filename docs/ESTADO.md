@@ -2,7 +2,7 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
-**Última actualización:** 2026-11-23 (C3a, C3b, C4a, C4b y C5 del POS fusionadas con squash en `main`: #62 a #66)
+**Última actualización:** 2026-11-27 (roles de base de datos, ADR 0017: PR #76 a #79 abiertos, apilados)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
@@ -23,6 +23,7 @@ Paso 7 (POS y caja por turno): spec, A, B1–B3, C1, C2, C3, C4 y C5 en `main`. 
 - **Trabajo en paralelo** (ADR 0012 y 0013, PR #51 y #54): cada sesión con su worktree, su base `aspire_wt<n>` y su puerto `300<n>` (`pnpm worktree:preparar <n>` y `worktree:borrar-base <n>`); las e2e corren de una sesión a la vez y el turno lo da la coordinadora; Prettier y ESLint ignoran `.claude/worktrees/`.
 - **Primera tanda en paralelo:** `listarPorLiberar` con un número fijo de consultas (#52; de 4–28 s a ~0.4 s con 235 compras), el login vuelve a la página de `?desde=` validada con `rutaDestinoSegura` en `core` (#55) y la lista de copias de Etiquetas en tarjetas en celular (#53).
 - **E2e más rápidas** (PR #57 y #58, ADR 0014 y 0015): corren contra el build de producción en el puerto `PORT` + 100, sin reutilizar servidores; `ingresarComo` reutiliza la sesión de cada rol (en memoria, por worker) y los productos y proveedores de prueba se crean con `core`. De 6.2 min con un fallo a 2.0 y 1.8 min, 81/81 dos veces seguidas, y de ~123 ingresos por pantalla a 30. Se corrigió una carrera de `caja.spec.ts`.
+- **Roles de base de datos** (ADR 0017, PR #76 a #79, apilados: fusionar en orden): `aspire_migrator`, `aspire_app` y `aspire_analytics`; `pnpm db:roles`, migraciones 0015 (permisos) y 0016 (trigger de devoluciones como dueño), `DATABASE_URL` = app, `MIGRATION_DATABASE_URL`, `ADMIN_DATABASE_URL`. Al fusionar, cada quien actualiza su `.env` y corre `pnpm db:roles && pnpm db:migrate` (ver `CLAUDE.md`). Probado en una base desechable: integración 214 + 2, e2e 107/107 dos veces (2.6 y 2.5 min).
 - **Pruebas** (rama de la C5, `feat/pos-saldos-devoluciones`): 984 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui`; integración 206/206; e2e 107/107 dos veces seguidas (3.1 y 2.6 min).
 
 ## Siguiente paso
@@ -33,6 +34,7 @@ Paso 7 (POS y caja por turno): spec, A, B1–B3, C1, C2, C3, C4 y C5 en `main`. 
 5. **Fotos de producto:** su sección en `docs/modulos/catalogo.md`, aprobada antes de programar.
 
 ## Pendientes que no se olvidan
+- **Revisión de código del 2026-11-26** (sin críticos; falta lo que no es de roles): trigger que cuadre `existencia` con el kardex; índices en claves foráneas (migración nueva); transiciones de estado y `hash` del comprobante; parsear el `.xlsx` solo tras autorizar y con tope; PIN de la encargada bloqueable por una vendedora (decisión de la ADR 0003); lecturas entre módulos (`caja` lee `venta`, `compras` lee `existencia`); `?? "0"` en costos de transferencias y ventas; devolución parcial con total 0.00; HSTS y `x-forwarded-for` en el Caddyfile de producción.
 - Asignar una lista de precios a un cliente: con el módulo de clientes.
 - Guía de remisión electrónica de las transferencias (motivo 04): con la facturación (paso 8); desde entonces será obligatoria para enviar.
 - Andrés debe crear su propio usuario admin desde Usuarios (en local ya hay admins demo).
