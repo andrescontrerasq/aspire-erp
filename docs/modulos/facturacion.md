@@ -94,7 +94,7 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 ## 11. Preguntas abiertas
 **Para Andrés**
 1. ~~**El ticket del cobro**~~ **Resuelta (2026-11-27):** la caja espera la respuesta de Nubefact hasta 5 s y imprime con QR y hash; pasado el tope o sin red, imprime «comprobante en proceso» y el worker sigue. Ver sección 12.
-2. ~~**Series de la cuenta demo**~~ **Resuelta en parte (2026-11-27):** la demo trae `FFF1` y `BBB1`; falta saber si deja crear más. Ver sección 12.
+2. ~~**Series de la cuenta demo**~~ **Resuelta (2026-11-27):** la demo deja crear series; se crean las del seed y no hace falta un seed aparte. Ver sección 12.
 3. **Correos:** ¿se activa `enviar_automaticamente_al_cliente` cuando la cliente deja su correo? Es dato personal y exige consentimiento.
 4. **¿Quién ve los rechazados?** Hoy solo admin y contador; ¿la encargada también ve los de su tienda (sin poder reintentar)?
 
@@ -117,8 +117,10 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 **2026-11-27 — Series de la cuenta demo (captura de «Locales y Series»):**
 - Local `001` «LOCAL PRINCIPAL» (la cuenta dice «Locales disponibles: 4»). Series asignadas: `FFF1` (factura, nota de crédito y de débito de factura), `BBB1` (boleta, nota de crédito y de débito de boleta), `TTT1` (guía remitente), `VVV1` (guía transportista), `RRR1` (retención), `PPP1` (percepción) y `0001` (contingencia).
 - Las cuatro de venta cumplen el formato de nuestra tabla `serie` (`F` + 3 caracteres para factura, `B` + 3 para boleta, `[FB]` + 3 para nota de crédito). La guía `TTT1` también (`T` + 3).
-- **Una sola serie por tipo y por local**; nuestro seed usa una por caja y dos locales (`F001`/`B001` y `F002`/`B002`). Propuesta: un seed aparte para pruebas con la demo (`pnpm db:seed:nubefact`, solo desarrollo) que fije en el local de pruebas `F→FFF1`, `B→BBB1`, `07→FFF1/BBB1` y `09→TTT1`. El seed normal no cambia, y producción usará las series reales de la empresa.
-- **Falta confirmar:** si «Ver todas las series» u «Opciones» deja crear series nuevas (por ejemplo `F001` y `B001`) y si los otros locales de la cuenta sirven para la segunda tienda.
+- **Decisión (Andrés, 2026-11-27): se crean en la demo las series de nuestro seed** con el botón «Nueva Serie» del local, y **no hace falta un seed aparte**. El seed normal (`F001`/`B001`/nota de crédito para el local 1; `F002`/`B002` para el 2; guías `T001`–`T003`) sirve tal cual para probar. Producción usará las series reales de la empresa, creadas en la cuenta de producción.
+- Regla para el módulo: **cada serie de la tabla `serie` debe existir en Nubefact** (mismo tipo, mismo código) antes de emitir con ella. Si no existe, Nubefact rechaza el documento: eso es error de configuración, no se reintenta (sección 6) y se alerta a admin.
+- Series creadas en la demo: ver la lista que anote Andrés al final de esta sección (pendiente de confirmar cuáles, para saber qué cajas del seed se pueden probar).
+- La captura mostró 16 series en el local principal; los demás locales de la cuenta («Locales disponibles: 4») no se usaron.
 
 **Riesgo anotado (a probar en la entrega F): la demo recuerda lo emitido.**
 - Nubefact guarda cada número que recibe. Si en desarrollo se reinicia la base (`pnpm db:reset`), el correlativo vuelve a 1 y chocaría con lo ya enviado: error `23` «ya existe».
