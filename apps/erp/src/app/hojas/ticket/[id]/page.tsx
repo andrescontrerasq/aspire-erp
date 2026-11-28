@@ -6,7 +6,7 @@ import { z } from "zod";
 import { formatoSoles } from "@/componentes/formatos";
 import { formatoFechaHora, NOMBRE_MEDIO_PAGO } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
-import { svgCodigoComprobante } from "@/servidor/codigo-barras";
+import { svgCodigoComprobante, svgQrComprobante } from "@/servidor/codigo-barras";
 import { requerirSesion } from "@/servidor/sesion";
 import { ESTILOS_ROLLO, Fila, NOMBRE_DOCUMENTO } from "../../rollo";
 import { AccionesTicket } from "./imprimir";
@@ -15,11 +15,54 @@ export const metadata: Metadata = { title: "Ticket" };
 
 const NOMBRE_COMPROBANTE = { "01": "FACTURA ELECTRÓNICA", "03": "BOLETA DE VENTA ELECTRÓNICA" };
 
+/**
+ * Leyenda de la representación impresa. BORRADOR: el texto final se confirma con el contador
+ * (facturacion.md, pregunta 12).
+ */
+const LEYENDA = {
+  "01": "Representación impresa de la FACTURA ELECTRÓNICA.",
+  "03": "Representación impresa de la BOLETA DE VENTA ELECTRÓNICA.",
+};
+
 const positivo = (valor: string) => comparar(monto(valor), monto("0")) > 0;
 
 const numeroDe = (t: Ticket) => `${t.comprobante.serie}-${String(t.comprobante.correlativo)}`;
 
-function VistaTicket({ t, codigo }: { t: Ticket; codigo: string }) {
+/** Lo que el ticket dice de SUNAT bajo el número (facturacion.md, sección 8, E1). */
+function AvisoSunat({ t }: { t: Ticket }) {
+  switch (t.sunat.estado) {
+    case "aceptado":
+    case "observado":
+    case "por_dar_de_baja":
+      return null;
+    case "en_proceso":
+      return (
+        <div className="marca" data-testid="ticket-en-proceso">
+          <p>COMPROBANTE EN PROCESO</p>
+          <p className="detalle">
+            Válido como constancia de pago. El comprobante electrónico se emite en minutos.
+          </p>
+          {t.sunat.correo && <p className="detalle">Te llegará a {t.sunat.correo}</p>}
+        </div>
+      );
+    case "rechazado":
+      return (
+        <div className="marca" data-testid="ticket-rechazado">
+          <p>CONSTANCIA DE PAGO</p>
+          <p className="detalle">Comprobante rechazado por SUNAT: la tienda lo regulariza.</p>
+        </div>
+      );
+    case "de_baja":
+      return (
+        <div className="marca" data-testid="ticket-de-baja">
+          <p>CONSTANCIA DE PAGO</p>
+          <p className="detalle">Comprobante dado de baja ante SUNAT.</p>
+        </div>
+      );
+  }
+}
+
+function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string | null }) {
   const numero = numeroDe(t);
   const efectivo = t.pagos.find((p) => p.medio === "efectivo");
   return (
@@ -44,7 +87,7 @@ function VistaTicket({ t, codigo }: { t: Ticket; codigo: string }) {
           {numero}
         </p>
       </div>
-      <p className="marca">SIN VALOR TRIBUTARIO</p>
+      <AvisoSunat t={t} />
       {t.anulada && <p className="marca">VENTA ANULADA</p>}
       <Fila izquierda="Fecha" derecha={formatoFechaHora(t.fecha)} />
       <Fila izquierda="Caja" derecha={t.cajaNombre} />
@@ -116,6 +159,22 @@ function VistaTicket({ t, codigo }: { t: Ticket; codigo: string }) {
         ))}
       </ul>
       <div className="separador" />
+      {qr && t.sunat.hash && (
+        <>
+          <div
+            className="qr"
+            data-testid="ticket-qr"
+            // SVG generado en el servidor por bwip-js con la cadena que devolvió Nubefact.
+            dangerouslySetInnerHTML={{ __html: qr }}
+          />
+          <p className="hash" data-testid="ticket-hash">
+            Hash: {t.sunat.hash}
+          </p>
+          <p className="centro">{LEYENDA[t.comprobante.tipo]}</p>
+          {t.sunat.correo && <p className="centro">Enviado a {t.sunat.correo}</p>}
+          <div className="separador" />
+        </>
+      )}
       <div
         className="codigo"
         data-testid="ticket-codigo"
@@ -177,9 +236,21 @@ export default async function HojaTicket({
             Vuelto {formatoSoles(vuelto)}
           </p>
         )}
+        {!desdeTurno && ticket.sunat.estado === "en_proceso" && (
+          <p
+            className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+            data-testid="aviso-en-proceso"
+          >
+            Comprobante en proceso: reimprímelo desde «Ventas del turno» cuando esté aceptado.
+          </p>
+        )}
         <AccionesTicket alAbrir={alAbrir} desdeTurno={desdeTurno} />
       </div>
-      <VistaTicket t={ticket} codigo={svgCodigoComprobante(numeroDe(ticket))} />
+      <VistaTicket
+        t={ticket}
+        codigo={svgCodigoComprobante(numeroDe(ticket))}
+        qr={ticket.sunat.qrCadena ? svgQrComprobante(ticket.sunat.qrCadena) : null}
+      />
     </main>
   );
 }

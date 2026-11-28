@@ -5,6 +5,7 @@ import { obtenerDb } from "@aspire/db";
 import { comprobante, devolucion, usuario, venta, ventaPago } from "@aspire/db/schema";
 import { alias } from "drizzle-orm/pg-core";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { estadoEnCaja, type EstadoEnCaja } from "../facturacion/comun";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { turnoAbiertoDeCaja } from "../caja/servicio-turnos";
@@ -26,7 +27,7 @@ export interface PagoDelTurno {
 export interface VentaDelTurno {
   ventaId: string;
   fecha: Date;
-  comprobante: { tipo: "01" | "03"; numero: string };
+  comprobante: { tipo: "01" | "03"; numero: string; estado: EstadoEnCaja };
   clienteNombre: string;
   total: string;
   estado: "completada" | "anulada";
@@ -79,6 +80,8 @@ export async function listarVentasDelTurno(
       serie: comprobante.serie,
       correlativo: comprobante.correlativo,
       clienteNombre: comprobante.clienteNombre,
+      estadoSunat: comprobante.estadoSunat,
+      porDarDeBaja: comprobante.porDarDeBaja,
     })
     .from(venta)
     .innerJoin(comprobante, eq(comprobante.ventaId, venta.id))
@@ -131,6 +134,7 @@ export async function listarVentasDelTurno(
       comprobante: {
         tipo: f.tipo as "01" | "03",
         numero: `${f.serie}-${String(f.correlativo)}`,
+        estado: estadoEnCaja(f.estadoSunat, f.porDarDeBaja),
       },
       clienteNombre: f.clienteNombre,
       total: f.total,

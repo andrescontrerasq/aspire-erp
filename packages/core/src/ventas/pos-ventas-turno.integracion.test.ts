@@ -57,6 +57,8 @@ describe("ventas del turno", () => {
     });
     expect(ventas[1]?.comprobante.tipo).toBe("03");
     expect(ventas[1]?.comprobante.numero).toMatch(/^B[A-Z0-9]{3}-\d+$/);
+    // Recién cobrada, sin pasar por Nubefact: en proceso (facturacion.md, E1).
+    expect(ventas[1]?.comprobante.estado).toBe("en_proceso");
     expect(ventas[1]?.pagos).toEqual([
       expect.objectContaining({ medio: "efectivo", monto: "30.00", corregido: false }),
     ]);

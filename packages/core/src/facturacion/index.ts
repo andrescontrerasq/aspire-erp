@@ -9,7 +9,14 @@ export {
   accionDelWorker,
   type AccionDelWorker,
 } from "./cola";
-export { limpiarTexto, tipoComprobanteNubefact, type TipoComprobanteElectronico } from "./comun";
+export {
+  enmascararCorreo,
+  estadoEnCaja,
+  limpiarTexto,
+  tipoComprobanteNubefact,
+  type EstadoEnCaja,
+  type TipoComprobanteElectronico,
+} from "./comun";
 export {
   armarDocumentoNubefact,
   type ComprobanteParaEmitir,

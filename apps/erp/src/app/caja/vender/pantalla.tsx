@@ -52,7 +52,7 @@ import {
   type SolicitudEnCaja,
 } from "./aprobacion";
 import { DialogoCliente, documentoDe } from "./cliente";
-import { Cobro, type NotaEnCobro, type PagoDigitado } from "./cobro";
+import { Cobro, type CorreoEnCobro, type NotaEnCobro, type PagoDigitado } from "./cobro";
 import {
   DialogoDescuentoLinea,
   DialogoDescuentoTotal,
@@ -786,7 +786,10 @@ function Carrito({
     });
   }
 
-  async function cobrar(pagos: PagoDigitado[]): Promise<string | null> {
+  async function cobrar(
+    pagos: PagoDigitado[],
+    correo: CorreoEnCobro | null,
+  ): Promise<string | null> {
     const r = await accionCobrar({
       clienteId,
       tipoComprobante,
@@ -810,6 +813,7 @@ function Carrito({
         numeroOperacion: p.numeroOperacion || null,
         notaCreditoId: p.notaCreditoId ?? null,
       })),
+      correo,
     });
     if (!revisar(r)) {
       if (r.sesionVencida) return null;

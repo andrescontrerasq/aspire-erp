@@ -46,3 +46,4 @@ export {
   type FilaArqueo,
   type MedioArqueo,
 } from "./caja/arqueo";
+export { estadoEnCaja, type EstadoEnCaja } from "./facturacion/comun";
