@@ -1,0 +1,607 @@
+// Envío de comprobantes a Nubefact (docs/modulos/facturacion.md, secciones 5 y 6 y la revisión del
+// 2026-11-27; entrega D2). Una sola función para el cobro en caja (tope de 5 s), el worker y el
+// reintento manual: idempotente por serie y correlativo, solo cambia quién la dispara.
+//
+// Candado: un candado consultivo por comprobante dentro de una transacción que dura la llamada al
+// proveedor. Así el intento y el nuevo estado se guardan juntos y dos procesos nunca envían el
+// mismo comprobante a la vez (el segundo recibe `ocupado` y no espera).
+import { obtenerDb } from "@aspire/db";
+import {
+  comprobante,
+  comprobanteLinea,
+  DETENCIONES_ENVIO_SUNAT,
+  envioSunat,
+  MENSAJE_ENVIO_SUNAT_MAX,
+  sku,
+  venta,
+  type ESTADOS_SUNAT,
+  type OPERACIONES_ENVIO_SUNAT,
+  type ORIGENES_ENVIO_SUNAT,
+  type SIGUIENTES_ENVIO_SUNAT,
+} from "@aspire/db/schema";
+import { asc, desc, eq, sql } from "drizzle-orm";
+import type { Ejecutor } from "../auditoria";
+import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
+import { tipoComprobanteNubefact } from "./comun";
+import { armarDocumentoNubefact, type ComprobanteParaEmitir } from "./documento";
+import type { IdentificadorNubefact, ProveedorComprobantes, ResultadoLlamada } from "./proveedor";
+import {
+  armarAnulacion,
+  clasificarErrorNubefact,
+  esMismoDocumento,
+  esperaReintento,
+  INTENTOS_MAXIMOS,
+  interpretarRespuestaBaja,
+  interpretarRespuestaEmision,
+  type FalloNubefact,
+  type RespuestaNubefact,
+} from "./respuesta";
+
+export type EstadoSunat = (typeof ESTADOS_SUNAT)[number];
+export type OrigenEnvio = (typeof ORIGENES_ENVIO_SUNAT)[number];
+type Operacion = (typeof OPERACIONES_ENVIO_SUNAT)[number];
+type Siguiente = (typeof SIGUIENTES_ENVIO_SUNAT)[number];
+export type MotivoDetencion = (typeof DETENCIONES_ENVIO_SUNAT)[number];
+
+export interface OpcionesEnvio {
+  proveedor: ProveedorComprobantes;
+  origen: OrigenEnvio;
+  /** Tope de cada llamada al proveedor (la caja usa 5 s). */
+  timeoutMs?: number;
+  /** Obligatorio en el reintento manual: quién lo pidió (ya autorizado con `comprobantes.reintentar`). */
+  solicitadoPor?: string;
+}
+
+/** Lo que debe hacer quien llamó después. */
+export type SiguientePaso =
+  | { tipo: "nada" }
+  | { tipo: "reintentar" | "consultar" | "consultar_baja"; esperaMs: number }
+  | { tipo: "dar_de_baja" }
+  /** Otro proceso tiene el comprobante en este momento: no se hizo nada. */
+  | { tipo: "ocupado" }
+  | { tipo: "detenido"; motivo: MotivoDetencion };
+
+export interface ResultadoEnvio {
+  comprobanteId: string;
+  estado: EstadoSunat;
+  hash: string | null;
+  qrCadena: string | null;
+  siguiente: SiguientePaso;
+}
+
+const DETENCIONES: readonly string[] = DETENCIONES_ENVIO_SUNAT;
+const esDetencion = (s: string): s is MotivoDetencion => DETENCIONES.includes(s);
+const MOTIVO_BAJA_MAX = 100;
+
+/** Texto cortado a `maximo` caracteres (no unidades UTF-16: `length()` de PostgreSQL). */
+function cortar(texto: string | null, maximo: number): string | null {
+  if (texto === null) return null;
+  const caracteres = Array.from(texto);
+  return caracteres.length <= maximo ? texto : caracteres.slice(0, maximo).join("");
+}
+
+/** Código que se guarda para un fallo: `red`, `timeout`, `respuesta_invalida`, `http_404`, `23`… */
+function codigoDeFallo(fallo: FalloNubefact): string {
+  switch (fallo.tipo) {
+    case "http":
+      return `http_${String(fallo.estado)}`;
+    case "nubefact":
+      return String(fallo.codigo);
+    case "red":
+    case "timeout":
+    case "respuesta_invalida":
+      return fallo.tipo;
+  }
+}
+
+function paso(siguiente: Siguiente, esperaMs = 0): SiguientePaso {
+  switch (siguiente) {
+    case "corregir":
+    case "fuera_de_plazo":
+    case "pausar_cola":
+    case "intentos_agotados":
+    case "correlativo_usado":
+    case "baja_rechazada":
+      return { tipo: "detenido", motivo: siguiente };
+    case "reintentar":
+    case "consultar":
+    case "consultar_baja":
+      return { tipo: siguiente, esperaMs };
+    case "dar_de_baja":
+      return { tipo: "dar_de_baja" };
+    case "nada":
+      return { tipo: "nada" };
+  }
+}
+
+type FilaComprobante = typeof comprobante.$inferSelect;
+
+/** Lo que pasa después de que el comprobante quedó en `estado` ante SUNAT. */
+function despuesDeEmitir(estado: EstadoSunat, c: FilaComprobante, intentosConsulta: number) {
+  if (estado === "enviado") {
+    const espera = esperaReintento(intentosConsulta + 1);
+    return espera === null
+      ? { siguiente: "intentos_agotados" as const, esperaMs: 0 }
+      : { siguiente: "consultar" as const, esperaMs: espera };
+  }
+  if ((estado === "aceptado" || estado === "observado") && c.porDarDeBaja) {
+    return { siguiente: "dar_de_baja" as const, esperaMs: 0 };
+  }
+  return { siguiente: "nada" as const, esperaMs: 0 };
+}
+
+/** Siguiente paso tras un fallo que se puede reintentar: espera creciente con tope de intentos. */
+function reintento(
+  siguiente: "reintentar" | "consultar" | "dar_de_baja" | "consultar_baja",
+  intento: number,
+) {
+  if (intento >= INTENTOS_MAXIMOS) return { siguiente: "intentos_agotados" as const, esperaMs: 0 };
+  return { siguiente, esperaMs: esperaReintento(intento) ?? 0 };
+}
+
+class Envio {
+  constructor(
+    private readonly tx: Ejecutor,
+    private readonly c: FilaComprobante,
+    private readonly opciones: OpcionesEnvio,
+    private readonly conteo: Map<Operacion, number>,
+  ) {}
+
+  private get id(): IdentificadorNubefact {
+    return {
+      tipo_de_comprobante: tipoComprobanteNubefact(this.c.tipoDocumento),
+      serie: this.c.serie,
+      numero: this.c.correlativo,
+    };
+  }
+
+  private intento(operacion: Operacion): number {
+    return (this.conteo.get(operacion) ?? 0) + 1;
+  }
+
+  /** Guarda el intento. Devuelve el número de intento de esa operación. */
+  private async registrar(
+    operacion: Operacion,
+    datos: {
+      exito: boolean;
+      codigo: string | null;
+      mensaje: string | null;
+      duracionMs: number;
+      siguiente: Siguiente;
+    },
+  ): Promise<void> {
+    const intento = this.intento(operacion);
+    this.conteo.set(operacion, intento);
+    await this.tx.insert(envioSunat).values({
+      comprobanteId: this.c.id,
+      operacion,
+      origen: this.opciones.origen,
+      intento,
+      exito: datos.exito,
+      codigoRespuesta: cortar(datos.codigo, 100),
+      mensaje: cortar(datos.mensaje, MENSAJE_ENVIO_SUNAT_MAX),
+      duracionMs: Math.max(0, Math.round(datos.duracionMs)),
+      siguiente: datos.siguiente,
+      createdBy: this.opciones.origen === "manual" ? (this.opciones.solicitadoPor ?? null) : null,
+    });
+  }
+
+  private async llamar<T>(
+    llamada: () => Promise<ResultadoLlamada<T>>,
+  ): Promise<{ resultado: ResultadoLlamada<T>; duracionMs: number }> {
+    const inicio = performance.now();
+    const resultado = await llamada();
+    return { resultado, duracionMs: performance.now() - inicio };
+  }
+
+  private get llamada() {
+    return this.opciones.timeoutMs === undefined
+      ? undefined
+      : { timeoutMs: this.opciones.timeoutMs };
+  }
+
+  /** Aplica una respuesta de emisión o consulta. Los valores que se fijan una vez no se pisan. */
+  private async aplicar(
+    r: RespuestaNubefact,
+  ): Promise<{ estado: EstadoSunat; descripcion: string | null; codigo: string | null }> {
+    const i = interpretarRespuestaEmision(r);
+    const c = this.c;
+    // Un estado terminal o más avanzado no retrocede (la 0019 lo rechazaría).
+    const estado: EstadoSunat =
+      c.estadoSunat === "pendiente" || c.estadoSunat === "enviado" ? i.estado : c.estadoSunat;
+    const cambios = {
+      estadoSunat: estado,
+      codigoRespuesta: i.codigoRespuesta,
+      descripcionRespuesta: i.descripcionRespuesta,
+      hash: c.hash ?? i.hash,
+      qrCadena: c.qrCadena ?? i.cadenaQr,
+      enlaceXml: c.enlaceXml ?? i.enlaces.xml,
+      enlaceCdr: c.enlaceCdr ?? i.enlaces.cdr,
+      enlacePdf: i.enlaces.pdf ?? c.enlacePdf,
+      updatedAt: new Date(),
+    };
+    await this.tx.update(comprobante).set(cambios).where(eq(comprobante.id, c.id));
+    Object.assign(c, cambios);
+    return { estado, descripcion: i.descripcionRespuesta, codigo: i.codigoRespuesta };
+  }
+
+  async emitir(): Promise<{ siguiente: Siguiente; esperaMs: number }> {
+    let documento;
+    try {
+      documento = armarDocumentoNubefact(await this.datosParaEmitir());
+    } catch (error) {
+      if (!esErrorDeNegocio(error)) throw error;
+      // Defecto de montos o de datos: no se envía; se corrige el código (sección 4.3).
+      await this.registrar("emitir", {
+        exito: false,
+        codigo: error.codigo,
+        mensaje: error.message,
+        duracionMs: 0,
+        siguiente: "corregir",
+      });
+      return { siguiente: "corregir", esperaMs: 0 };
+    }
+
+    const { resultado, duracionMs } = await this.llamar(() =>
+      this.opciones.proveedor.emitir(documento, this.llamada),
+    );
+    if (resultado.ok) {
+      const aplicado = await this.aplicar(resultado.respuesta);
+      const despues = despuesDeEmitir(aplicado.estado, this.c, this.conteo.get("consultar") ?? 0);
+      await this.registrar("emitir", {
+        exito: true,
+        codigo: aplicado.codigo,
+        mensaje: aplicado.descripcion,
+        duracionMs,
+        siguiente: despues.siguiente,
+      });
+      return despues;
+    }
+
+    const accion = clasificarErrorNubefact(resultado.fallo);
+    const base = {
+      exito: false,
+      codigo: codigoDeFallo(resultado.fallo),
+      mensaje: resultado.mensaje,
+      duracionMs,
+    };
+    if (accion === "consultar") {
+      // 23 «ya existe»: se consulta y solo se toma si es nuestro documento.
+      await this.registrar("emitir", { ...base, siguiente: "consultar" });
+      return this.consultar({ por23: true });
+    }
+    const despues =
+      accion === "reintentar" || accion === "emitir"
+        ? reintento("reintentar", this.intento("emitir"))
+        : { siguiente: accion, esperaMs: 0 };
+    await this.registrar("emitir", { ...base, siguiente: despues.siguiente });
+    return despues;
+  }
+
+  async consultar(
+    opciones: { por23?: boolean } = {},
+  ): Promise<{ siguiente: Siguiente; esperaMs: number }> {
+    const { resultado, duracionMs } = await this.llamar(() =>
+      this.opciones.proveedor.consultar(this.id, this.llamada),
+    );
+    if (resultado.ok) {
+      if (
+        opciones.por23 &&
+        !esMismoDocumento(resultado.respuesta.cadena_para_codigo_qr, this.nuestro())
+      ) {
+        await this.registrar("consultar", {
+          exito: false,
+          codigo: "correlativo_usado",
+          mensaje: `El correlativo ${this.c.serie}-${String(this.c.correlativo)} ya se usó en Nubefact con otro documento.`,
+          duracionMs,
+          siguiente: "correlativo_usado",
+        });
+        return { siguiente: "correlativo_usado", esperaMs: 0 };
+      }
+      const aplicado = await this.aplicar(resultado.respuesta);
+      const despues = despuesDeEmitir(aplicado.estado, this.c, this.intento("consultar"));
+      await this.registrar("consultar", {
+        exito: true,
+        codigo: aplicado.codigo,
+        mensaje: aplicado.descripcion,
+        duracionMs,
+        siguiente: despues.siguiente,
+      });
+      return despues;
+    }
+
+    const accion = clasificarErrorNubefact(resultado.fallo);
+    const base = {
+      exito: false,
+      codigo: codigoDeFallo(resultado.fallo),
+      mensaje: resultado.mensaje,
+      duracionMs,
+    };
+    let despues: { siguiente: Siguiente; esperaMs: number };
+    if (accion === "emitir") {
+      // 24: nunca llegó a Nubefact. Vuelve a pendiente y se emite de nuevo.
+      if (this.c.estadoSunat === "enviado") {
+        await this.tx
+          .update(comprobante)
+          .set({ estadoSunat: "pendiente", updatedAt: new Date() })
+          .where(eq(comprobante.id, this.c.id));
+        this.c.estadoSunat = "pendiente";
+      }
+      despues = { siguiente: "reintentar", esperaMs: 0 };
+    } else if (accion === "reintentar" || accion === "consultar") {
+      despues = opciones.por23
+        ? reintento("reintentar", this.conteo.get("emitir") ?? 1)
+        : reintento("consultar", this.intento("consultar"));
+    } else {
+      despues = { siguiente: accion, esperaMs: 0 };
+    }
+    await this.registrar("consultar", { ...base, siguiente: despues.siguiente });
+    return despues;
+  }
+
+  async darDeBaja(): Promise<{ siguiente: Siguiente; esperaMs: number }> {
+    const motivo = await this.motivoBaja();
+    const anulacion = armarAnulacion(this.c, motivo);
+    const { resultado, duracionMs } = await this.llamar(() =>
+      this.opciones.proveedor.anular(anulacion, this.llamada),
+    );
+    return this.aplicarBaja("baja", resultado, duracionMs);
+  }
+
+  async consultarBaja(): Promise<{ siguiente: Siguiente; esperaMs: number }> {
+    const { resultado, duracionMs } = await this.llamar(() =>
+      this.opciones.proveedor.consultarAnulacion(this.id, this.llamada),
+    );
+    return this.aplicarBaja("consultar_baja", resultado, duracionMs);
+  }
+
+  private async aplicarBaja(
+    operacion: "baja" | "consultar_baja",
+    resultado: Awaited<ReturnType<ProveedorComprobantes["anular"]>>,
+    duracionMs: number,
+  ): Promise<{ siguiente: Siguiente; esperaMs: number }> {
+    if (!resultado.ok) {
+      const accion = clasificarErrorNubefact(resultado.fallo);
+      const despues =
+        accion === "reintentar" || accion === "consultar" || accion === "emitir"
+          ? reintento(
+              operacion === "baja" ? "dar_de_baja" : "consultar_baja",
+              this.intento(operacion),
+            )
+          : { siguiente: accion, esperaMs: 0 };
+      await this.registrar(operacion, {
+        exito: false,
+        codigo: codigoDeFallo(resultado.fallo),
+        mensaje: resultado.mensaje,
+        duracionMs,
+        siguiente: despues.siguiente,
+      });
+      return despues;
+    }
+
+    const b = interpretarRespuestaBaja(resultado.respuesta);
+    const cambios: Partial<FilaComprobante> = { updatedAt: new Date() };
+    if (this.c.ticketBaja === null && b.ticket !== null) cambios.ticketBaja = b.ticket;
+    if (b.resultado === "aceptada") cambios.estadoSunat = "de_baja";
+    await this.tx.update(comprobante).set(cambios).where(eq(comprobante.id, this.c.id));
+    Object.assign(this.c, cambios);
+
+    let despues: { siguiente: Siguiente; esperaMs: number };
+    if (b.resultado === "aceptada") despues = { siguiente: "nada", esperaMs: 0 };
+    else if (b.resultado === "rechazada") despues = { siguiente: "baja_rechazada", esperaMs: 0 };
+    else {
+      const espera = esperaReintento(
+        this.intento("consultar_baja") + (operacion === "consultar_baja" ? 1 : 0),
+      );
+      despues =
+        espera === null
+          ? { siguiente: "intentos_agotados", esperaMs: 0 }
+          : { siguiente: "consultar_baja", esperaMs: espera };
+    }
+    await this.registrar(operacion, {
+      exito: b.resultado !== "rechazada",
+      codigo: b.codigoRespuesta,
+      mensaje: b.descripcionRespuesta,
+      duracionMs,
+      siguiente: despues.siguiente,
+    });
+    return despues;
+  }
+
+  private nuestro() {
+    return {
+      tipoDocumento: this.c.tipoDocumento,
+      serie: this.c.serie,
+      correlativo: this.c.correlativo,
+      igv: this.c.igv,
+      total: this.c.total,
+      fechaEmision: this.c.fechaEmision,
+      cliente: {
+        tipoDocumento: this.c.clienteTipoDocumento,
+        numeroDocumento: this.c.clienteNumeroDocumento,
+      },
+    };
+  }
+
+  private async motivoBaja(): Promise<string> {
+    let motivo: string | null = null;
+    if (this.c.ventaId !== null) {
+      const [v] = await this.tx
+        .select({ motivo: venta.motivoAnulacion })
+        .from(venta)
+        .where(eq(venta.id, this.c.ventaId));
+      motivo = v?.motivo ?? null;
+    }
+    const limpio = (motivo ?? "").trim();
+    return cortar(limpio === "" ? "Anulación de la operación" : limpio, MOTIVO_BAJA_MAX) ?? "";
+  }
+
+  private async datosParaEmitir(): Promise<ComprobanteParaEmitir> {
+    const c = this.c;
+    const lineas = await this.tx
+      .select({
+        codigo: sku.codigoSku,
+        descripcion: comprobanteLinea.descripcion,
+        unidadMedida: comprobanteLinea.unidadMedida,
+        cantidad: comprobanteLinea.cantidad,
+        precioUnitario: comprobanteLinea.precioUnitario,
+        afectacionIgv: comprobanteLinea.afectacionIgv,
+        baseImponible: comprobanteLinea.baseImponible,
+        igv: comprobanteLinea.igv,
+        total: comprobanteLinea.total,
+      })
+      .from(comprobanteLinea)
+      .innerJoin(sku, eq(sku.id, comprobanteLinea.skuId))
+      .where(eq(comprobanteLinea.comprobanteId, c.id))
+      .orderBy(asc(comprobanteLinea.createdAt), asc(comprobanteLinea.id));
+
+    let referencia: ComprobanteParaEmitir["referencia"] = null;
+    if (c.comprobanteReferenciaId !== null) {
+      const [ref] = await this.tx
+        .select({
+          tipoDocumento: comprobante.tipoDocumento,
+          serie: comprobante.serie,
+          correlativo: comprobante.correlativo,
+        })
+        .from(comprobante)
+        .where(eq(comprobante.id, c.comprobanteReferenciaId));
+      if (!ref || ref.tipoDocumento === "07") {
+        throw new ErrorDeNegocio(
+          "NOTA_SIN_REFERENCIA",
+          "La nota de crédito no tiene un documento válido que modificar.",
+        );
+      }
+      referencia = {
+        tipoDocumento: ref.tipoDocumento,
+        serie: ref.serie,
+        correlativo: ref.correlativo,
+      };
+    }
+
+    return {
+      tipoDocumento: c.tipoDocumento,
+      serie: c.serie,
+      correlativo: c.correlativo,
+      fechaEmision: c.fechaEmision,
+      cliente: {
+        tipoDocumento: c.clienteTipoDocumento,
+        numeroDocumento: c.clienteNumeroDocumento,
+        nombre: c.clienteNombre,
+        direccion: c.clienteDireccion,
+      },
+      baseImponible: c.baseImponible,
+      igv: c.igv,
+      total: c.total,
+      referencia,
+      motivoNota: c.motivoNota,
+      correoCliente: c.enviarAlCliente ? c.clienteEmail : null,
+      lineas,
+    };
+  }
+}
+
+function resultado(c: FilaComprobante, siguiente: SiguientePaso): ResultadoEnvio {
+  return {
+    comprobanteId: c.id,
+    estado: c.estadoSunat,
+    hash: c.hash,
+    qrCadena: c.qrCadena,
+    siguiente,
+  };
+}
+
+/**
+ * Hace lo que toque con el comprobante según su estado: emitir (pendiente), consultar (enviado),
+ * dar de baja o consultar la baja (aceptado u observado con `por_dar_de_baja`). Un comprobante
+ * terminado no llama al proveedor. Uno detenido (`corregir`, `pausar_cola`…) solo vuelve a
+ * intentarse con un reintento manual. Nunca lanza por un fallo del proveedor: lo guarda y lo
+ * devuelve en `siguiente`.
+ */
+export async function procesarComprobante(
+  comprobanteId: string,
+  opciones: OpcionesEnvio,
+): Promise<ResultadoEnvio> {
+  if (opciones.origen === "manual" && !opciones.solicitadoPor) {
+    throw new ErrorDeNegocio(
+      "SOLICITANTE_REQUERIDO",
+      "El reintento manual debe decir quién lo pidió.",
+    );
+  }
+  return obtenerDb().transaction(async (tx) => {
+    const [candado] = await tx.execute<{ ok: boolean }>(
+      sql`select pg_try_advisory_xact_lock(hashtextextended(${`aspire.envio_sunat:${comprobanteId}`}, 0)) as ok`,
+    );
+    const [c] = await tx.select().from(comprobante).where(eq(comprobante.id, comprobanteId));
+    if (!c) throw new ErrorDeNegocio("COMPROBANTE_NO_EXISTE", "El comprobante no existe.");
+    if (candado?.ok !== true) return resultado(c, { tipo: "ocupado" });
+
+    const historial = await tx
+      .select({ operacion: envioSunat.operacion, siguiente: envioSunat.siguiente })
+      .from(envioSunat)
+      .where(eq(envioSunat.comprobanteId, comprobanteId))
+      .orderBy(desc(envioSunat.createdAt), desc(envioSunat.id));
+    const ultimo = historial[0];
+    if (ultimo && esDetencion(ultimo.siguiente) && opciones.origen !== "manual") {
+      return resultado(c, paso(ultimo.siguiente));
+    }
+    const conteo = new Map<Operacion, number>();
+    for (const h of historial) conteo.set(h.operacion, (conteo.get(h.operacion) ?? 0) + 1);
+
+    const envio = new Envio(tx, c, opciones, conteo);
+    let hecho: { siguiente: Siguiente; esperaMs: number };
+    switch (c.estadoSunat) {
+      case "pendiente":
+        hecho = await envio.emitir();
+        break;
+      case "enviado":
+        hecho = await envio.consultar();
+        break;
+      case "aceptado":
+      case "observado":
+        if (!c.porDarDeBaja) return resultado(c, { tipo: "nada" });
+        hecho = c.ticketBaja === null ? await envio.darDeBaja() : await envio.consultarBaja();
+        break;
+      case "rechazado":
+      case "de_baja":
+        return resultado(c, { tipo: "nada" });
+    }
+    return resultado(c, paso(hecho.siguiente, hecho.esperaMs));
+  });
+}
+
+/**
+ * Comprobantes que quedaron sin terminar (pendiente, enviado o por dar de baja) y sin intentos
+ * desde hace más de `minutos`, salvo los detenidos. Los vuelve a procesar el trabajo periódico.
+ */
+export async function listarPorConciliar(entrada: {
+  ahora: Date;
+  minutos: number;
+  /** Solo los comprobantes creados desde esta fecha. */
+  creadosDesde?: Date;
+  limite?: number;
+}): Promise<{ comprobanteId: string }[]> {
+  const corte = new Date(entrada.ahora.getTime() - entrada.minutos * 60_000).toISOString();
+  const detenciones = sql.join(
+    DETENCIONES_ENVIO_SUNAT.map((d) => sql`${d}`),
+    sql`, `,
+  );
+  const filas = await obtenerDb().execute<{ id: string }>(sql`
+    select c.id
+    from ${comprobante} c
+    left join lateral (
+      select e.siguiente, e.created_at
+      from ${envioSunat} e
+      where e.comprobante_id = c.id
+      order by e.created_at desc, e.id desc
+      limit 1
+    ) u on true
+    where (c.estado_sunat in ('pendiente', 'enviado')
+           or (c.por_dar_de_baja and c.estado_sunat in ('aceptado', 'observado')))
+      and coalesce(u.created_at, c.created_at) < ${corte}::timestamptz
+      and (${entrada.creadosDesde?.toISOString() ?? null}::timestamptz is null
+           or c.created_at >= ${entrada.creadosDesde?.toISOString() ?? null}::timestamptz)
+      and (u.siguiente is null or u.siguiente not in (${detenciones}))
+    order by c.created_at
+    limit ${entrada.limite ?? 500}`);
+  return filas.map((f) => ({ comprobanteId: f.id }));
+}

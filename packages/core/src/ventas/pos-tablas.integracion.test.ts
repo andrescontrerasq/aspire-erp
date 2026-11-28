@@ -820,6 +820,7 @@ describe("envio_sunat: bitácora de intentos", () => {
         codigoRespuesta: "timeout",
         mensaje: "Nubefact no respondió en 5000 ms",
         duracionMs: 5000,
+        siguiente: "reintentar",
         ...datos,
       })
       .returning({ id: envioSunat.id });
@@ -859,8 +860,8 @@ describe("envio_sunat: bitácora de intentos", () => {
       await rechazo(intento(v.boletaId, { mensaje: "x".repeat(MENSAJE_ENVIO_SUNAT_MAX) })),
     ).toBeUndefined();
     const operacionInvalida = obtenerDb().execute(sql`
-      insert into erp.envio_sunat (comprobante_id, operacion, origen, intento, exito, duracion_ms)
-      values (${v.boletaId}, 'reenviar', 'worker', 1, false, 0)`);
+      insert into erp.envio_sunat (comprobante_id, operacion, origen, intento, exito, duracion_ms, siguiente)
+      values (${v.boletaId}, 'reenviar', 'worker', 1, false, 0, 'reintentar')`);
     expect(await rechazo(operacionInvalida)).toBe("envio_sunat_operacion_valida");
   });
 
