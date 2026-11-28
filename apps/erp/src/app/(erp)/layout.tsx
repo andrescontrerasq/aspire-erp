@@ -1,4 +1,5 @@
 import {
+  avisosFacturacion,
   puedeEnAlgunLocal,
   puedeVerListaComprobantes,
   type Accion,
@@ -12,6 +13,7 @@ import { NOMBRE_ROL } from "@/componentes/nombres";
 import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
 import { cerrarSesion } from "../acciones-sesion";
+import { AvisoColaPausada, EnlacePorRevisar } from "./avisos-facturacion";
 import { Menu, type GrupoMenu, type ItemMenu } from "./menu";
 import { SelectorTienda } from "./selector-tienda";
 
@@ -141,13 +143,17 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
       )
       .map(({ href, etiqueta }) => ({ href, etiqueta })),
   })).filter((g) => g.items.length > 0);
-  const { tiendas, activa } = await tiendaActiva(actor);
+  const [{ tiendas, activa }, avisos] = await Promise.all([
+    tiendaActiva(actor),
+    avisosFacturacion(actor),
+  ]);
 
   return (
     <div className="flex min-h-dvh flex-col bg-secondary">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 md:px-6">
         <Logo className="h-7 md:h-8" />
         <div className="flex flex-wrap items-center gap-3 text-sm md:gap-4">
+          <EnlacePorRevisar avisos={avisos} />
           {tiendas.length > 1 && <SelectorTienda tiendas={tiendas} activaId={activa?.id ?? null} />}
           <Link
             href="/mi-cuenta"
@@ -166,6 +172,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
             </Button>
           </form>
         </div>
+        <AvisoColaPausada avisos={avisos} />
         {/* En celular (contar, consultar stock) el menú va plegado. */}
         <details className="w-full md:hidden">
           <summary className="cursor-pointer rounded-md border px-3 py-2 text-sm font-semibold">

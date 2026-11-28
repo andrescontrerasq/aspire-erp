@@ -246,7 +246,8 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
   };
 }
 
-function sunatDelTicket(c: {
+/** Lo que el papel dice de SUNAT: hash y QR solo si se aceptó. También lo usa la nota de crédito. */
+export function sunatDelTicket(c: {
   estadoSunat: Parameters<typeof estadoEnCaja>[0];
   porDarDeBaja: boolean;
   hash: string | null;

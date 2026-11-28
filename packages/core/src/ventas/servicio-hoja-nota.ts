@@ -1,6 +1,6 @@
 // Nota de crédito impresa en la ticketera de 80 mm (docs/modulos/pos.md, sección 9; entrega C3b):
-// el cliente se la lleva y la presenta (o la escanean) para usar su saldo. Hasta el paso 8 sale
-// marcada «SIN VALOR TRIBUTARIO».
+// el cliente se la lleva y la presenta (o la escanean) para usar su saldo. Aceptada por SUNAT,
+// lleva su hash y su QR como el ticket (facturacion.md, E2b); si no, sale «SIN VALOR TRIBUTARIO».
 import { obtenerDb } from "@aspire/db";
 import {
   comprobante,
@@ -22,6 +22,7 @@ import { diaEnLima } from "../acceso/vigencia";
 import { aTexto, monto, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import type { MedioPago } from "./pagos";
+import { sunatDelTicket, type Ticket } from "./servicio-ticket";
 
 export interface HojaNotaCredito {
   notaCreditoId: string;
@@ -56,6 +57,8 @@ export interface HojaNotaCredito {
     vigente: boolean;
   } | null;
   reembolso: { medio: MedioPago; monto: string } | null;
+  /** Su estado ante SUNAT; hash y QR solo si se aceptó. */
+  sunat: Ticket["sunat"];
 }
 
 /**
@@ -85,6 +88,12 @@ export async function leerHojaNotaCredito(
       clienteNombre: comprobante.clienteNombre,
       igv: comprobante.igv,
       total: comprobante.total,
+      estadoSunat: comprobante.estadoSunat,
+      porDarDeBaja: comprobante.porDarDeBaja,
+      hash: comprobante.hash,
+      qrCadena: comprobante.qrCadena,
+      clienteEmail: comprobante.clienteEmail,
+      enviarAlCliente: comprobante.enviarAlCliente,
       originalTipo: original.tipoDocumento,
       originalSerie: original.serie,
       originalCorrelativo: original.correlativo,
@@ -188,5 +197,6 @@ export async function leerHojaNotaCredito(
       n.reembolsoMedio && n.reembolsoMonto
         ? { medio: n.reembolsoMedio, monto: n.reembolsoMonto }
         : null,
+    sunat: sunatDelTicket(n),
   };
 }

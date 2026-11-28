@@ -1,4 +1,10 @@
-import { listarPorConciliar, procesarComprobante, type MotivoDetencion } from "@aspire/core";
+import {
+  leerEstadoCola,
+  listarPorConciliar,
+  pausarCola,
+  procesarComprobante,
+  type MotivoDetencion,
+} from "@aspire/core";
 import { leerUrlBaseDatos } from "@aspire/db";
 import { leerFacturacionDesde, proveedorDesdeEntorno } from "@aspire/sunat";
 import { PgBoss, type Job } from "pg-boss";
@@ -37,8 +43,6 @@ async function asegurarCola(name: string, options: object): Promise<void> {
 await asegurarCola(COLAS_FACTURACION.emitir.name, COLAS_FACTURACION.emitir.options);
 await asegurarCola(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.conciliar.options);
 
-let pausada = false;
-
 const deps: DependenciasFacturacion = {
   cola: boss,
   procesar: (comprobanteId) => procesarComprobante(comprobanteId, { proveedor, origen: "worker" }),
@@ -50,14 +54,13 @@ const deps: DependenciasFacturacion = {
     );
   },
   pausar: async (comprobanteId: string, motivo: MotivoDetencion) => {
-    if (pausada) return;
-    pausada = true;
+    if (!(await pausarCola({ comprobanteId, motivo }))) return;
     console.error(
       `[alerta] cola de emisión pausada por el comprobante ${comprobanteId} (${motivo}): ` +
-        "revisa la cuenta de Nubefact y NUBEFACT_* y reinicia el worker.",
+        "revisa la cuenta de Nubefact y NUBEFACT_*; el admin la reanuda desde Comprobantes.",
     );
-    await boss.offWork(COLAS_FACTURACION.emitir.name);
   },
+  colaPausada: async () => (await leerEstadoCola()).pausada,
 };
 
 await boss.work<DatosEmitir>(
@@ -72,7 +75,6 @@ await boss.work<DatosEmitir>(
 );
 
 await boss.work(COLAS_FACTURACION.conciliar.name, async () => {
-  if (pausada) return;
   const encolados = await manejarConciliar(deps);
   if (encolados > 0) console.info(`[worker] ${String(encolados)} comprobante(s) encolado(s).`);
 });

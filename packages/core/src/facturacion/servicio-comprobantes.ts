@@ -20,7 +20,9 @@ import { z } from "zod";
 import { autorizar, localesPermitidos, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
+import { inicioPorRevisar, sigueDetenido } from "./avisos";
 import { estadoEnCaja, type EstadoEnCaja } from "./comun";
+import { leerReanudadaEn, ultimoIntentoDetiene } from "./detencion";
 import type { ProveedorComprobantes } from "./proveedor";
 import { procesarComprobante, type MotivoDetencion, type ResultadoEnvio } from "./servicio-envio";
 
@@ -118,10 +120,7 @@ function exigirQuienVe(actor: Actor): "todos" | readonly string[] {
 
 /** Filtro SQL del estado elegido. `u` es el último intento (lateral). */
 function condicionEstado(estado: FiltroEstadoComprobante): SQL {
-  const detenido = sql`u.siguiente in (${sql.join(
-    DETENCIONES_ENVIO_SUNAT.map((d) => sql`${d}`),
-    sql`, `,
-  )})`;
+  const detenido = ultimoIntentoDetiene("u");
   switch (estado) {
     case "por_revisar":
       return sql`(${comprobante.estadoSunat} = 'rechazado' or coalesce(${detenido}, false))`;
@@ -166,12 +165,9 @@ export async function listarComprobantes(
     if (correlativo) condiciones.push(eq(comprobante.correlativo, Number(correlativo)));
   }
 
-  const detenciones = sql.join(
-    DETENCIONES_ENVIO_SUNAT.map((d) => sql`${d}`),
-    sql`, `,
-  );
   const grupo = sql<number>`case
-      when ${comprobante.estadoSunat} = 'rechazado' or u.siguiente in (${detenciones}) then 0
+      when ${comprobante.estadoSunat} = 'rechazado' or coalesce(${ultimoIntentoDetiene("u")}, false)
+        then 0
       when ${comprobante.estadoSunat} in ('pendiente', 'enviado')
         or (${comprobante.porDarDeBaja} and ${comprobante.estadoSunat} in ('aceptado', 'observado'))
         then 1
@@ -193,6 +189,7 @@ export async function listarComprobantes(
       estadoSunat: comprobante.estadoSunat,
       porDarDeBaja: comprobante.porDarDeBaja,
       siguiente: sql<string | null>`u.siguiente`,
+      detiene: sql<boolean>`coalesce(${ultimoIntentoDetiene("u")}, false)`,
       mensaje: sql<string | null>`u.mensaje`,
       ultimoIntento: sql<string | null>`u.created_at`,
     })
@@ -231,10 +228,39 @@ export async function listarComprobantes(
     },
     total: f.total,
     estado: estadoEnCaja(f.estadoSunat, f.porDarDeBaja),
-    detenido: motivoDe(f.siguiente),
+    detenido: f.detiene ? motivoDe(f.siguiente) : null,
     ultimoMensaje: f.mensaje,
     ultimoMovimiento: f.ultimoIntento ? new Date(f.ultimoIntento) : f.creadoEn,
   }));
+}
+
+/**
+ * Cuántos comprobantes de los últimos 30 días están por revisar (detenidos o rechazados) en las
+ * tiendas del actor: el aviso del encabezado. Lanza `ErrorDeNegocio`: `NO_AUTORIZADO`.
+ */
+export async function contarPorRevisar(actor: Actor, ahora = new Date()): Promise<number> {
+  const locales = exigirQuienVe(actor);
+  const condiciones: SQL[] = [
+    gte(comprobante.createdAt, inicioPorRevisar(ahora)),
+    condicionEstado("por_revisar"),
+  ];
+  if (locales !== "todos") condiciones.push(inArray(serie.localId, [...locales]));
+  const [fila] = await obtenerDb()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(comprobante)
+    .innerJoin(serie, eq(serie.id, comprobante.serieId))
+    .leftJoinLateral(
+      sql`(
+        select e.siguiente, e.created_at
+        from ${envioSunat} e
+        where e.comprobante_id = ${comprobante.id}
+        order by e.created_at desc, e.id desc
+        limit 1
+      ) u`,
+      sql`true`,
+    )
+    .where(and(...condiciones));
+  return fila?.n ?? 0;
 }
 
 export interface IntentoEnvio {
@@ -328,7 +354,14 @@ export async function leerComprobante(
     },
     total: f.total,
     estado,
-    detenido: motivoDe(ultimo?.siguiente ?? null),
+    detenido:
+      ultimo &&
+      sigueDetenido(
+        { motivo: motivoDe(ultimo.siguiente), intentoEn: ultimo.fecha },
+        await leerReanudadaEn(db),
+      )
+        ? motivoDe(ultimo.siguiente)
+        : null,
     ultimoMensaje: ultimo?.mensaje ?? null,
     ultimoMovimiento: ultimo?.fecha ?? f.createdAt,
     fechaEmision: f.fechaEmision,

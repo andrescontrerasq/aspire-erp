@@ -12,7 +12,7 @@ import { z } from "zod";
 import { formatoSoles } from "@/componentes/formatos";
 import { formatoFechaHora, NOMBRE_MEDIO_PAGO, ultimoDiaDeSaldo } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
-import { svgCodigoComprobante } from "@/servidor/codigo-barras";
+import { svgCodigoComprobante, svgQrComprobante } from "@/servidor/codigo-barras";
 import { requerirSesion } from "@/servidor/sesion";
 import { ESTILOS_ROLLO, Fila, NOMBRE_DOCUMENTO } from "../../rollo";
 import { AccionesNota } from "./imprimir";
@@ -25,7 +25,8 @@ const NOMBRE_MOTIVO_NOTA = { "06": "Devolución total", "07": "Devolución por �
 
 const positivo = (valor: string) => comparar(monto(valor), monto("0")) > 0;
 
-function VistaNota({ n, codigo }: { n: HojaNotaCredito; codigo: string }) {
+function VistaNota({ n, codigo, qr }: { n: HojaNotaCredito; codigo: string; qr: string | null }) {
+  const valida = qr !== null && n.sunat.hash !== null;
   return (
     <article className="ticket" data-testid="nota-credito">
       <div className="centro">
@@ -48,7 +49,11 @@ function VistaNota({ n, codigo }: { n: HojaNotaCredito; codigo: string }) {
           {n.numero}
         </p>
       </div>
-      <p className="marca">SIN VALOR TRIBUTARIO</p>
+      {!valida && (
+        <p className="marca" data-testid="nota-sin-valor">
+          SIN VALOR TRIBUTARIO
+        </p>
+      )}
       <Fila izquierda="Fecha" derecha={formatoFechaHora(n.fecha)} />
       {n.cajaNombre && <Fila izquierda="Caja" derecha={n.cajaNombre} />}
       <Fila izquierda="Registró" derecha={n.registro} />
@@ -114,6 +119,22 @@ function VistaNota({ n, codigo }: { n: HojaNotaCredito; codigo: string }) {
           </>
         )
       )}
+      {valida && (
+        <>
+          <div className="separador" />
+          <div
+            className="qr"
+            data-testid="nota-qr"
+            // SVG generado en el servidor por bwip-js con la cadena que devolvió Nubefact.
+            dangerouslySetInnerHTML={{ __html: qr }}
+          />
+          <p className="hash" data-testid="nota-hash">
+            Hash: {n.sunat.hash}
+          </p>
+          <p className="centro">Representación impresa de la NOTA DE CRÉDITO ELECTRÓNICA.</p>
+          {n.sunat.correo && <p className="centro">Enviada a {n.sunat.correo}</p>}
+        </>
+      )}
     </article>
   );
 }
@@ -170,7 +191,11 @@ export default async function HojaNotaCreditoPagina({
           volverA={volverA}
         />
       </div>
-      <VistaNota n={nota} codigo={svgCodigoComprobante(nota.numero)} />
+      <VistaNota
+        n={nota}
+        codigo={svgCodigoComprobante(nota.numero)}
+        qr={nota.sunat.qrCadena ? svgQrComprobante(nota.sunat.qrCadena) : null}
+      />
     </main>
   );
 }
