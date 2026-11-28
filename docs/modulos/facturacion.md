@@ -69,11 +69,55 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 - **Permisos:** ya existen `comprobantes.ver` y `comprobantes.reintentar` (admin y contador). Reenviar a mano no cambia el comprobante, solo pide al worker que lo intente de nuevo. **Se señala para revisión manual.**
 - **Variables de entorno nuevas:** `NUBEFACT_RUTA` y `NUBEFACT_TOKEN` (sin valor en `.env.example`), más `NUBEFACT_MODO` (`demo` o `produccion`) para que el worker no emita en producción por accidente.
 
-## 8. Pantallas (sin diseño aún; se detallan al llegar a esa entrega)
-- **Ticket:** QR y hash cuando el comprobante esté aceptado; hasta entonces mantiene el aviso actual (ver pregunta 1).
-- **Ventas del turno:** estado del comprobante por venta.
-- **Comprobantes** (admin, contador): lista con filtros por estado, tienda, fecha y tipo; los pendientes y rechazados primero, con el mensaje de SUNAT y el botón «Reintentar» (`comprobantes.reintentar`).
-- **Análisis:** pendientes por antigüedad, rechazados por tienda y caja.
+## 8. Pantallas (entrega E; borrador para aprobar, 2026-11-27)
+Se parte en dos entregas, cada una con su rama y su PR.
+
+### E1 — Caja: ticket con QR, estado en «Ventas del turno» y correo
+**Qué registra:** el estado de cada comprobante ante SUNAT a la vista de quien vende y el correo que la cliente aceptó. **Qué decisión ayuda a tomar:** si la cliente se puede ir con su comprobante válido o hay que ofrecerle el correo.
+
+1. **Ticket aceptado** (`/hojas/ticket/[id]`, 80 mm). Desaparece «SIN VALOR TRIBUTARIO» y el ticket pasa a ser la representación impresa:
+   - Título: «BOLETA DE VENTA ELECTRÓNICA» o «FACTURA ELECTRÓNICA», con la serie y el número.
+   - Lo de hoy: empresa, RUC, tienda, fecha, cliente, líneas, totales con op. gravada e IGV, pagos y política.
+   - **QR** con `qr_cadena`, de unos 25 mm, dibujado con `bwip-js` (ya está en el ERP; sin dependencia nueva).
+   - **Hash** (`hash`) en una línea.
+   - Leyenda «Representación impresa de la … electrónica» y dónde consultarla. El texto exacto se confirma con el contador (pregunta 12).
+   - Se mantiene el Code 128 del número (lo usa el lector en «Devolución»).
+2. **Ticket en proceso** (`pendiente` o `enviado`). Mismo ticket, sin QR ni hash, con un recuadro: «COMPROBANTE EN PROCESO: válido como constancia de pago; el comprobante electrónico se emite en minutos». Si la cliente dio su correo: «Te llegará a c\*\*\*@gmail.com» (correo enmascarado).
+3. **Ticket rechazado o de baja.** Ya no se reimprime como comprobante. Sale una constancia de pago con «Comprobante rechazado por SUNAT: la tienda lo regulariza», para no dejar a la cliente sin papel.
+4. **Al cobrar.** La pantalla de venta ya espera a la acción (hasta 5 s más). Mientras tanto, el botón dice «Emitiendo comprobante…». Luego abre el ticket como hoy, sea aceptado o en proceso. Si sale en proceso, un aviso en la caja: «Comprobante en proceso: reimprímelo desde Ventas del turno cuando esté aceptado».
+5. **«Ventas del turno»** (`/caja/ventas`): una columna **Comprobante** con una etiqueta por estado:
+   - En proceso (gris), Aceptado (verde), Observado (verde con aviso), Rechazado (rojo), De baja (gris tachado) y Por dar de baja.
+   - «Ticket» reimprime con lo que haya en ese momento.
+   - La lista se puede actualizar sin salir (botón «Actualizar»; no se refresca sola).
+6. **Correo, antes de cobrar** (diálogo de cobro). Hay un campo opcional «Enviar el comprobante al correo» y una casilla obligatoria si se escribe correo: «La cliente acepta recibir su comprobante en este correo».
+   - Sin la casilla no se guarda el correo.
+   - Va en `cliente_email` y `enviar_al_cliente` del comprobante. Nubefact lo manda al aceptar.
+   - Se valida con Zod en el servidor.
+   - No se guarda en la ficha de la cliente: eso queda para el módulo de clientes.
+   - *Por qué antes:* el correo viaja con el documento y no se puede agregar después de emitir.
+
+### E2 — ERP: «Comprobantes», reintento manual y avisos
+**Qué registra:** el estado de cada comprobante, sus intentos y quién pidió un reintento. **Qué decisión ayuda a tomar:** qué falta regularizar ante SUNAT y si la cuenta de Nubefact tiene un problema.
+
+1. **«Comprobantes»** (`/ventas/comprobantes`, en «Ventas y caja»; `comprobantes.ver`):
+   - **Filtros:** estado, tienda, tipo (boleta, factura, nota de crédito) y fechas (hoy por defecto).
+   - **Orden:** primero los detenidos y rechazados, luego los pendientes del más viejo al más nuevo y al final los demás.
+   - **Columnas:** número, fecha y hora, tienda, cliente (documento y nombre), total, estado, antigüedad si está pendiente y el último mensaje de Nubefact (cortado a una línea).
+   - **Alcance por rol:**
+     - Encargada: solo su tienda, sin «Reintentar».
+     - Vendedora: no entra; ve el estado en «Ventas del turno».
+     - Contador: todas las tiendas, sin costos (la lista no los tiene).
+2. **Detalle de un comprobante.** Muestra los datos del comprobante y la tabla de intentos de `envio_sunat`:
+   - Por intento: fecha, operación, origen (caja, worker o manual con quién), resultado, código, mensaje y duración.
+   - Si está detenido: el motivo en palabras («Defecto del documento: revisar con soporte», «Fuera de plazo: decide el contador», «Cuenta de Nubefact con problema»…).
+   - Enlaces al XML, CDR y PDF de Nubefact cuando existan.
+3. **«Reintentar»** (`comprobantes.reintentar`: admin y contador). Pide confirmación con el motivo de la detención a la vista. Llama a `procesarComprobante` con origen `manual` y `solicitadoPor`, y muestra el resultado. Queda en `envio_sunat` (quién y cuándo) y en la auditoría. **Revisión manual.**
+4. **Avisos.** En el encabezado del ERP, para admin y contador: «N comprobantes por revisar» (detenidos o rechazados de los últimos 30 días), con enlace a la lista filtrada. Para la encargada: los de su tienda. Hoy no hay correo de alerta; llega con la cola de correos.
+5. **Cola pausada.** El worker guarda la pausa en una tabla de estado (un registro con motivo y hora) en vez de solo en memoria. El aviso del encabezado lo muestra en rojo («Envío a SUNAT pausado: revisar la cuenta de Nubefact»). Admin tiene «Reanudar» y el worker lo lee en cada revisión. *Necesita una migración pequeña: va en E2, sin otra migración en paralelo.*
+
+### Fuera de la E (se proponen después)
+- **Análisis** (pendientes por antigüedad, rechazados por tienda y caja): queda en pausa con el resto de «Análisis» hasta tener datos del piloto (ADR 0018, decisión del 2026-11-27). La lista de «Comprobantes» cubre lo urgente.
+- Correo de alerta a admin y contador: con la cola de correos del worker.
 
 ## 9. Pruebas
 - **Unitarias en `core` (TDD, se muestran antes de implementar):** armado del documento y cuadre con totales que no dividen exacto; descuento por línea convertido a base; boleta en S/ 699.99 y 700.00; factura sin RUC rechazada; nota de crédito total y parcial; mapeo de respuestas (aceptado, observado, rechazado, red, `23`, `22`); backoff de reintentos; textos con comillas y tildes.
