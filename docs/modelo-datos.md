@@ -307,8 +307,9 @@ Boletas, facturas y notas de crédito.
 - **Identificación:** `tipo_documento` (`01` | `03` | `07`), `serie_id`, `serie`, `correlativo` (único por serie), `fecha_emision`.
 - **Origen:** `venta_id` o `devolucion_id`. Para notas de crédito, `comprobante_referencia_id` y `motivo_nota` (catálogo SUNAT 09).
 - **Copia del cliente al emitir** (`cliente_tipo_documento`, `cliente_numero_documento`, `cliente_nombre`, `cliente_direccion`): si después se corrige el cliente, el comprobante no cambia.
+- **Correo (0020):** `cliente_email` y `enviar_al_cliente`, solo si la cliente lo pidió y aceptó en caja; se fijan al emitir (`enviar_al_cliente` exige correo).
 - **Montos:** `moneda` (`PEN`), `base_imponible`, `igv`, `total`.
-- **Estado ante SUNAT:** `estado_sunat` (`pendiente` → `enviado` → `aceptado` | `observado` | `rechazado`; `de_baja`), `codigo_respuesta`, `descripcion_respuesta`, `hash`, `enlace_xml`, `enlace_cdr`, `enlace_pdf`. Son las únicas columnas que pueden cambiar.
+- **Estado ante SUNAT:** `estado_sunat` (`pendiente` → `enviado` → `aceptado` | `observado` | `rechazado`; `de_baja`), `codigo_respuesta`, `descripcion_respuesta`, `hash`, `enlace_xml`, `enlace_cdr`, `enlace_pdf`, `qr_cadena` y `ticket_baja` (0020). Son las únicas columnas que pueden cambiar; el hash, el QR, los enlaces del XML y del CDR y el ticket de baja se fijan una vez.
 
 ### `comprobante_linea` (inmutable)
 Copia de lo que se declaró a SUNAT: `sku_id`, `descripcion`, `unidad_medida`, `cantidad`, `valor_unitario`, `precio_unitario`, `afectacion_igv`, `base_imponible`, `igv`, `total`. Es una copia y no una referencia porque una nota de crédito parcial tiene líneas distintas a la venta.
@@ -319,9 +320,10 @@ Copia de lo que se declaró a SUNAT: `sku_id`, `descripcion`, `unidad_medida`, `
 - Línea: `sku_id`, `descripcion`, `unidad_medida`, `cantidad`.
 
 ### `envio_sunat`
-Bitácora de cada intento con el proveedor PSE/OSE. Alimenta la cola de reintentos del worker.
-- `comprobante_id` o `guia_remision_id`, `operacion` (`emitir` | `consultar` | `baja`), `fecha`, `exito`, `codigo_respuesta`, `mensaje`.
-- Sin datos personales ni credenciales.
+Bitácora de cada intento con el proveedor PSE/OSE (migración 0020; solo se inserta). Alimenta la cola de reintentos del worker.
+- `comprobante_id`, `operacion` (`emitir` | `consultar` | `baja` | `consultar_baja`), `origen` (`caja` | `worker` | `manual`), `intento` (desde 1), `exito`, `codigo_respuesta`, `mensaje` (hasta 500 caracteres), `duracion_ms`, `created_at` y `created_by` (solo en el reintento manual).
+- La guía de remisión sumará `guia_remision_id` con su propia migración.
+- Nunca guarda el token ni la ruta. El mensaje de Nubefact puede repetir el nombre o el documento de la cliente: se lee solo con `comprobantes.ver`.
 
 ## 11. Auditoría
 
