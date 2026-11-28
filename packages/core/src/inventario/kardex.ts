@@ -16,7 +16,7 @@ import { StockInsuficiente } from "./errores";
 import { compararTexto, validarCantidad } from "./lineas";
 
 /** Decimales de los costos unitarios y del costo promedio (`numeric(14,6)`). */
-const DECIMALES_COSTO = 6;
+export const DECIMALES_COSTO = 6;
 
 export type TipoIngreso =
   | "inventario_inicial"

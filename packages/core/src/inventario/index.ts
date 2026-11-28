@@ -163,3 +163,14 @@ export {
   type TransferenciaDetalle,
   type TransferenciaListada,
 } from "./consultas-transferencias";
+export {
+  COLUMNAS_COSTOS_EXCEL,
+  MAX_FILAS_COSTOS_EXCEL,
+  filasPlantillaCostos,
+  leerCostosExcel,
+  type CeldaCostos,
+  type CostosExcel,
+  type MensajeCostosExcel,
+  type ProductoDeLaToma,
+  type ProductoParaPlantilla,
+} from "./costos-excel";
