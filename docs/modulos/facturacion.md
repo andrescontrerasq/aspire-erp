@@ -95,8 +95,8 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 **Para Andrés**
 1. ~~**El ticket del cobro**~~ **Resuelta (2026-11-27):** la caja espera la respuesta de Nubefact hasta 5 s y imprime con QR y hash; pasado el tope o sin red, imprime «comprobante en proceso» y el worker sigue. Ver sección 12.
 2. ~~**Series de la cuenta demo**~~ **Resuelta (2026-11-27):** la demo deja crear series; se crean las del seed y no hace falta un seed aparte. Ver sección 12.
-3. **Correos:** ¿se activa `enviar_automaticamente_al_cliente` cuando la cliente deja su correo? Es dato personal y exige consentimiento.
-4. **¿Quién ve los rechazados?** Hoy solo admin y contador; ¿la encargada también ve los de su tienda (sin poder reintentar)?
+3. ~~**Correos**~~ **Resuelta (2026-11-27):** envío al correo solo si la cliente lo pide, en especial cuando el ticket sale «en proceso». Ver sección 12.
+4. ~~**¿Quién ve los rechazados?**~~ **Resuelta (2026-11-27):** la encargada los ve, solo los de su tienda y sin reintentar. Ver sección 12.
 
 **Para el contador**
 5. Régimen tributario y fecha de activación del RUC.
@@ -126,3 +126,15 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 - Nubefact guarda cada número que recibe. Si en desarrollo se reinicia la base (`pnpm db:reset`), el correlativo vuelve a 1 y chocaría con lo ya enviado: error `23` «ya existe».
 - Hoy la spec toma el `23` como éxito y consulta el estado. Con la demo eso puede **dar por aceptado un documento distinto del nuestro**, porque la consulta no devuelve el contenido.
 - Mitigación propuesta: al recibir `23`, comparar el `codigo_hash` de la respuesta con el hash que ya guardamos, o, si no lo tenemos, marcar `pendiente` con alerta en lugar de aceptar. Se decide con lo que muestre la prueba. Mientras tanto, el seed de pruebas puede arrancar los correlativos de la demo en un número alto.
+
+**2026-11-27 — Envío por correo (Andrés):** es una **opción en caja, no un envío para todas las ventas**.
+- La caja ofrece «Enviar al correo» cuando la cliente lo pide y, sobre todo, cuando el ticket sale «comprobante en proceso» o falla: así se va con su comprobante en cuanto SUNAT lo acepte.
+- Si la cliente da su correo, la caja lo escribe y marca que la cliente **acepta** recibir el comprobante ahí (Ley 29733: solo lo necesario, con consentimiento). El correo va en `cliente_email` y `enviar_automaticamente_al_cliente = true` solo en ese caso; sin correo o sin aceptación, siempre `false`.
+- Nubefact manda el correo al generar el documento, así que no hace falta cola de correos propia para esto. Un comprobante rechazado no se envía.
+- Guardar el correo en la ficha de la cliente es otra decisión (módulo de clientes); en el comprobante queda la copia que se usó.
+
+**2026-11-27 — Rechazados: quién los ve (Andrés pidió opinión; se adopta la recomendada):**
+- **La encargada ve los comprobantes rechazados y pendientes de su tienda, sin poder reintentar.** Es quien está en el mostrador cuando una venta falla; sin verlos, la cliente ya se fue y nadie lo sabe hasta el cierre.
+- **Reintentar sigue solo con admin y contador** (`comprobantes.reintentar`): reintentar o corregir un rechazo tiene efecto tributario y no debe hacerse a la ligera desde la tienda.
+- No requiere permiso nuevo: es el filtro «estado» dentro de `comprobantes.ver`, que la encargada ya tiene para su local. La lista no muestra costos ni márgenes.
+- La vendedora ve solo el estado de las ventas de su turno (ya es así).
