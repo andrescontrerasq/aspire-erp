@@ -35,6 +35,7 @@ Al inicio, el mismo VPS con Docker Compose y Caddy: ERP restringido (IP o VPN), 
 | **E3. VPS y piloto** | Paso 10: Docker Compose, Caddy, roles de base (ADR 0017), cámara y Xprinter en equipo real, usuario admin propio | Una tienda vendiendo con comprobantes reales |
 | **E4. Ajustes y 2.ª tienda** | Lo que salga del piloto; activar la segunda tienda | Dos tiendas operando |
 | **E5. Clientes** | Módulo de clientes: documento único, contacto, canal de origen, lista de precios por cliente, consentimiento | Un cliente de tienda tiene una sola ficha |
+| **E5b. Pedidos por mensaje** (WhatsApp, Instagram, llamadas) | Flujo del ERP, no de la tienda: la vendedora registra el pedido (cliente por documento, SKUs, canal), el ERP reserva stock con vencimiento, se registra el pago (Yape, Plin, transferencia con número de operación) y al confirmarlo pasa a venta con comprobante y despacho o recojo. Misma `venta` con `canal` (`whatsapp`, `instagram`, `telefono`). Sin API oficial de Meta por ahora. La **reserva de stock** se construye aquí y la reutiliza la W5 | Un pedido por WhatsApp recorre reserva, pago, comprobante y despacho; Análisis puede separar las ventas por canal | E5 |
 | **E6. Fase 2 del ERP** | Asientos PCGE, stock mínimo, reportes por SKU (con 6 a 8 semanas de datos reales) | Los que se elijan |
 | **E7. Puntos de beneficio** | Movimientos de puntos en el ERP: acumular y canjear en caja; reglas aprobadas | Una venta en tienda suma puntos y una nota de crédito los revierte |
 
@@ -47,7 +48,7 @@ Al inicio, el mismo VPS con Docker Compose y Caddy: ERP restringido (IP o VPN), 
 | **W2. Catálogo web** | Repo `Aspire-Shop` con su base; catálogo desde eventos, fichas, botón de WhatsApp, caché y CDN | La web muestra el catálogo y se actualiza sola, aunque el ERP esté apagado | W1 |
 | **W3. Reconciliación** | Comparación nocturna con alertas | Un evento perdido a propósito se detecta y se corrige | W2 |
 | **W4. Cuentas de clientes** | Registro, login, direcciones, consentimiento | Revisión manual de datos personales | W2 |
-| **W5. Pedido y reserva** | `POST /pedidos` idempotente; búsqueda o creación del cliente por documento; reserva de stock con vencimiento | Dos compras simultáneas del último SKU y un reintento sin duplicar | W4, E5 |
+| **W5. Pedido y reserva** | `POST /pedidos` idempotente; búsqueda o creación del cliente por documento; reserva de stock con vencimiento | Dos compras simultáneas del último SKU y un reintento sin duplicar | W4, E5, E5b (reserva de stock) |
 | **W6. Pago** | Pasarela en modo de pruebas, webhooks firmados e idempotentes | Pago aprobado, rechazado y repetido sin errores | Decisión de pasarela, W5 |
 | **W7. Despacho y comprobante** | El pedido web entra al despacho y a la facturación SUNAT | Un pedido recorre todo hasta su comprobante | W6, E1 |
 | **W8. Vincular cuenta con historial** | Verificación por código; ver compras de tienda y web | Prueba de que nadie ve compras ajenas | W7, E5 |
@@ -65,7 +66,7 @@ ERP:  E1·E2·E3 (piloto) en paralelo,    E4 (2.ª tienda)  E5·E6          E7
       con prioridad cuando salga el RUC
 ```
 
-E5 (módulo de clientes) debe estar lista antes de la W5; si la W5 llega primero, se adelanta E5. La publicación de la web (catálogo con WhatsApp) ocurre cuando se cumpla la puerta **E3 → publicar**.
+E5 (módulo de clientes) y E5b (pedidos por mensaje, que trae la reserva de stock) deben estar listas antes de la W5; si la W5 llega primero, se adelantan. La publicación de la web (catálogo con WhatsApp) ocurre cuando se cumpla la puerta **E3 → publicar**.
 
 ## Puertas de control
 
@@ -82,6 +83,11 @@ E5 (módulo de clientes) debe estar lista antes de la W5; si la W5 llega primero
 2. **Preguntas de puntos:** puntos por sol, valor del punto al canjear, vencimiento, reversa por devolución o nota de crédito, mismo acumulado en tienda y web, canje en caja, base del cálculo (con IGV y descuentos). Antes de E7.
 3. **Framework de `apps/api`** (propuesta: Hono, dependencia nueva que se justifica en la ADR): antes de W1.
 4. **Dominio y correo transaccional:** antes de W2.
+5. **Pedidos por mensaje (E5b):** cuántas personas atienden WhatsApp e Instagram y cuántos pedidos llegan por semana. Decide si basta un registro mínimo (pedido, reserva, pago) o una bandeja con estados (nuevo, esperando pago, pagado, despachado). Antes de escribir su spec.
+
+## Ventas por mensajes (decisión del 2026-11-28)
+
+Las ventas por WhatsApp, Instagram u otros chats **se registran en el ERP**, no en la tienda web: las atiende una persona y necesitan stock real, descuentos con tope, comprobante y despacho. Todos los canales terminan en la misma `venta` con su `canal`. Más adelante la tienda puede ofrecer enlaces de producto para enviar por chat y, después, un carrito compartido para pagar en la web lo acordado por mensaje. La integración con la API oficial de Meta queda fuera hasta que el volumen lo justifique (`docs/negocio.md`).
 
 ## Cómo se organizan los repositorios
 

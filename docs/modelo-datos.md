@@ -247,7 +247,7 @@ Entradas y salidas de efectivo que no son ventas (retiro a bóveda, pago menor):
 Una fila por medio de pago al cerrar el turno: `turno_caja_id`, `medio_pago`, `monto_esperado` (calculado), `monto_contado` (lo que declara la encargada), `diferencia`, `observacion`.
 
 ### `venta`
-- `local_id`, `caja_id`, `turno_caja_id`, `almacen_id`, `cliente_id`, `vendedora_id`, `canal` (`tienda`; `web` en Fase 2), `fecha`.
+- `local_id`, `caja_id`, `turno_caja_id`, `almacen_id`, `cliente_id`, `vendedora_id`, `canal` (`tienda`; `web`; `whatsapp`, `instagram` y `telefono` para los pedidos por mensaje, etapa E5b de `docs/roadmap-tienda.md`), `fecha`.
 - `estado` (`completada` | `anulada`). Anular siempre va con nota de crédito o comunicación de baja.
 - `descuento_total`, `base_imponible`, `igv`, `total`.
 

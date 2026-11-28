@@ -92,6 +92,7 @@ Previstos pero **no se crean en V1**: `comercial` y `producto` (ADR 0016). Los r
 
 **Pendientes que no se olvidan**
 - Asignar una lista de precios a un cliente: con el módulo de clientes.
+- Pedidos por mensaje (WhatsApp, Instagram): etapa E5b de `docs/roadmap-tienda.md`, con su spec antes de programar. No pasan por la tienda web.
 - Pruebas de integración contra PostgreSQL en la CI (hoy solo e2e local).
 
 ## Comandos
