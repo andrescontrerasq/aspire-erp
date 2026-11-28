@@ -15,6 +15,24 @@ function plural(n: number, uno: string, varios: string): string {
   return `${String(n)} ${n === 1 ? uno : varios}`;
 }
 
+/** "Se copiaron 3 costos de producto y 1 de SKU", sin mencionar lo que viene en cero. */
+function resumenCopiados(costos: CostosExcel): string {
+  const productos = costos.porProducto.length;
+  const skus = costos.porSku.length;
+  const partes = [
+    productos > 0 ? plural(productos, "costo de producto", "costos de producto") : null,
+    skus > 0
+      ? plural(
+          skus,
+          productos > 0 ? "de SKU" : "costo de SKU",
+          productos > 0 ? "de SKU" : "costos de SKU",
+        )
+      : null,
+  ].filter((p) => p !== null);
+  const verbo = productos + skus === 1 ? "Se copió" : "Se copiaron";
+  return `${verbo} ${partes.join(" y ")} a la tabla. Aún no se guarda${productos + skus === 1 ? "" : "n"}: revisa y pulsa «Guardar costos».`;
+}
+
 /** Copia a los campos del formulario de costos lo leído del Excel. No guarda nada. */
 function copiarACampos(costos: CostosExcel): void {
   const poner = (tipo: "producto" | "sku", id: string, costo: string, estimado: boolean) => {
@@ -93,9 +111,7 @@ export function CargarCostosExcel({ ajusteId, tomaId }: { ajusteId: string; toma
       {estado.error && <Mensaje estado={{ error: estado.error }} />}
       {costos && errores.length === 0 && (
         <p className="text-sm font-semibold text-aspire-indigo" data-testid="costos-excel-leidos">
-          Se copiaron {plural(costos.porProducto.length, "costo de producto", "costos de producto")}{" "}
-          y {plural(costos.porSku.length, "de SKU", "de SKU")} a la tabla. Aún no se guardan:
-          revísalos y pulsa «Guardar costos».
+          {resumenCopiados(costos)}
         </p>
       )}
       {errores.length > 0 && (
