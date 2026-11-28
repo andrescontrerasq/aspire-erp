@@ -25,12 +25,14 @@ import {
   type DatosCotizacion,
   type DatosVenta,
   type EstadoAprobacion,
+  type EstadoSunat,
   type LineaAAprobar,
   type NotaCreditoConsultada,
   type ResultadoBusquedaVenta,
   type VentaRegistrada,
 } from "@aspire/core";
 import { tokenEquipo } from "@/servidor/caja";
+import { emitirAlCobrar } from "@/servidor/facturacion";
 import { obtenerIp } from "@/servidor/sesion";
 import { responder, type Respuesta } from "../respuesta";
 
@@ -46,10 +48,14 @@ export async function accionCotizar(datos: DatosCotizacion): Promise<Respuesta<C
   return responder(async (actor) => cotizarVenta(actor, await tokenEquipo(), datos));
 }
 
-export async function accionCobrar(datos: DatosVenta): Promise<Respuesta<VentaRegistrada>> {
-  return responder(async (actor) =>
-    registrarVenta(actor, await tokenEquipo(), datos, await obtenerIp()),
-  );
+export async function accionCobrar(
+  datos: DatosVenta,
+): Promise<Respuesta<VentaRegistrada & { estadoSunat: EstadoSunat }>> {
+  return responder(async (actor) => {
+    const venta = await registrarVenta(actor, await tokenEquipo(), datos, await obtenerIp());
+    // Después del commit: la venta ya vale aunque Nubefact no conteste (tope de 5 s).
+    return { ...venta, estadoSunat: await emitirAlCobrar(venta.comprobanteId) };
+  });
 }
 
 /** Quiénes pueden aprobar con su PIN en esta caja (solo nombres). */

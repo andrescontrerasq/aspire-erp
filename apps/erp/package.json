@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@aspire/core": "workspace:*",
+    "@aspire/sunat": "workspace:*",
     "@aspire/ui": "workspace:*",
     "barcode-detector": "catalog:",
     "better-auth": "catalog:",
