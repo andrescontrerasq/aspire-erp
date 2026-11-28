@@ -8,7 +8,7 @@ Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si cr
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec **aprobada** (A, PR #91 y esta rama) y **B** en la rama `feat/facturacion-reglas`: reglas puras en `packages/core/src/facturacion` con TDD (79 pruebas): armado del documento con cuadre exacto y descuento convertido a base, cliente y VARIOS, nota de crédito, textos, estados de la respuesta (aceptado, observado, rechazado, enviado), acción ante cada error, reintentos (30 s × 2 hasta 30 min, 20 intentos), el error `23` comparando la cadena del QR y la baja. El POS (paso 7) está completo en `main`.
+Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec **aprobada** (A, PR #91 y esta rama) y **B** en la rama `feat/facturacion-reglas`: reglas puras en `packages/core/src/facturacion` con TDD (79 pruebas): armado del documento con cuadre exacto y descuento convertido a base, cliente y VARIOS, nota de crédito, textos, estados de la respuesta (aceptado, observado, rechazado, enviado), acción ante cada error, reintentos (30 s × 2 hasta 30 min, 20 intentos), el error `23` comparando la cadena del QR y la baja. **C** en la rama `feat/facturacion-adaptador` (apilada sobre B): contrato `ProveedorComprobantes` en `core`, adaptador Nubefact en `packages/sunat` (39 pruebas contra un servidor HTTP falso) y el doble `@aspire/sunat/falso`. El POS (paso 7) está completo en `main`.
 
 ## Hecho (todo en `main`)
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo.
@@ -31,7 +31,7 @@ Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec *
 - **Pruebas** (rama de la C5, `feat/pos-saldos-devoluciones`): 984 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui`; integración 206/206; e2e 107/107 dos veces seguidas (3.1 y 2.6 min).
 
 ## Siguiente paso
-1. Paso 8, entrega **C**: `packages/sunat` con los tipos y el adaptador Nubefact (validación Zod de las respuestas, montos escritos como números JSON sin `float`, tope de 5 s) y un servidor HTTP falso con respuestas de la documentación. Después **D** (migración con `envio_sunat`, servicios y cola en `apps/worker`), **E** (pantallas) y **F** (pasada contra la cuenta demo; confirmar `total_descuento`, VARIOS y la fecha del QR).
+1. Paso 8: fusionar B (#92) y C en orden. Después **D** (migración con `envio_sunat`, servicios y cola en `apps/worker`), **E** (pantallas) y **F** (pasada contra la cuenta demo; confirmar `total_descuento`, VARIOS y la fecha del QR).
 2. **Con el contador** (la lista completa y al día está en `docs/modulos/facturacion.md`, sección 11, preguntas 5 a 12; no bloquea la demo, sí la producción). Antes, pregunta 13 de `pos.md`: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket (hoy un borrador en `POLITICA_TICKET`) y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel (la spec lo permite; hoy solo por pantalla).

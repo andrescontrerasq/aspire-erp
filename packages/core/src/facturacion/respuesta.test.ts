@@ -354,6 +354,10 @@ describe("respuestas contradictorias y HTTP 408 (revisión de código del 2026-1
     ).toBe("enviado");
   });
 
+  it("respuesta ilegible o de otro documento: reintentar (si se generó, volverá el 23)", () => {
+    expect(clasificarErrorNubefact({ tipo: "respuesta_invalida" })).toBe("reintentar");
+  });
+
   it("HTTP 408 (timeout del servidor): reintentar", () => {
     expect(clasificarErrorNubefact({ tipo: "http", estado: 408 })).toBe("reintentar");
   });
