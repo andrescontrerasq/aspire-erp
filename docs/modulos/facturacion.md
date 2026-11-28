@@ -156,3 +156,10 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 - **Exonerado e inafecto:** el POS ya admite las afectaciones `20` y `30`; el documento las transcribe (`tipo_de_igv` 8 y 9, `total_exonerada` y `total_inafecta`) en lugar de rechazarlas.
 - **VARIOS:** se envía `cliente_tipo_de_documento = "-"` con el número que guarda el POS (`00000000`) y nombre `VARIOS`. Confirmar en la demo.
 - **Por confirmar en la demo (entrega F):** si `total_descuento` debe ir con la suma de descuentos de línea y el formato de la fecha dentro de la cadena del QR.
+
+**2026-11-27 — Entrega C (adaptador y doble de pruebas):**
+- El contrato `ProveedorComprobantes` vive en `core` (`facturacion/proveedor.ts`) y `packages/sunat` lo implementa importando solo tipos; así `core` no depende de `sunat`. El doble en memoria es `@aspire/sunat/falso`: recuerda lo emitido (23 y 24), simula aceptado, enviado y rechazado, y permite programar fallos. No se crea con `NODE_ENV=production`, salvo con `ASPIRE_PERMITIR_FALSO=1` (para las e2e, que corren contra el build de producción).
+- Los montos viajan como números JSON exactos (`59.90`, `50.7627118644`), sin pasar por `float`. Una respuesta sin tipo, serie y número, de otro documento o de más de 1 MB es `respuesta_invalida`. Los mensajes guardables ocultan el token, la ruta y el identificador de la cuenta.
+- **Límite conocido (revisión de seguridad):** `NUBEFACT_MODO` no puede comprobar que la ruta y el token sean de la demo; Nubefact usa el mismo servidor para las dos. La única defensa real es la regla de `seguridad.md`: **las credenciales de producción nunca se ponen en un equipo de desarrollo** (y `next start` en local también corre con `NODE_ENV=production`).
+- Pendiente de la entrega F: confirmar con la demo que el header es `Authorization: <token>` tal cual (como dice la documentación) y que Nubefact acepta los montos como números con ceros finales.
+

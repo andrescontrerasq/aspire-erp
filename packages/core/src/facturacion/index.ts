@@ -8,6 +8,12 @@ export {
   type LineaParaEmitir,
   type ReferenciaNota,
 } from "./documento";
+export type {
+  IdentificadorNubefact,
+  OpcionesLlamada,
+  ProveedorComprobantes,
+  ResultadoLlamada,
+} from "./proveedor";
 export {
   ESPERA_INICIAL_MS,
   ESPERA_MAXIMA_MS,

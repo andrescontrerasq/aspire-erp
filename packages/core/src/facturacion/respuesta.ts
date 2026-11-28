@@ -90,12 +90,14 @@ export function interpretarRespuestaEmision(r: RespuestaNubefact): ResultadoEmis
 export type FalloNubefact =
   | { tipo: "red" }
   | { tipo: "timeout" }
+  /** La respuesta no es JSON o no tiene la forma esperada (o es de otro documento). */
+  | { tipo: "respuesta_invalida" }
   | { tipo: "http"; estado: number }
   | { tipo: "nubefact"; codigo: number };
 
 /**
  * Qué hace el worker ante un fallo (sección 6):
- * - `reintentar`: red, timeout, HTTP 5xx, 408 o 429, código 40 o desconocido.
+ * - `reintentar`: red, timeout, respuesta ilegible, HTTP 5xx, 408 o 429, código 40 o desconocido.
  * - `consultar`: 23 ya existe (se comprueba con `esMismoDocumento`).
  * - `emitir`: 24 no existe (al consultar): nunca llegó, se envía de nuevo.
  * - `corregir`: 20 o 21, u otro HTTP 4xx: defecto del documento, no se reintenta solo.
@@ -109,6 +111,9 @@ export function clasificarErrorNubefact(fallo: FalloNubefact): AccionAnteFallo {
   switch (fallo.tipo) {
     case "red":
     case "timeout":
+    case "respuesta_invalida":
+      // Una respuesta ilegible puede venir de un documento que sí se generó: el reintento
+      // recibirá el 23 y se consultará.
       return "reintentar";
     case "http":
       if ([401, 403, 404, 415].includes(fallo.estado)) return "pausar_cola";
