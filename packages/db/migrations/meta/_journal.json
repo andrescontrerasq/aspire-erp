@@ -155,6 +155,13 @@
       "when": 1795831967624,
       "tag": "0021_envio_sunat_siguiente",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795842045756,
+      "tag": "0022_cola_facturacion",
+      "breakpoints": true
     }
   ]
 }
