@@ -2,13 +2,13 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
-**Última actualización:** 2026-11-27 (paso 8: B, C, D1 y D2 fusionadas; D3 en #96; spec de pantallas en #97; E1, caja, apilada sobre la D3; E2a, «Comprobantes», apilada sobre la E1)
+**Última actualización:** 2026-11-28 (paso 8: B a E2a fusionadas; E2b, avisos y cola pausada, en `feat/facturacion-avisos-pausa`)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec **aprobada** (#91), **B** (#92: reglas puras en `packages/core/src/facturacion`, 79 pruebas) y **C** (#93: contrato `ProveedorComprobantes` en `core`, adaptador Nubefact en `packages/sunat` y el doble `@aspire/sunat/falso`) fusionadas. **D1** (#94, migración 0020: `envio_sunat` y columnas del comprobante) y **D2** (#95, `procesarComprobante`, `listarPorConciliar`, migración 0021) fusionadas. **D3** en `feat/facturacion-cola-worker`: sin publicar trabajos desde la venta (el comprobante sin terminar es la bandeja de salida), cola `emitir_comprobante` `stately` en `apps/worker` y revisión cada minuto, cobro con tope de 5 s y **`FACTURACION_DESDE` obligatoria** (ver la revisión de la spec). El POS (paso 7) está completo en `main`.
+Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec aprobada y entregas **B, C, D1, D2, D3, E1 y E2a fusionadas** (#92 a #99): reglas puras, adaptador Nubefact y su doble, `envio_sunat`, `procesarComprobante`, cola `emitir_comprobante` en `apps/worker` con revisión cada minuto, cobro con tope de 5 s, ticket con QR, estado en «Ventas del turno» y «Comprobantes» con «Reintentar». **E2b** en `feat/facturacion-avisos-pausa`: migración 0022 (`cola_facturacion`), la pausa del worker vive en la base, «Reanudar» solo para admin (al reanudar, los detenidos por la cuenta vuelven solos: decisión del 2026-11-28), avisos en el encabezado y QR en la hoja de la nota de crédito. Unitarias, integración (306 + 2 + 4) y e2e 112/112 dos veces (3.8 y 2.7 min). El POS (paso 7) está completo en `main`.
 
 ## Hecho (todo en `main`)
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo.
@@ -31,7 +31,7 @@ Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec *
 - **Pruebas** (rama de la C5, `feat/pos-saldos-devoluciones`): 984 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui`; integración 206/206; e2e 107/107 dos veces seguidas (3.1 y 2.6 min).
 
 ## Siguiente paso
-1. Paso 8: fusionar en orden la D3 (#96), la spec de pantallas (#97), la E1 (#98: ticket con QR, estado en «Ventas del turno» y correo en el cobro) y la E2a (lista y detalle de «Comprobantes» con «Reintentar» para admin y contador). Luego la **E2b** (avisos «N comprobantes por revisar» en el encabezado, cola pausada guardada en la base con migración y «Reanudar»; QR en la hoja de la nota de crédito) y la **F** (pasada contra la cuenta demo; confirmar `total_descuento`, VARIOS, la fecha del QR y qué `21` pausan la cola). Antes, en tu `.env`: `NUBEFACT_MODO=falso` para el día a día y `FACTURACION_DESDE` (sin ella el worker de `pnpm dev` no arranca).
+1. Paso 8: fusionar la **E2b** (al fusionar, `pnpm db:migrate` por la 0022). Luego la **F** (pasada contra la cuenta demo de Nubefact; confirmar `total_descuento`, VARIOS, la fecha del QR y qué `21` pausan la cola). En tu `.env`: `NUBEFACT_MODO=falso` para el día a día y `FACTURACION_DESDE` (sin ella el worker de `pnpm dev` no arranca).
 2. **Con el contador** (la lista completa y al día está en `docs/modulos/facturacion.md`, sección 11, preguntas 5 a 12; no bloquea la demo, sí la producción). Antes, pregunta 13 de `pos.md`: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket (hoy un borrador en `POLITICA_TICKET`) y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel: en `feat/inventario-costos-excel` (plantilla con lo contado y subida que llena la pantalla sin guardar; formato en `inventario.md`, sección 5, por aprobar).

@@ -94,6 +94,7 @@ Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la m
 | | `ventas.devolver` | ✔ | — | L | — | — | — | — |
 | Comprobantes | `comprobantes.ver` | ✔ | — | L | L | ✔ | — | — |
 | | `comprobantes.reintentar` (reenvío al proveedor SUNAT) | ✔ | — | — | — | ✔ | — | — |
+| | `comprobantes.reanudar` (cola de envío a SUNAT pausada) | ✔ | — | — | — | — | — | — |
 | Reportes | `reportes.ventas` (montos, sin costos) | ✔ | ✔ | L | — | ✔ | — | ✔ |
 | | `reportes.margen` (con costos) | ✔ | ✔ | — | — | — | — | ✔ |
 | | `reportes.stock` | ✔ | ✔ | L | — | — | ✔ | ✔ |

@@ -762,3 +762,43 @@ export const envioSunat = erp.table(
     index("envio_sunat_creado_por").on(t.createdBy),
   ],
 );
+
+/**
+ * Estado de la cola de envío a SUNAT (docs/modulos/facturacion.md, sección 8, punto 5; E2b). Una
+ * sola fila, que se crea la primera vez que el worker pausa. El worker la lee en cada revisión:
+ * pausada, no envía nada. «Reanudar» es del admin y queda en la auditoría.
+ */
+export const colaFacturacion = erp.table(
+  "cola_facturacion",
+  {
+    id: idPrimario(),
+    /** Siempre `true` y único: impide una segunda fila. */
+    unica: boolean("unica").notNull().default(true).unique(),
+    pausada: boolean("pausada").notNull(),
+    /** Por qué se pausó (hoy solo `pausar_cola`). Se conserva al reanudar. */
+    motivo: text("motivo", { enum: DETENCIONES_ENVIO_SUNAT }),
+    /** El comprobante cuya respuesta pausó la cola. */
+    comprobanteId: uuid("comprobante_id").references(() => comprobante.id),
+    pausadaEn: marcaTiempo("pausada_en"),
+    reanudadaEn: marcaTiempo("reanudada_en"),
+    reanudadaPor: refUsuario("reanudada_por"),
+    ...tiempos(),
+  },
+  (t) => [
+    check("cola_facturacion_una_fila", sql`${t.unica}`),
+    check(
+      "cola_facturacion_motivo_valido",
+      sql`${t.motivo} IS NULL OR ${enLista("motivo", DETENCIONES_ENVIO_SUNAT)}`,
+    ),
+    check(
+      "cola_facturacion_pausa_completa",
+      sql`NOT ${t.pausada} OR (${t.motivo} IS NOT NULL AND ${t.pausadaEn} IS NOT NULL)`,
+    ),
+    check(
+      "cola_facturacion_reanudada_con_usuario",
+      sql`(${t.reanudadaEn} IS NULL) = (${t.reanudadaPor} IS NULL)`,
+    ),
+    index("cola_facturacion_comprobante").on(t.comprobanteId),
+    index("cola_facturacion_reanudada_por").on(t.reanudadaPor),
+  ],
+);

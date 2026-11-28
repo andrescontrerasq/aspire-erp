@@ -68,6 +68,8 @@ const PERMISOS = {
   // Comprobantes
   "comprobantes.ver": { admin: T, encargada: L, vendedora: L, contador: T },
   "comprobantes.reintentar": { admin: T, contador: T },
+  /** Reanudar la cola de envío a SUNAT pausada por la cuenta de Nubefact (facturacion.md, E2b). */
+  "comprobantes.reanudar": { admin: T },
   // Reportes
   "reportes.ventas": { admin: T, operaciones: T, encargada: L, contador: T, gerente: T },
   "reportes.margen": { admin: T, operaciones: T, gerente: T },

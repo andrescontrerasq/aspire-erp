@@ -22,7 +22,9 @@ import {
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { Ejecutor } from "../auditoria";
 import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
+import { sigueDetenido } from "./avisos";
 import { tipoComprobanteNubefact } from "./comun";
+import { leerReanudadaEn, ultimoIntentoDetiene } from "./detencion";
 import { armarDocumentoNubefact, type ComprobanteParaEmitir } from "./documento";
 import type { IdentificadorNubefact, ProveedorComprobantes, ResultadoLlamada } from "./proveedor";
 import {
@@ -536,13 +538,22 @@ export async function procesarComprobante(
     if (candado?.ok !== true) return resultado(c, { tipo: "ocupado" });
 
     const historial = await tx
-      .select({ operacion: envioSunat.operacion, siguiente: envioSunat.siguiente })
+      .select({
+        operacion: envioSunat.operacion,
+        siguiente: envioSunat.siguiente,
+        creadoEn: envioSunat.createdAt,
+      })
       .from(envioSunat)
       .where(eq(envioSunat.comprobanteId, comprobanteId))
       .orderBy(desc(envioSunat.createdAt), desc(envioSunat.id));
     const ultimo = historial[0];
     if (ultimo && esDetencion(ultimo.siguiente) && opciones.origen !== "manual") {
-      return resultado(c, paso(ultimo.siguiente));
+      // Detenido por la cuenta y la cola se reanudó después: vuelve a intentarse (E2b).
+      const detenido = sigueDetenido(
+        { motivo: ultimo.siguiente, intentoEn: ultimo.creadoEn },
+        await leerReanudadaEn(tx),
+      );
+      if (detenido) return resultado(c, paso(ultimo.siguiente));
     }
     const conteo = new Map<Operacion, number>();
     for (const h of historial) conteo.set(h.operacion, (conteo.get(h.operacion) ?? 0) + 1);
@@ -581,10 +592,6 @@ export async function listarPorConciliar(entrada: {
   limite?: number;
 }): Promise<{ comprobanteId: string }[]> {
   const corte = new Date(entrada.ahora.getTime() - entrada.minutos * 60_000).toISOString();
-  const detenciones = sql.join(
-    DETENCIONES_ENVIO_SUNAT.map((d) => sql`${d}`),
-    sql`, `,
-  );
   const filas = await obtenerDb().execute<{ id: string }>(sql`
     select c.id
     from ${comprobante} c
@@ -600,7 +607,7 @@ export async function listarPorConciliar(entrada: {
       and coalesce(u.created_at, c.created_at) < ${corte}::timestamptz
       and (${entrada.creadosDesde?.toISOString() ?? null}::timestamptz is null
            or c.created_at >= ${entrada.creadosDesde?.toISOString() ?? null}::timestamptz)
-      and (u.siguiente is null or u.siguiente not in (${detenciones}))
+      and not coalesce(${ultimoIntentoDetiene("u")}, false)
     order by c.created_at
     limit ${entrada.limite ?? 500}`);
   return filas.map((f) => ({ comprobanteId: f.id }));

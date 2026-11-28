@@ -67,6 +67,7 @@ export {
   TEXTO_DETENCION,
   esquemaFiltrosComprobantes,
   leerComprobante,
+  contarPorRevisar,
   listarComprobantes,
   puedeVerListaComprobantes,
   reintentarComprobante,
@@ -76,3 +77,18 @@ export {
   type FiltrosComprobantes,
   type IntentoEnvio,
 } from "./servicio-comprobantes";
+export {
+  DETENCIONES_DE_LA_CUENTA,
+  DIAS_POR_REVISAR,
+  inicioPorRevisar,
+  sigueDetenido,
+  textoPorRevisar,
+} from "./avisos";
+export {
+  avisosFacturacion,
+  leerEstadoCola,
+  pausarCola,
+  reanudarCola,
+  type AvisosFacturacion,
+  type EstadoCola,
+} from "./servicio-cola";

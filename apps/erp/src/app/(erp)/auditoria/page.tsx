@@ -66,6 +66,7 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   aprobacion: "Aprobación",
   devolucion: "Devolución",
   comprobante: "Comprobante",
+  cola_facturacion: "Envío a SUNAT (cola)",
 };
 
 function primero(valor: string | string[] | undefined): string | null {
