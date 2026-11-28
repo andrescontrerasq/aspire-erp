@@ -26,3 +26,4 @@ Una ADR por decisión técnica que no se deduce del código y que costaría reha
 | [0016](0016-roles-por-area.md) | Roles por área de la empresa; `comercial` y `producto` después de V1 | Aceptada |
 | [0017](0017-roles-de-base-de-datos.md) | Roles de base de datos con mínimo privilegio: migrador, app y analytics | Aceptada |
 | [0018](0018-menu-por-modulos-y-erp-para-decidir.md) | Menú por módulos y un ERP que sirve para operar y para decidir con datos | Aceptada |
+| [0019](0019-tienda-virtual-independiente.md) | Tienda virtual independiente: repo y base propios, conectada al ERP por API y eventos | Propuesta |

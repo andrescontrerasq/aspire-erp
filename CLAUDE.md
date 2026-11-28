@@ -1,6 +1,6 @@
 # Aspire ERP
 
-ERP propio para una empresa familiar de artículos deportivos en Lima, Perú. Una sola empresa (NO multi-tenant), 2 tiendas físicas y, en Fase 2, tienda virtual sobre la misma base de datos.
+ERP propio para una empresa familiar de artículos deportivos en Lima, Perú. Una sola empresa (NO multi-tenant), 2 tiendas físicas y una tienda virtual **independiente** (repo `Aspire-Shop`, carpeta hermana de este repo, con su propia base de datos) que se comunica con el ERP por una API y eventos (ADR 0019).
 
 Interfaz en español (Perú). Moneda PEN (S/). Zona horaria America/Lima.
 
@@ -12,6 +12,7 @@ Lee solo lo que la tarea necesite:
 - `docs/ESTADO.md` — qué se hizo en la última sesión y cuál es el siguiente paso. **Léelo al iniciar cada sesión.**
 - `docs/negocio.md` — contexto del negocio, roles y flujos de tienda.
 - `docs/roadmap.md` — fases y alcance.
+- `docs/roadmap-tienda.md` — etapas de la tienda virtual (pista ERP y pista web), puertas de control y decisiones pendientes. Léelo antes de trabajar en la tienda, la API o los eventos.
 - `docs/organizacion.md` — áreas de la empresa y qué rol del ERP cubre cada una. Léelo antes de diseñar permisos o roles.
 - `docs/modelo-datos.md` — tablas y relaciones.
 - `docs/modulos/<modulo>.md` — especificación de cada módulo. Si no existe, se escribe y se aprueba ANTES de programar el módulo.
@@ -24,8 +25,10 @@ Si alguno de estos archivos aún no existe, dilo y propón crearlo; no inventes 
 ## Stack (no cambiar sin aprobación explícita)
 - Monorepo pnpm workspaces + Turborepo. TypeScript estricto en todo.
 - `apps/erp` — Next.js (App Router) + React: ERP y POS.
-- `apps/shop` — Next.js: tienda virtual (Fase 2).
-- `apps/worker` — colas con pg-boss: SUNAT, guías, correos.
+- `apps/worker` — colas con pg-boss: SUNAT, guías, correos y, con la tienda, el envío de eventos (`outbox`).
+- `apps/api` — **previsto** (W1 de `docs/roadmap-tienda.md`, ADR 0019): única superficie pública del ERP, solo para la tienda. Delgada: valida con Zod y llama a `core/tienda`. Framework por decidir (propuesta: Hono; dependencia nueva, se justifica en la ADR).
+- `packages/contratos` — **previsto**: esquemas Zod de eventos y pedidos compartidos con la tienda.
+- La tienda virtual **no** vive en este repo: es `Aspire-Shop` (repo y base propios). No importa código del ERP ni accede a su base.
 - `packages/db` — PostgreSQL + Drizzle ORM + migraciones versionadas.
 - `packages/core` — lógica de negocio por módulo.
 - `packages/ui` — Tailwind CSS + shadcn/ui; tokens de marca en `tokens.css`.
@@ -58,6 +61,7 @@ Previstos pero **no se crean en V1**: `comercial` y `producto` (ADR 0016). Los r
 - Nombres del dominio en español y consistentes: venta, comprobante, kardex, arqueo, asiento.
 - Si una instrucción contradice estas reglas o una spec, avisa antes de proceder.
 - Al cerrar la sesión, actualiza `docs/ESTADO.md`.
+- Dos repos: `Aspire-ERP` (aquí: specs, ADR, roadmap, `apps/api`, `packages/contratos`) y `Aspire-Shop` (solo la tienda). Una sesión por repo; si una tarea toca los dos, se pide acceso a la otra carpeta en esa sesión. Las decisiones de negocio de la tienda viven aquí, en `docs/modulos/tienda.md`.
 
 ## Convenciones acordadas
 **Entregas y PR**
@@ -109,3 +113,5 @@ Versiones fijadas a propósito: TypeScript 6.0 (typescript-eslint aún no soport
 
 ## Fase actual
 **V1 — piloto en 1 tienda.** Maestros, catálogo con variantes, inventario y transferencias, compras locales, POS con caja por turno, facturación SUNAT vía PSE/OSE, dashboard básico, auditoría y backups. No construyas nada de Fase 2 o 3 sin que se pida. El alcance completo está en `docs/roadmap.md`.
+
+**Frente activo desde 2026-11-28: la tienda virtual** (decisión de Andrés; adelanta esa parte de la Fase 2). Se programa en local siguiendo `docs/roadmap-tienda.md`. Lo que sigue bloqueando la salida a producción: paso 8 F (espera el RUC), cierre de V1 y ERP estable en el VPS. En cuanto salga el RUC, el paso 8 F tiene prioridad. **La web no se publica ni cobra dinero real hasta que el ERP esté en el VPS con comprobantes reales y una semana estable.** Del resto de la Fase 2 no se construye nada sin que se pida.

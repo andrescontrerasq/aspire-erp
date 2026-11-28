@@ -50,7 +50,7 @@ Las vendedoras trabajan por turnos. Las temporales tienen usuario solo mientras 
 - Venta bajo costo bloqueada salvo aprobación de `admin`.
 
 ## Canales y pagos
-- Tienda física (2) y tienda virtual propia (Fase 2), sobre la misma base de datos.
+- Tienda física (2) y tienda virtual propia e independiente (repo y base de datos propios), conectada al ERP por API y eventos; el ERP es la fuente de verdad de productos, precios, stock, clientes y puntos (ADR 0019).
 - WhatsApp: botón para que el cliente escriba (sin API oficial por ahora).
 - Medios de pago en tienda y web: efectivo (solo tienda), Yape, Plin y tarjeta.
 - Se registra medio de pago y número de operación en cada venta para conciliar.

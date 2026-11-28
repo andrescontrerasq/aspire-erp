@@ -337,7 +337,8 @@ Bitácora de cada intento con el proveedor PSE/OSE (migración 0020; solo se ins
 
 | Funcionalidad | Cómo se agrega sin rehacer tablas |
 |---|---|
-| Tienda virtual | `venta.canal = 'web'`, un `almacen` para despacho web o el central, `pedido_web` con datos de envío. |
+| Tienda virtual (independiente, ADR 0019) | **En la base del ERP:** `venta.canal = 'web'`, un `almacen` para despacho web o el central, `pedido_web` con datos de envío y su clave de idempotencia, `reserva_stock` con vencimiento, `outbox` (eventos hacia la tienda) y `cliente.cliente_web_id` (vínculo por documento). **En la base de la tienda** (no es de este modelo): cuentas `cliente_web`, carritos, copia del catálogo y pagos. |
+| Puntos de beneficio | `punto_movimiento` (acumular, canjear, revertir, vencer; solo se inserta, nunca hay saldo editable) ligado a la venta o a la nota de crédito; el canje se reserva como el stock. Reglas por aprobar en `docs/modulos/tienda.md`. |
 | Personalización con adelanto | `pedido_personalizacion` (estados, adelanto como `venta_pago`, `costo_sublimado`) ligado a la venta. |
 | Importaciones con costeo | `importacion` con gastos (FOB, flete, seguro, ad valorem, agente) prorrateados; entra al kardex como `ingreso_compra` con el costo final. |
 | Asientos contables (PCGE) | `asiento` y `asiento_linea`, con referencia al documento de origen, creados en la misma transacción. Los montos ya están separados por línea. |

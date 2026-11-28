@@ -28,7 +28,7 @@ Requisito de datos desde el día 1, aunque el módulo contable llegue después: 
 - Pedidos de personalización con adelanto (sublimado).
 - Ficha de trabajador y asistencia por turno.
 - 2FA para `admin` y `contador`.
-- Catálogo web con botón de WhatsApp (mes 3–4) → tienda virtual completa con pago y despacho (mes 5–6).
+- Tienda virtual independiente (repo `Aspire-Shop`, base propia, conectada al ERP por API y eventos): catálogo con botón de WhatsApp → cuentas, pedidos, pago y despacho → puntos de beneficio. **Adelantada como frente activo desde 2026-11-28; etapas, puertas de control y decisiones pendientes en `docs/roadmap-tienda.md`.** No se publica hasta que el ERP esté en el VPS vendiendo.
 - Importaciones con costeo.
 - Cuentas por cobrar y por pagar; conciliación bancaria y de pagos.
 - Libros electrónicos, cierres mensuales y estados financieros.
