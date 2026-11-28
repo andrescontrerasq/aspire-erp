@@ -42,7 +42,7 @@ Saber en todo momento cuántas unidades de cada SKU hay en cada almacén y cuán
 Se carga una vez por almacén, antes de empezar a vender ahí.
 - **Cantidades:** con una **toma de inventario inicial** (sección 7): se cuenta físicamente escaneando, así los datos del día 1 son reales y no los de una hoja vieja.
 - **Costos:** una pantalla lista los productos contados y pide el **costo unitario sin IGV por producto** (vale para todas sus tallas y colores), con opción a corregirlo por SKU (hay tallas que se compraron a otro costo, por ejemplo en una promoción del mayorista). También se puede subir en Excel (una fila por producto o por SKU), con la misma librería de la carga del catálogo.
-- **Costos por Excel** (agregado al implementar, 2026-11-28; por aprobar):
+- **Costos por Excel** (agregado al implementar; aprobado por Andrés el 2026-11-28):
   - La pantalla de costos ofrece **«Descargar plantilla»**: una hoja con los productos y SKUs contados en esa toma y los costos que ya tengan. Columnas: `Código de producto`, `Código de SKU`, `Descripción`, `Unidades`, `Costo sin IGV`, `Estimado`. Las columnas de descripción y unidades son solo de guía: se ignoran al subir.
   - Una fila **sin código de SKU** es el costo del producto (vale para todas sus tallas y colores). Una fila **con código de SKU** corrige ese SKU; si además trae el código de producto, debe ser el de ese SKU.
   - Una fila sin costo ni «Estimado» se salta (así se puede dejar la plantilla a medias). «Estimado» acepta `sí`, `si`, `no` o vacío.
