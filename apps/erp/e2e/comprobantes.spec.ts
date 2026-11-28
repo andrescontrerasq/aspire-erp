@@ -13,6 +13,10 @@ import { crearProveedorFalso } from "@aspire/sunat/falso";
 import { expect, test } from "@playwright/test";
 import { actorDe, cajaConTurnoYToken, ingresarComo, productoParaVender } from "./ayudas";
 
+// En orden y en un solo worker: con `fullyParallel`, el `afterAll` del otro worker reanudaba la
+// cola (una sola para toda la base) en medio de la prueba de la cola pausada.
+test.describe.configure({ mode: "default" });
+
 test.afterAll(async () => {
   // La cola es una sola para toda la base: nunca queda pausada para otras pruebas.
   await reanudarCola(await actorDe("admin"), {});

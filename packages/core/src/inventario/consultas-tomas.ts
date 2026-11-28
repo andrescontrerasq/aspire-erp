@@ -24,6 +24,7 @@ import { z } from "zod";
 import { autorizar, localesPermitidos, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { ErrorDeNegocio } from "../errores";
 import type { TipoToma } from "./tomas";
+import { leerCostosExcel, MAX_FILAS_COSTOS_EXCEL, type CostosExcel } from "./costos-excel";
 
 export type EstadoToma = "abierta" | "en_recuento" | "cerrada" | "anulada";
 
@@ -430,4 +431,42 @@ export async function costosDeInventarioInicial(
     ajuste: { id: aj.id, numero: aj.numero, estado: aj.estado },
     productos: [...productos.values()],
   };
+}
+
+// ── Costos del inventario inicial por Excel (sección 5) ─────────────────────
+
+/** Lo que entrega el lector del .xlsx. Tope holgado: las filas en blanco no cuentan. */
+const esquemaHojaCostos = z
+  .array(
+    z.array(z.union([z.string().max(1000), z.number(), z.boolean(), z.date(), z.null()])).max(60),
+  )
+  .max(MAX_FILAS_COSTOS_EXCEL * 3, "El archivo tiene demasiadas filas.");
+
+/**
+ * Quien puede subir costos. La acción del servidor la llama ANTES de abrir el archivo:
+ * descomprimir un .xlsx cuesta memoria y CPU, y no debe hacerlo quien no ve costos.
+ */
+export function autorizarCostosExcel(actor: Actor): void {
+  autorizar(actor, "costos.ver");
+}
+
+/**
+ * Lee la hoja de costos contra lo contado en el inventario inicial. No escribe nada: la
+ * pantalla llena sus campos y se guarda con `guardarCostosIniciales`.
+ */
+export async function leerCostosInicialesDeExcel(
+  actor: Actor,
+  ajusteId: string,
+  entrada: unknown,
+): Promise<CostosExcel> {
+  autorizar(actor, "costos.ver");
+  const hoja = esquemaHojaCostos.parse(entrada);
+  const { ajuste, productos } = await costosDeInventarioInicial(actor, ajusteId);
+  if (ajuste.estado !== "borrador") {
+    throw new ErrorDeNegocio(
+      "AJUSTE_NO_PENDIENTE",
+      "Solo se ponen costos a un inventario inicial pendiente.",
+    );
+  }
+  return leerCostosExcel(hoja, productos);
 }

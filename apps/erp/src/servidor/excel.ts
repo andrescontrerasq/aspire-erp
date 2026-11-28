@@ -1,10 +1,12 @@
-// Lectura y escritura de .xlsx para la carga del catálogo (docs/modulos/catalogo.md, sección 7).
+// Lectura y escritura de .xlsx: carga del catálogo (docs/modulos/catalogo.md, sección 7) y costos
+// del inventario inicial (docs/modulos/inventario.md, sección 5).
 // Solo servidor. Las reglas (encabezados, celdas, validación) viven en `core`.
 import {
   COLUMNAS_IMPORTACION,
   ErrorDeNegocio,
   type CategoriaArbol,
   type Celda,
+  type CeldaCostos,
   type GrupoConTallas,
 } from "@aspire/core";
 import { readSheet } from "read-excel-file/universal";
@@ -17,8 +19,8 @@ export const MAX_BYTES_EXCEL = 1024 * 1024;
 
 const TIPO_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-/** Primera hoja llamada "Productos" (o la primera, si se le cambió el nombre), como celdas. */
-export async function leerExcel(archivo: File): Promise<Celda[][]> {
+/** La hoja con ese nombre (o la primera, si se le cambió el nombre), como celdas. */
+export async function leerExcel(archivo: File, nombreHoja = HOJA_PRODUCTOS): Promise<Celda[][]> {
   if (archivo.size === 0) {
     throw new ErrorDeNegocio("EXCEL_VACIO", "Elige el archivo de Excel que vas a importar.");
   }
@@ -35,7 +37,7 @@ export async function leerExcel(archivo: File): Promise<Celda[][]> {
   // Un .xlsx es un zip: se mira su tamaño descomprimido antes de abrirlo (bomba de zip).
   verificarTamanoZip(contenido);
   try {
-    return (await leerHojaProductos(contenido)) as Celda[][];
+    return (await leerHojaLlamada(contenido, nombreHoja)) as Celda[][];
   } catch (error) {
     if (error instanceof ErrorDeNegocio) throw error;
     throw new ErrorDeNegocio(
@@ -46,9 +48,9 @@ export async function leerExcel(archivo: File): Promise<Celda[][]> {
   }
 }
 
-async function leerHojaProductos(contenido: ArrayBuffer) {
+async function leerHojaLlamada(contenido: ArrayBuffer, nombreHoja: string) {
   try {
-    return await readSheet(contenido, HOJA_PRODUCTOS);
+    return await readSheet(contenido, nombreHoja);
   } catch (error) {
     if (error instanceof Error && error.name === "SheetNotFoundError") {
       return readSheet(contenido, 1);
@@ -187,3 +189,65 @@ export const CABECERAS_PLANTILLA = {
   "Content-Disposition": 'attachment; filename="plantilla-productos-aspire.xlsx"',
   "Cache-Control": "no-store",
 } as const;
+
+// ── Costos del inventario inicial ───────────────────────────────────────────
+
+export const HOJA_COSTOS = "Costos";
+
+/**
+ * Plantilla de costos de una toma inicial: la hoja «Costos» con lo contado y los costos que
+ * ya tiene, y una hoja de ayuda. Las filas las arma `core` (`filasPlantillaCostos`).
+ */
+export async function generarPlantillaCostos(filas: readonly CeldaCostos[][]): Promise<Buffer> {
+  const [encabezados = [], ...resto] = filas;
+  const datos: SheetData = [
+    encabezados.map((v) => ({ value: String(v), ...negrita })),
+    ...resto.map((fila) =>
+      fila.map((v) => {
+        if (v === null) return null;
+        // La fila del producto (sin código de SKU) en negrita, como en la pantalla.
+        const esProducto = fila[1] === null;
+        // Los códigos como texto: Excel no debe convertir "001234" en 1234.
+        const valor = typeof v === "number" || typeof v === "boolean" ? v : String(v);
+        return esProducto ? { value: valor, fontWeight: "bold" as const } : { value: valor };
+      }),
+    ),
+  ];
+  const ayuda: SheetData = [
+    [{ value: "Cómo llenar la hoja «Costos»", fontWeight: "bold" }],
+    ["Costo unitario SIN IGV (si pagaste S/ 35.40 con IGV, son S/ 30.00)."],
+    [
+      "La fila del producto (sin código de SKU) vale para todas sus tallas y colores. Si una talla costó distinto, pon su costo en la fila de ese SKU.",
+    ],
+    ["Si no conoces el costo, pon uno aproximado y escribe «sí» en «Estimado»."],
+    ["Las filas sin costo se dejan como están. «Descripción» y «Unidades» son solo de guía."],
+    [
+      "Al subir el archivo, los costos se copian a la pantalla: revísalos y pulsa «Guardar costos».",
+    ],
+  ];
+  return writeExcelFile([
+    {
+      data: datos,
+      sheet: HOJA_COSTOS,
+      columns: [
+        { width: 20 },
+        { width: 22 },
+        { width: 34 },
+        { width: 10 },
+        { width: 15 },
+        { width: 10 },
+      ],
+      stickyRowsCount: 1,
+    },
+    { data: ayuda, sheet: "Ayuda", columns: [{ width: 110 }] },
+  ]).toBuffer();
+}
+
+export function cabecerasPlantillaCostos(numeroToma: string) {
+  const nombre = `costos-${numeroToma.replace(/[^\w-]/g, "")}.xlsx`;
+  return {
+    "Content-Type": TIPO_XLSX,
+    "Content-Disposition": `attachment; filename="${nombre}"`,
+    "Cache-Control": "no-store",
+  } as const;
+}
