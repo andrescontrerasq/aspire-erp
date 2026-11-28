@@ -8,6 +8,7 @@ export * from "./clientes";
 export * from "./compras";
 export * from "./dinero";
 export * from "./errores";
+export * from "./facturacion";
 export * from "./inventario";
 export * from "./maestros";
 export * from "./sistema";

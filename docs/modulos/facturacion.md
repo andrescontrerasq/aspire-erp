@@ -1,6 +1,6 @@
 # Módulo: Facturación electrónica (SUNAT vía Nubefact)
 
-**Estado:** BORRADOR para revisión de Andrés (2026-11-27). No se programa nada hasta aprobarlo.
+**Estado:** APROBADA (Andrés, 2026-11-27). Las preguntas del contador (sección 11) bloquean la salida a producción, no la construcción.
 **Roadmap:** V1, paso 8. **Proveedor:** Nubefact como PSE (decisión de Andrés, 2026-11-27), primero en su cuenta demo.
 **Documentación del proveedor:** `docs/Proveedor PSE/` (API JSON V1 y guía de remisión; retención y percepción no se usan en la V1).
 **Tablas:** `docs/modelo-datos.md`, sección 10 (`comprobante`, `comprobante_linea`, `envio_sunat`).
@@ -142,3 +142,17 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 - **Reintentar sigue solo con admin y contador** (`comprobantes.reintentar`): reintentar o corregir un rechazo tiene efecto tributario y no debe hacerse a la ligera desde la tienda.
 - No requiere permiso nuevo: es el filtro «estado» dentro de `comprobantes.ver`, que la encargada ya tiene para su local. La lista no muestra costos ni márgenes.
 - La vendedora ve solo el estado de las ventas de su turno (ya es así).
+
+**2026-11-27 — Error `23` «ya existe» (aprobado por Andrés con la spec):**
+- Al recibir `23` se llama a `consultar_comprobante` y se lee `cadena_para_codigo_qr` (RUC | tipo | serie | número | IGV | total | fecha | tipo y número de documento del cliente | hash).
+- Si tipo, serie, número, IGV, total, fecha y documento del cliente coinciden con los nuestros, es nuestro documento y se toma su estado.
+- Si algo no coincide o la cadena no se puede leer, queda `pendiente` con alerta a admin («el correlativo ya se usó con otro documento») y **nunca** se da por aceptado.
+- Es una función pura de `core` con sus pruebas (entrega B).
+
+**2026-11-27 — Ajustes al escribir las pruebas de la entrega B (propuestos; se confirman al aprobar las pruebas):**
+- **Descuento por línea (regla 4.2):** Nubefact acepta el descuento con solo 2 decimales, así que `descuento / 1.18` redondeado puede descuadrar la línea por S/ 0.01. Se usa `valor_unitario = precio ÷ 1.18` (10 decimales), `descuento = redondeo(valor_unitario × cantidad) − base_imponible` y `subtotal = base_imponible` (la que ya guardó el POS). Así el subtotal es exactamente lo declarado y la línea siempre cuadra.
+- **Boletas `enviado`:** si Nubefact recibe el documento pero SUNAT aún no responde (`aceptada_por_sunat = false` sin código, o un código de excepción 0100–1999), el estado es `enviado` y lo cierra la conciliación. Solo los códigos 2000–3999 son `rechazado`; desde 4000, `observado`.
+- **Reintentos:** espera de 30 s que se duplica en cada intento hasta un máximo de 30 min; tope de 20 intentos (unas 8 horas). Después queda `pendiente` con alerta.
+- **Exonerado e inafecto:** el POS ya admite las afectaciones `20` y `30`; el documento las transcribe (`tipo_de_igv` 8 y 9, `total_exonerada` y `total_inafecta`) en lugar de rechazarlas.
+- **VARIOS:** se envía `cliente_tipo_de_documento = "-"` con el número que guarda el POS (`00000000`) y nombre `VARIOS`. Confirmar en la demo.
+- **Por confirmar en la demo (entrega F):** si `total_descuento` debe ir con la suma de descuentos de línea y el formato de la fecha dentro de la cadena del QR.
