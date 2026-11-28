@@ -1,7 +1,8 @@
 // Devolución con nota de crédito en la caja (docs/modulos/pos.md, secciones 9 y 12; entrega C3b):
 // la vendedora la registra con el PIN de la encargada, la nota se imprime y su saldo paga una
 // venta nueva (cambio de talla); la encargada reembolsa una falla; el lector reconoce la nota.
-import { cerrarConexion, registrarVenta } from "@aspire/core";
+import { cerrarConexion, procesarComprobante, registrarVenta } from "@aspire/core";
+import { crearProveedorFalso } from "@aspire/sunat/falso";
 import { expect, test, type Page } from "@playwright/test";
 import {
   actorDe,
@@ -163,6 +164,21 @@ test("falla: la encargada devuelve el dinero en efectivo, sin PIN, y la nota no 
   );
   await expect(page.getByTestId("nota-saldo")).toHaveCount(0);
   await expect(page.getByTestId("usar-saldo")).toHaveCount(0);
+  // Todavía no se envió a SUNAT: sale sin valor tributario y sin QR.
+  await expect(page.getByTestId("nota-sin-valor")).toBeVisible();
+  await expect(page.getByTestId("nota-qr")).toHaveCount(0);
+
+  // El worker la envía y SUNAT la acepta: al reimprimirla lleva su hash y su QR (E2b).
+  const notaId = /\/hojas\/nota-credito\/([0-9a-f-]+)/.exec(page.url())?.[1];
+  if (!notaId) throw new Error("Falta el id de la nota en la URL.");
+  await procesarComprobante(notaId, {
+    proveedor: crearProveedorFalso().proveedor,
+    origen: "worker",
+  });
+  await page.goto(`/hojas/nota-credito/${notaId}?desde=devoluciones`);
+  await expect(page.getByTestId("nota-qr").locator("svg")).toBeVisible();
+  await expect(page.getByTestId("nota-hash")).toContainText("Hash:");
+  await expect(page.getByTestId("nota-sin-valor")).toHaveCount(0);
 });
 
 test("el lector de la venta reconoce la nota de crédito impresa", async ({ page }) => {
