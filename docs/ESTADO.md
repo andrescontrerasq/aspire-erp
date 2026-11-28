@@ -32,7 +32,7 @@ Paso 7 (POS y caja por turno): spec, A, B1–B3, C1, C2, C3, C4 y C5 en `main`. 
 
 ## Siguiente paso
 1. El paso 8 (facturación SUNAT): primero elegir el PSE/OSE.
-2. **Con el contador** (pregunta 13 de `pos.md`): saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket (hoy un borrador en `POLITICA_TICKET`) y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
+2. **Con el contador** (la lista completa y al día está en `docs/modulos/facturacion.md`, sección 11, preguntas 5 a 12; no bloquea la demo, sí la producción). Antes, pregunta 13 de `pos.md`: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket (hoy un borrador en `POLITICA_TICKET`) y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel (la spec lo permite; hoy solo por pantalla).
 5. **Fotos de producto:** su sección en `docs/modulos/catalogo.md`, aprobada antes de programar.
