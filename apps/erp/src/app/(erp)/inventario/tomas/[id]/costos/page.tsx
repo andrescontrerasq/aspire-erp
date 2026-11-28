@@ -13,6 +13,8 @@ import { FormularioAccion } from "@/componentes/formulario-accion";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { accionGuardarCostos } from "../../acciones";
+import { CargarCostosExcel } from "./cargar-excel";
+import { paraCampo } from "./formato";
 
 export const metadata: Metadata = { title: "Costos del inventario inicial" };
 
@@ -24,12 +26,6 @@ function costoComun(skus: { costo: string | null; estimado: boolean }[]) {
   return iguales
     ? { costo: primero.costo, estimado: primero.estimado }
     : { costo: "", estimado: false };
-}
-
-/** "25.000000" → "25.00" para el campo; mantiene los decimales que importan. */
-function paraCampo(costo: string | null): string {
-  if (!costo) return "";
-  return costo.replace(/(\.\d{2}\d*?)0+$/, "$1");
 }
 
 export default async function PaginaCostos({ params }: { params: Promise<{ id: string }> }) {
@@ -69,6 +65,8 @@ export default async function PaginaCostos({ params }: { params: Promise<{ id: s
           El ajuste {ajuste.numero} ya no está pendiente: sus costos no se cambian.
         </p>
       )}
+
+      {pendiente && <CargarCostosExcel ajusteId={ajuste.id} tomaId={toma.id} />}
 
       <FormularioAccion
         accion={accionGuardarCostos.bind(null, ajuste.id, toma.id)}

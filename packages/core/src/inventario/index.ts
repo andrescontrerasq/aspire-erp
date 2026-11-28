@@ -129,7 +129,9 @@ export {
   type LecturaRegistrada,
 } from "./servicio-tomas";
 export {
+  autorizarCostosExcel,
   costosDeInventarioInicial,
+  leerCostosInicialesDeExcel,
   listarTomas,
   obtenerToma,
   vistaConteo,

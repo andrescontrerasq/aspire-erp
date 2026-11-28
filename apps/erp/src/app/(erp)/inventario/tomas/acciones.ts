@@ -2,18 +2,22 @@
 
 import {
   abrirToma,
+  autorizarCostosExcel,
   anularToma,
   borrarUltimaLectura,
   cerrarConteoDeToma,
   cerrarTomaDeInventario,
   guardarCostosIniciales,
+  leerCostosInicialesDeExcel,
   marcarZonaContada,
   registrarLectura,
+  type CostosExcel,
 } from "@aspire/core";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
+import { HOJA_COSTOS, leerExcel } from "@/servidor/excel";
 import { obtenerIp, requerirSesion } from "@/servidor/sesion";
 
 // Los ids llegan ligados desde el servidor (`.bind`), pero viajan por el cliente: se validan.
@@ -175,4 +179,32 @@ export async function accionGuardarCostos(
   });
   revalidatePath(`/inventario/tomas/${esquemaId.parse(tomaId)}/costos`);
   return resultado.error ? resultado : { ok: mensaje };
+}
+
+export interface EstadoCostosExcel {
+  error?: string;
+  /** Lo leído del archivo; la pantalla lo copia a sus campos sin guardar. */
+  costos?: CostosExcel;
+  /** Para que la pantalla aplique cada lectura una sola vez. */
+  lectura?: number;
+}
+
+/** Lee el Excel de costos de un inventario inicial. No guarda nada. */
+export async function accionLeerCostosExcel(
+  ajusteId: string,
+  _previo: EstadoCostosExcel,
+  formulario: FormData,
+): Promise<EstadoCostosExcel> {
+  const { actor } = await requerirSesion();
+  const valor = formulario.get("archivo");
+  const archivo = valor instanceof File ? valor : new File([], "");
+  let costos: CostosExcel | undefined;
+  const resultado = await ejecutar(async () => {
+    // Primero el permiso: abrir un .xlsx cuesta memoria y CPU, y no es para quien no ve costos.
+    autorizarCostosExcel(actor);
+    const hoja = await leerExcel(archivo, HOJA_COSTOS);
+    costos = await leerCostosInicialesDeExcel(actor, esquemaId.parse(ajusteId), hoja);
+  });
+  if (resultado.error) return { error: resultado.error };
+  return { costos, lectura: Date.now() };
 }
