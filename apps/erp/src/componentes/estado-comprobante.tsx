@@ -3,6 +3,8 @@
 import type { EstadoEnCaja } from "@aspire/core/cliente";
 import { cn } from "@aspire/ui/utils";
 
+export const NOMBRE_TIPO = { "01": "Factura", "03": "Boleta", "07": "Nota de crédito" } as const;
+
 export const NOMBRE_ESTADO_COMPROBANTE: Record<EstadoEnCaja, string> = {
   en_proceso: "En proceso",
   aceptado: "Aceptado",

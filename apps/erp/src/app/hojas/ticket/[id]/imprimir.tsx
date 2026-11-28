@@ -7,9 +7,15 @@ import { useEffect, useRef } from "react";
 /**
  * Botones de la pantalla del ticket (no se imprimen). Con `alAbrir`, abre el diálogo de impresión
  * una vez al cargar (después de cobrar) y deja el foco en «Nueva venta»: Enter vuelve al carrito.
- * Con `desdeTurno` (se abrió desde «Ventas del turno»), el foco va a volver a esa lista.
+ * Con `volver` (se abrió desde «Ventas del turno» o «Comprobantes»), el foco va a volver a esa lista.
  */
-export function AccionesTicket({ alAbrir, desdeTurno }: { alAbrir: boolean; desdeTurno: boolean }) {
+export function AccionesTicket({
+  alAbrir,
+  volver,
+}: {
+  alAbrir: boolean;
+  volver: { href: string; etiqueta: string; testId: string } | null;
+}) {
   const principal = useRef<HTMLAnchorElement>(null);
   const impreso = useRef(false);
   useEffect(() => {
@@ -23,14 +29,14 @@ export function AccionesTicket({ alAbrir, desdeTurno }: { alAbrir: boolean; desd
 
   return (
     <div className="flex flex-wrap gap-3">
-      {desdeTurno ? (
+      {volver ? (
         <Link
           ref={principal}
-          href="/caja/ventas"
+          href={volver.href}
           className={variantesBoton()}
-          data-testid="volver-ventas-turno"
+          data-testid={volver.testId}
         >
-          Ventas del turno
+          {volver.etiqueta}
         </Link>
       ) : (
         <Link

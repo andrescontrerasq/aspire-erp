@@ -2,7 +2,7 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
-**Última actualización:** 2026-11-27 (paso 8: B, C, D1 y D2 fusionadas; D3 en #96; spec de pantallas en #97; E1, caja, apilada sobre la D3)
+**Última actualización:** 2026-11-27 (paso 8: B, C, D1 y D2 fusionadas; D3 en #96; spec de pantallas en #97; E1, caja, apilada sobre la D3; E2a, «Comprobantes», apilada sobre la E1)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
@@ -31,7 +31,7 @@ Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec *
 - **Pruebas** (rama de la C5, `feat/pos-saldos-devoluciones`): 984 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui`; integración 206/206; e2e 107/107 dos veces seguidas (3.1 y 2.6 min).
 
 ## Siguiente paso
-1. Paso 8: fusionar en orden la D3 (#96), la spec de pantallas (#97) y la E1 (ticket con QR, estado en «Ventas del turno» y correo en el cobro). Luego la **E2** (lista «Comprobantes», reintento manual, avisos y cola pausada con migración). Antes, en tu `.env`: `NUBEFACT_MODO=falso` para el día a día y `FACTURACION_DESDE` (sin ella el worker de `pnpm dev` no arranca). Después **E** (pantallas: ticket con QR, reintento manual, alertas) y **F** (pasada contra la cuenta demo; confirmar `total_descuento`, VARIOS, la fecha del QR y qué `21` pausan la cola).
+1. Paso 8: fusionar en orden la D3 (#96), la spec de pantallas (#97), la E1 (#98: ticket con QR, estado en «Ventas del turno» y correo en el cobro) y la E2a (lista y detalle de «Comprobantes» con «Reintentar» para admin y contador). Luego la **E2b** (avisos «N comprobantes por revisar» en el encabezado, cola pausada guardada en la base con migración y «Reanudar»; QR en la hoja de la nota de crédito) y la **F** (pasada contra la cuenta demo; confirmar `total_descuento`, VARIOS, la fecha del QR y qué `21` pausan la cola). Antes, en tu `.env`: `NUBEFACT_MODO=falso` para el día a día y `FACTURACION_DESDE` (sin ella el worker de `pnpm dev` no arranca).
 2. **Con el contador** (la lista completa y al día está en `docs/modulos/facturacion.md`, sección 11, preguntas 5 a 12; no bloquea la demo, sí la producción). Antes, pregunta 13 de `pos.md`: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket (hoy un borrador en `POLITICA_TICKET`) y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel (la spec lo permite; hoy solo por pantalla).

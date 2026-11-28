@@ -61,3 +61,18 @@ export {
   type ResultadoEnvio,
   type SiguientePaso,
 } from "./servicio-envio";
+export {
+  FILTROS_ESTADO_COMPROBANTE,
+  LIMITE_LISTA_COMPROBANTES,
+  TEXTO_DETENCION,
+  esquemaFiltrosComprobantes,
+  leerComprobante,
+  listarComprobantes,
+  puedeVerListaComprobantes,
+  reintentarComprobante,
+  type DetalleComprobante,
+  type FilaComprobante,
+  type FiltroEstadoComprobante,
+  type FiltrosComprobantes,
+  type IntentoEnvio,
+} from "./servicio-comprobantes";
