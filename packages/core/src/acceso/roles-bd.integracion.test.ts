@@ -6,6 +6,13 @@ import { cerrarDb, obtenerDb } from "@aspire/db";
 import { sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 
+// Las demás pruebas de integración cargan el .env vía `pruebas/integracion`; esta no lo importa.
+try {
+  process.loadEnvFile("../../.env");
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+}
+
 const SIN_PERMISO = "42501"; // insufficient_privilege
 
 afterAll(async () => {
@@ -184,6 +191,8 @@ describe("el rol de la app (aspire_app)", () => {
         "enlace_xml",
         "enlace_cdr",
         "enlace_pdf",
+        "qr_cadena",
+        "ticket_baja",
         "por_dar_de_baja",
         "updated_at",
       ],

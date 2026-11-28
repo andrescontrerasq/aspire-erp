@@ -9,6 +9,8 @@ import {
   comprobante,
   devolucion,
   devolucionLinea,
+  envioSunat,
+  MENSAJE_ENVIO_SUNAT_MAX,
   ESTADOS_SUNAT,
   listaPrecio,
   local,
@@ -118,7 +120,7 @@ async function abrirTurno(cajaId: string) {
 }
 
 /** Una venta de 3 unidades a S/ 59.90 (S/ 179.70) con su línea, su boleta y un pago en efectivo. */
-async function crearVenta() {
+async function crearVenta(extraBoleta: Partial<typeof comprobante.$inferInsert> = {}) {
   const db = obtenerDb();
   const cajaId = await crearCaja();
   const [turno] = await abrirTurno(cajaId);
@@ -175,6 +177,7 @@ async function crearVenta() {
       igv: "27.41",
       total: "179.70",
       createdBy: vendedora.id,
+      ...extraBoleta,
     })
     .returning({ id: comprobante.id });
   if (!boleta) throw new Error("No se creó la boleta.");
@@ -707,7 +710,7 @@ describe("comprobante: transiciones de estado ante SUNAT", () => {
 });
 
 describe("comprobante: hash y enlaces se fijan una vez", () => {
-  it.each(["hash", "enlaceXml", "enlaceCdr"] as const)(
+  it.each(["hash", "enlaceXml", "enlaceCdr", "qrCadena", "ticketBaja"] as const)(
     "%s pasa de vacío a un valor y después ni cambia ni se vacía",
     async (campo) => {
       const donde = await boletaEn("pendiente");
@@ -769,5 +772,106 @@ describe("comprobante: hash y enlaces se fijan una vez", () => {
         await rechazo(db.update(comprobante).set({ enlacePdf: valor }).where(donde)),
       ).toBeUndefined();
     }
+  });
+});
+
+// Paso 8, entrega D1 (migración 0020; docs/modulos/facturacion.md, secciones 7 y 12).
+describe("comprobante: correo de la cliente", () => {
+  it("se guarda al emitir solo si la cliente aceptó, y con un correo con forma de correo", async () => {
+    expect(
+      await rechazo(crearVenta({ clienteEmail: "ana@correo.pe", enviarAlCliente: true })),
+    ).toBeUndefined();
+    // Dio el correo pero no aceptó el envío: se guarda la copia sin enviar.
+    expect(await rechazo(crearVenta({ clienteEmail: "ana@correo.pe" }))).toBeUndefined();
+    expect(await rechazo(crearVenta({ enviarAlCliente: true }))).toBe(
+      "comprobante_envio_con_correo",
+    );
+    for (const malo of ["ana", "ana@", "@correo.pe", "ana@correo", `${"a".repeat(250)}@x.pe`]) {
+      expect(await rechazo(crearVenta({ clienteEmail: malo })), malo).toBe(
+        "comprobante_correo_valido",
+      );
+    }
+  });
+
+  it("no cambia después de emitir", async () => {
+    const v = await crearVenta({ clienteEmail: "ana@correo.pe", enviarAlCliente: true });
+    const donde = eq(comprobante.id, v.boletaId);
+    expect(
+      await rechazo(
+        obtenerDb().update(comprobante).set({ clienteEmail: "otra@correo.pe" }).where(donde),
+      ),
+    ).toBe("registro_protegido");
+    expect(
+      await rechazo(obtenerDb().update(comprobante).set({ enviarAlCliente: false }).where(donde)),
+    ).toBe("registro_protegido");
+  });
+});
+
+describe("envio_sunat: bitácora de intentos", () => {
+  const intento = (comprobanteId: string, datos: Partial<typeof envioSunat.$inferInsert> = {}) =>
+    obtenerDb()
+      .insert(envioSunat)
+      .values({
+        comprobanteId,
+        operacion: "emitir",
+        origen: "worker",
+        intento: 1,
+        exito: false,
+        codigoRespuesta: "timeout",
+        mensaje: "Nubefact no respondió en 5000 ms",
+        duracionMs: 5000,
+        ...datos,
+      })
+      .returning({ id: envioSunat.id });
+
+  it("guarda cada intento: de la caja, del worker y el reintento manual con quien lo pidió", async () => {
+    const v = await crearVenta();
+    expect(await rechazo(intento(v.boletaId, { origen: "caja" }))).toBeUndefined();
+    expect(
+      await rechazo(intento(v.boletaId, { intento: 2, exito: true, codigoRespuesta: "0" })),
+    ).toBeUndefined();
+    expect(
+      await rechazo(intento(v.boletaId, { origen: "manual", intento: 3, createdBy: encargada.id })),
+    ).toBeUndefined();
+    for (const operacion of ["consultar", "baja", "consultar_baja"] as const) {
+      expect(await rechazo(intento(v.boletaId, { operacion })), operacion).toBeUndefined();
+    }
+    const filas = await obtenerDb()
+      .select({ id: envioSunat.id })
+      .from(envioSunat)
+      .where(eq(envioSunat.comprobanteId, v.boletaId));
+    expect(filas).toHaveLength(6);
+  });
+
+  it("rechaza datos inválidos", async () => {
+    const v = await crearVenta();
+    const casos: [Partial<typeof envioSunat.$inferInsert>, string][] = [
+      [{ intento: 0 }, "envio_sunat_intento_positivo"],
+      [{ duracionMs: -1 }, "envio_sunat_duracion_valida"],
+      [{ mensaje: "x".repeat(MENSAJE_ENVIO_SUNAT_MAX + 1) }, "envio_sunat_mensaje_corto"],
+      [{ origen: "manual" }, "envio_sunat_manual_con_usuario"],
+      [{ origen: "worker", createdBy: encargada.id }, "envio_sunat_manual_con_usuario"],
+    ];
+    for (const [datos, restriccion] of casos) {
+      expect(await rechazo(intento(v.boletaId, datos)), restriccion).toBe(restriccion);
+    }
+    expect(
+      await rechazo(intento(v.boletaId, { mensaje: "x".repeat(MENSAJE_ENVIO_SUNAT_MAX) })),
+    ).toBeUndefined();
+    const operacionInvalida = obtenerDb().execute(sql`
+      insert into erp.envio_sunat (comprobante_id, operacion, origen, intento, exito, duracion_ms)
+      values (${v.boletaId}, 'reenviar', 'worker', 1, false, 0)`);
+    expect(await rechazo(operacionInvalida)).toBe("envio_sunat_operacion_valida");
+  });
+
+  it("no se edita ni se borra", async () => {
+    const v = await crearVenta();
+    const [fila] = await intento(v.boletaId);
+    if (!fila) throw new Error("No se guardó el intento.");
+    const donde = eq(envioSunat.id, fila.id);
+    expect(await rechazo(obtenerDb().update(envioSunat).set({ exito: true }).where(donde))).toBe(
+      "registro_protegido",
+    );
+    expect(await rechazo(obtenerDb().delete(envioSunat).where(donde))).toBe("registro_protegido");
   });
 });

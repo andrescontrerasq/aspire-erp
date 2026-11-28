@@ -165,3 +165,8 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 
 **2026-11-27 — Texto de error de Nubefact en `envio_sunat` (Andrés):** se guarda el texto cortado en 500 caracteres, sin token ni ruta, no solo el código. Hace falta el detalle para corregir un documento con defecto de formato (`20`/`21`). Como puede repetir el nombre o el documento de la cliente, `envio_sunat` se lee solo con `comprobantes.ver` (admin, contador y la encargada de su tienda) y nunca se escribe en logs.
 
+
+**2026-11-27 — Entrega D1 (migración 0020):**
+- `envio_sunat` guarda, por intento: operación (`emitir`, `consultar`, `baja`, `consultar_baja`), origen (`caja`, `worker`, `manual`; el manual exige quién lo pidió), número de intento, éxito, código, mensaje (hasta 500 caracteres) y **duración en milisegundos**, para saber si el tope de 5 s del cobro alcanza. Solo se inserta (trigger y sin `UPDATE` para la app).
+- `comprobante` suma `qr_cadena` y `ticket_baja`, que se fijan una vez como el hash, y `cliente_email` con `enviar_al_cliente`, que se fijan al emitir.
+- **El grafo de estados de la 0019 no cambia** (Andrés, 2026-11-27): una venta anulada con su comprobante aún `pendiente` se emite primero y después se da de baja, porque SUNAT solo da de baja lo que recibió. No hay `pendiente → de_baja`.

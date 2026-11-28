@@ -573,6 +573,12 @@ export const comprobante = erp.table(
     clienteNumeroDocumento: text("cliente_numero_documento").notNull(),
     clienteNombre: text("cliente_nombre").notNull(),
     clienteDireccion: text("cliente_direccion"),
+    /**
+     * Correo al que Nubefact envía el comprobante, solo si la cliente lo pidió y aceptó en caja
+     * (Ley 29733; docs/modulos/facturacion.md, revisión del 2026-11-27). Se fija al emitir.
+     */
+    clienteEmail: text("cliente_email"),
+    enviarAlCliente: boolean("enviar_al_cliente").notNull().default(false),
     moneda: char("moneda", { length: 3 }).notNull().default("PEN"),
     ...montos(),
     // Estado ante SUNAT: lo único que cambia.
@@ -583,6 +589,10 @@ export const comprobante = erp.table(
     enlaceXml: text("enlace_xml"),
     enlaceCdr: text("enlace_cdr"),
     enlacePdf: text("enlace_pdf"),
+    /** `cadena_para_codigo_qr` de Nubefact: se fija una vez, como el hash. */
+    qrCadena: text("qr_cadena"),
+    /** Ticket de SUNAT de la comunicación de baja: se fija una vez. */
+    ticketBaja: text("ticket_baja"),
     /** La venta se anuló: se da de baja en el paso 8 (resumen diario o comunicación de baja). */
     porDarDeBaja: boolean("por_dar_de_baja").notNull().default(false),
     ...tiempos(),
@@ -624,6 +634,14 @@ export const comprobante = erp.table(
       "comprobante_factura_con_ruc",
       sql`${t.tipoDocumento} <> '01' OR ${t.clienteTipoDocumento} = '6'`,
     ),
+    check(
+      "comprobante_envio_con_correo",
+      sql`NOT ${t.enviarAlCliente} OR ${t.clienteEmail} IS NOT NULL`,
+    ),
+    check(
+      "comprobante_correo_valido",
+      sql`${t.clienteEmail} IS NULL OR (length(${t.clienteEmail}) <= 254 AND ${t.clienteEmail} LIKE '_%@_%._%')`,
+    ),
     index("comprobante_fecha").on(t.fechaEmision),
     index("comprobante_estado_sunat").on(t.estadoSunat),
     index("comprobante_referencia").on(t.comprobanteReferenciaId),
@@ -660,5 +678,58 @@ export const comprobanteLinea = erp.table(
     check("comprobante_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
     index("comprobante_linea_comprobante").on(t.comprobanteId),
     index("comprobante_linea_sku_idx").on(t.skuId),
+  ],
+);
+
+// ── Envíos a SUNAT ──────────────────────────────────────────────────────────
+
+/** Qué se pidió al proveedor: los cuatro métodos de `ProveedorComprobantes` (core). */
+export const OPERACIONES_ENVIO_SUNAT = ["emitir", "consultar", "baja", "consultar_baja"] as const;
+/** Quién disparó el intento: el cobro en caja (tope de 5 s), el worker o un reintento a mano. */
+export const ORIGENES_ENVIO_SUNAT = ["caja", "worker", "manual"] as const;
+/** Largo máximo del mensaje guardado (revisión del 2026-11-27 en facturacion.md). */
+export const MENSAJE_ENVIO_SUNAT_MAX = 500;
+
+/**
+ * Bitácora de cada llamada al proveedor PSE (docs/modulos/facturacion.md, secciones 6 y 7). Solo
+ * se inserta. Nunca guarda el token ni la ruta; el mensaje puede repetir el nombre o el documento
+ * de la cliente, por eso se lee solo con `comprobantes.ver`.
+ */
+export const envioSunat = erp.table(
+  "envio_sunat",
+  {
+    id: idPrimario(),
+    comprobanteId: uuid("comprobante_id")
+      .notNull()
+      .references(() => comprobante.id),
+    operacion: text("operacion", { enum: OPERACIONES_ENVIO_SUNAT }).notNull(),
+    origen: text("origen", { enum: ORIGENES_ENVIO_SUNAT }).notNull(),
+    /** Número de intento de esta operación para el comprobante, desde 1. */
+    intento: integer("intento").notNull(),
+    exito: boolean("exito").notNull(),
+    /** Código de Nubefact (`23`, `40`…), de SUNAT (`0`, `2335`…) o del fallo (`timeout`, `red`). */
+    codigoRespuesta: text("codigo_respuesta"),
+    mensaje: text("mensaje"),
+    /** Cuánto tardó la llamada: sirve para ver si el tope de 5 s del cobro alcanza. */
+    duracionMs: integer("duracion_ms").notNull(),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    /** Quién pidió el reintento manual; nulo para la caja y el worker. */
+    createdBy: refUsuario("created_by"),
+  },
+  (t) => [
+    check("envio_sunat_operacion_valida", enLista("operacion", OPERACIONES_ENVIO_SUNAT)),
+    check("envio_sunat_origen_valido", enLista("origen", ORIGENES_ENVIO_SUNAT)),
+    check("envio_sunat_intento_positivo", sql`${t.intento} >= 1`),
+    check("envio_sunat_duracion_valida", sql`${t.duracionMs} >= 0`),
+    check(
+      "envio_sunat_mensaje_corto",
+      sql`${t.mensaje} IS NULL OR length(${t.mensaje}) <= ${sql.raw(String(MENSAJE_ENVIO_SUNAT_MAX))}`,
+    ),
+    check(
+      "envio_sunat_manual_con_usuario",
+      sql`(${t.origen} = 'manual') = (${t.createdBy} IS NOT NULL)`,
+    ),
+    index("envio_sunat_comprobante").on(t.comprobanteId, t.createdAt),
+    index("envio_sunat_creado_por").on(t.createdBy),
   ],
 );

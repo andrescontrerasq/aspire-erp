@@ -141,6 +141,13 @@
       "when": 1795796234938,
       "tag": "0019_comprobante_transiciones",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795830460867,
+      "tag": "0020_facturacion_envio_sunat",
+      "breakpoints": true
     }
   ]
 }
