@@ -2,13 +2,13 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
-**Última actualización:** 2026-11-27 (paso 8: B y C fusionadas; D1, migración 0020, en el PR #94; D2, servicio de envío y migración 0021, apilada)
+**Última actualización:** 2026-11-27 (paso 8: B, C, D1 y D2 fusionadas; D3, cola del worker y cobro con tope, en su PR)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Módulo actual
-Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec **aprobada** (#91), **B** (#92: reglas puras en `packages/core/src/facturacion`, 79 pruebas) y **C** (#93: contrato `ProveedorComprobantes` en `core`, adaptador Nubefact en `packages/sunat` y el doble `@aspire/sunat/falso`) fusionadas. **D** se parte en tres: **D1** en `feat/facturacion-envio-sunat` (migración 0020: `envio_sunat` solo de inserción, con origen y duración; `qr_cadena`, `ticket_baja`, `cliente_email` y `enviar_al_cliente` en `comprobante`; el grafo de estados no cambia), **D2** en `feat/facturacion-servicios`, apilada sobre D1 (`procesarComprobante`, única entrada para caja, worker y reintento manual; `listarPorConciliar`; migración 0021 con `envio_sunat.siguiente`) y **D3** cola en `apps/worker` y llamada de 5 s al cobrar. El POS (paso 7) está completo en `main`.
+Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec **aprobada** (#91), **B** (#92: reglas puras en `packages/core/src/facturacion`, 79 pruebas) y **C** (#93: contrato `ProveedorComprobantes` en `core`, adaptador Nubefact en `packages/sunat` y el doble `@aspire/sunat/falso`) fusionadas. **D1** (#94, migración 0020: `envio_sunat` y columnas del comprobante) y **D2** (#95, `procesarComprobante`, `listarPorConciliar`, migración 0021) fusionadas. **D3** en `feat/facturacion-cola-worker`: sin publicar trabajos desde la venta (el comprobante sin terminar es la bandeja de salida), cola `emitir_comprobante` `stately` en `apps/worker` y revisión cada minuto, cobro con tope de 5 s y **`FACTURACION_DESDE` obligatoria** (ver la revisión de la spec). El POS (paso 7) está completo en `main`.
 
 ## Hecho (todo en `main`)
 - **Paso 1:** monorepo, entorno local, CI, Dependabot, logo.
@@ -31,7 +31,7 @@ Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec *
 - **Pruebas** (rama de la C5, `feat/pos-saldos-devoluciones`): 984 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui`; integración 206/206; e2e 107/107 dos veces seguidas (3.1 y 2.6 min).
 
 ## Siguiente paso
-1. Paso 8: fusionar D1 (#94) y D2 en orden. Después **D3** (cola en `apps/worker`, trabajo publicado en la transacción de la venta, cobro con tope de 5 s), **E** (pantallas) y **F** (pasada contra la cuenta demo; confirmar `total_descuento`, VARIOS y la fecha del QR).
+1. Paso 8: fusionar la D3. Antes, en tu `.env`: `NUBEFACT_MODO=falso` para el día a día y `FACTURACION_DESDE` (sin ella el worker de `pnpm dev` no arranca). Después **E** (pantallas: ticket con QR, reintento manual, alertas) y **F** (pasada contra la cuenta demo; confirmar `total_descuento`, VARIOS, la fecha del QR y qué `21` pausan la cola).
 2. **Con el contador** (la lista completa y al día está en `docs/modulos/facturacion.md`, sección 11, preguntas 5 a 12; no bloquea la demo, sí la producción). Antes, pregunta 13 de `pos.md`: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket (hoy un borrador en `POLITICA_TICKET`) y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
 4. Costos del inventario inicial por Excel (la spec lo permite; hoy solo por pantalla).
@@ -61,5 +61,6 @@ Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec *
 - Propuestas de la revisión del 2026-11-22, en pausa por decisión de Andrés: bases de prueba desechables (`<base>_e2e` y `<base>_integracion`, copiadas de una plantilla que se rehace cuando cambian las migraciones o los seeds) y un job de la CI con PostgreSQL, integración, `next build` y e2e. En seguridad: una marca de «base de producción» que revisen los comandos de prueba (hoy solo `NODE_ENV`), hash de relleno en el login para no delatar usuarios por el tiempo de respuesta, snapshot de las exportaciones de `core` y acciones de la CI fijadas por SHA.
 
 ## Problemas conocidos
+- **2026-11-27:** el worker de un `pnpm dev` encendido se recargó con el código de la D3 y mandó ~415 comprobantes de prueba locales a la cuenta de Nubefact del `.env` (21:50–21:53, hora de Lima); todos rechazados (código 21, RUC «BAJA DE OFICIO»). De ahí `FACTURACION_DESDE`. No correr `pnpm dev` (worker) mientras corre `pnpm test:integracion`: tomaría los comprobantes de las pruebas.
 - **E2e inestables en Windows de vez en cuando** (2026-11-22): con `next dev`, el servidor se cayó alguna vez (código `0xC0000409`) y lanzaba errores de stream. Con el build de producción (ADR 0014) no se ha visto en seis corridas (una parcial). Si una corrida falla, repetirla y anotar si vuelve a pasar.
 - `pnpm audit`: 2 avisos moderados solo en herramientas de desarrollo (esbuild dentro de drizzle-kit; minimatch dentro de eslint-config-next). No afectan a la app.

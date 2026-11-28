@@ -4,6 +4,7 @@
  * viven en `@aspire/core`; este paquete solo implementa el transporte. Para pruebas y e2e,
  * el doble en memoria está en `@aspire/sunat/falso`.
  */
+export { leerFacturacionDesde, proveedorDesdeEntorno, type ModoNubefact } from "./entorno";
 export {
   TIMEOUT_POR_DEFECTO_MS,
   configDesdeEntorno,

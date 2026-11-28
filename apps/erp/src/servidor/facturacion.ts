@@ -1,0 +1,45 @@
+// Primer intento de envío al cobrar (docs/modulos/facturacion.md, sección 12: tope de 5 s).
+// La venta ya está confirmada cuando se llama: pase lo que pase aquí, el cobro no se revierte.
+// Si Nubefact no contesta a tiempo, el comprobante sigue `pendiente` y el worker lo toma en la
+// revisión de cada minuto (la bandeja de salida es el propio comprobante; entrega D3).
+//
+// Sin `FACTURACION_DESDE`, o antes de esa fecha, la caja no llama a Nubefact: el comprobante
+// queda `pendiente` y lo envía el worker cuando corresponda.
+import { procesarComprobante, type EstadoSunat, type ProveedorComprobantes } from "@aspire/core";
+import { leerFacturacionDesde, proveedorDesdeEntorno } from "@aspire/sunat";
+
+export const TOPE_COBRO_MS = 5_000;
+
+let configuracion: { proveedor: ProveedorComprobantes; desde: Date } | null = null;
+
+function obtenerConfiguracion() {
+  configuracion ??= {
+    proveedor: proveedorDesdeEntorno(process.env).proveedor,
+    desde: leerFacturacionDesde(process.env),
+  };
+  return configuracion;
+}
+
+/**
+ * Intenta emitir el comprobante de una venta recién cobrada. Devuelve su estado ante SUNAT
+ * (`pendiente` si no se pudo: el ticket sale «en proceso»). Un fallo de configuración o de base
+ * se registra (solo el id, sin datos de la cliente) y no se propaga a la caja.
+ */
+export async function emitirAlCobrar(comprobanteId: string): Promise<EstadoSunat> {
+  try {
+    const { proveedor, desde } = obtenerConfiguracion();
+    if (Date.now() < desde.getTime()) return "pendiente";
+    const r = await procesarComprobante(comprobanteId, {
+      proveedor,
+      origen: "caja",
+      timeoutMs: TOPE_COBRO_MS,
+    });
+    return r.estado;
+  } catch (error) {
+    const motivo = error instanceof Error ? error.message : "error desconocido";
+    console.error(
+      `[caja] no se pudo enviar el comprobante ${comprobanteId} al cobrar; lo hará el worker. ${motivo}`,
+    );
+    return "pendiente";
+  }
+}

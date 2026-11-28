@@ -1,4 +1,14 @@
-// Facturación electrónica (docs/modulos/facturacion.md): reglas puras (entrega B) y envío (D2).
+// Facturación electrónica (docs/modulos/facturacion.md): reglas puras (entrega B), envío (D2) y
+// lo que decide el worker (D3).
+export {
+  COLA_CONCILIAR_COMPROBANTES,
+  COLA_EMITIR_COMPROBANTE,
+  CRON_CONCILIAR,
+  ESPERA_OCUPADO_MS,
+  MINUTOS_SIN_INTENTO,
+  accionDelWorker,
+  type AccionDelWorker,
+} from "./cola";
 export { limpiarTexto, tipoComprobanteNubefact, type TipoComprobanteElectronico } from "./comun";
 export {
   armarDocumentoNubefact,

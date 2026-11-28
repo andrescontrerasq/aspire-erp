@@ -37,7 +37,14 @@ export default defineConfig({
     // Build de producción, con la CSP y las cookies de producción (ADR 0014). Turbo reutiliza el
     // build si el código no cambió, así que nunca se prueba uno viejo.
     command: `pnpm -w exec turbo run build --filter=@aspire/erp --output-logs=errors-only && pnpm exec next start --port ${puerto}`,
-    env: { BETTER_AUTH_URL: url },
+    // El cobro intenta emitir al momento (facturacion.md, sección 12): en las e2e, contra el doble
+    // en memoria, nunca contra Nubefact aunque el `.env` tenga la cuenta demo.
+    env: {
+      BETTER_AUTH_URL: url,
+      NUBEFACT_MODO: "falso",
+      ASPIRE_PERMITIR_FALSO: "1",
+      FACTURACION_DESDE: "2026-01-01",
+    },
     url,
     // Nunca uno ya encendido: sería otra rama, `next dev` o un límite por IP gastado.
     reuseExistingServer: false,
