@@ -67,6 +67,7 @@ const MATRIZ: Record<Accion, Fila> = {
   // Comprobantes
   "comprobantes.ver": ["todos", "no", "local", "local", "todos", "no", "no"],
   "comprobantes.reintentar": ["todos", "no", "no", "no", "todos", "no", "no"],
+  "comprobantes.reanudar": ["todos", "no", "no", "no", "no", "no", "no"],
   // Reportes
   "reportes.ventas": ["todos", "todos", "local", "no", "todos", "no", "todos"],
   "reportes.margen": ["todos", "todos", "no", "no", "no", "no", "todos"],
