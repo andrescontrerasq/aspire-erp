@@ -26,6 +26,14 @@ import type { Revisar } from "./descuento";
 /** Los medios que se escriben. La nota de crédito va aparte: se busca y se usa entera. */
 const MEDIOS: readonly MedioPago[] = ["efectivo", "yape", "plin", "tarjeta", "transferencia"];
 const BILLETES = ["20", "50", "100", "200"] as const;
+/** Revisión mínima en pantalla; el servidor valida con Zod. */
+const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** El correo que la cliente aceptó (facturacion.md, sección 8, E1). */
+export interface CorreoEnCobro {
+  email: string;
+  acepta: true;
+}
 
 export interface PagoDigitado {
   medio: MedioPago;
@@ -99,7 +107,7 @@ export function Cobro({
   revisar: Revisar;
   onNota: (nota: NotaEnCobro | null) => void;
   /** Devuelve el error del servidor, o `null` si se cobró. */
-  onCobrar: (pagos: PagoDigitado[]) => Promise<string | null>;
+  onCobrar: (pagos: PagoDigitado[], correo: CorreoEnCobro | null) => Promise<string | null>;
   onCerrar: () => void;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -118,6 +126,10 @@ export function Cobro({
   const [numeroNota, setNumeroNota] = useState("");
   const [consultandoNota, setConsultandoNota] = useState(false);
   const [errorNota, setErrorNota] = useState<string | null>(null);
+  /** «Enviar al correo»: solo si la cliente lo pide y acepta recibirlo ahí (Ley 29733). */
+  const [conCorreo, setConCorreo] = useState(false);
+  const [correo, setCorreo] = useState("");
+  const [aceptaCorreo, setAceptaCorreo] = useState(false);
 
   useEffect(() => {
     const d = dialogo.current;
@@ -164,6 +176,18 @@ export function Cobro({
       problema = error.message;
     }
   }
+
+  const correoEscrito = conCorreo ? correo.trim() : "";
+  const problemaCorreo =
+    correoEscrito === ""
+      ? null
+      : !CORREO.test(correoEscrito)
+        ? "Revisa el correo."
+        : !aceptaCorreo
+          ? "Marca que la cliente acepta recibir el comprobante en este correo."
+          : null;
+  const correoAceptado: CorreoEnCobro | null =
+    correoEscrito !== "" && problemaCorreo === null ? { email: correoEscrito, acepta: true } : null;
 
   const pagado = sumar(monto("0"), ...[...pagoNota, ...conMonto].map((f) => monto(f.monto)));
   const falta = restar(monto(total), pagado);
@@ -239,9 +263,9 @@ export function Cobro({
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
-    if (problema !== null || enviando) return;
+    if (problema !== null || problemaCorreo !== null || enviando) return;
     setEnviando(true);
-    const error = await onCobrar([...pagoNota, ...conMonto]);
+    const error = await onCobrar([...pagoNota, ...conMonto], correoAceptado);
     setEnviando(false);
     if (error) setErrorServidor(error);
   }
@@ -459,6 +483,49 @@ export function Cobro({
           )}
         </div>
 
+        {conCorreo ? (
+          <fieldset className="space-y-2 rounded-lg border p-3" data-testid="cobro-correo">
+            <legend className="px-1 text-sm font-semibold">Enviar el comprobante al correo</legend>
+            <label className="block space-y-1 text-sm">
+              <span>Correo de la cliente</span>
+              <Input
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                value={correo}
+                onChange={(e) => setCorreo(e.target.value)}
+                maxLength={254}
+                disabled={enviando}
+              />
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={aceptaCorreo}
+                onChange={(e) => setAceptaCorreo(e.target.checked)}
+                disabled={enviando}
+                className="mt-0.5 size-4 accent-aspire-azul"
+              />
+              <span>La cliente acepta recibir su comprobante en este correo.</span>
+            </label>
+            {problemaCorreo && (
+              <p className="text-sm font-semibold text-destructive" data-testid="correo-problema">
+                {problemaCorreo}
+              </p>
+            )}
+          </fieldset>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setConCorreo(true)}
+            disabled={enviando}
+          >
+            Enviar al correo
+          </Button>
+        )}
+
         {errorServidor && (
           <p
             role="alert"
@@ -473,8 +540,12 @@ export function Cobro({
           <Button type="button" variant="outline" onClick={onCerrar} disabled={enviando}>
             Volver al carrito
           </Button>
-          <Button type="submit" disabled={problema !== null || enviando} className="min-w-40">
-            {enviando ? "Cobrando…" : "Confirmar cobro"}
+          <Button
+            type="submit"
+            disabled={problema !== null || problemaCorreo !== null || enviando}
+            className="min-w-40"
+          >
+            {enviando ? "Emitiendo comprobante…" : "Confirmar cobro"}
           </Button>
         </div>
       </form>

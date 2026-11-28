@@ -1,5 +1,6 @@
 // Ticket de la venta para la ticketera de 80 mm (docs/modulos/pos.md, secciones 6 y 9; entrega
-// C2a). Hasta el paso 8 sale marcado «SIN VALOR TRIBUTARIO»: no lleva QR ni hash.
+// C2a). Desde el paso 8 (facturacion.md, sección 8, E1) lleva el estado ante SUNAT: aceptado u
+// observado sale con QR y hash; en proceso, como constancia de pago.
 import { obtenerDb } from "@aspire/db";
 import {
   caja,
@@ -16,6 +17,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
+import { enmascararCorreo, estadoEnCaja, type EstadoEnCaja } from "../facturacion/comun";
 import { aTexto, monto, multiplicar, restar, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import type { MedioPago } from "./pagos";
@@ -84,6 +86,14 @@ export interface Ticket {
   total: string;
   pagos: PagoTicket[];
   politica: readonly string[];
+  sunat: {
+    estado: EstadoEnCaja;
+    /** Solo aceptado u observado (o por dar de baja): lo que va impreso. */
+    hash: string | null;
+    qrCadena: string | null;
+    /** El correo enmascarado (`a***@correo.pe`) si la cliente aceptó recibirlo. */
+    correo: string | null;
+  };
 }
 
 /**
@@ -138,6 +148,12 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       clienteNumeroDocumento: comprobante.clienteNumeroDocumento,
       clienteNombre: comprobante.clienteNombre,
       clienteDireccion: comprobante.clienteDireccion,
+      estadoSunat: comprobante.estadoSunat,
+      porDarDeBaja: comprobante.porDarDeBaja,
+      hash: comprobante.hash,
+      qrCadena: comprobante.qrCadena,
+      clienteEmail: comprobante.clienteEmail,
+      enviarAlCliente: comprobante.enviarAlCliente,
     })
     .from(comprobante)
     .where(eq(comprobante.ventaId, id));
@@ -226,5 +242,24 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       notaCredito: notaSerie && notaCorrelativo ? `${notaSerie}-${String(notaCorrelativo)}` : null,
     })),
     politica: POLITICA_TICKET,
+    sunat: sunatDelTicket(c),
+  };
+}
+
+function sunatDelTicket(c: {
+  estadoSunat: Parameters<typeof estadoEnCaja>[0];
+  porDarDeBaja: boolean;
+  hash: string | null;
+  qrCadena: string | null;
+  clienteEmail: string | null;
+  enviarAlCliente: boolean;
+}): Ticket["sunat"] {
+  const estado = estadoEnCaja(c.estadoSunat, c.porDarDeBaja);
+  const valido = c.estadoSunat === "aceptado" || c.estadoSunat === "observado";
+  return {
+    estado,
+    hash: valido ? c.hash : null,
+    qrCadena: valido ? c.qrCadena : null,
+    correo: c.enviarAlCliente && c.clienteEmail ? enmascararCorreo(c.clienteEmail) : null,
   };
 }

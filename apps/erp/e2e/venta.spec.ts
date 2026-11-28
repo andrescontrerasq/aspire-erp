@@ -84,7 +84,12 @@ test("la vendedora vende con el lector: escala por volumen, cobro mixto y ticket
   await expect(page.getByTestId("vuelto-pantalla")).toHaveText("Vuelto S/ 50.00");
   const ticket = page.getByTestId("ticket");
   await expect(ticket).toContainText("BOLETA DE VENTA ELECTRÓNICA");
-  await expect(ticket).toContainText("SIN VALOR TRIBUTARIO");
+  // El cobro emitió contra el doble de Nubefact (aceptado): QR, hash y la leyenda (facturacion.md, E1).
+  await expect(ticket).not.toContainText("SIN VALOR TRIBUTARIO");
+  await expect(ticket.getByTestId("ticket-qr").locator("svg")).toBeVisible();
+  await expect(ticket.getByTestId("ticket-hash")).toContainText("Hash:");
+  await expect(ticket).toContainText("Representación impresa de la BOLETA DE VENTA ELECTRÓNICA");
+  await expect(ticket.getByTestId("ticket-en-proceso")).toHaveCount(0);
   await esperarTicketDe80mm(page);
   await expect(ticket.getByTestId("ticket-linea")).toHaveCount(2);
   await expect(ticket.getByTestId("ticket-total")).toContainText("S/ 449.20");

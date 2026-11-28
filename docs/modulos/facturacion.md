@@ -188,3 +188,9 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 - **`FACTURACION_DESDE` (AAAA-MM-DD, día de Lima), obligatoria:** el worker y la caja solo envían comprobantes creados desde ese día. Sin ella el worker no arranca y la caja no llama a Nubefact. Motivo: el 2026-11-27, un worker de desarrollo tomó los ~1,200 comprobantes pendientes que dejan las pruebas en la base local y mandó unos 415 a la cuenta de Nubefact; ninguno se aceptó (código 21). En producción protege de enviar lo anterior a la activación.
 - **`NUBEFACT_MODO=falso`** usa el doble en memoria (valor por defecto en `.env.example`). Las e2e lo fuerzan.
 - **Pendiente para F:** ese día Nubefact contestó `21` con «Su estado y condición en la SUNAT son 'BAJA DE OFICIO'». Es un problema de la cuenta, no del documento, pero la tabla de la sección 6 manda todo `21` a `corregir`, así que cada comprobante se detuvo por separado en vez de pausarse la cola. Revisar con la cuenta demo qué mensajes del `21` deben pausar.
+
+**2026-11-27 — Entrega E1 (caja; agregado al implementar):**
+- `estadoEnCaja` (`core/facturacion/comun.ts`): `pendiente` y `enviado` son «en proceso»; aceptado u observado con la venta anulada, «por dar de baja». Lo usan el ticket y «Ventas del turno» (columna «SUNAT»).
+- El ticket imprime QR y hash solo si SUNAT aceptó (aceptado u observado). El correo va enmascarado (`a***@correo.pe`, `enmascararCorreo`), nunca completo. La leyenda de la representación impresa es un borrador hasta la pregunta 12.
+- El correo se valida dos veces: en pantalla (formato y casilla) y en `core` con Zod (`correo: { email, acepta: true }`, en minúsculas y sin espacios). Sin aceptación, la venta se rechaza.
+- **Pendiente:** la hoja de la nota de crédito (`/hojas/nota-credito/[id]`) sigue con «SIN VALOR TRIBUTARIO». Lleva el mismo QR cuando la nota se acepte; va con la E2 o en una entrega aparte.

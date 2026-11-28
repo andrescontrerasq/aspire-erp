@@ -2,12 +2,14 @@
 // cotizar el carrito, buscar qué vender, quién atendió y el ticket.
 // Usa la tienda TDA2 con usuarios propios (it.posc.*). Se corre con `pnpm test:integracion`.
 import { cerrarDb, obtenerDb } from "@aspire/db";
-import { codigoBarras, producto, sku } from "@aspire/db/schema";
+import { codigoBarras, comprobante, producto, sku } from "@aspire/db/schema";
 import { eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
+import { procesarComprobante } from "../facturacion/servicio-envio";
 import { actorDemo, codigoDe } from "../pruebas/integracion";
+import { crearProveedorDePrueba, falla } from "../pruebas/proveedor";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { buscarParaVender, cotizarVenta, listarQuienesAtienden } from "./servicio-carrito";
 import { leerTicket } from "./servicio-ticket";
@@ -251,5 +253,70 @@ describe("ticket", () => {
     expect(await codigoDe(leerTicket(admin, "00000000-0000-4000-8000-000000000000"))).toBe(
       "VENTA_NO_EXISTE",
     );
+  });
+
+  it("en proceso: sin QR ni hash; aceptado: con los dos (facturacion.md, E1)", async () => {
+    const skuId = await skuConStock({ precio: "20.00", stock: 1, costo: "5" });
+    const vendida = await registrarVenta(vendedora, token, ventaSimple(skuId, 1, "20"), null);
+    const enProceso = await leerTicket(vendedora, vendida.ventaId);
+    expect(enProceso.sunat).toEqual({
+      estado: "en_proceso",
+      hash: null,
+      qrCadena: null,
+      correo: null,
+    });
+
+    const proveedor = crearProveedorDePrueba();
+    proveedor.programar("emitir", falla({ tipo: "timeout" }));
+    await procesarComprobante(vendida.comprobanteId, {
+      proveedor: proveedor.proveedor,
+      origen: "caja",
+    });
+    expect((await leerTicket(vendedora, vendida.ventaId)).sunat.estado).toBe("en_proceso");
+
+    await procesarComprobante(vendida.comprobanteId, {
+      proveedor: proveedor.proveedor,
+      origen: "worker",
+    });
+    const aceptado = await leerTicket(vendedora, vendida.ventaId);
+    expect(aceptado.sunat.estado).toBe("aceptado");
+    expect(aceptado.sunat.hash).not.toBeNull();
+    expect(aceptado.sunat.qrCadena).toContain(vendida.serie);
+  });
+
+  it("el correo solo se guarda con la aceptación de la cliente y sale enmascarado", async () => {
+    const skuId = await skuConStock({ precio: "15.00", stock: 2, costo: "5" });
+    const conCorreo = await registrarVenta(
+      vendedora,
+      token,
+      { ...ventaSimple(skuId, 1, "15"), correo: { email: " Ana.Quispe@Correo.PE ", acepta: true } },
+      null,
+    );
+    const [c] = await obtenerDb()
+      .select({ email: comprobante.clienteEmail, enviar: comprobante.enviarAlCliente })
+      .from(comprobante)
+      .where(eq(comprobante.id, conCorreo.comprobanteId));
+    expect(c).toEqual({ email: "ana.quispe@correo.pe", enviar: true });
+    expect((await leerTicket(vendedora, conCorreo.ventaId)).sunat.correo).toBe("a***@correo.pe");
+
+    await expect(
+      registrarVenta(
+        vendedora,
+        token,
+        {
+          ...ventaSimple(skuId, 1, "15"),
+          correo: { email: "ana@correo.pe", acepta: false as unknown as true },
+        },
+        null,
+      ),
+    ).rejects.toThrow("aceptar");
+    await expect(
+      registrarVenta(
+        vendedora,
+        token,
+        { ...ventaSimple(skuId, 1, "15"), correo: { email: "no-es-correo", acepta: true } },
+        null,
+      ),
+    ).rejects.toThrow("Revisa el correo");
   });
 });

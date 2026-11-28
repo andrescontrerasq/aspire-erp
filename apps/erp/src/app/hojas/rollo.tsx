@@ -23,6 +23,10 @@ export const ESTILOS_ROLLO = `
 .ticket .politica li { margin-bottom: 0.8mm; }
 .ticket .codigo { width: 52mm; margin: 2mm auto 1mm; }
 .ticket .codigo svg { display: block; width: 100%; height: auto; }
+.ticket .marca .detalle { font-weight: 400; }
+.ticket .qr { width: 25mm; margin: 2mm auto 1mm; }
+.ticket .qr svg { display: block; width: 100%; height: auto; }
+.ticket .hash { text-align: center; word-break: break-all; }
 .ticket .firma { margin-top: 10mm; }
 @media screen {
   .ticket { box-shadow: 0 0 0 1px #d1d5db; padding: 4mm; width: 80mm; }
