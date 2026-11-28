@@ -1,4 +1,4 @@
-// Facturación electrónica (docs/modulos/facturacion.md): reglas puras de la entrega B.
+// Facturación electrónica (docs/modulos/facturacion.md): reglas puras (entrega B) y envío (D2).
 export { limpiarTexto, tipoComprobanteNubefact, type TipoComprobanteElectronico } from "./comun";
 export {
   armarDocumentoNubefact,
@@ -34,3 +34,13 @@ export {
   type ResultadoBaja,
   type ResultadoEmision,
 } from "./respuesta";
+export {
+  listarPorConciliar,
+  procesarComprobante,
+  type EstadoSunat,
+  type MotivoDetencion,
+  type OpcionesEnvio,
+  type OrigenEnvio,
+  type ResultadoEnvio,
+  type SiguientePaso,
+} from "./servicio-envio";

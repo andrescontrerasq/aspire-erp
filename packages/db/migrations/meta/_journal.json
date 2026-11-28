@@ -148,6 +148,13 @@
       "when": 1795830460867,
       "tag": "0020_facturacion_envio_sunat",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795831967624,
+      "tag": "0021_envio_sunat_siguiente",
+      "breakpoints": true
     }
   ]
 }

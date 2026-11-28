@@ -321,7 +321,7 @@ Copia de lo que se declaró a SUNAT: `sku_id`, `descripcion`, `unidad_medida`, `
 
 ### `envio_sunat`
 Bitácora de cada intento con el proveedor PSE/OSE (migración 0020; solo se inserta). Alimenta la cola de reintentos del worker.
-- `comprobante_id`, `operacion` (`emitir` | `consultar` | `baja` | `consultar_baja`), `origen` (`caja` | `worker` | `manual`), `intento` (desde 1), `exito`, `codigo_respuesta`, `mensaje` (hasta 500 caracteres), `duracion_ms`, `created_at` y `created_by` (solo en el reintento manual).
+- `comprobante_id`, `operacion` (`emitir` | `consultar` | `baja` | `consultar_baja`), `origen` (`caja` | `worker` | `manual`), `intento` (desde 1), `exito`, `codigo_respuesta`, `mensaje` (hasta 500 caracteres), `duracion_ms`, `siguiente` (0021: qué quedó por hacer; los motivos de detención frenan el reintento automático), `created_at` y `created_by` (solo en el reintento manual).
 - La guía de remisión sumará `guia_remision_id` con su propia migración.
 - Nunca guarda el token ni la ruta. El mensaje de Nubefact puede repetir el nombre o el documento de la cliente: se lee solo con `comprobantes.ver`.
 

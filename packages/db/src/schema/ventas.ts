@@ -687,6 +687,33 @@ export const comprobanteLinea = erp.table(
 export const OPERACIONES_ENVIO_SUNAT = ["emitir", "consultar", "baja", "consultar_baja"] as const;
 /** Quién disparó el intento: el cobro en caja (tope de 5 s), el worker o un reintento a mano. */
 export const ORIGENES_ENVIO_SUNAT = ["caja", "worker", "manual"] as const;
+/**
+ * Qué quedó por hacer tras el intento (migración 0021). `nada`: terminado; `reintentar`,
+ * `consultar`, `dar_de_baja` y `consultar_baja`: sigue el worker; el resto detiene el envío hasta
+ * un reintento manual (lo listan las pantallas y la conciliación lo omite).
+ */
+export const SIGUIENTES_ENVIO_SUNAT = [
+  "nada",
+  "reintentar",
+  "consultar",
+  "dar_de_baja",
+  "consultar_baja",
+  "corregir",
+  "fuera_de_plazo",
+  "pausar_cola",
+  "intentos_agotados",
+  "correlativo_usado",
+  "baja_rechazada",
+] as const;
+/** Los valores de `siguiente` que detienen el envío. */
+export const DETENCIONES_ENVIO_SUNAT = [
+  "corregir",
+  "fuera_de_plazo",
+  "pausar_cola",
+  "intentos_agotados",
+  "correlativo_usado",
+  "baja_rechazada",
+] as const;
 /** Largo máximo del mensaje guardado (revisión del 2026-11-27 en facturacion.md). */
 export const MENSAJE_ENVIO_SUNAT_MAX = 500;
 
@@ -712,6 +739,7 @@ export const envioSunat = erp.table(
     mensaje: text("mensaje"),
     /** Cuánto tardó la llamada: sirve para ver si el tope de 5 s del cobro alcanza. */
     duracionMs: integer("duracion_ms").notNull(),
+    siguiente: text("siguiente", { enum: SIGUIENTES_ENVIO_SUNAT }).notNull(),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
     /** Quién pidió el reintento manual; nulo para la caja y el worker. */
     createdBy: refUsuario("created_by"),
@@ -719,6 +747,7 @@ export const envioSunat = erp.table(
   (t) => [
     check("envio_sunat_operacion_valida", enLista("operacion", OPERACIONES_ENVIO_SUNAT)),
     check("envio_sunat_origen_valido", enLista("origen", ORIGENES_ENVIO_SUNAT)),
+    check("envio_sunat_siguiente_valido", enLista("siguiente", SIGUIENTES_ENVIO_SUNAT)),
     check("envio_sunat_intento_positivo", sql`${t.intento} >= 1`),
     check("envio_sunat_duracion_valida", sql`${t.duracionMs} >= 0`),
     check(
