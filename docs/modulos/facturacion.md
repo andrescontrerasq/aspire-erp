@@ -94,7 +94,7 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 ## 11. Preguntas abiertas
 **Para Andrés**
 1. ~~**El ticket del cobro**~~ **Resuelta (2026-11-27):** la caja espera la respuesta de Nubefact hasta 5 s y imprime con QR y hash; pasado el tope o sin red, imprime «comprobante en proceso» y el worker sigue. Ver sección 12.
-2. **Series de la cuenta demo:** ¿qué series dejó creadas Nubefact (sus ejemplos usan `FFF1` y similares)? Hay que igualar el seed de la demo para no chocar con `B001` y `F001`.
+2. ~~**Series de la cuenta demo**~~ **Resuelta en parte (2026-11-27):** la demo trae `FFF1` y `BBB1`; falta saber si deja crear más. Ver sección 12.
 3. **Correos:** ¿se activa `enviar_automaticamente_al_cliente` cuando la cliente deja su correo? Es dato personal y exige consentimiento.
 4. **¿Quién ve los rechazados?** Hoy solo admin y contador; ¿la encargada también ve los de su tienda (sin poder reintentar)?
 
@@ -113,3 +113,14 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 - Si Nubefact recibió el documento pero la respuesta se perdió, el reintento recibe el error `23` y se consulta el estado (sin duplicar).
 - Consecuencia técnica: la llamada inline y el worker usan la **misma función de emisión**, idempotente por serie y correlativo; solo cambia quién la dispara. El comprobante «en proceso» se puede reimprimir con QR en cuanto se acepte (desde «Ventas del turno»).
 - Pendiente de probar con la cuenta demo: cuánto tarda Nubefact en responder (para validar que 5 s alcanza).
+
+**2026-11-27 — Series de la cuenta demo (captura de «Locales y Series»):**
+- Local `001` «LOCAL PRINCIPAL» (la cuenta dice «Locales disponibles: 4»). Series asignadas: `FFF1` (factura, nota de crédito y de débito de factura), `BBB1` (boleta, nota de crédito y de débito de boleta), `TTT1` (guía remitente), `VVV1` (guía transportista), `RRR1` (retención), `PPP1` (percepción) y `0001` (contingencia).
+- Las cuatro de venta cumplen el formato de nuestra tabla `serie` (`F` + 3 caracteres para factura, `B` + 3 para boleta, `[FB]` + 3 para nota de crédito). La guía `TTT1` también (`T` + 3).
+- **Una sola serie por tipo y por local**; nuestro seed usa una por caja y dos locales (`F001`/`B001` y `F002`/`B002`). Propuesta: un seed aparte para pruebas con la demo (`pnpm db:seed:nubefact`, solo desarrollo) que fije en el local de pruebas `F→FFF1`, `B→BBB1`, `07→FFF1/BBB1` y `09→TTT1`. El seed normal no cambia, y producción usará las series reales de la empresa.
+- **Falta confirmar:** si «Ver todas las series» u «Opciones» deja crear series nuevas (por ejemplo `F001` y `B001`) y si los otros locales de la cuenta sirven para la segunda tienda.
+
+**Riesgo anotado (a probar en la entrega F): la demo recuerda lo emitido.**
+- Nubefact guarda cada número que recibe. Si en desarrollo se reinicia la base (`pnpm db:reset`), el correlativo vuelve a 1 y chocaría con lo ya enviado: error `23` «ya existe».
+- Hoy la spec toma el `23` como éxito y consulta el estado. Con la demo eso puede **dar por aceptado un documento distinto del nuestro**, porque la consulta no devuelve el contenido.
+- Mitigación propuesta: al recibir `23`, comparar el `codigo_hash` de la respuesta con el hash que ya guardamos, o, si no lo tenemos, marcar `pendiente` con alerta en lugar de aceptar. Se decide con lo que muestre la prueba. Mientras tanto, el seed de pruebas puede arrancar los correlativos de la demo en un número alto.
