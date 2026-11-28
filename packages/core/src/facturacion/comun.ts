@@ -18,3 +18,40 @@ export function limpiarTexto(texto: string, maximo: number): string {
   const limpio = texto.replace(/[\s\u0000-\u001F\u007F]+/g, " ").trim();
   return Array.from(limpio).slice(0, maximo).join("").trimEnd();
 }
+
+/** Cómo se muestra un comprobante en la caja y en el ticket (entrega E1). */
+export type EstadoEnCaja =
+  "en_proceso" | "aceptado" | "observado" | "rechazado" | "por_dar_de_baja" | "de_baja";
+
+/**
+ * `pendiente` y `enviado` son «en proceso» para quien vende: la venta vale y el comprobante sale
+ * en minutos. Uno aceptado u observado que espera su baja se muestra como «por dar de baja».
+ */
+export function estadoEnCaja(
+  estadoSunat: "pendiente" | "enviado" | "aceptado" | "observado" | "rechazado" | "de_baja",
+  porDarDeBaja: boolean,
+): EstadoEnCaja {
+  switch (estadoSunat) {
+    case "pendiente":
+    case "enviado":
+      return "en_proceso";
+    case "aceptado":
+    case "observado":
+      return porDarDeBaja ? "por_dar_de_baja" : estadoSunat;
+    case "rechazado":
+    case "de_baja":
+      return estadoSunat;
+  }
+}
+
+/**
+ * El correo con lo justo para que la cliente lo reconozca en el ticket (Ley 29733: el ticket
+ * queda en manos de cualquiera): la primera letra, asteriscos y el dominio. `ana@correo.pe`
+ * → `a***@correo.pe`.
+ */
+export function enmascararCorreo(correo: string): string {
+  const arroba = correo.lastIndexOf("@");
+  if (arroba < 1) return "***";
+  const primera = Array.from(correo.slice(0, arroba))[0] ?? "";
+  return `${primera}***${correo.slice(arroba)}`;
+}

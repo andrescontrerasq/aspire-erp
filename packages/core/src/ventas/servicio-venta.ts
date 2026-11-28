@@ -76,6 +76,21 @@ export const esquemaVenta = z.object({
     .extend(esquemaMotivoDescuento.shape)
     .nullish(),
   pagos: z.array(esquemaPago).min(1, "Agrega al menos un medio de pago.").max(10),
+  /**
+   * Correo al que Nubefact manda el comprobante, solo si la cliente lo pidió y aceptó recibirlo
+   * ahí (Ley 29733; facturacion.md, sección 8, E1). Viaja con el documento: no se agrega después.
+   */
+  correo: z
+    .object({
+      email: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .max(254, "Revisa el correo.")
+        .pipe(z.email("Revisa el correo.")),
+      acepta: z.literal(true, "La cliente debe aceptar recibir el comprobante en su correo."),
+    })
+    .nullish(),
 });
 export type DatosVenta = z.input<typeof esquemaVenta>;
 
@@ -357,6 +372,8 @@ export async function registrarVenta(
       clienteNumeroDocumento: cliente.datos.numeroDocumento,
       clienteNombre: cliente.datos.nombre,
       clienteDireccion: cliente.datos.direccion,
+      clienteEmail: entrada.correo?.email ?? null,
+      enviarAlCliente: entrada.correo != null,
       baseImponible: totales.baseImponible,
       igv: totales.igv,
       total: totales.total,

@@ -28,3 +28,12 @@ export function svgCodigoBarras(codigo: string, simbologia: Etiqueta["simbologia
 export function svgCodigoComprobante(numero: string): string {
   return bwipjs.toSVG({ bcid: "code128", text: numero, height: 9 });
 }
+
+/**
+ * QR del comprobante aceptado (facturacion.md, sección 8, E1): la cadena que devuelve Nubefact
+ * (RUC | tipo | serie | número | IGV | total | fecha | documento de la cliente | hash). Con la
+ * corrección por defecto de BWIPP (nivel M), que se lee bien en papel térmico algo gastado.
+ */
+export function svgQrComprobante(cadena: string): string {
+  return bwipjs.toSVG({ bcid: "qrcode", text: cadena });
+}

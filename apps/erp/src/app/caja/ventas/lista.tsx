@@ -8,6 +8,7 @@ import { cn } from "@aspire/ui/utils";
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useState, useTransition, type FormEvent } from "react";
 import { Selector } from "@/componentes/campos";
+import { EstadoComprobante } from "@/componentes/estado-comprobante";
 import { formatoSoles } from "@/componentes/formatos";
 import { NOMBRE_MEDIO_PAGO } from "@/componentes/nombres";
 import type { Respuesta } from "../respuesta";
@@ -40,7 +41,7 @@ export function ListaVentas({
   const router = useRouter();
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const [actualizando, startTransition] = useTransition();
 
   /** Si la sesión venció, manda a ingresar y vuelve aquí. */
   const revisar: Revisar = useCallback(
@@ -70,6 +71,22 @@ export function ListaVentas({
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Un comprobante en proceso se emite en minutos; actualiza para ver su estado y reimprimir
+          el ticket con QR.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={actualizando}
+          onClick={() => startTransition(() => router.refresh())}
+          data-testid="actualizar-ventas"
+        >
+          {actualizando ? "Actualizando…" : "Actualizar"}
+        </Button>
+      </div>
       {aviso && (
         <p
           role="status"
@@ -85,6 +102,7 @@ export function ListaVentas({
             <tr>
               <th className="px-3 py-2 font-semibold">Hora</th>
               <th className="px-3 py-2 font-semibold">Comprobante</th>
+              <th className="px-3 py-2 font-semibold">SUNAT</th>
               <th className="px-3 py-2 font-semibold">Cliente</th>
               <th className="px-3 py-2 font-semibold">Atendió</th>
               <th className="px-3 py-2 font-semibold">Pagos</th>
@@ -115,6 +133,9 @@ export function ListaVentas({
                       {anulada && " · Anulada"}
                       {v.conDevolucion && " · Con devolución"}
                     </span>
+                  </td>
+                  <td className="px-3 py-2">
+                    <EstadoComprobante estado={v.comprobante.estado} />
                   </td>
                   <td className="px-3 py-2">{v.clienteNombre}</td>
                   <td className="px-3 py-2">{v.atendio}</td>
