@@ -163,3 +163,5 @@ Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin tok
 - **Límite conocido (revisión de seguridad):** `NUBEFACT_MODO` no puede comprobar que la ruta y el token sean de la demo; Nubefact usa el mismo servidor para las dos. La única defensa real es la regla de `seguridad.md`: **las credenciales de producción nunca se ponen en un equipo de desarrollo** (y `next start` en local también corre con `NODE_ENV=production`).
 - Pendiente de la entrega F: confirmar con la demo que el header es `Authorization: <token>` tal cual (como dice la documentación) y que Nubefact acepta los montos como números con ceros finales.
 
+**2026-11-27 — Texto de error de Nubefact en `envio_sunat` (Andrés):** se guarda el texto cortado en 500 caracteres, sin token ni ruta, no solo el código. Hace falta el detalle para corregir un documento con defecto de formato (`20`/`21`). Como puede repetir el nombre o el documento de la cliente, `envio_sunat` se lee solo con `comprobantes.ver` (admin, contador y la encargada de su tienda) y nunca se escribe en logs.
+
