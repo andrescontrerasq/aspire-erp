@@ -10,14 +10,21 @@ import { leerFacturacionDesde, proveedorDesdeEntorno } from "@aspire/sunat";
 
 export const TOPE_COBRO_MS = 5_000;
 
-let configuracion: { proveedor: ProveedorComprobantes; desde: Date } | null = null;
+let proveedor: ProveedorComprobantes | null = null;
+let desde: Date | null = null;
+
+/**
+ * El proveedor del entorno (`NUBEFACT_MODO`). Lo usan el cobro y el reintento manual de
+ * «Comprobantes»; el reintento no mira `FACTURACION_DESDE`: lo pide alguien a propósito.
+ */
+export function proveedorDeFacturacion(): ProveedorComprobantes {
+  proveedor ??= proveedorDesdeEntorno(process.env).proveedor;
+  return proveedor;
+}
 
 function obtenerConfiguracion() {
-  configuracion ??= {
-    proveedor: proveedorDesdeEntorno(process.env).proveedor,
-    desde: leerFacturacionDesde(process.env),
-  };
-  return configuracion;
+  desde ??= leerFacturacionDesde(process.env);
+  return { proveedor: proveedorDeFacturacion(), desde };
 }
 
 /**

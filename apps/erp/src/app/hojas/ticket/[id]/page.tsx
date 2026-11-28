@@ -217,7 +217,14 @@ export default async function HojaTicket({
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const consulta = await searchParams;
   const alAbrir = consulta.imprimir === "1";
-  const desdeTurno = consulta.desde === "turno";
+  // Desde una lista (no al cobrar): sin vuelto ni avisos de caja y con el botón para volver.
+  const volver =
+    consulta.desde === "turno"
+      ? { href: "/caja/ventas", etiqueta: "Ventas del turno", testId: "volver-ventas-turno" }
+      : consulta.desde === "comprobantes"
+        ? { href: "/ventas/comprobantes", etiqueta: "Comprobantes", testId: "volver-comprobantes" }
+        : null;
+  const desdeLista = volver !== null;
   const vuelto = ticket.pagos.find((p) => p.medio === "efectivo")?.vuelto ?? null;
 
   return (
@@ -225,10 +232,10 @@ export default async function HojaTicket({
       <style nonce={nonce}>{ESTILOS_ROLLO}</style>
       <div className="no-imprimir mx-auto flex max-w-xl flex-col items-center gap-4 p-6">
         <p className="text-sm text-muted-foreground" data-testid="venta-registrada">
-          {desdeTurno ? "Ticket de la venta" : "Venta registrada"}: {ticket.comprobante.serie}-
+          {desdeLista ? "Ticket de la venta" : "Venta registrada"}: {ticket.comprobante.serie}-
           {String(ticket.comprobante.correlativo)} por {formatoSoles(ticket.total)}.
         </p>
-        {!desdeTurno && vuelto && positivo(vuelto) && (
+        {!desdeLista && vuelto && positivo(vuelto) && (
           <p
             className="font-display text-3xl font-bold text-aspire-azul"
             data-testid="vuelto-pantalla"
@@ -236,7 +243,7 @@ export default async function HojaTicket({
             Vuelto {formatoSoles(vuelto)}
           </p>
         )}
-        {!desdeTurno && ticket.sunat.estado === "en_proceso" && (
+        {!desdeLista && ticket.sunat.estado === "en_proceso" && (
           <p
             className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
             data-testid="aviso-en-proceso"
@@ -244,7 +251,7 @@ export default async function HojaTicket({
             Comprobante en proceso: reimprímelo desde «Ventas del turno» cuando esté aceptado.
           </p>
         )}
-        <AccionesTicket alAbrir={alAbrir} desdeTurno={desdeTurno} />
+        <AccionesTicket alAbrir={alAbrir} volver={volver} />
       </div>
       <VistaTicket
         t={ticket}

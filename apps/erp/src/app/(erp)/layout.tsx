@@ -1,4 +1,9 @@
-import { puedeEnAlgunLocal, type Accion } from "@aspire/core";
+import {
+  puedeEnAlgunLocal,
+  puedeVerListaComprobantes,
+  type Accion,
+  type Actor,
+} from "@aspire/core";
 import { Button } from "@aspire/ui/button";
 import { Logo } from "@aspire/ui/logo";
 import Link from "next/link";
@@ -10,7 +15,11 @@ import { cerrarSesion } from "../acciones-sesion";
 import { Menu, type GrupoMenu, type ItemMenu } from "./menu";
 import { SelectorTienda } from "./selector-tienda";
 
-type EntradaMenu = ItemMenu & { accion?: Accion | readonly Accion[] };
+type EntradaMenu = ItemMenu & {
+  accion?: Accion | readonly Accion[];
+  /** Cuando el permiso no alcanza para decidir (por ejemplo, un rol que lo tiene y no entra). */
+  visible?: (actor: Actor) => boolean;
+};
 interface ModuloMenu {
   id: string;
   titulo: string;
@@ -48,6 +57,11 @@ const MODULOS: ModuloMenu[] = [
       },
       { href: "/ventas/por-aprobar", etiqueta: "Por aprobar", accion: "ventas.aprobar_bajo_costo" },
       { href: "/ventas/devoluciones", etiqueta: "Devoluciones", accion: "reportes.ventas" },
+      {
+        href: "/ventas/comprobantes",
+        etiqueta: "Comprobantes",
+        visible: puedeVerListaComprobantes,
+      },
     ],
   },
   {
@@ -119,10 +133,11 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
     items: m.items
       .filter(
         (i) =>
-          !i.accion ||
-          (typeof i.accion === "string" ? [i.accion] : i.accion).some((a) =>
-            puedeEnAlgunLocal(actor, a),
-          ),
+          (!i.visible || i.visible(actor)) &&
+          (!i.accion ||
+            (typeof i.accion === "string" ? [i.accion] : i.accion).some((a) =>
+              puedeEnAlgunLocal(actor, a),
+            )),
       )
       .map(({ href, etiqueta }) => ({ href, etiqueta })),
   })).filter((g) => g.items.length > 0);
