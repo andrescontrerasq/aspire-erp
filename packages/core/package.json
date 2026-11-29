@@ -13,7 +13,8 @@
     "crear-admin": "tsx --env-file-if-exists=../../.env src/comandos/crear-admin.ts",
     "seed:usuarios": "tsx --env-file-if-exists=../../.env src/comandos/usuarios-demo.ts",
     "test:integracion": "vitest run integracion",
-    "seed:stock": "tsx --env-file-if-exists=../../.env src/comandos/stock-demo.ts"
+    "seed:stock": "tsx --env-file-if-exists=../../.env src/comandos/stock-demo.ts",
+    "token-tienda": "tsx --env-file-if-exists=../../.env src/comandos/token-tienda.ts"
   },
   "dependencies": {
     "@aspire/contratos": "workspace:*",

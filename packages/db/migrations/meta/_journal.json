@@ -190,6 +190,13 @@
       "when": 1795970596868,
       "tag": "0026_tienda_deportes_publico",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795977131354,
+      "tag": "0027_tienda_token_servicio",
+      "breakpoints": true
     }
   ]
 }

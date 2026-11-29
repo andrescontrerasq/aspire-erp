@@ -1,0 +1,261 @@
+// Permisos del rol de la API (`aspire_api`; ADR 0017 y docs/modulos/tienda.md, sección 11). La API
+// es lo único del ERP que recibe tráfico de fuera, así que su conexión a la base es de solo
+// lectura y no ve costos, márgenes, proveedores ni datos de clientes: aunque alguien la comprometa,
+// la base no se los da. Es la segunda barrera de la regla «costos y márgenes nunca salen».
+// Requiere `pnpm db:roles`, `pnpm db:migrate` y `API_DATABASE_URL` en el .env.
+// Se corren con `pnpm test:integracion`.
+import { cerrarDb, leerUrlApi, obtenerDb } from "@aspire/db";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+try {
+  process.loadEnvFile("../../.env");
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+}
+
+const SIN_PERMISO = "42501"; // insufficient_privilege
+
+beforeAll(() => {
+  // Todo este archivo corre con el rol de la API.
+  process.env.DATABASE_URL = leerUrlApi();
+});
+
+afterAll(async () => {
+  await cerrarDb();
+});
+
+async function codigoDeRechazo(texto: string): Promise<string | undefined> {
+  try {
+    await obtenerDb().execute(sql.raw(texto));
+    return undefined;
+  } catch (error) {
+    const causa = (error as { cause?: { code?: string } }).cause ?? (error as { code?: string });
+    return causa.code;
+  }
+}
+
+/** Tablas que la API lee completas (todas sus columnas). */
+const TABLAS_COMPLETAS = ["erp.outbox", "erp.token_servicio"];
+
+/** Tablas de las que la API lee solo algunas columnas: lo que necesitan sus dos rutas. */
+const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
+  "erp.sku": ["id", "producto_id", "activo"],
+  "erp.producto": ["id", "publicado_web", "activo"],
+  "erp.precio": ["sku_id", "lista_precio_id", "cantidad_minima", "precio", "vigente_hasta"],
+  "erp.lista_precio": ["id", "tipo", "activo"],
+  "erp.existencia": ["almacen_id", "sku_id", "cantidad"],
+  "erp.almacen": ["id", "local_id", "tipo"],
+  "erp.local": ["id", "tipo"],
+  "erp.reserva_stock": ["almacen_id", "sku_id", "cantidad", "estado", "vence_en"],
+  "erp.empresa": ["unidades_guardadas_web"],
+};
+
+type ColumnaConPermiso = {
+  tabla: string;
+  columna: string;
+  leer: boolean;
+  escribir: boolean;
+};
+
+async function columnasConPermisos(): Promise<ColumnaConPermiso[]> {
+  const filas = await obtenerDb().execute<ColumnaConPermiso>(sql`
+    select n.nspname || '.' || c.relname as tabla, a.attname as columna,
+      has_column_privilege(current_user, c.oid, a.attnum, 'SELECT') as leer,
+      has_column_privilege(current_user, c.oid, a.attnum, 'UPDATE') as escribir
+    from pg_attribute a
+      join pg_class c on c.oid = a.attrelid
+      join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('erp', 'auditoria') and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+    order by 1, 2`);
+  return [...filas];
+}
+
+describe("quién es y qué puede ser", () => {
+  it("la conexión es de aspire_api y el rol no es superusuario ni puede crear nada", async () => {
+    const [fila] = await obtenerDb().execute<{
+      usuario: string;
+      super: boolean;
+      roles: boolean;
+      bases: boolean;
+      bypass: boolean;
+      replicacion: boolean;
+    }>(sql`
+      select current_user as usuario, r.rolsuper as super, r.rolcreaterole as roles,
+        r.rolcreatedb as bases, r.rolbypassrls as bypass, r.rolreplication as replicacion
+      from pg_roles r where r.rolname = current_user`);
+    expect(fila).toEqual({
+      usuario: "aspire_api",
+      super: false,
+      roles: false,
+      bases: false,
+      bypass: false,
+      replicacion: false,
+    });
+  });
+
+  it("tiene pocas conexiones y un tope de tiempo por consulta (un ataque a la API no ahoga la base)", async () => {
+    const [fila] = await obtenerDb().execute<{ limite: number; tope: string }>(sql`
+      select r.rolconnlimit as limite, current_setting('statement_timeout') as tope
+      from pg_roles r where r.rolname = current_user`);
+    expect(fila?.limite).toBe(10);
+    expect(fila?.tope).toBe("5s");
+  });
+
+  it("no puede cambiarse a otro rol", async () => {
+    expect(await codigoDeRechazo("set role aspire_app")).toBe(SIN_PERMISO);
+    expect(await codigoDeRechazo("set role aspire_migrator")).toBe(SIN_PERMISO);
+  });
+});
+
+describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => {
+  it("las columnas que puede leer son exactamente las permitidas, y ninguna más", async () => {
+    const columnas = await columnasConPermisos();
+    const porTabla = new Map<string, ColumnaConPermiso[]>();
+    for (const c of columnas) porTabla.set(c.tabla, [...(porTabla.get(c.tabla) ?? []), c]);
+
+    for (const tabla of TABLAS_COMPLETAS) {
+      expect(porTabla.has(tabla), `Falta la tabla ${tabla}`).toBe(true);
+      for (const c of porTabla.get(tabla) ?? []) {
+        expect(c.leer, `${tabla}.${c.columna} debería poder leerse`).toBe(true);
+      }
+    }
+    for (const [tabla, permitidas] of Object.entries(COLUMNAS_PERMITIDAS)) {
+      expect(porTabla.has(tabla), `Falta la tabla ${tabla}`).toBe(true);
+      for (const c of porTabla.get(tabla) ?? []) {
+        expect(c.leer, `${tabla}.${c.columna}`).toBe(permitidas.includes(c.columna));
+      }
+    }
+    // Cualquier otra tabla: ninguna columna legible.
+    const conocidas = new Set([...TABLAS_COMPLETAS, ...Object.keys(COLUMNAS_PERMITIDAS)]);
+    const demas = columnas.filter((c) => !conocidas.has(c.tabla) && c.leer);
+    expect(demas.map((c) => `${c.tabla}.${c.columna}`)).toEqual([]);
+  });
+
+  it("ninguna columna de costo, margen, proveedor, clave, teléfono, correo, documento o dirección se puede leer", async () => {
+    const sensibles =
+      /costo|margen|valor_unitario|proveedor|clave|password|pin_|telefono|correo|email|documento|direccion/;
+    const legibles = (await columnasConPermisos()).filter(
+      (c) => c.leer && sensibles.test(c.columna),
+    );
+    expect(legibles.map((c) => `${c.tabla}.${c.columna}`)).toEqual([]);
+  });
+
+  it("de la existencia lee la cantidad, no el costo promedio", async () => {
+    expect(await codigoDeRechazo("select cantidad from erp.existencia limit 1")).toBeUndefined();
+    expect(await codigoDeRechazo("select costo_promedio from erp.existencia limit 1")).toBe(
+      SIN_PERMISO,
+    );
+    // `select *` pide todas las columnas: tampoco pasa.
+    expect(await codigoDeRechazo("select * from erp.existencia limit 1")).toBe(SIN_PERMISO);
+  });
+
+  it.each([
+    "erp.movimiento_kardex",
+    "erp.venta",
+    "erp.venta_linea",
+    "erp.cliente",
+    "erp.usuario",
+    "erp.proveedor",
+    "erp.orden_compra",
+    "auditoria.registro",
+  ])("no puede leer %s", async (tabla) => {
+    expect(await codigoDeRechazo(`select 1 from ${tabla} limit 1`)).toBe(SIN_PERMISO);
+  });
+
+  it("sí puede leer lo que necesita: el outbox, los tokens y los precios", async () => {
+    expect(await codigoDeRechazo("select count(*) from erp.outbox")).toBeUndefined();
+    expect(
+      await codigoDeRechazo("select hash, activo from erp.token_servicio limit 1"),
+    ).toBeUndefined();
+    expect(
+      await codigoDeRechazo(
+        "select sku_id, precio from erp.precio where vigente_hasta is null limit 1",
+      ),
+    ).toBeUndefined();
+    expect(
+      await codigoDeRechazo("select unidades_guardadas_web from erp.empresa limit 1"),
+    ).toBeUndefined();
+  });
+});
+
+describe("no escribe nada, salvo anotar el último uso de un token", () => {
+  it("no tiene INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES ni TRIGGER en ninguna tabla", async () => {
+    const filas = await obtenerDb().execute<{ tabla: string; privilegio: string }>(sql`
+      select n.nspname || '.' || c.relname as tabla, p.privilegio
+      from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        cross join (values ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER'))
+          as p(privilegio)
+      where n.nspname in ('erp', 'auditoria') and c.relkind = 'r'
+        and has_table_privilege(current_user, c.oid, p.privilegio)`);
+    expect([...filas]).toEqual([]);
+  });
+
+  it("la única columna que puede actualizar es token_servicio.ultimo_uso_en", async () => {
+    const escribibles = (await columnasConPermisos()).filter((c) => c.escribir);
+    expect(escribibles.map((c) => `${c.tabla}.${c.columna}`)).toEqual([
+      "erp.token_servicio.ultimo_uso_en",
+    ]);
+  });
+
+  it("no puede insertar, borrar ni tocar el contenido de un token", async () => {
+    expect(await codigoDeRechazo("update erp.token_servicio set activo = true where false")).toBe(
+      SIN_PERMISO,
+    );
+    expect(await codigoDeRechazo("update erp.token_servicio set hash = hash where false")).toBe(
+      SIN_PERMISO,
+    );
+    expect(await codigoDeRechazo("delete from erp.token_servicio where false")).toBe(SIN_PERMISO);
+    expect(
+      await codigoDeRechazo("update erp.token_servicio set ultimo_uso_en = now() where false"),
+    ).toBeUndefined();
+  });
+
+  it("no puede escribir en el outbox ni en los precios", async () => {
+    expect(await codigoDeRechazo("update erp.outbox set estado = 'enviado' where false")).toBe(
+      SIN_PERMISO,
+    );
+    expect(await codigoDeRechazo("delete from erp.outbox where false")).toBe(SIN_PERMISO);
+    expect(await codigoDeRechazo("update erp.precio set precio = 1 where false")).toBe(SIN_PERMISO);
+  });
+
+  it("no usa ninguna secuencia (no puede sacar versiones de eventos)", async () => {
+    const filas = await obtenerDb().execute<{ secuencia: string }>(sql`
+      select n.nspname || '.' || c.relname as secuencia
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('erp', 'auditoria') and c.relkind = 'S'
+        and (has_sequence_privilege(current_user, c.oid, 'USAGE')
+          or has_sequence_privilege(current_user, c.oid, 'UPDATE'))`);
+    expect([...filas]).toEqual([]);
+    expect(await codigoDeRechazo("select nextval('erp.evento_version_seq')")).toBe(SIN_PERMISO);
+  });
+});
+
+describe("no puede crear ni destruir nada", () => {
+  it("no crea tablas, ni en erp ni en public", async () => {
+    expect(await codigoDeRechazo("create table erp.api_intrusa (id int)")).toBe(SIN_PERMISO);
+    expect(await codigoDeRechazo("create table public.api_intrusa (id int)")).toBe(SIN_PERMISO);
+  });
+
+  it("no borra, vacía ni apaga triggers", async () => {
+    expect(await codigoDeRechazo("drop table erp.outbox")).toBe(SIN_PERMISO);
+    expect(await codigoDeRechazo("truncate erp.outbox")).toBe(SIN_PERMISO);
+    expect(await codigoDeRechazo("alter table erp.outbox disable trigger all")).toBe(SIN_PERMISO);
+  });
+
+  it("solo ve el esquema erp: no entra a auditoria, pgboss, analytics ni ml", async () => {
+    const filas = await obtenerDb().execute<{ esquema: string; uso: boolean; crear: boolean }>(sql`
+      select nspname as esquema,
+        has_schema_privilege(current_user, nspname, 'USAGE') as uso,
+        has_schema_privilege(current_user, nspname, 'CREATE') as crear
+      from pg_namespace where nspname in ('erp', 'auditoria', 'pgboss', 'analytics', 'ml', 'public')`);
+    const porNombre = new Map([...filas].map((f) => [f.esquema, f]));
+    expect(porNombre.get("erp")).toMatchObject({ uso: true, crear: false });
+    for (const esquema of ["auditoria", "pgboss", "analytics", "ml"]) {
+      const f = porNombre.get(esquema);
+      if (f) expect(f, esquema).toMatchObject({ uso: false, crear: false });
+    }
+    expect(porNombre.get("public")?.crear).toBe(false);
+  });
+});

@@ -16,6 +16,7 @@ export const ENTIDADES_AUDITADAS = [
   "categoria",
   "marca",
   "deporte",
+  "token_servicio",
   "talla",
   "color",
   "producto",

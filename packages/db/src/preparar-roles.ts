@@ -1,11 +1,12 @@
 // Prepara los roles de una base de datos (ADR 0017), con un administrador. Lo usan `pnpm db:roles`
-// y `pnpm worktree:preparar`. Crea (o actualiza la clave de) aspire_migrator, aspire_app y
-// aspire_analytics, deja al migrador como dueño de los esquemas del ERP y crea los esquemas
+// y `pnpm worktree:preparar`. Crea (o actualiza la clave de) aspire_migrator, aspire_app,
+// aspire_analytics y aspire_api, deja al migrador como dueño de los esquemas del ERP y crea los esquemas
 // pgboss, analytics y ml. Es idempotente. Los permisos de las tablas los da la migración 0015.
 import postgres from "postgres";
 import {
   ESQUEMAS_DEL_MIGRADOR,
   ROL_ANALYTICS,
+  ROL_API,
   ROL_APP,
   ROL_MIGRADOR,
   type ConfigRoles,
@@ -80,21 +81,28 @@ async function prepararConConexion(sql: postgres.Sql, config: ConfigRoles): Prom
       "ADMIN_DATABASE_URL debe ser de un superusuario (en desarrollo, el usuario del compose).",
     );
   }
-  if ([ROL_MIGRADOR, ROL_APP, ROL_ANALYTICS].includes(admin)) {
+  if ([ROL_MIGRADOR, ROL_APP, ROL_ANALYTICS, ROL_API].includes(admin)) {
     throw new Error(
-      "ADMIN_DATABASE_URL debe ser de un administrador, no de uno de los tres roles.",
+      "ADMIN_DATABASE_URL debe ser de un administrador, no de uno de los cuatro roles.",
     );
   }
 
   await asegurarRol(sql, ROL_MIGRADOR, config.claves.migrador);
   await asegurarRol(sql, ROL_APP, config.claves.app);
   await asegurarRol(sql, ROL_ANALYTICS, config.claves.analytics);
+  await asegurarRol(sql, ROL_API, config.claves.api);
 
   await sql.begin(async (tx) => {
     const q = (texto: string) => tx.unsafe(texto);
     // Conexión y creación de esquemas (el migrador crea erp, auditoria y drizzle en una base nueva).
     await q(`revoke all on database "${base}" from public`);
-    await q(`grant connect on database "${base}" to ${ROL_MIGRADOR}, ${ROL_APP}, ${ROL_ANALYTICS}`);
+    await q(
+      `grant connect on database "${base}" to ${ROL_MIGRADOR}, ${ROL_APP}, ${ROL_ANALYTICS}, ${ROL_API}`,
+    );
+    // La API recibe tráfico de fuera: pocas conexiones y consultas cortas, para que un ataque a ella
+    // no ahogue la base del ERP.
+    await q(`alter role ${ROL_API} connection limit 10`);
+    await q(`alter role ${ROL_API} set statement_timeout = '5s'`);
     await q(`grant create on database "${base}" to ${ROL_MIGRADOR}`);
     await q(`revoke create on schema public from public`);
 

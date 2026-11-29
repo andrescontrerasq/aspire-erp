@@ -1,8 +1,19 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, text, unique, uuid } from "drizzle-orm/pg-core";
-import { customType } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  char,
+  check,
+  customType,
+  index,
+  integer,
+  jsonb,
+  text,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { sku } from "./catalogo";
 import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import { usuario } from "./usuarios";
 
 // Frontera con la tienda virtual (docs/modulos/tienda.md, secciones 4.5, 4.6 y 12; migración 0025).
 
@@ -66,4 +77,35 @@ export const disponibilidadWebNivel = erp.table(
     ...tiempos(),
   },
   () => [check("disponibilidad_web_nivel_valido", enLista("nivel", NIVELES_WEB))],
+);
+
+/**
+ * Token de servicio de la tienda (docs/modulos/tienda.md, sección 11). Del token solo se guarda su
+ * SHA-256 (nunca el token). Puede haber dos activos a la vez para rotar. No se borra: se desactiva,
+ * y un token desactivado no se reactiva (un trigger y los permisos por columna lo garantizan).
+ */
+export const tokenServicio = erp.table(
+  "token_servicio",
+  {
+    id: idPrimario(),
+    nombre: text("nombre").notNull().unique(),
+    hash: char("hash", { length: 64 }).notNull(),
+    activo: boolean("activo").notNull().default(true),
+    /** Se anota a lo más una vez por minuto (el proceso de la API solo puede escribir esta columna). */
+    ultimoUsoEn: marcaTiempo("ultimo_uso_en"),
+    desactivadoEn: marcaTiempo("desactivado_en"),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    /** Nulo cuando lo crea el script de administración (sin sesión de usuario). */
+    createdBy: uuid("created_by").references(() => usuario.id),
+  },
+  (t) => [
+    unique("token_servicio_hash_unico").on(t.hash),
+    check("token_servicio_hash_formato", sql`${t.hash} ~ '^[0-9a-f]{64}$'`),
+    check("token_servicio_nombre_valido", sql`char_length(${t.nombre}) between 3 and 60`),
+    check(
+      "token_servicio_desactivado_coherente",
+      sql`(${t.activo} AND ${t.desactivadoEn} IS NULL) OR (NOT ${t.activo} AND ${t.desactivadoEn} IS NOT NULL)`,
+    ),
+    index("token_servicio_creado_por").on(t.createdBy),
+  ],
 );
