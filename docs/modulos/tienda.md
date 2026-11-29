@@ -1,6 +1,6 @@
 # Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
 
-**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Puntos 8 a 30 respondidos el mismo día; la spec completa queda **lista para aprobar** (sección 14). Lo marcado «propuesta» son valores técnicos por defecto (lotes, horarios, plazos de guardado) que se ajustan al implementar.
+**Estado:** **aprobada por Andrés el 2026-11-28** (sección 14): primero para la W1 (puntos 1 a 7 y 29) y luego completa (puntos 8 a 30). Lo marcado «propuesta» son valores técnicos por defecto (lotes, horarios, plazos de guardado) que se ajustan al implementar.
 **Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
 
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
@@ -364,4 +364,4 @@ Preguntas que había (2026-11-28); todas respondidas:
 **Alcance de la puerta**
 30. ~~Puntos~~: respondida arriba.
 
-**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** ninguna (2026-11-28). La spec queda **lista para que Andrés la apruebe completa**.
+**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** ninguna (2026-11-28). Spec completa: **aprobada** (2026-11-28).
