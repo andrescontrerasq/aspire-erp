@@ -1,6 +1,6 @@
 # Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
 
-**Estado:** borrador para revisar con Andrés (2026-11-28). Tiene **preguntas abiertas** (sección 14): nada de lo marcado «Propuesta» está decidido.
+**Estado:** borrador para revisar con Andrés (2026-11-28). Puntos 1 a 7 respondidos (2026-11-28); el resto sigue como **preguntas abiertas** (sección 14): nada de lo marcado «Propuesta» está decidido.
 **Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
 
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
@@ -25,7 +25,9 @@ Que la tienda web venda con los mismos datos que la tienda física (producto, ta
 - **Pago** (W6): depende de la pasarela, aún sin elegir. Aquí solo se deja la puerta (sección 5.5).
 - Cuentas de clientes, carrito y sesión web (W4, en `Aspire-Shop`).
 - Ver compras de tienda física desde la web (W8) y **puntos** (E7 y W9): las 7 preguntas de puntos siguen en `roadmap-tienda.md` (ver sección 14, punto 30).
-- Listas de precio por cliente en la web (clubes, colegios): la web muestra la lista base (sección 14, punto 4).
+- Listas de precio por cliente en la web (clubes, colegios): la web muestra solo la lista base (decidido, sección 14, punto 4).
+- Escalas por volumen en la web: se vende siempre al precio desde 1 unidad; las compras por volumen van por chat o en tienda (decidido, punto 3).
+- Fotos extra de la ficha (otros ángulos, modelo puesto) y textos de la web: viven en `Aspire-Shop` (punto 7).
 - Marketplaces, app móvil y la API oficial de Meta.
 
 ## 3. Entregas (W1 y siguientes)
@@ -44,14 +46,14 @@ Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): 
 |---|---|---|---|
 | `categoria` | categoría o subcategoría | alta, cambio, desactivación | nombre, padre, orden, `activo` |
 | `marca` | marca | alta, cambio, desactivación | nombre, `activo` |
-| `producto` | producto (el modelo) | alta, cambio de datos o de SKUs, publicación o retiro de la web | código, nombre, descripción, subcategoría, marca, grupo de tallas, `publicado` y la lista de SKUs (id, código, talla con su orden, color con su nombre y color en pantalla, `activo`) |
-| `precio` | SKU | cambio en la lista base | precio con IGV desde 1 unidad (`"59.90"`, texto) y, si se aprueba, sus escalas (sección 14, punto 3) |
-| `disponibilidad` | SKU | cambia el disponible de los almacenes que abastecen la web (kardex, reserva, vencimiento) | según la sección 14, puntos 5 y 6: nivel (`disponible` \| `pocas` \| `agotado`) o cantidad |
+| `producto` | producto (el modelo) | alta, cambio de datos, de SKUs o de foto principal, publicación o retiro de la web | código, nombre, descripción, subcategoría, marca, grupo de tallas, `publicado`, la lista de SKUs (id, código, talla con su orden, color con su nombre y color en pantalla, `activo`) y la foto principal de cada color (sección 4.7) |
+| `precio` | SKU | cambio en la lista base | solo el precio con IGV **desde 1 unidad** (`"59.90"`, texto); las escalas no viajan (punto 3) |
+| `disponibilidad` | SKU | cambia el disponible web (sección 4.6) por kardex, reserva o vencimiento | **nivel**: `disponible` \| `ultimas` \| `agotado` (punto 6); nunca la cantidad |
 | `tarifa_envio` (propuesta) | zona de envío | cambio del tarifario | sección 10 |
 
 - **No viajan** el código de barras, el costo, los proveedores, el stock por almacén ni nada de clientes.
-- Un producto **no publicado** se envía una vez con `publicado = false` (la tienda lo oculta) y luego deja de emitir eventos de precio y disponibilidad. Qué marca un producto como publicado: sección 14, punto 2.
-- Fotos y textos largos de la ficha: sección 14, punto 7.
+- **Qué se publica (punto 2):** el producto tiene la casilla **«Publicar en la web»**, desmarcada por defecto (un uniforme hecho para un colegio no sale). Solo un producto marcado, activo y con precio base emite eventos de precio y disponibilidad. Al desmarcarlo se envía una vez con `publicado = false` (la tienda lo oculta) y deja de emitir.
+- Fotos: sección 4.7.
 
 ### 4.2 Sobre del evento
 ```
@@ -88,10 +90,23 @@ Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): 
 - El ERP sigue funcionando igual con la tienda caída: el POS nunca espera a la web.
 - La `outbox` no se borra a mano; se depura lo `enviado` con más de 30 días (propuesta).
 
-### 4.6 Disponibilidad
-- Se calcula como en la E5b: **existencia − reservas activas** de los almacenes que abastecen la web (sección 14, punto 5).
+### 4.6 Disponibilidad (decidido 2026-11-28, puntos 5 y 6)
+- **La web vende del almacén central y de las tiendas.** En cada almacén el disponible es, como en la E5b, **existencia − reservas activas**.
+- **Cada tienda física se guarda 1 unidad por SKU** que la web no ofrece, para no dejar vacío el exhibidor. El central se ofrece completo.
+  - **Disponible web** de un SKU = disponible del central + la suma, por cada tienda, de `máx(0, disponible de la tienda − 1)`.
+  - Ejemplo: central 0, tienda 1 con 2 pares, tienda 2 con 1 par → disponible web = 0 + 1 + 0 = **1**.
+  - La unidad guardada es un parámetro de Empresa (hoy 1), no un número escrito en el código.
+- **Nivel que ve la clienta:** `agotado` con 0, `ultimas` («Últimas unidades») con **1 a 3**, `disponible` con 4 o más. El evento solo se emite cuando **cambia el nivel**, no cada vez que cambia la cantidad.
 - Lo publicado es **informativo**: el disponible real se vuelve a calcular y se reserva al crear el pedido (sección 5.3).
-- El vencimiento de una reserva no tiene transacción propia: la tarea que vence reservas (E5b) emite el evento de disponibilidad del SKU liberado.
+- El vencimiento de una reserva no tiene transacción propia: la tarea que vence reservas (E5b) recalcula el nivel del SKU liberado y emite el evento si cambió.
+
+### 4.7 Fotos (decidido 2026-11-28, punto 7)
+- **Foto principal en el ERP, una por producto y color** (la zapatilla roja y la azul tienen cada una la suya). Sirve también al ERP: miniatura en la búsqueda del POS, hoja de despacho y para que la vendedora online la mande por chat (esos usos se construyen después, con su entrega).
+- **Fotos extra** (otros ángulos, modelo puesto) y textos de la web: solo en `Aspire-Shop`, ligadas al id del producto y del color.
+- El ERP guarda la foto en **almacenamiento de archivos** (bucket privado compatible con S3), nunca en la base; la base guarda la clave del archivo, su hash, ancho y alto.
+- Al subirla: JPG, PNG o WebP; máximo 5 MB; se valida el tipo por el contenido (no por la extensión); se **borran los metadatos** (EXIF, que pueden traer la ubicación del celular) y se guarda una versión reducida.
+- El evento `producto` lleva por color `foto_principal: { id, hash, ancho, alto }`. La tienda la descarga **una vez** con `GET /v1/fotos/{id}` (con su token) y la sirve desde su CDN: el ERP no queda abierto a internet. Si el hash cambia, la vuelve a descargar.
+- Cambia el alcance de `catalogo.md` («Fotos y catálogo web: Fase 2»): se registra ahí como cambio fechado.
 
 ## 5. API tienda → ERP (`apps/api`)
 
@@ -101,7 +116,7 @@ Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): 
 - La API **no tiene reglas propias**: valida con Zod y llama a `core/tienda`, que usa las funciones públicas de catálogo, inventario, clientes y pedidos.
 
 ### 5.2 `POST /v1/disponibilidad` (consulta, no reserva)
-Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, cantidad }` (máximo 50 líneas); sale por línea el precio vigente que cobraría el ERP, si alcanza el disponible y, según la sección 14, punto 6, el nivel o la cantidad. No reserva nada.
+Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, cantidad }` (máximo 50 líneas); sale por línea el precio vigente que cobraría el ERP (desde 1 unidad), su nivel (sección 4.6) y si el pedido completo **cabe en un solo almacén** (sección 5.3). Nunca devuelve cantidades ni de qué almacén saldría. No reserva nada.
 
 ### 5.3 `POST /v1/pedidos` (crea el pedido y reserva)
 - Cabecera **`Idempotency-Key`** (UUID que la tienda genera por intento de compra) obligatoria.
@@ -110,10 +125,13 @@ Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, canti
 - **Respuestas:**
   - `201`: pedido creado (`PW-000001`), stock reservado **todo o nada** con `vence_en`, montos confirmados por línea y total.
   - `409 precio_cambio`: algún precio, el envío o el cupón no coincide con lo esperado. Devuelve los montos vigentes; **no reserva nada**. La tienda muestra el cambio y la cliente vuelve a confirmar.
-  - `409 sin_stock`: alguna línea no alcanza. Devuelve el disponible por línea; no reserva nada.
+  - `409 sin_stock`: alguna línea no alcanza. Devuelve el nivel por línea (no la cantidad); no reserva nada.
+  - `409 sin_almacen_unico`: hay stock de todo, pero ningún almacén tiene el pedido completo. La tienda avisa en el carrito («Estos productos se envían por separado») y la clienta los compra en dos pedidos.
   - `422`: el cuerpo no pasa el esquema, o el cupón no es válido (sección 9) con su motivo.
 - **Idempotencia:** el ERP guarda la clave con el hash del cuerpo y la respuesta. La misma clave con el mismo cuerpo devuelve **la misma respuesta** sin crear otro pedido (un reintento por corte de red no duplica). La misma clave con otro cuerpo responde `422 clave_reutilizada`. Las claves se guardan 30 días (propuesta).
 - **Concurrencia:** la reserva usa el mismo candado y la misma `reserva_stock` que la E5b (`origen = 'pedido_web'`). Dos compras simultáneas del último SKU: una recibe `201` y la otra `409 sin_stock`.
+- **De qué almacén sale (decidido 2026-11-28, punto 5):** un pedido sale de **un solo almacén** (misma regla que la E5b). En un despacho, el ERP elige solo: **el central** si alcanza para todo el pedido; si no, **la tienda que tenga todo** respetando la unidad guardada (sección 4.6); entre dos tiendas que alcancen, la que tenga más unidades del pedido. En un recojo, el almacén es el del local elegido (con la misma unidad guardada).
+- **Despacho desde una tienda física (decidido, punto 5):** al reservarse, el ERP avisa a la tienda de ese almacén; la encargada o vendedora **retira la prenda del exhibidor**, la empaca y la marca despachada cuando el courier o motorizado la recoge en la tienda. Pide dar a `encargada` y `vendedora` una acción de despacho limitada a su tienda (permiso nuevo, **revisión manual**; se cierra con el punto 27).
 - Duración de la reserva web: sección 14, punto 8.
 
 ### 5.4 `POST /v1/pedidos/{id}/cancelar`
@@ -187,7 +205,9 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **`reserva_stock`:** ya prevé `origen = 'pedido_web'` (E5b).
 - **`cupon`** y **`cupon_uso`** (con estado `reservado` | `consumido` | `liberado`), según lo que se decida en la sección 9.
 - **`zona_envio`** y su tarifa con historial (las tarifas no se editan, como los precios), según la sección 10.
-- **`producto`:** marca de publicación en la web (sección 14, punto 2).
+- **`producto`:** `publicado_web` (`boolean`, `false` por defecto; punto 2).
+- **`producto_foto`:** `producto_id`, `color_id`, clave del archivo, `hash`, `ancho`, `alto`, `created_at`, `created_by`; una vigente por producto y color (sección 4.7).
+- **Empresa:** parámetro de unidades que cada tienda se guarda para la web (hoy 1; sección 4.6).
 - **`cliente`:** `cliente_web_id` y canal de origen.
 - **`venta.canal`** ya admite `web`. Serie de comprobante web: sección 14, punto 28.
 - Dinero en `numeric(14,2)` y como texto en el contrato (`"59.90"`).
@@ -196,6 +216,9 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 **`packages/contratos`:** cada esquema acepta un ejemplo válido y rechaza un campo de más; ningún esquema de salida tiene claves de costo o margen; los montos solo aceptan texto con 2 decimales (`"59.90"` sí; `59.9` y `"59.9"` no).
 **Firma:** firma válida; cuerpo alterado en un byte; `t` a 4 min 59 s y a 5 min 1 s; secreto anterior durante la rotación.
 **`outbox` (integración):** cambio de precio que se revierte no deja evento; cambio confirmado sí; dos cambios seguidos de la misma entidad envían solo el último; tienda caída → reintentos y luego `fallido`.
+**Disponible web y nivel:** central 0 y tienda con 2 → 1; tienda con 1 → 0; nivel en 0, 1, 3 y 4 unidades; un cambio de cantidad que no cambia el nivel no emite evento.
+**Origen del pedido:** central con todo → central; central sin una línea y tienda con todo → tienda; dos tiendas que alcanzan → la de más unidades; nadie con todo → `409 sin_almacen_unico`; la unidad guardada no se vende por la web.
+**Fotos:** archivo que dice ser JPG y no lo es; más de 5 MB; la foto guardada ya no tiene EXIF.
 **Idempotencia (tienda):** mismo `id` dos veces; `version` menor después de una mayor.
 **`POST /v1/pedidos` (integración):** reintento con la misma clave no duplica; misma clave con otro cuerpo; precio cambiado entre carrito y pago; dos compras simultáneas del último SKU; pedido de tres líneas donde falla la última (no reserva ninguna); cliente existente por DNI reutilizado; cliente nuevo creado; factura sin RUC rechazada.
 **Cupones y envío:** según las reglas que se aprueben (tope exacto y un céntimo por encima, último uso del cupón en dos pedidos simultáneos, envío gratis justo en el monto mínimo y un céntimo por debajo).
@@ -203,18 +226,19 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 
 ## 14. Revisión
 
-Preguntas para Andrés (2026-11-28). Cada una dice qué bloquea. **Bloquean la W1** los puntos 1 a 7 y 29; el resto puede responderse antes de la W5, pero conviene cerrarlos ahora para que el contrato no cambie.
+Respuestas de Andrés (2026-11-28):
+1. Framework de `apps/api`: **Hono** (aprobado). Descartadas: rutas de Next.js en `apps/erp` (comparte despliegue con el ERP, contra la ADR 0019), Fastify (más grande de lo necesario) y `node:http` a mano (más código de seguridad propio). En Node usa `@hono/node-server`; la lista exacta de paquetes se justifica en la W1c.
+2. Qué se publica: **casilla «Publicar en la web» por producto, desmarcada por defecto** (sección 4.1).
+3. Escalas por volumen: **la web vende solo al precio desde 1 unidad**; el volumen va por chat o en tienda (secciones 2 y 4.1).
+4. Listas de clubes y colegios: **fuera de la web por ahora** (sección 2).
+5. Almacén: **la web vende del central y de las tiendas** (sección 4.6). Seguimiento, también aprobado:
+   - 5a. Origen: **el central primero** si tiene todo el pedido; si no, la tienda que tenga todo; si ningún almacén tiene todo, se avisa en el carrito (sección 5.3).
+   - 5b. Despacho desde una tienda: **la tienda lo empaca** y el courier o motorizado lo recoge ahí (sección 5.3).
+   - 5c. **Cada tienda se guarda 1 unidad por SKU** que la web no ofrece (sección 4.6).
+6. Stock: **niveles** («Disponible», «Últimas unidades» con 3 o menos, «Agotado»), nunca la cantidad (sección 4.6).
+7. Fotos: **foto principal en el ERP, una por producto y color**; las fotos extra (ángulos, modelo puesto) en la tienda. Recomendado y aceptado tras explicar que la principal también sirve al ERP (POS, hoja de despacho, chat) y que la tienda la descarga una vez por la API para servirla desde su CDN (sección 4.7).
 
-**Técnica que pide tu aprobación**
-1. **Framework de `apps/api`** (bloquea W1; ADR 0019 lo exige). Propuesta: **Hono** — pequeño, sin dependencias propias y con tipos de TypeScript; en Node necesita su adaptador `@hono/node-server`, y para Zod hay un validador oficial (`@hono/zod-validator`) o se valida a mano con los esquemas de `packages/contratos`. La lista exacta de paquetes se justifica en la W1c. Descartadas: rutas de Next.js dentro de `apps/erp` (la API compartiría despliegue y superficie con el ERP, lo que la ADR 0019 quiere evitar), Fastify (más grande para una API de pocas rutas) y `node:http` a mano (más código propio de seguridad). ¿Apruebas Hono?
-
-**Catálogo en la web**
-2. **Qué se publica:** ¿todo producto activo con precio base sale en la web, o se marca uno por uno «publicar en la web»? Ejemplo: un uniforme hecho para un colegio no debería aparecer en la web. Propuesta: marca por producto, desmarcada por defecto.
-3. **Escalas por volumen en la web:** la camiseta cuesta S/ 59.90 y desde 12 unidades S/ 47. ¿La web muestra y aplica la escala, o vende solo a precio de 1 unidad?
-4. **Listas por cliente (clubes, colegios):** ¿quedan fuera de la web por ahora (se atienden por chat o en tienda)? Propuesta: sí, fuera.
-5. **De qué almacén vende la web:** ¿solo del almacén central, o también del stock de las tiendas? Ejemplo: quedan 2 pares en la tienda 1 y 0 en el central. Propuesta: solo el central (más simple y no le quita stock a la tienda física); el recojo en tienda usa el almacén de ese local.
-6. **Cómo se muestra el stock:** ¿cantidad exacta («quedan 3») o niveles («disponible», «últimas unidades», «agotado»)? Propuesta: niveles, con «últimas unidades» desde 3 o menos (no le muestra el inventario a la competencia y genera menos eventos). ¿Y el umbral?
-7. **Fotos y descripción larga:** ¿se cargan en el ERP (ficha del producto) o solo en la tienda? Propuesta: en la tienda, ligadas al id del producto, porque son de la web y el ERP no las usa; el ERP sigue mandando nombre, precio y stock.
+Preguntas abiertas (2026-11-28). **Bloquea la W1** el punto 29; el resto puede responderse antes de la W5, pero conviene cerrarlos ahora para que el contrato no cambie.
 
 **Pedido**
 8. **Cuánto dura la reserva web:** en chat son 3 horas. En la web la cliente paga en el momento. Propuesta: **30 minutos**. ¿Te parece?
@@ -249,4 +273,4 @@ Preguntas para Andrés (2026-11-28). Cada una dice qué bloquea. **Bloquean la W
 **Alcance de la puerta**
 30. **Puntos:** la W0 del roadmap incluye «las 7 preguntas de puntos», pero solo bloquean la E7 y la W9. ¿Las sacamos de esta puerta y se responden antes de la E7? Propuesta: sí.
 
-**Preguntas abiertas:** 30. La spec queda **en revisión**.
+**Preguntas abiertas:** 23 (puntos 8 a 30). La spec queda **en revisión**.

@@ -81,7 +81,7 @@ E5 (módulo de clientes) y E5b (pedidos por mensaje, que trae la reserva de stoc
 
 1. **Pasarela de pago** (tarjeta, Yape, Plin): antes de W6.
 2. **Preguntas de puntos:** puntos por sol, valor del punto al canjear, vencimiento, reversa por devolución o nota de crédito, mismo acumulado en tienda y web, canje en caja, base del cálculo (con IGV y descuentos). Antes de E7.
-3. **Framework de `apps/api`** (propuesta: Hono, dependencia nueva que se justifica en la ADR): antes de W1.
+3. ~~Framework de `apps/api`~~: **Hono**, aprobado el 2026-11-28 (`docs/modulos/tienda.md`, punto 1).
 4. **Dominio y correo transaccional:** antes de W2.
 5. **Pedidos por mensaje (E5b):** cuántas personas atienden WhatsApp e Instagram y cuántos pedidos llegan por semana. Decide si basta un registro mínimo (pedido, reserva, pago) o una bandeja con estados (nuevo, esperando pago, pagado, despachado). Antes de escribir su spec.
 
