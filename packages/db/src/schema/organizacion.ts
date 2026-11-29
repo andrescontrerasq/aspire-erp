@@ -17,7 +17,7 @@ import { usuario } from "./usuarios";
 
 // docs/modelo-datos.md, sección 4.
 
-export const TIPOS_LOCAL = ["tienda", "almacen"] as const;
+export const TIPOS_LOCAL = ["tienda", "almacen", "virtual"] as const;
 export const TIPOS_ALMACEN = ["normal", "transito"] as const;
 export const TIPOS_DOCUMENTO_SERIE = ["01", "03", "07", "09"] as const;
 

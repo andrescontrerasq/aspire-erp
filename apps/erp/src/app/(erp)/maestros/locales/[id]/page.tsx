@@ -64,8 +64,9 @@ export default async function PaginaLocal({
       <h1 className="font-display text-2xl font-bold text-aspire-azul">
         {local.nombre}{" "}
         <span className="text-base font-semibold text-muted-foreground">
-          {local.codigo} · {local.tipo === "tienda" ? "Tienda" : "Almacén"} · Establecimiento{" "}
-          {local.codigoEstablecimientoSunat}
+          {local.codigo} ·{" "}
+          {local.tipo === "tienda" ? "Tienda" : local.tipo === "virtual" ? "Virtual" : "Almacén"} ·
+          Establecimiento {local.codigoEstablecimientoSunat}
         </span>
         {!local.activo && (
           <span className="ml-3 align-middle text-sm font-semibold text-destructive">Inactivo</span>

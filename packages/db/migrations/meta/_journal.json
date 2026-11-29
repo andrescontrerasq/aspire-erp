@@ -169,6 +169,13 @@
       "when": 1795911812107,
       "tag": "0023_usuario_rol_ventas_online",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795917656868,
+      "tag": "0024_pedidos_mensaje",
+      "breakpoints": true
     }
   ]
 }

@@ -42,7 +42,7 @@ Que cada venta cerrada por chat quede registrada en el ERP con stock real, preci
 | `esperando_pago` | Se reservó el stock y se envió el monto a la cliente. Ya no se edita. | Sí, 3 h | `pagado`, `vencido`, `cancelado` |
 | `pagado` | Pago confirmado; ya hay venta, comprobante y salida de kardex. | Convertida en venta | `despachado` |
 | `despachado` | Salió del almacén central o la cliente lo recogió. Terminal. | — | — |
-| `vencido` | Pasaron las 3 h sin pago; la reserva se liberó. | Liberada | `esperando_pago` solo por «Reabrir» (sección 7) |
+| `vencido` | Pasaron las 3 h sin pago; la reserva se liberó. | Liberada | `esperando_pago` solo por «Reabrir»; `cancelado` si el pago llegó tarde y ya no hay stock (sección 7). Cambio del 2026-11-28 |
 | `cancelado` | Cancelado con motivo. Terminal. | Liberada | — |
 
 - Cada cambio de estado guarda fecha y quién lo hizo (de ahí salen los tiempos del objetivo).
@@ -115,6 +115,7 @@ Acciones nuevas (la matriz vive en `core` y se aprueba aquí; la propuesta toma 
 - La `ventas_online` ve en la bandeja solo sus pedidos; la encargada, los de su local; operaciones, admin y gerente, todos.
 
 ## 11. Cambios al modelo de datos (migración 0024; la 0023 es el rol de la A0)
+> **Cómo se entrega (2026-11-28).** La B1 se parte en dos por el tamaño del cambio. **B1** (migración 0024): las tablas nuevas (`pedido_mensaje`, `_linea`, `_pago`, `_estado`, `reserva_stock`), el local `virtual`, las acciones de auditoría y los triggers. **B1b** (migración 0025): lo que toca `venta`, `venta_linea` y `comprobante_linea` (turno de caja nulo para los canales de mensaje y la línea de servicio del envío), porque cambia los tipos de todo `core` y se prueba aparte. Agregado al implementar la B1: la tabla `pedido_mensaje_estado` (quién y cuándo de cada cambio de estado, solo inserción), `aprobacion_id` en la línea (descuento por aprobar), `confirmacion` (`manual` o `automatico`) en el pago, y `despachado_por` y `despachado_en` en el pedido. La app no tiene `UPDATE` de tabla en el pedido (solo las columnas que permite su trigger) ni en las líneas (core las borra y las vuelve a insertar mientras el pedido está nuevo).
 - **`pedido_mensaje`:** `id`, `numero` (`PM-000001`), `canal` (`whatsapp` | `instagram` | `telefono`), `estado` (sección 4), `cliente_id` (obligatorio al pasar a `esperando_pago`), `tipo_comprobante` (`boleta` | `factura`), `entrega` (`despacho` | `recojo`), `local_recojo_id` (solo si `recojo`), `almacen_origen_id`, datos de entrega (`nombre`, `telefono`, `direccion`, `distrito`), `costo_envio` (`numeric(14,2)`, 0 si recojo), `courier` y `guia_courier` (al despachar), `atendido_por`, `venta_id` (al pagar), `enviado_a_pago_en`, `vence_en`, `motivo_cancelacion`, `created_at`, `updated_at`, `created_by`.
 - **`pedido_mensaje_linea`:** `pedido_id`, `sku_id`, `cantidad`, `precio_lista`, `descuento_*` (igual que `venta_linea`), `afectacion_igv`, `base_imponible`, `igv`, `total`. Un SKU por pedido.
 - **`pedido_mensaje_pago`:** `pedido_id` (único), `medio` (`yape` | `plin`), `numero_operacion` (**único global**), `monto`, `pagado_en`, `confirmado_por` (usuario o `automatico`), `confirmado_en`.
