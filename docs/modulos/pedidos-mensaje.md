@@ -1,0 +1,169 @@
+# Módulo: pedidos por mensaje (WhatsApp, Instagram y teléfono)
+
+**Estado:** aprobada por Andrés el 2026-11-28 (sección 13).
+**Roadmap:** etapa E5b de `docs/roadmap-tienda.md`; trae la **reserva de stock** que luego usa la W5. **Tablas:** `docs/modelo-datos.md` (sección 3 de la venta y cambios de la sección 11 de esta spec).
+
+## 1. Objetivo
+Que cada venta cerrada por chat quede registrada en el ERP con stock real, precio y descuento con tope, pago confirmado, comprobante SUNAT y despacho, igual que una venta de caja. Y que quien atiende los chats vea en una **bandeja** qué pedidos esperan pago, cuáles vencen pronto y cuáles faltan despachar.
+
+**Qué decisión ayuda a tomar (ADR 0018):** cuántos pedidos por chat se pierden por reserva vencida, cuánto tarda cada paso (del mensaje al pago, del pago al despacho), qué canal vende más y qué productos se piden por chat y se agotan. Todo sale de los estados y fechas de la sección 4.
+
+## 2. Alcance
+
+**Entra**
+- Pedido por canal `whatsapp`, `instagram` o `telefono`, con una o más líneas por SKU.
+- **Reserva de stock con vencimiento** (3 horas sin pago). Es una tabla propia, **no** un movimiento de kardex.
+- Estados: `nuevo → esperando_pago → pagado → despachado`, más `vencido` y `cancelado`.
+- Pago por **Yape o Plin** (un solo pago por pedido en V1), confirmado por otra persona.
+- La venta y su comprobante (boleta o factura) se generan **al confirmar el pago**; la salida del kardex ocurre ahí.
+- Entrega: **despacho desde el almacén central** (por defecto) o **recojo en una tienda**.
+- Descuentos con el tope por rol y la aprobación de la encargada que ya existen en el POS.
+- Texto del mensaje de pago listo para copiar y pegar en el chat (monto, plazo, número de Yape o Plin).
+
+**No entra**
+- Integración con la API oficial de Meta (WhatsApp Business, Instagram): fuera hasta que el volumen la justifique (`docs/negocio.md`). El pedido se digita a mano.
+- Confirmación **automática** del Yape: ver sección 6. Queda preparada la puerta (`confirmado_por = 'automatico'`) pero no se construye.
+- Pago por pasarela (tarjeta): es la W6.
+- Pagos parciales o adelantos, y pedidos personalizados (`pedido_personalizacion`, Fase 2).
+- Tarifario de envíos y seguimiento de la guía del courier: en V1 el costo de envío se digita a mano y solo se anotan courier y número de guía.
+- Carrito compartido y enlaces de producto desde la tienda web: etapa posterior de la tienda.
+- Devolución de un pedido por chat: usa la devolución y la nota de crédito que ya existen sobre la venta.
+
+## 3. Entregas
+- **A0:** rol `ventas_online` (sección 10).
+- **A:** reglas puras en `core` (estados y transiciones, vencimiento de la reserva, disponibilidad, montos del pedido, validación del pago), con TDD.
+- **B1:** migración (tablas de la sección 11) y seed demo. **B2:** servicios (crear, reservar, enviar a pago, confirmar pago con venta y comprobante, despachar, cancelar, vencer) y sus pruebas de integración, incluida la concurrencia del último SKU.
+- **C1:** bandeja y creación del pedido. **C2:** confirmar pago, despacho y recojo; tarea del worker que vence reservas.
+
+## 4. Estados
+| Estado | Significa | Reserva | Sale a |
+|---|---|---|---|
+| `nuevo` | La atendedora arma el pedido (cliente, líneas, entrega). Se puede editar. | No | `esperando_pago`, `cancelado` |
+| `esperando_pago` | Se reservó el stock y se envió el monto a la cliente. Ya no se edita. | Sí, 3 h | `pagado`, `vencido`, `cancelado` |
+| `pagado` | Pago confirmado; ya hay venta, comprobante y salida de kardex. | Convertida en venta | `despachado` |
+| `despachado` | Salió del almacén central o la cliente lo recogió. Terminal. | — | — |
+| `vencido` | Pasaron las 3 h sin pago; la reserva se liberó. | Liberada | `esperando_pago` solo por «Reabrir» (sección 7) |
+| `cancelado` | Cancelado con motivo. Terminal. | Liberada | — |
+
+- Cada cambio de estado guarda fecha y quién lo hizo (de ahí salen los tiempos del objetivo).
+- Para corregir un `esperando_pago` (cambió una cantidad, el producto) se **cancela y se crea otro**: lo enviado a la cliente no cambia en silencio.
+
+## 5. Reserva de stock (decisión 2026-11-28: 3 horas)
+- Al pasar a `esperando_pago`, por cada línea se crea una `reserva_stock` con `vence_en = ahora + 3 h` y el almacén de origen (sección 8).
+- **Disponible = existencia − reservas activas** (estado `activa` y `vence_en` en el futuro). El POS y los demás pedidos ven ese disponible: una reserva activa **no se puede vender** a otra persona.
+- La reserva **no mueve el kardex** ni toca la existencia (regla de oro 3). El kardex se mueve una sola vez, al confirmar el pago.
+- Concurrencia: reservar toma el candado de la fila de existencia del SKU y almacén, calcula el disponible dentro de la transacción y falla con «No hay stock suficiente» si no alcanza. Dos pedidos por el último SKU: gana uno, el otro recibe el error y no se reserva nada de ninguna de sus líneas (todo o nada).
+- **Vencimiento:** una reserva con `vence_en <= ahora` ya no cuenta como activa **aunque el estado aún no se haya actualizado** (se evalúa por la hora, no por la tarea). La tarea del worker (cada minuto) marca la reserva `vencida` y el pedido `vencido`; si se retrasa, el stock igual ya está libre.
+- El límite es exacto: a las 2 h 59 min 59 s la reserva vale; a las 3 h 00 min 00 s ya no.
+- La atendedora ve en la bandeja el tiempo que falta y los pedidos que vencen en menos de 30 minutos van resaltados.
+
+## 6. Pago y quién lo confirma (decisión 2026-11-28)
+**Recomendación y por qué.** Lo ideal es confirmar el Yape sin intervención humana, pero **no se asume que exista una forma oficial de hacerlo**: Yape y Plin no publican una API abierta para consultar si un pago a una cuenta personal o de negocio llegó, y leer las notificaciones del celular es frágil y fácil de falsificar (una captura de pantalla editada engaña a cualquiera). Hasta confirmarlo con el proveedor, la V1 hace lo seguro:
+
+1. **V1: confirmación manual por una persona distinta a quien atendió el pedido** (separación de funciones: quien vende no confirma su propio cobro). Quien confirma revisa la **aplicación o el extracto de la cuenta**, no la captura que envía la cliente.
+2. **Quién confirma (aprobado 2026-11-28):** la acción nueva `pedidos.confirmar_pago` es del área de **cuentas por cobrar** (finanzas), que es quien ve los abonos de la cuenta de la empresa. Esa área aún no tiene persona ni rol (ADR 0016: los roles se crean cuando hay quien los ocupe), así que **hoy la acción la tienen `gerente` y `admin`**; el `contador` externo no. Cuando entre la persona, se agrega su rol por migración y se le pasa la acción, sin tocar el resto. Con la pasarela de la W6 el pago se verificará solo (punto 5).
+   - El número de Yape y Plin de la empresa **no se escribe en el código**: es un dato de Empresa (con `maestros.gestionar`) que el texto del mensaje de pago lee.
+3. **Evidencia que se guarda:** medio (`yape` o `plin`), **número de operación**, monto, fecha y hora del pago, y quién confirmó. El número de operación es **único**: el mismo número no puede confirmar dos pedidos.
+4. **El monto debe ser exacto** al total del pedido. Si la cliente pagó de menos o de más, no se confirma: se resuelve fuera y se anota en el motivo (pago parcial y adelanto no entran en V1).
+5. **Mejora futura:** si el proveedor de la cuenta (o la pasarela de la W6, que ofrece Yape y Plin con webhook firmado) permite confirmar solo, el webhook llama la misma función de `core` con `confirmado_por = 'automatico'`. Nada de esta spec cambia; solo deja de hacer falta la persona.
+6. Antes de la W6 se pregunta al banco o al proveedor si existe notificación oficial de abono. **No se programa nada sobre eso sin respuesta.**
+
+## 7. Pago que llega tarde
+Si la cliente paga después de las 3 h:
+- Quien confirma pulsa **«Reabrir»**: el sistema intenta reservar de nuevo el mismo stock. Si alcanza, el pedido vuelve a `esperando_pago` y se confirma de inmediato.
+- Si **no alcanza** (otro lo compró), no se confirma. La cliente recibe su dinero de vuelta **fuera del ERP** y el pedido se cancela con motivo «pago tardío sin stock». Queda registrado para contabilidad.
+- Reabrir exige `pedidos.confirmar_pago` y queda en auditoría.
+
+## 8. Entrega y de dónde sale el stock (decisión 2026-11-28)
+- **Despacho:** sale del **almacén central** (preferido). Lo prepara y lo marca `despachado` el área de **logística** (decisión 2026-11-28). Logística hoy es parte de Supply chain y la cubre `operaciones`; cuando haya un almacenero o jefe de logística se agrega su rol por migración y se le pasa `pedidos.despachar`, igual que en compras.
+- **Recojo con la tienda cerrada:** no se marca. El recojo se entrega y se marca solo cuando la tienda atiende; la cliente recibe el horario en el mensaje de pago.
+- **Recojo en tienda:** la cliente elige un local; la reserva se hace en el **almacén de esa tienda** y la encargada o vendedora de ese local lo marca `despachado` al entregarlo.
+- Si el producto no está en el almacén elegido pero sí en otro, **no se completa solo**: la atendedora ve el disponible por almacén al armar el pedido y elige; mover stock entre almacenes sigue siendo una transferencia normal (módulo de inventario).
+- Un pedido tiene **un solo almacén de origen** (todas sus líneas). Si hace falta de dos, **son dos pedidos** (aprobado 2026-11-28), cada uno con su reserva, su pago y su comprobante.
+- **Costo de envío (aprobado que sí hay):** en un despacho, la atendedora digita el costo de envío antes de enviar a pago; suma al total que paga la cliente. Al despachar se anotan el courier (o motorizado) y el número de guía. En un recojo no hay envío. Cómo se factura el envío: sección 9.
+- Datos de entrega: nombre, teléfono y, solo en despacho, dirección y distrito, **obligatorios**. Son datos personales (Ley 29733): se piden solo los necesarios y los ve quien tiene `pedidos.ver`.
+
+## 9. Venta y comprobante (decisión 2026-11-28: se factura al pagar)
+Al confirmar el pago, **en una sola transacción**:
+1. se crea la `venta` con `canal = whatsapp | instagram | telefono`, sus líneas con base, IGV, total y **costo unitario del SKU en ese momento** (`datos.md`), y el `venta_pago` por el medio (`yape` o `plin`);
+2. se convierte la reserva (queda `consumida`) y se registra la salida de kardex;
+3. se encola la emisión del comprobante (boleta o factura) con el mismo mecanismo del POS (`facturacion.md`); el pedido no espera a SUNAT: si el envío falla, queda visible en «Comprobantes» como en caja.
+
+- La venta por chat **no pertenece a un turno de caja** (no hay dinero físico): `turno_caja_id` es nulo y el pago no entra al arqueo. Es un cambio al modelo (sección 11) y a las reglas del arqueo, que solo cuenta pagos de su turno.
+- **Boleta o factura:** igual que el POS. Factura exige RUC; la boleta de S/ 700 o más exige documento de la cliente. El tipo se elige al crear el pedido y no cambia después del pago.
+- **Series y correlativo (aprobado 2026-11-28):** una **serie propia para chat** (por ejemplo B003 y F003), ligada a un «local virtual» registrado en Series SUNAT. Separa las ventas por chat en los reportes y en el registro de ventas. Su almacén de salida es el del pedido, no el del local virtual. Hay que crear ese local y sus series en el seed demo y, en producción, registrarlos con el contador.
+- **Envío (aprobado 2026-11-28):** va **en el mismo comprobante** como una línea de servicio gravada con IGV (el precio digitado incluye IGV), con unidad de medida `ZZ` (servicio), que la API de Nubefact acepta (`docs/Proveedor PSE/NUBEFACT DOC API JSON V1.md`, `unidad_de_medida`). Como no es una prenda, no tiene SKU, costo ni kardex: pide una migración (sección 11) y una regla en `core` para que la línea de servicio no mueva stock ni entre al margen de productos. Si el courier cobra a la empresa, ese gasto entra como compra aparte.
+- Una venta por chat se anula o devuelve **con la misma devolución y nota de crédito** del POS. Si la cliente no retiró el pedido, se cancela el despacho antes de devolver.
+- **Descuentos:** mismos topes por rol y aprobación de la encargada (`/ventas/por-aprobar`). La venta bajo costo sigue bloqueada salvo aprobación del `admin`. Un pedido con descuento pendiente de aprobación **no pasa a `esperando_pago`** hasta que se resuelva.
+
+## 10. Permisos
+Acciones nuevas (la matriz vive en `core` y se aprueba aquí; la propuesta toma el rol como persona-área, ADR 0016):
+
+| Acción | admin | operaciones | encargada | vendedora | **ventas_online** | gerente | contador | compras |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `pedidos.crear` (armar, reservar, cancelar los propios) | ✔ | ✔ | L | — | **✔** | — | — | — |
+| `pedidos.ver` (bandeja; con datos de entrega) | ✔ | ✔ | L | — | **✔ (los suyos)** | ✔ | — | — |
+| `pedidos.confirmar_pago` (también «Reabrir») | ✔ | — | — | — | — | ✔ | — | — |
+| `pedidos.despachar` (central) | ✔ | ✔ | — | — | — | — | — | — |
+| `pedidos.entregar_recojo` (en su tienda) | ✔ | — | L | L | — | — | — | — |
+| `pedidos.cancelar` (los de otra persona) | ✔ | ✔ | L | — | — | — | — | — |
+
+- `L` = limitado a su tienda (rol × tienda × acción, verificado en el servidor).
+- **Rol nuevo `ventas_online`** (aprobado 2026-11-28): la «vendedora online», quien atiende WhatsApp, Instagram y teléfono. Es un rol distinto de `comercial` (el jefe comercial de la ADR 0016, que sigue previsto y sin crear): `ventas_online` no cambia precios. Se agrega a `CLAUDE.md`, `organizacion.md` y la ADR 0016 como cambio fechado. Como `compras`, ve todos los locales (no usa `usuario_local`) y **no** vende en caja, no maneja turnos, no cambia precios, no ajusta inventario y no ve costos. Ve el disponible por almacén, no costos. Se agrega en una entrega A0 (migración del `CHECK` del rol, matriz en `core`, pantalla de Usuarios, usuario demo, `acceso.md`, `CLAUDE.md` y ADR 0016).
+- La `vendedora` de tienda **no** arma pedidos por chat; solo entrega los recojos de su local.
+- **Quien creó el pedido no confirma su pago** (aunque tenga la acción). Lo exige el servidor y un `CHECK` o trigger, no la pantalla.
+- La `ventas_online` ve en la bandeja solo sus pedidos; la encargada, los de su local; operaciones, admin y gerente, todos.
+
+## 11. Cambios al modelo de datos (para la migración 0023)
+- **`pedido_mensaje`:** `id`, `numero` (`PM-000001`), `canal` (`whatsapp` | `instagram` | `telefono`), `estado` (sección 4), `cliente_id` (obligatorio al pasar a `esperando_pago`), `tipo_comprobante` (`boleta` | `factura`), `entrega` (`despacho` | `recojo`), `local_recojo_id` (solo si `recojo`), `almacen_origen_id`, datos de entrega (`nombre`, `telefono`, `direccion`, `distrito`), `costo_envio` (`numeric(14,2)`, 0 si recojo), `courier` y `guia_courier` (al despachar), `atendido_por`, `venta_id` (al pagar), `enviado_a_pago_en`, `vence_en`, `motivo_cancelacion`, `created_at`, `updated_at`, `created_by`.
+- **`pedido_mensaje_linea`:** `pedido_id`, `sku_id`, `cantidad`, `precio_lista`, `descuento_*` (igual que `venta_linea`), `afectacion_igv`, `base_imponible`, `igv`, `total`. Un SKU por pedido.
+- **`pedido_mensaje_pago`:** `pedido_id` (único), `medio` (`yape` | `plin`), `numero_operacion` (**único global**), `monto`, `pagado_en`, `confirmado_por` (usuario o `automatico`), `confirmado_en`.
+- **`reserva_stock`** (compartida con la W5): `id`, `origen` (`pedido_mensaje` | `pedido_web`) y su id, `sku_id`, `almacen_id`, `cantidad`, `estado` (`activa` | `consumida` | `vencida` | `liberada`), `vence_en`. Índice por `(almacen_id, sku_id)` para el disponible; nunca se borra.
+- **`venta_linea`:** `sku_id` pasa a nulo para una línea de `tipo = 'servicio'` (nueva columna, `producto` por defecto), sin costo, sin kardex y con `unidad_medida = 'ZZ'`; un `CHECK` exige SKU, costo y kardex solo en las líneas de producto. La línea de envío solo se devuelve por falla de la empresa (sección 13, punto 19). Aplica a `comprobante_linea` igual.
+- **`local` y series:** un local de tipo `virtual` para las series de chat (sin caja ni stock propios).
+- **`venta.turno_caja_id`:** pasa a nulo permitido para los canales de mensaje (con `CHECK`: `canal = 'tienda'` exige turno). `canal` ya admite `whatsapp`, `instagram` y `telefono`.
+- **`auditoria.registro`:** acciones `reservar`, `confirmar_pago`, `reabrir`, `despachar` y `cancelar`.
+- **Triggers:** quien confirma ≠ quien creó; el `numero_operacion` no se repite; un pedido `pagado` o `despachado` no se edita ni se borra.
+- Dinero en `numeric(14,2)`; los costos, en `numeric(14,6)`.
+
+## 12. Pantallas (menú «Ventas y caja» → «Pedidos por mensaje»)
+- **Bandeja** `/ventas/pedidos`: columnas por estado (o pestañas en celular), con tiempo restante de la reserva, canal, cliente, total y quién atiende; filtros por canal, estado y atendedora.
+- **Nuevo pedido** `/ventas/pedidos/nuevo`: cliente (documento), líneas por SKU o escaneo, almacén de origen con disponible por almacén, entrega y datos, descuentos. Botón «Reservar y enviar a pago» que muestra el texto listo para pegar en el chat.
+- **Detalle:** historial de estados, evidencia del pago, venta y comprobante, botones según estado y permiso.
+- **Confirmar pago:** formulario con medio, número de operación, monto y fecha; solo `pedidos.confirmar_pago`.
+- **Hoja de despacho** A4 para preparar el paquete (sin precios ni costos).
+- Texto de la marca en español de Perú, en «tú»; se revisa a ojo con usuarios demo antes de cerrar cada entrega.
+
+## 13. Revisión
+Respuestas de Andrés (2026-11-28):
+1. Volumen: **2 a 3 personas atienden y entran 20 a 100 pedidos por semana**; por eso hay bandeja con estados, no un registro mínimo.
+2. Reserva sin pago: **3 horas** (sección 5).
+3. Origen del stock: **almacén central** (preferido) y **recojo en tienda** como opción (sección 8).
+4. Confirmación del Yape: la **mejor opción es automática**; si no existe, **el área que maneja las cuentas**. Se recomienda manual por otra persona hasta confirmar si existe confirmación oficial (sección 6).
+5. Quién despacha: **almacén central**, o **la tienda si es recojo** (sección 8).
+6. Cuándo se factura: **al pagar** (sección 9).
+
+Segunda ronda (2026-11-28):
+7. Quién confirma el pago: **el gerente** (y `admin`); no el contador. Debe haber **pasarelas de pago que también lo verifiquen** (W6): queda previsto en la sección 6.
+8. Pago tardío: **de acuerdo** con la propuesta de la sección 7.
+9. Quién atiende: **una persona nueva, la «vendedora online»**, con un **rol propio `ventas_online`** (decisión del 2026-11-28; no reusa `comercial`, que es del jefe comercial y cambia precios) (sección 10).
+10. Pedido con productos de dos almacenes: **dos pedidos** (sección 8).
+11. Costo de envío: **sí hay** (sección 8).
+12. Ampliar la reserva: **no**; vencida, se vuelve a reservar (sección 5; al pagar tarde, «Reabrir» de la sección 7).
+13. Cuenta de Yape y Plin: **la de la empresa**.
+
+Tercera ronda (2026-11-28):
+14. Cuentas por cobrar: **debe haber un área de finanzas** que ve los abonos y confirma el pago (sección 6). Hoy, sin persona, la acción es de `gerente` y `admin`.
+15. Serie del comprobante: **serie propia para chat** en un local virtual (sección 9).
+16. Envío: **línea de servicio con IGV en el mismo comprobante** (sección 9).
+17. Despacho: **área de logística**; hoy `operaciones` (sección 8).
+
+Cuarta ronda (2026-11-28):
+18. Nombre del rol: **`ventas_online`**, rol nuevo propio (sección 10).
+19. Devolución del envío: **no se devuelve** salvo falla de la empresa (prenda equivocada o con defecto); quien aprueba la devolución lo decide. Una devolución total con el envío incluido por falla genera la nota de crédito de la línea de servicio.
+
+**Preguntas abiertas:** ninguna. La spec queda **lista para que Andrés la apruebe**.
+
+**Pruebas que se escriben primero (entrega A, TDD):** reserva a las 2 h 59 min 59 s y a las 3 h 0 min 0 s; disponible con reservas activas y vencidas; dos pedidos por el último SKU; pedido de tres líneas donde falla la última (no reserva ninguna); transiciones válidas e inválidas de estado; monto del pedido con IGV redondeado y suma de líneas igual al total; descuento en el tope exacto y un céntimo por encima; venta bajo costo; pago con monto distinto al total; número de operación repetido; quien creó el pedido intentando confirmarlo; pago tardío con y sin stock; recojo con almacén de la tienda; cancelación con reserva activa.
+
+**Para tener presente:** la confirmación automática del Yape, el cobro por pasarela y el carrito compartido de la tienda web reutilizan `reserva_stock` y la función de confirmación; no se rehace nada de esta spec.
