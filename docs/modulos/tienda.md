@@ -1,6 +1,6 @@
 # Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
 
-**Estado:** borrador para revisar con Andrés (2026-11-28). Puntos 1 a 7 respondidos (2026-11-28); el resto sigue como **preguntas abiertas** (sección 14): nada de lo marcado «Propuesta» está decidido.
+**Estado:** borrador para revisar con Andrés (2026-11-28). Puntos 1 a 7 y 29 respondidos (2026-11-28); el resto sigue como **preguntas abiertas** (sección 14): nada de lo marcado «Propuesta» está decidido.
 **Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
 
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
@@ -165,7 +165,10 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
   - si la `version` del ERP es mayor o la tienda no tiene la entidad, **aplica la del ERP**;
   - si la tienda tiene una entidad que el ERP ya no publica, la oculta;
   - nunca gana la copia de la tienda.
-- Cada diferencia corregida se registra y genera una **alerta** con el resumen (cuántas y de qué tipo). Diferencias todas las noches significan que se están perdiendo eventos: se investiga. Por dónde llega la alerta: sección 14, punto 29.
+- Cada diferencia corregida se registra y genera una **alerta** con el resumen (cuántas y de qué tipo). Diferencias todas las noches significan que se están perdiendo eventos: se investiga.
+- **Alertas (decidido 2026-11-28, punto 29):** **aviso en el encabezado del ERP** (como la cola pausada de facturación) para **`admin` y `operaciones`**, y **correo** a los mismos cuando exista el correo transaccional (W2). Se avisa por: eventos en `fallido`, un evento rechazado por esquema (`422`) y una reconciliación con diferencias o que no corrió.
+  - Como la reconciliación corre en la tienda, la tienda informa su resultado al ERP con `POST /v1/reconciliacion` (fecha, cuántas diferencias por tipo, sin datos personales). Si a las 06:00 de Lima no llegó el resultado del día, el ERP avisa «La reconciliación de la web no corrió».
+  - El aviso muestra cuántas y de qué tipo; se marca como visto, no se borra.
 - Prueba de la W3: se borra un evento a propósito y la reconciliación lo detecta y lo corrige.
 
 ## 9. Cupones y descuentos (propuesta; reglas por decidir)
@@ -238,7 +241,9 @@ Respuestas de Andrés (2026-11-28):
 6. Stock: **niveles** («Disponible», «Últimas unidades» con 3 o menos, «Agotado»), nunca la cantidad (sección 4.6).
 7. Fotos: **foto principal en el ERP, una por producto y color**; las fotos extra (ángulos, modelo puesto) en la tienda. Recomendado y aceptado tras explicar que la principal también sirve al ERP (POS, hoja de despacho, chat) y que la tienda la descarga una vez por la API para servirla desde su CDN (sección 4.7).
 
-Preguntas abiertas (2026-11-28). **Bloquea la W1** el punto 29; el resto puede responderse antes de la W5, pero conviene cerrarlos ahora para que el contrato no cambie.
+29. Alertas: **aviso en el encabezado del ERP y correo** cuando exista el correo transaccional; las ven **`admin` y `operaciones`** (sección 8).
+
+Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responderse antes de la W5, pero conviene cerrarlas pronto para que el contrato no cambie.
 
 **Pedido**
 8. **Cuánto dura la reserva web:** en chat son 3 horas. En la web la cliente paga en el momento. Propuesta: **30 minutos**. ¿Te parece?
@@ -268,9 +273,9 @@ Preguntas abiertas (2026-11-28). **Bloquea la W1** el punto 29; el resto puede r
 **Operación en el ERP**
 27. **Quién ve y despacha los pedidos web:** propuesta: la misma bandeja de pedidos con canal `web`, despacho por logística (`operaciones`) y recojo por la encargada o vendedora del local, con los mismos permisos de `pedidos-mensaje.md`. ¿De acuerdo?
 28. **Serie del comprobante web:** propuesta: serie propia en un local virtual «web» (como la de chat), para separar las ventas web en el registro de ventas. ¿De acuerdo? (Se registra con el contador.)
-29. **Alertas** (reconciliación, eventos fallidos): ¿por correo, por WhatsApp o en el inicio del ERP? Propuesta: aviso en el encabezado del ERP para `admin` (como la cola pausada de facturación) y correo cuando haya correo transaccional.
+29. ~~Alertas~~: respondida arriba.
 
 **Alcance de la puerta**
 30. **Puntos:** la W0 del roadmap incluye «las 7 preguntas de puntos», pero solo bloquean la E7 y la W9. ¿Las sacamos de esta puerta y se responden antes de la E7? Propuesta: sí.
 
-**Preguntas abiertas:** 23 (puntos 8 a 30). La spec queda **en revisión**.
+**Preguntas abiertas:** 22 (puntos 8 a 28 y 30). La spec queda **en revisión**.
