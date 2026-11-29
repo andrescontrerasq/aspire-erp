@@ -88,7 +88,19 @@ Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): 
 - **Reintentos** si la tienda no responde o responde `5xx`: a 1 min, 5 min, 15 min, 1 h y luego cada 6 h, hasta 24 h. Pasado eso queda `fallido` con alerta; la reconciliación de la noche lo corrige igual.
 - Varios cambios seguidos de la misma entidad antes de enviarse: se envía solo el de mayor `version` (los anteriores se marcan `reemplazado`). Así un día de muchas ventas no genera miles de eventos de disponibilidad del mismo SKU.
 - El ERP sigue funcionando igual con la tienda caída: el POS nunca espera a la web.
-- La `outbox` no se borra a mano; se depura lo `enviado` con más de 30 días (propuesta).
+- La `outbox` no se borra a mano; se depura lo `enviado` o `reemplazado` con más de 30 días (una vez al día, desde el worker).
+
+### 4.5b Envío por lotes y respuesta (implementado en la W1b3b, 2026-11-29)
+Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas están en `packages/contratos` (`solicitudEventos` y `respuestaEventos`).
+- **Solicitud:** `{ "eventos": [ <sobre del evento>, … ] }`, de 1 a 100 eventos y sin `id` repetidos. La firma (sección 4.3) cubre el cuerpo crudo completo. El ERP no sigue redirecciones y espera la respuesta hasta 10 s.
+- **Respuesta `200`:** `{ "resultados": [ { "id", "resultado", "motivo"? } ] }`, un resultado por evento:
+  - `aplicado`: se guardó. `duplicado`: ese `id` ya se había procesado. `ignorado`: llegó una `version` menor o igual a la ya aplicada. Los tres dejan el evento `enviado`.
+  - `rechazado` (con un `motivo` corto, sin datos personales): no pasa el esquema. No se reintenta; queda `fallido` con alerta.
+  - Un evento que falta en la respuesta, o una respuesta que no cumple el esquema, se reintenta: el ERP nunca da por enviado lo que la tienda no confirmó.
+- **Otros estados:** `401` (firma o secreto), `5xx`, `429`, cualquier otro o sin respuesta: se reintenta con el calendario de arriba. **`422` del lote entero** (la tienda no entendió la solicitud: copias distintas del contrato): todos los eventos del lote quedan `fallido` sin reintento, como en la sección 4.4; la reconciliación nocturna corrige lo perdido.
+- **Configuración del worker** (`.env`): `TIENDA_EVENTOS_URL` (https; http solo hacia localhost y fuera de producción; sin usuario ni clave), `TIENDA_SECRETO_FIRMA` (mínimo 16 caracteres) y, opcionales, `TIENDA_INTERVALO_SEGUNDOS` (1 a 60, por defecto 5) y `TIENDA_TIMEOUT_SEGUNDOS` (1 a 30, por defecto 10). Sin URL, el publicador no arranca y los eventos quedan pendientes.
+- El worker revisa cada 5 s y, si hay atraso, envía hasta 10 lotes seguidos por tanda; si la tienda no contesta, espera a la próxima. El registro del worker solo lleva ids, tipos y conteos: nunca el secreto, la firma, la URL ni los datos de los eventos.
+- Los relojes del ERP y de la tienda deben estar sincronizados (la ventana de la firma es de 5 minutos).
 
 ### 4.6 Disponibilidad (decidido 2026-11-28, puntos 5 y 6)
 - **La web vende del almacén central y de las tiendas.** En cada almacén el disponible es, como en la E5b, **existencia − reservas activas**.

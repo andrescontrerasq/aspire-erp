@@ -353,6 +353,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@aspire/contratos':
+        specifier: workspace:*
+        version: link:../../packages/contratos
       '@aspire/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -372,6 +375,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.8)(pg@8.23.1)(postgres@4.1.1)
       tsx:
         specifier: 'catalog:'
         version: 4.23.15

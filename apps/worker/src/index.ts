@@ -1,8 +1,12 @@
 import {
+  depurar,
   leerEstadoCola,
   listarPorConciliar,
+  marcarEnviado,
   pausarCola,
   procesarComprobante,
+  registrarFalloDeEnvio,
+  tomarLote,
   type MotivoDetencion,
 } from "@aspire/core";
 import { leerUrlBaseDatos } from "@aspire/db";
@@ -15,6 +19,7 @@ import {
   type DatosEmitir,
   type DependenciasFacturacion,
 } from "./facturacion";
+import { iniciarDepuracion, iniciarPublicador, leerConfigTienda } from "./tienda";
 
 // Procesa trabajos en segundo plano: envío a SUNAT, guías de remisión y correos.
 
@@ -34,6 +39,10 @@ boss.on("error", (error) => {
 // sin procesar en silencio. El mensaje nombra la variable, nunca su valor.
 const { proveedor, modo } = proveedorDesdeEntorno(process.env);
 const creadosDesde = leerFacturacionDesde(process.env);
+
+// La tienda virtual (W1b3b): sin `TIENDA_EVENTOS_URL` no se conecta y los eventos quedan pendientes
+// en el `outbox`. Con URL pero sin un secreto válido, falla al arrancar (nunca envía sin firmar).
+const configTienda = leerConfigTienda(process.env);
 
 await boss.start();
 
@@ -96,3 +105,25 @@ async function detener(senal: NodeJS.Signals): Promise<void> {
 
 process.on("SIGINT", (s) => void detener(s));
 process.on("SIGTERM", (s) => void detener(s));
+
+// Publicador de eventos hacia la tienda: cada pocos segundos toma lo pendiente, lo firma y lo envía.
+// Los reintentos y su calendario viven en el `outbox` (docs/modulos/tienda.md, sección 4.5), no en
+// pg-boss: así un cambio llega en segundos y no en la próxima revisión de cada minuto.
+if (configTienda) {
+  const registro = (linea: string) => {
+    console.info(linea);
+  };
+  iniciarPublicador({
+    config: configTienda,
+    tomar: (entrada) => tomarLote(entrada),
+    marcarEnviado: (id) => marcarEnviado(id),
+    registrarFallo: (entrada) => registrarFalloDeEnvio(entrada),
+    registro,
+  });
+  iniciarDepuracion(() => depurar({}), registro);
+  console.info("[worker] tienda: publicador de eventos encendido.");
+} else {
+  console.info(
+    "[worker] tienda: TIENDA_EVENTOS_URL sin configurar; los eventos quedan pendientes en el outbox.",
+  );
+}
