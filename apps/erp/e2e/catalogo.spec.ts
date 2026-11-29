@@ -122,3 +122,34 @@ test("colores: la abreviatura repetida se rechaza con un mensaje claro", async (
     "Esa abreviatura ya la usa otro color.",
   );
 });
+
+test("el admin publica un producto en la web y lo retira; sin precio no se publica", async ({
+  page,
+}) => {
+  await ingresarComo(page, "admin");
+
+  // Sin precio base: no se puede publicar y el motivo se dice en español.
+  await crearProductoPorPantalla(page, { tallas: ["M"], colores: ["Azul"] });
+  await expect(page.getByTestId("estado-web")).toContainText("No publicado en la web");
+  await page.getByRole("button", { name: "Publicar en la web" }).click();
+  await expect(page.getByText("Ponle precio base al producto antes de publicarlo")).toBeVisible();
+  await expect(page.getByTestId("estado-web")).toContainText("No publicado en la web");
+
+  // Con precio: se publica, queda la fecha de la primera vez y se puede retirar.
+  await crearProductoPorPantalla(page, { tallas: ["M"], colores: ["Azul"], precio: "59.90" });
+  await page.getByRole("button", { name: "Publicar en la web" }).click();
+  await expect(page.getByTestId("estado-web")).toContainText("Publicado en la web");
+  await expect(page.getByTestId("estado-web")).toContainText("Se publicó por primera vez el");
+  await page.getByRole("button", { name: "Retirar de la web" }).click();
+  await expect(page.getByTestId("estado-web")).toContainText("No publicado en la web");
+  await expect(page.getByTestId("estado-web")).toContainText("Se publicó por primera vez el");
+});
+
+test("la vendedora ve el estado en la web pero no puede publicar", async ({ page }) => {
+  await ingresarComo(page, "vendedora");
+  await menu(page).getByRole("link", { name: "Productos" }).click();
+  const primero = page.locator('[data-testid^="producto-"] a').first();
+  await primero.click();
+  await expect(page.getByTestId("estado-web")).toBeVisible();
+  await expect(page.getByRole("button", { name: /en la web|de la web/ })).toHaveCount(0);
+});

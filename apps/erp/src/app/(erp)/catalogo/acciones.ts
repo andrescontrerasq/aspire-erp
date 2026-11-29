@@ -18,6 +18,7 @@ import {
   crearTalla,
   editarProducto,
   marcarCodigoPrincipal,
+  publicarEnWeb,
   quitarCodigoBarras,
 } from "@aspire/core";
 import { revalidatePath } from "next/cache";
@@ -134,6 +135,20 @@ export async function accionEstadoProducto(
   const resultado = await ejecutar(
     () => cambiarEstadoProducto(actor, id.parse(productoId), z.boolean().parse(activo), ip),
     activo ? "Producto reactivado." : "Producto y sus SKUs desactivados.",
+  );
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  return resultado;
+}
+
+/** Marca o retira el producto de la tienda web (docs/modulos/tienda.md, punto 2). */
+export async function accionPublicarEnWeb(
+  productoId: string,
+  publicado: boolean,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => publicarEnWeb(actor, id.parse(productoId), z.boolean().parse(publicado), ip),
+    publicado ? "Producto publicado en la web." : "Producto retirado de la web.",
   );
   revalidatePath(`/catalogo/productos/${productoId}`);
   return resultado;
