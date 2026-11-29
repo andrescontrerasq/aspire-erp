@@ -2,13 +2,13 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
-**Última actualización:** 2026-11-28 (paso 8: B a E2b fusionadas, #92 a #101; la F espera el RUC. Costos del inventario inicial por Excel, #102)
+**Última actualización:** 2026-11-28 (tienda: W0 cumplida, #106; paso 8: B a E2b fusionadas, #92 a #101; la F espera el RUC. Costos del inventario inicial por Excel, #102)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Frente activo: tienda virtual (desde 2026-11-28)
-Decisión de Andrés: centrarse en la tienda web, **independiente** del ERP (repo `Aspire-Shop`, base propia; ADR 0019 en estado Propuesta). Plan completo en `docs/roadmap-tienda.md`. Ahora toca la **W0**: `docs/modulos/tienda.md` (spec) y aprobar la ADR 0019, con las decisiones abiertas de abajo. La web se programa en local; **no se publica ni cobra hasta que el ERP esté en el VPS con comprobantes reales y una semana estable**. Si sale el RUC, el paso 8 F pasa primero.
+Decisión de Andrés: centrarse en la tienda web, **independiente** del ERP (repo `Aspire-Shop`, base propia; ADR 0019 en estado Propuesta). Plan completo en `docs/roadmap-tienda.md`. **W0 cumplida (2026-11-28, #106):** `docs/modulos/tienda.md` aprobada completa (30 puntos; framework de `apps/api`: Hono) y ADR 0019 aceptada. Ahora toca la **W1** (W1a `packages/contratos`, W1b `outbox` y publicador, W1c `apps/api`), con su plan por aprobar. La web se programa en local; **no se publica ni cobra hasta que el ERP esté en el VPS con comprobantes reales y una semana estable**. Si sale el RUC, el paso 8 F pasa primero.
 
 ## Módulo actual
 Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec aprobada y entregas **B a E2b fusionadas** (#92 a #101): reglas puras, adaptador Nubefact y su doble, `envio_sunat`, `procesarComprobante`, cola `emitir_comprobante` en `apps/worker` con revisión cada minuto, cobro con tope de 5 s, ticket con QR, estado en «Ventas del turno» y «Comprobantes» con «Reintentar». **E2b** (#101): migración 0022 (`cola_facturacion`), la pausa del worker vive en la base, «Reanudar» solo para admin (al reanudar, los detenidos por la cuenta vuelven solos: decisión del 2026-11-28), avisos en el encabezado y QR en la hoja de la nota de crédito. Unitarias, integración (306 + 2 + 4) y e2e 112/112 dos veces (3.8 y 2.7 min). El POS (paso 7) está completo en `main`.
@@ -34,7 +34,7 @@ Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec a
 - **Pruebas** (rama de la C5, `feat/pos-saldos-devoluciones`): 984 unitarias en `core`, 10 en `db`, 3 del ERP y 2 de `ui`; integración 206/206; e2e 107/107 dos veces seguidas (3.1 y 2.6 min).
 
 ## Siguiente paso
-0. **Tienda (frente activo):** escribir `docs/modulos/tienda.md`, aprobar la ADR 0019 y crear el `CLAUDE.md` de `Aspire-Shop`. Decisiones de Andrés que bloquean: pasarela de pago (antes de W6), reglas de puntos (antes de E7), framework de `apps/api` (antes de W1), dominio y correo transaccional (antes de W2).
+0. **Tienda (frente activo):** W1 (frontera en el ERP): W1a `packages/contratos` con TDD, W1b `outbox` (migración 0025), W1c `apps/api` con Hono y `token_servicio`/`clave_idempotencia` (migración aparte, nunca en paralelo con la 0025). Crear el `CLAUDE.md` de `Aspire-Shop`. Decisiones de Andrés que bloquean: pasarela de pago (antes de W6), reglas de puntos (antes de E7), dominio y correo transaccional (antes de W2).
 1. Paso 8 (en espera del RUC, no bloquea la tienda): la **F** (pasada contra la cuenta demo de Nubefact; confirmar `total_descuento`, VARIOS, la fecha del QR y qué `21` pausan la cola) **espera que el RUC salga de «BAJA DE OFICIO»**: con el RUC de baja, Nubefact rechaza todo con código 21. Tras fusionar la E2b, `pnpm db:migrate` (0022). En tu `.env`: `NUBEFACT_MODO=falso` para el día a día y `FACTURACION_DESDE` (sin ella el worker de `pnpm dev` no arranca).
 2. **Con el contador** (la lista completa y al día está en `docs/modulos/facturacion.md`, sección 11, preguntas 5 a 12; no bloquea la demo, sí la producción). Antes, pregunta 13 de `pos.md`: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva, texto de la política del ticket (hoy un borrador en `POLITICA_TICKET`) y plazo de la devolución por falla. También: ¿le sirve la lista de facturas de proveedor para el registro de compras? y el costo de las compras sin factura.
 3. **Probar con Andrés:** la cámara en un Android y un iPhone (EAN-13 internos y de fábrica, Code 128, buena y mala luz; necesita HTTPS en local, ver `CLAUDE.md`) y la Xprinter con su rollo (fila de prueba desde Empresa, margen y separación, que el lector lea el código, 22 caracteres por línea).
