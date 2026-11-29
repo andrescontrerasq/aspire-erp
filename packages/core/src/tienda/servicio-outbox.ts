@@ -215,13 +215,27 @@ export async function registrarFallo(entrada: {
   return "reintentar";
 }
 
-/** Borra lo enviado o reemplazado con más de 30 días. Devuelve cuántos. */
+/**
+ * Borra lo enviado o reemplazado con más de 30 días, salvo el último evento de cada entidad: la
+ * instantánea de la reconciliación (sección 8) sale de ahí. Devuelve cuántos.
+ */
 export async function depurar(opciones: { ahora?: Date }): Promise<number> {
   const ahora = opciones.ahora ?? new Date();
   const limite = new Date(ahora.getTime() - DIAS_DE_DEPURACION * 24 * 3600_000);
   const borrados = await obtenerDb()
     .delete(outbox)
-    .where(and(inArray(outbox.estado, ["enviado", "reemplazado"]), lt(outbox.createdAt, limite)))
+    .where(
+      and(
+        inArray(outbox.estado, ["enviado", "reemplazado"]),
+        lt(outbox.createdAt, limite),
+        sql`exists (
+          select 1 from "erp"."outbox" "mas_nuevo"
+          where "mas_nuevo"."tipo" = "erp"."outbox"."tipo"
+            and "mas_nuevo"."entidad_id" = "erp"."outbox"."entidad_id"
+            and "mas_nuevo"."version" > "erp"."outbox"."version"
+        )`,
+      ),
+    )
     .returning({ id: outbox.id });
   return borrados.length;
 }
