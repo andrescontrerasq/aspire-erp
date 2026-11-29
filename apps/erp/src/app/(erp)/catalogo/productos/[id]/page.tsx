@@ -28,6 +28,7 @@ import {
   accionEditarProducto,
   accionEstadoProducto,
   accionEstadoSku,
+  accionPublicarEnWeb,
   accionQuitarCodigo,
 } from "../../acciones";
 import { opcionesCategoria } from "../../opciones";
@@ -196,6 +197,33 @@ export default async function PaginaProducto({
             </tbody>
           </table>
         </div>
+      </Tarjeta>
+
+      <Tarjeta titulo="Tienda web">
+        <p className="mb-4 text-sm text-muted-foreground" data-testid="estado-web">
+          {producto.publicadoWeb
+            ? "Publicado en la web: la tienda recibe sus datos, su precio y su disponibilidad."
+            : "No publicado en la web."}
+          {producto.publicadoDesde && (
+            <>
+              {" "}
+              Se publicó por primera vez el{" "}
+              {producto.publicadoDesde.toLocaleDateString("es-PE", {
+                timeZone: "America/Lima",
+                dateStyle: "long",
+              })}
+              .
+            </>
+          )}
+        </p>
+        {gestiona && (
+          <BotonAccion
+            accion={accionPublicarEnWeb.bind(null, producto.id, !producto.publicadoWeb)}
+            variante={producto.publicadoWeb ? "outline" : "default"}
+          >
+            {producto.publicadoWeb ? "Retirar de la web" : "Publicar en la web"}
+          </BotonAccion>
+        )}
       </Tarjeta>
 
       {gestiona && (
