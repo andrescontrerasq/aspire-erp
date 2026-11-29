@@ -197,6 +197,13 @@
       "when": 1795977131354,
       "tag": "0027_tienda_token_servicio",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795995287042,
+      "tag": "0028_venta_sin_turno_y_servicios",
+      "breakpoints": true
     }
   ]
 }

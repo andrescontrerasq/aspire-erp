@@ -31,7 +31,8 @@ export function validarAprobadorDeVenta(datos: {
 export function validarAnulacion(datos: {
   venta: {
     estado: "completada" | "anulada";
-    turnoCajaId: string;
+    /** Nulo en una venta por mensaje: no se anula en caja, se devuelve (pedidos-mensaje.md, 9). */
+    turnoCajaId: string | null;
     fecha: Date;
     pagadaConNota: boolean;
     conDevoluciones: boolean;
@@ -82,7 +83,7 @@ export function validarCorreccionPago(datos: {
     medio: MedioPago;
     reemplazado: boolean;
     ventaAnulada: boolean;
-    turnoCajaId: string;
+    turnoCajaId: string | null;
   };
   turnoAbiertoId: string | null;
   nuevo: { medio: MedioPago; numeroOperacion: string | null };

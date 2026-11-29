@@ -42,7 +42,11 @@ export const MEDIOS_PAGO = [
 ] as const;
 /** Los medios que se cuentan en el arqueo y con los que se reembolsa una falla. */
 export const MEDIOS_ARQUEO = ["efectivo", "yape", "plin", "tarjeta", "transferencia"] as const;
-export const CANALES_VENTA = ["tienda"] as const;
+export const CANALES_VENTA = ["tienda", "whatsapp", "instagram", "telefono"] as const;
+/** Los canales de mensaje: sin turno ni caja (docs/modulos/pedidos-mensaje.md, secciones 9 y 11). */
+export const CANALES_MENSAJE = ["whatsapp", "instagram", "telefono"] as const;
+/** Una línea es un producto (con SKU, costo y kardex) o un servicio, como el envío (unidad `ZZ`). */
+export const TIPOS_LINEA_VENTA = ["producto", "servicio"] as const;
 /** Catálogo SUNAT 01: `01` factura, `03` boleta. */
 export const TIPOS_COMPROBANTE_VENTA = ["01", "03"] as const;
 export const ESTADOS_VENTA = ["completada", "anulada"] as const;
@@ -209,12 +213,10 @@ export const venta = erp.table(
     localId: uuid("local_id")
       .notNull()
       .references(() => local.id),
-    cajaId: uuid("caja_id")
-      .notNull()
-      .references(() => caja.id),
-    turnoCajaId: uuid("turno_caja_id")
-      .notNull()
-      .references(() => turnoCaja.id),
+    /** Nulo en las ventas por mensaje: el local virtual no tiene caja. */
+    cajaId: uuid("caja_id").references(() => caja.id),
+    /** Nulo en las ventas por mensaje: no hay dinero físico ni arqueo. */
+    turnoCajaId: uuid("turno_caja_id").references(() => turnoCaja.id),
     almacenId: uuid("almacen_id")
       .notNull()
       .references(() => almacen.id),
@@ -243,6 +245,10 @@ export const venta = erp.table(
   },
   (t) => [
     check("venta_canal_valido", enLista("canal", CANALES_VENTA)),
+    check(
+      "venta_turno_segun_canal",
+      sql`(${t.canal} = 'tienda') = (${t.turnoCajaId} IS NOT NULL AND ${t.cajaId} IS NOT NULL)`,
+    ),
     check("venta_tipo_comprobante_valido", enLista("tipo_comprobante", TIPOS_COMPROBANTE_VENTA)),
     check("venta_estado_valido", enLista("estado", ESTADOS_VENTA)),
     check(
@@ -271,9 +277,9 @@ export const ventaLinea = erp.table(
     ventaId: uuid("venta_id")
       .notNull()
       .references(() => venta.id),
-    skuId: uuid("sku_id")
-      .notNull()
-      .references(() => sku.id),
+    tipo: text("tipo", { enum: TIPOS_LINEA_VENTA }).notNull().default("producto"),
+    /** Nulo solo en una línea de servicio. */
+    skuId: uuid("sku_id").references(() => sku.id),
     cantidad: integer("cantidad").notNull(),
     /** El que correspondía, con IGV. */
     precioLista: dinero("precio_lista").notNull(),
@@ -300,6 +306,12 @@ export const ventaLinea = erp.table(
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
   },
   (t) => [
+    check("venta_linea_tipo_valido", enLista("tipo", TIPOS_LINEA_VENTA)),
+    check(
+      "venta_linea_servicio_sin_sku",
+      sql`(${t.tipo} = 'producto') = (${t.skuId} IS NOT NULL)
+        AND (${t.tipo} = 'producto' OR (${t.costoUnitario} = 0 AND ${t.costoTotal} = 0))`,
+    ),
     check("venta_linea_cantidad_positiva", sql`${t.cantidad} > 0`),
     check("venta_linea_origen_valido", enLista("origen_precio", ORIGENES_PRECIO)),
     check(
@@ -656,9 +668,8 @@ export const comprobanteLinea = erp.table(
     comprobanteId: uuid("comprobante_id")
       .notNull()
       .references(() => comprobante.id),
-    skuId: uuid("sku_id")
-      .notNull()
-      .references(() => sku.id),
+    /** Nulo solo en una línea de servicio (unidad `ZZ`). */
+    skuId: uuid("sku_id").references(() => sku.id),
     descripcion: text("descripcion").notNull(),
     unidadMedida: text("unidad_medida", { enum: UNIDADES_MEDIDA }).notNull(),
     cantidad: integer("cantidad").notNull(),
@@ -671,6 +682,10 @@ export const comprobanteLinea = erp.table(
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
   },
   (t) => [
+    check(
+      "comprobante_linea_servicio_sin_sku",
+      sql`${t.skuId} IS NOT NULL OR ${t.unidadMedida} = 'ZZ'`,
+    ),
     check("comprobante_linea_cantidad_positiva", sql`${t.cantidad} > 0`),
     check("comprobante_linea_unidad_valida", enLista("unidad_medida", UNIDADES_MEDIDA)),
     check("comprobante_linea_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
