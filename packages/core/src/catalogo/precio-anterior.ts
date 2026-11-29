@@ -3,7 +3,7 @@
 import { aTexto, comparar, monto } from "../dinero";
 
 /** Un tramo del historial de un SKU en la lista base, escala 1 (`vigenteHasta` nulo = vigente). */
-export interface PrecioHistorico {
+export interface TramoPrecio {
   precio: string;
   vigenteDesde: Date;
   vigenteHasta: Date | null;
@@ -15,10 +15,10 @@ export interface PrecioHistorico {
  * Nunca se toma uno más antiguo si el inmediato no sirve.
  */
 export function calcularPrecioAnterior(
-  historial: PrecioHistorico[],
+  historial: TramoPrecio[],
   precioActual: string,
 ): string | null {
-  let anterior: (PrecioHistorico & { vigenteHasta: Date }) | null = null;
+  let anterior: (TramoPrecio & { vigenteHasta: Date }) | null = null;
   for (const t of historial) {
     if (t.vigenteHasta === null) continue;
     const cerrado = { ...t, vigenteHasta: t.vigenteHasta };

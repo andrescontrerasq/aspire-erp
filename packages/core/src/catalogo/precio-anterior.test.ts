@@ -1,16 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  calcularPrecioAnterior,
-  fijarPublicadoDesde,
-  type PrecioHistorico,
-} from "./precio-anterior";
+import { calcularPrecioAnterior, fijarPublicadoDesde, type TramoPrecio } from "./precio-anterior";
 
 // docs/modulos/tienda.md, sección 4.1b (2026-11-29). El historial es el de UN SKU en la lista
 // base, escala 1. `precio_anterior` alimenta el precio tachado de la web: solo puede salir un
 // precio que de verdad estuvo vigente (regla de precio de referencia de INDECOPI).
 const T = (dia: number) => new Date(Date.UTC(2026, 10, dia, 15, 0, 0)); // noviembre 2026
 
-function tramo(precio: string, desde: number, hasta: number | null): PrecioHistorico {
+function tramo(precio: string, desde: number, hasta: number | null): TramoPrecio {
   return { precio, vigenteDesde: T(desde), vigenteHasta: hasta === null ? null : T(hasta) };
 }
 
