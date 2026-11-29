@@ -33,6 +33,9 @@ jobs:
         run: pnpm format:check
 
       - name: Lint
+        # ESLint con tipos sobre todo el monorepo supera el heap por defecto (2 GB).
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: pnpm lint
 
       - name: Tipos
