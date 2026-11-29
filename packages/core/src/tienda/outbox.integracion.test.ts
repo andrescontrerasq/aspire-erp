@@ -424,7 +424,6 @@ describe("depurar (sección 4.5: lo enviado con más de 30 días)", () => {
       .values({
         tipo: "precio",
         entidadId,
-        version: String(Date.now()) + String(Math.floor(Math.random() * 1_000_000)),
         datos: precio(),
         estado,
         createdAt: diasAtras(dias),
@@ -433,9 +432,24 @@ describe("depurar (sección 4.5: lo enviado con más de 30 días)", () => {
     return { entidadId, id: fila?.id ?? "" };
   }
 
+  async function masNuevo(entidadId: string) {
+    await obtenerDb()
+      .insert(outbox)
+      .values({ tipo: "precio", entidadId, datos: precio("10.00"), estado: "enviado" });
+  }
+
+  it("conserva el último evento de cada entidad aunque tenga más de 30 días (la instantánea)", async () => {
+    const unico = await insertar("enviado", 60);
+    await depurar({});
+    expect(await filas(unico.entidadId)).toHaveLength(1);
+  });
+
   it("borra lo enviado y lo reemplazado de hace más de 30 días, y nada más", async () => {
     const viejoEnviado = await insertar("enviado", 31);
     const viejoReemplazado = await insertar("reemplazado", 45);
+    // Lo viejo se borra solo si la entidad tiene un evento más nuevo (el último se conserva).
+    await masNuevo(viejoEnviado.entidadId);
+    await masNuevo(viejoReemplazado.entidadId);
     const recienteEnviado = await insertar("enviado", 29);
     const viejoPendiente = await insertar("pendiente", 90);
     const viejoFallido = await insertar("fallido", 90);
@@ -443,8 +457,8 @@ describe("depurar (sección 4.5: lo enviado con más de 30 días)", () => {
     const borrados = await depurar({});
     expect(borrados).toBeGreaterThanOrEqual(2);
 
-    expect(await filas(viejoEnviado.entidadId)).toHaveLength(0);
-    expect(await filas(viejoReemplazado.entidadId)).toHaveLength(0);
+    expect(await filas(viejoEnviado.entidadId)).toHaveLength(1);
+    expect(await filas(viejoReemplazado.entidadId)).toHaveLength(1);
     expect(await filas(recienteEnviado.entidadId)).toHaveLength(1);
     expect(await filas(viejoPendiente.entidadId)).toHaveLength(1);
     expect(await filas(viejoFallido.entidadId)).toHaveLength(1);
