@@ -34,6 +34,9 @@ export const datosProducto = {
   marca_id: UUID_A,
   grupo_tallas: "calzado-adulto",
   publicado: true,
+  deportes: [{ id: UUID_B, nombre: "Running" }],
+  publico: "unisex",
+  publicado_desde: "2026-11-29T15:04:05.123Z",
   skus: [
     {
       id: UUID_B,
@@ -47,7 +50,7 @@ export const datosProducto = {
     { color_id: UUID_C, id: UUID_A, hash: "a".repeat(64), ancho: 1200, alto: 1200 },
   ],
 };
-export const datosPrecio = { precio: "59.90" };
+export const datosPrecio = { precio: "59.90", precio_anterior: "79.90" };
 export const datosDisponibilidad = { nivel: "ultimas" };
 export const datosTarifaEnvio = {
   nombre: "Lima centro",

@@ -192,7 +192,8 @@ describe("publicarEnWeb (punto 2: casilla «Publicar en la web»)", () => {
 
     const precios = deTipo(eventos, "precio");
     expect(precios.map((e) => e.entidadId).sort()).toEqual([...p.skuIds].sort());
-    for (const e of precios) expect(e.datos.datos).toEqual({ precio: "59.90" });
+    for (const e of precios)
+      expect(e.datos.datos).toEqual({ precio: "59.90", precio_anterior: null });
 
     // Sin stock cargado: la clienta ve «Agotado».
     const disp = deTipo(eventos, "disponibilidad");
@@ -310,7 +311,7 @@ describe("precio: solo el de 1 unidad de la lista base de un producto publicado 
     expect(precios).toHaveLength(antes + 1);
     const ultimo = precios.at(-1);
     expect(ultimo?.entidadId).toBe(a);
-    expect(ultimo?.datos.datos).toEqual({ precio: "64.90" });
+    expect(ultimo?.datos.datos).toEqual({ precio: "64.90", precio_anterior: null });
   });
 
   it("guardar el mismo precio no emite nada", async () => {

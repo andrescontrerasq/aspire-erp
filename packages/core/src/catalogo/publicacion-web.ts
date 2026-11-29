@@ -83,6 +83,10 @@ export async function emitirProductoWeb(
       marca_id: p.marcaId,
       grupo_tallas: p.grupo,
       publicado: p.publicado,
+      // Provisional hasta la entrega D4 (2026-11-29): aún no existen deportes, público ni fecha.
+      deportes: [],
+      publico: "unisex",
+      publicado_desde: null,
       skus: skus.map((s) => ({
         id: s.id,
         codigo: s.codigo,
@@ -103,7 +107,11 @@ export async function emitirProductoWeb(
 /** Precio con IGV desde 1 unidad de la lista base, el único que ve la web (punto 3). */
 export async function emitirPrecioWeb(tx: Tx, skuId: string, precioTexto: string): Promise<void> {
   if (!(await skusPublicadosEnWeb(tx, [skuId])).has(skuId)) return;
-  await encolarEvento(tx, { tipo: "precio", entidadId: skuId, datos: { precio: precioTexto } });
+  await encolarEvento(tx, {
+    tipo: "precio",
+    entidadId: skuId,
+    datos: { precio: precioTexto, precio_anterior: null }, // provisional hasta D4
+  });
 }
 
 async function preciosBaseDelProducto(

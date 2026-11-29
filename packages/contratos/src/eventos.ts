@@ -5,6 +5,8 @@ import { FechaHora, Monto, NivelDisponibilidad, Uuid } from "./comunes";
 // estado completo de una entidad. No viajan costos, proveedores, códigos de
 // barras ni stock por almacén (sección 7).
 
+export const PUBLICOS = ["hombre", "mujer", "nino", "nina", "unisex"] as const;
+
 function sobre<T extends string, D extends z.ZodType>(tipo: T, datos: D) {
   return z.strictObject({
     id: Uuid,
@@ -67,12 +69,25 @@ export const datosProducto = z.strictObject({
   grupo_tallas: z.string().min(1).nullable(),
   /** `false` cuando se retira de la web: la tienda lo oculta (punto 2). */
   publicado: z.boolean(),
+  /** Uno o varios, de la lista que mantiene `admin`. Vacío si no tiene (2026-11-29). */
+  deportes: z.array(z.strictObject({ id: Uuid, nombre: z.string().min(1) })),
+  /** A quién va dirigido; `unisex` por defecto (2026-11-29). */
+  publico: z.enum(PUBLICOS),
+  /**
+   * Cuándo se marcó «Publicar en la web» por primera vez; lo fija el ERP y no cambia al
+   * despublicar y volver a publicar. Nulo si el producto se publicó antes de registrarlo.
+   */
+  publicado_desde: FechaHora.nullable(),
   skus: z.array(skuPublicado),
   fotos_principales: z.array(fotoPrincipal),
 });
 
-/** Solo el precio con IGV desde 1 unidad; las escalas no viajan (punto 3). */
-export const datosPrecio = z.strictObject({ precio: Monto });
+/**
+ * Solo el precio con IGV desde 1 unidad; las escalas no viajan (punto 3).
+ * `precio_anterior` lo calcula el ERP del historial: el precio inmediatamente anterior, solo si
+ * de verdad estuvo vigente y es mayor que el actual; si no, nulo (precio tachado real, INDECOPI).
+ */
+export const datosPrecio = z.strictObject({ precio: Monto, precio_anterior: Monto.nullable() });
 
 export const datosDisponibilidad = z.strictObject({ nivel: NivelDisponibilidad });
 

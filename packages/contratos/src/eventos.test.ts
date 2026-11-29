@@ -80,6 +80,46 @@ describe("precio (punto 3: solo desde 1 unidad)", () => {
   });
 });
 
+describe("precio anterior y datos de la web (2026-11-29)", () => {
+  it("precio_anterior es texto con 2 decimales o nulo, y es obligatorio", () => {
+    const ok = (datos: object) => esquemaEvento.safeParse(sobre("precio", datos)).success;
+    expect(ok({ precio: "79.90", precio_anterior: "99.90" })).toBe(true);
+    expect(ok({ precio: "79.90", precio_anterior: null })).toBe(true);
+    expect(ok({ precio: "79.90", precio_anterior: 99.9 })).toBe(false);
+    expect(ok({ precio: "79.90", precio_anterior: "99.9" })).toBe(false);
+    expect(ok({ precio: "79.90" })).toBe(false);
+  });
+
+  it("el producto trae dos deportes, el público y publicado_desde", () => {
+    const dos = {
+      ...datosProducto,
+      deportes: [
+        { id: datosProducto.deportes[0]!.id, nombre: "Running" },
+        { id: datosProducto.marca_id, nombre: "Training" },
+      ],
+    };
+    expect(esquemaEvento.safeParse(sobre("producto", dos)).success).toBe(true);
+    const sinDeportes = { ...datosProducto, deportes: [], publicado_desde: null };
+    expect(esquemaEvento.safeParse(sobre("producto", sinDeportes)).success).toBe(true);
+  });
+
+  it.each(["hombre", "mujer", "nino", "nina", "unisex"])("acepta el público %s", (publico) => {
+    expect(esquemaEvento.safeParse(sobre("producto", { ...datosProducto, publico })).success).toBe(
+      true,
+    );
+  });
+
+  it("rechaza un público desconocido, campos de más en un deporte y publicado_desde mal formado", () => {
+    const mal = (cambio: object) =>
+      esquemaEvento.safeParse(sobre("producto", { ...datosProducto, ...cambio })).success;
+    expect(mal({ publico: "todos" })).toBe(false);
+    expect(mal({ deportes: [{ id: datosProducto.marca_id, nombre: "Running", orden: 1 }] })).toBe(
+      false,
+    );
+    expect(mal({ publicado_desde: "ayer" })).toBe(false);
+  });
+});
+
 describe("disponibilidad (punto 6: nivel, nunca la cantidad)", () => {
   it.each(["disponible", "ultimas", "agotado"])("acepta el nivel %s", (nivel) => {
     expect(esquemaEvento.safeParse(sobre("disponibilidad", { nivel })).success).toBe(true);
