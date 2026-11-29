@@ -4,6 +4,7 @@
 import type { obtenerDb } from "@aspire/db";
 import { existencia, movimientoKardex } from "@aspire/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { actualizarDisponibilidadWeb } from "./disponibilidad-web";
 import {
   aplicarMovimiento,
   existenciaVacia,
@@ -160,6 +161,12 @@ export async function registrarMovimientos(
         set: { cantidad: e.cantidad, costoPromedio: e.costoPromedio, updatedAt: fecha },
       });
   }
+  // La tienda web: si cambió el nivel de un SKU publicado, el evento sale en esta misma transacción.
+  await actualizarDisponibilidadWeb(
+    tx,
+    registrados.map((r) => r.skuId),
+    { ahora: fecha },
+  );
   return registrados;
 }
 

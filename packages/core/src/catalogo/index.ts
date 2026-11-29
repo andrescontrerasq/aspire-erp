@@ -109,3 +109,5 @@ export {
   obtenerFormatoEtiqueta,
   prepararEtiquetas,
 } from "./etiquetas-servicio";
+
+export { emitirProductoWeb, publicarEnWeb } from "./publicacion-web";

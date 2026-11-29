@@ -5,6 +5,7 @@ import { listaPrecio, precio } from "@aspire/db/schema";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
+import { emitirPrecioWeb } from "./publicacion-web";
 import { aTexto, comparar, monto } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import { validarEscalas, type FilaEscala } from "./precios";
@@ -74,6 +75,14 @@ export async function guardarEscalasEn(
         createdBy: actor.id,
       })),
     );
+  }
+
+  // La web solo ve el precio de la lista base desde 1 unidad (punto 3): si cambió, sale el evento.
+  const cambioElPrecioDeUnaUnidad =
+    cerrar.some((v) => v.cantidadMinima === 1) || crear.some(([cantidad]) => cantidad === 1);
+  const unaUnidad = nuevas.get(1);
+  if (esBase && cambioElPrecioDeUnaUnidad && unaUnidad) {
+    await emitirPrecioWeb(tx, skuId, aTexto(unaUnidad));
   }
 
   await registrarAuditoria(tx, {

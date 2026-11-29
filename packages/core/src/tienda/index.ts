@@ -7,6 +7,7 @@ export {
   EventoInvalido,
   guardarNivelWeb,
   leerNivelWeb,
+  leerNivelWebEn,
   marcarEnviado,
   // `registrarFallo` ya existe en el módulo de acceso (fallos de inicio de sesión).
   registrarFallo as registrarFalloDeEnvio,

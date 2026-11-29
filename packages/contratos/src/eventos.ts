@@ -42,12 +42,19 @@ const fotoPrincipal = z.strictObject({
 const skuPublicado = z.strictObject({
   id: Uuid,
   codigo: z.string().min(1),
-  talla: z.strictObject({ nombre: z.string().min(1), orden: z.number().int().min(0) }),
-  color: z.strictObject({
-    id: Uuid,
-    nombre: z.string().min(1),
-    hex: z.string().regex(/^#[0-9a-f]{6}$/i),
-  }),
+  // Un producto sin variantes (un balón) no tiene talla ni color.
+  talla: z.strictObject({ nombre: z.string().min(1), orden: z.number().int().min(0) }).nullable(),
+  color: z
+    .strictObject({
+      id: Uuid,
+      nombre: z.string().min(1),
+      /** Color en pantalla; nulo si el color no lo tiene cargado. */
+      hex: z
+        .string()
+        .regex(/^#[0-9a-f]{6}$/i)
+        .nullable(),
+    })
+    .nullable(),
   activo: z.boolean(),
 });
 
@@ -57,7 +64,7 @@ export const datosProducto = z.strictObject({
   descripcion: z.string().nullable(),
   subcategoria_id: Uuid,
   marca_id: Uuid.nullable(),
-  grupo_tallas: z.string().min(1),
+  grupo_tallas: z.string().min(1).nullable(),
   /** `false` cuando se retira de la web: la tienda lo oculta (punto 2). */
   publicado: z.boolean(),
   skus: z.array(skuPublicado),

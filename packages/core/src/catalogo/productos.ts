@@ -16,6 +16,7 @@ import { z } from "zod";
 import { autorizar, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
+import { emitirProductoWeb } from "./publicacion-web";
 import { esUnicoDuplicado } from "../errores/bd";
 import {
   codigoInternoEan13,
@@ -282,6 +283,7 @@ export async function agregarSkus(
           ip,
         });
       }
+      if (creados.length > 0) await emitirProductoWeb(tx, productoId);
       return creados.length;
     });
   } catch (error) {
@@ -303,6 +305,7 @@ export async function editarProducto(
     if (!antes) throw new ErrorDeNegocio("PRODUCTO_NO_EXISTE", "Ese producto no existe.");
     if (antes.categoriaId !== datos.categoriaId) await verificarCategoria(tx, datos.categoriaId);
     await tx.update(producto).set(datos).where(eq(producto.id, id));
+    await emitirProductoWeb(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",
@@ -338,6 +341,7 @@ export async function cambiarEstadoProducto(
     if (antes.activo === activo) return;
     await tx.update(producto).set({ activo }).where(eq(producto.id, id));
     if (!activo) await tx.update(sku).set({ activo: false }).where(eq(sku.productoId, id));
+    await emitirProductoWeb(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: activo ? "reactivar" : "desactivar",
@@ -358,7 +362,7 @@ export async function cambiarEstadoSku(
   autorizar(actor, "catalogo.gestionar");
   await obtenerDb().transaction(async (tx) => {
     const [antes] = await tx
-      .select({ activo: sku.activo, productoActivo: producto.activo })
+      .select({ activo: sku.activo, productoActivo: producto.activo, productoId: sku.productoId })
       .from(sku)
       .innerJoin(producto, eq(producto.id, sku.productoId))
       .where(eq(sku.id, id))
@@ -369,6 +373,7 @@ export async function cambiarEstadoSku(
       throw new ErrorDeNegocio("PRODUCTO_INACTIVO", "Reactiva primero el producto.");
     }
     await tx.update(sku).set({ activo }).where(eq(sku.id, id));
+    await emitirProductoWeb(tx, antes.productoId);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: activo ? "reactivar" : "desactivar",
