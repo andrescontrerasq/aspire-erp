@@ -148,7 +148,10 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 ## 6. Cliente por documento
 - Al recibir el pedido, `core` busca el cliente por (`tipo_documento`, `numero_documento`). Si existe (ya compró en tienda), **se reutiliza**; si no, se crea con canal de origen `web`.
 - Se guarda `cliente_web_id` (el id de la cuenta en la tienda) para vincularlos; **ver compras de tienda física** exige además el código de verificación de la W8.
-- **La ficha no cambia desde la web (decidido 2026-11-28, punto 11):** el teléfono, correo y dirección que llegan de la web se guardan **solo en el pedido**. Si la clienta ya existe, su ficha del ERP queda igual: cualquiera puede escribir un DNI ajeno en la web, y eso no debe cambiar los datos de otra persona. La ficha se corrige en el ERP. Un cliente **nuevo** sí se crea con los datos del pedido.
+- **La ficha se actualiza desde la web, con historial (decidido 2026-11-28, punto 11; cambio del mismo día):** el teléfono, el correo y la dirección que llegan de la web se guardan en el pedido y, **al confirmarse el pago** (no al crear el pedido), actualizan la ficha del cliente en el ERP.
+  - Lo anterior **no se pierde**: cada cambio queda en el historial de contactos del cliente y en la auditoría (quién: «web», pedido, antes y después), y se puede revertir desde el ERP.
+  - Resguardo: como cualquiera puede escribir un DNI ajeno, el código de verificación de la W8 (ver compras de tienda) se envía al contacto que la ficha tenía **antes** del cambio web; un contacto que llegó por la web no sirve para verificarse hasta que el ERP lo confirme. Se detalla en la spec de la W8 y del módulo de clientes (E5).
+  - Un cliente **nuevo** se crea con los datos del pedido.
 - **Documento siempre (decidido, punto 10):** todo pedido web exige **DNI, carné de extranjería o RUC**; la web no vende a «VARIOS». Factura exige RUC (`pos.md`). El esquema de `POST /v1/pedidos` rechaza un pedido sin documento.
 - Solo se envían al ERP los datos necesarios (Ley 29733): documento, nombre, correo y teléfono, y la dirección solo en despacho. La tienda envía también si la cliente dio su consentimiento y cuándo.
 
@@ -211,7 +214,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **`producto`:** `publicado_web` (`boolean`, `false` por defecto; punto 2).
 - **`producto_foto`:** `producto_id`, `color_id`, clave del archivo, `hash`, `ancho`, `alto`, `created_at`, `created_by`; una vigente por producto y color (sección 4.7).
 - **Empresa:** parámetro de unidades que cada tienda se guarda para la web (hoy 1; sección 4.6).
-- **`cliente`:** `cliente_web_id` y canal de origen.
+- **`cliente`:** `cliente_web_id` y canal de origen; historial de contactos (`cliente_contacto_historial`: valor anterior y nuevo, origen `erp` | `web`, pedido, fecha), que se cierra con la spec de clientes (E5).
 - **`venta.canal`** ya admite `web`. Serie de comprobante web: sección 14, punto 28.
 - Dinero en `numeric(14,2)` y como texto en el contrato (`"59.90"`).
 
@@ -247,7 +250,7 @@ Tercera ronda (2026-11-28):
 8. Reserva web: **30 minutos** (sección 5.3).
 9. Pago tardío: **igual que el chat**; sin stock, se devuelve por la pasarela (sección 5.5).
 10. Documento: **siempre** DNI, carné de extranjería o RUC; sin «VARIOS» en la web (sección 6).
-11. Ficha del cliente: los datos de la web quedan **solo en el pedido**; la ficha no cambia sola (sección 6).
+11. Ficha del cliente: ~~los datos de la web quedan solo en el pedido~~. **Cambio de Andrés (2026-11-28): la ficha se actualiza también en el ERP**, al confirmarse el pago, con historial y auditoría; el código de la W8 va al contacto anterior al cambio web (sección 6).
 
 Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responderse antes de la W5, pero conviene cerrarlas pronto para que el contrato no cambie.
 
