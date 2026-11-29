@@ -38,3 +38,4 @@ export const esquemasDeSalida = {
   respuestaCancelacion,
   paginaInstantanea,
 };
+export * from "./firma";

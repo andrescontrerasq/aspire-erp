@@ -7,6 +7,7 @@ export * from "./catalogo";
 export * from "./clientes";
 export * from "./compras";
 export * from "./pedidos";
+export * from "./tienda";
 export * from "./dinero";
 export * from "./errores";
 export * from "./facturacion";
