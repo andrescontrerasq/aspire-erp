@@ -1,6 +1,6 @@
 # Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
 
-**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Pedido: puntos 8 a 11 respondidos. Cupones, envío y operación siguen **en revisión**: puntos 12 a 28 y 30 de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
+**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Pedido y cupones: puntos 8 a 20 respondidos. Envío y operación siguen **en revisión**: puntos 21 a 28 y 30 de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
 **Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
 
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
@@ -18,7 +18,7 @@ Que la tienda web venda con los mismos datos que la tienda física (producto, ta
 - Cliente único por documento: búsqueda o creación al recibir un pedido (sección 6).
 - La regla de que **costos y márgenes nunca salen** (sección 7).
 - **Reconciliación nocturna** (sección 8).
-- **Cupones y descuentos** (sección 9) y **costo de envío** (sección 10): propuesta de dónde viven y cómo se confirman; las reglas de negocio son preguntas.
+- **Cupones y descuentos** (sección 9, decidido) y **costo de envío** (sección 10: propuesta; sus reglas aún son preguntas).
 - Seguridad de la frontera (sección 11) y cambios al modelo del ERP (sección 12).
 
 **No entra**
@@ -174,16 +174,36 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
   - El aviso muestra cuántas y de qué tipo; se marca como visto, no se borra.
 - Prueba de la W3: se borra un evento a propósito y la reconciliación lo detecta y lo corrige.
 
-## 9. Cupones y descuentos (propuesta; reglas por decidir)
+## 9. Cupones y descuentos (decidido 2026-11-28, puntos 12 a 20)
 
-**Propuesta técnica:** los cupones **viven en el ERP**, porque el ERP decide el total. La tienda solo recibe el código que escribe la cliente y lo manda en `POST /v1/pedidos`; no hay eventos de cupones (un código no se publica antes de usarse).
+**Dónde viven:** en el **ERP**, porque el ERP decide el total. La tienda solo recibe el código que escribe la clienta y lo manda en `POST /v1/pedidos`; no hay eventos de cupones (un código no se publica antes de usarse).
 
-- **Confirmación al pagar:** el ERP valida el código (vigente, con usos libres, cumple el mínimo y el alcance) y calcula el descuento por línea. Si es válido, **reserva un uso** del cupón junto con el stock: se consume al confirmar el pago y se libera si el pedido vence o se cancela. Dos clientes con el último uso de un cupón: gana una, igual que con el último SKU.
-- Si el cupón dejó de valer entre el carrito y el pago, `422 cupon_invalido` con el motivo («Este cupón ya venció»).
-- El descuento queda en la línea de venta como en el POS (`descuento`, `descuento_motivo = 'cupon'` y el cupón usado).
+### 9.1 Qué es un cupón
+- **Quién los crea (punto 12):** `admin` y `gerente`, con la acción nueva `cupones.gestionar` (permiso nuevo, **revisión manual**). Cuando exista `comercial` o alguien de marketing, se le pasa la acción por migración.
+- **Tipos (punto 13):** **porcentaje** (VERANO10: 10 %), **monto fijo** (BIENVENIDA20: S/ 20) y **envío gratis** (ENVIOGRATIS).
+- **Alcance (punto 14):** el **pedido completo**, o solo una **categoría** o una **marca**. Nunca aplica a una línea en **liquidación**.
+- **Límites (punto 15), todos opcionales:** fecha de inicio y fin; usos totales (los primeros 100); usos por cliente, contados **por documento** (uno por DNI); compra mínima (desde S/ 150, medida sobre lo que entra en el alcance); tope de descuento (máximo S/ 50).
+- **Dónde vale (punto 18):** se marca al crearlo: **web, caja, chat** o varios. Los usos se cuentan **juntos** para todos los canales.
+- **Un cupón por pedido (punto 16):** tampoco se junta envío gratis con uno de descuento.
+- El código no distingue mayúsculas, es único y no se borra: se desactiva. Cada alta, cambio y desactivación queda en la auditoría.
+- **Descuentos automáticos sin código (punto 20):** **después**, con su propia spec (también tocan el POS).
+
+### 9.2 Cálculo
+- Porcentaje: sobre el bruto de cada línea del alcance. Monto fijo: se reparte entre las líneas del alcance en proporción a su bruto; el último céntimo va a la línea mayor, para que la suma cuadre exacto. El tope limita el descuento total.
+- **Redondeo (punto 17):** en la **web no se redondea**: se cobra el céntimo exacto (S/ 34.83). En **caja** y **chat**, el mismo cupón sigue la regla del POS: el total con descuento sube a S/ 0.10 (`pos.md`). Es la misma función de `core` con el redondeo como parámetro del canal.
+- Envío gratis: el costo de envío del pedido queda en S/ 0.00 (la línea de envío se emite igual, con descuento total, para que el reporte de envíos lo registre).
+- El descuento queda en la línea de venta como en el POS (`descuento`, `descuento_motivo = 'cupon'` y el cupón usado). No cuenta contra el tope manual por rol: lo aprobó quien creó el cupón.
+
+### 9.3 Bajo costo (punto 19 y regla «venta bajo costo solo con aprobación de `admin`»)
+- Al guardar un cupón, el ERP calcula si deja productos de su alcance **bajo su costo actual**. Si es así, lo avisa y:
+  - si lo guarda un **`admin`**, eso cuenta como su aprobación;
+  - si lo guarda un **`gerente`**, el cupón queda **inactivo hasta que un `admin` lo apruebe** (en `/ventas/por-aprobar`). La regla de oro no cambia (decidido 2026-11-28).
+- Como el costo cambia después (costo promedio), al crear el pedido el ERP vuelve a mirar: si una línea quedaría bajo costo y el cupón **no** tiene aprobación de `admin` para bajo costo, el cupón **no aplica a esa línea** y la tienda muestra «Este producto no participa de la promoción». La clienta nunca ve el costo.
+
+### 9.4 Confirmación al pagar
+- El ERP valida el código (vigente, canal, usos libres, mínimo, alcance) y calcula el descuento por línea. Si es válido, **reserva un uso** junto con el stock: se consume al confirmar el pago y se libera si el pedido vence o se cancela. Dos clientas con el último uso: gana una, igual que con el último SKU.
+- Si el cupón dejó de valer entre el carrito y el pago, `422 cupon_invalido` con el motivo («Este cupón ya venció», «Ya usaste este cupón», «Tu compra no llega al mínimo de S/ 150»).
 - Para probar el cupón en el carrito sin crear pedido: `POST /v1/disponibilidad` acepta el código y devuelve el descuento que daría (sin reservar uso).
-
-**Preguntas para Andrés (sección 14, puntos 12 a 20):** quién crea los cupones; tipo (porcentaje, monto fijo, envío gratis); a qué aplica; límites; si se combinan; redondeo; venta bajo costo; si valen también en caja y chat; descuentos automáticos sin código.
 
 ## 10. Costo de envío (propuesta; reglas por decidir)
 
@@ -209,7 +229,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **`clave_idempotencia`:** `clave`, `ruta`, `hash_cuerpo`, `respuesta`, `creada_en`, `vence_en`.
 - **`pedido_web`** y **`pedido_web_linea`:** como `pedido_mensaje` (estados, almacén de origen, entrega, `costo_envio`, `venta_id`) más `pedido_tienda_id`, `cliente_web_id` y el cupón.
 - **`reserva_stock`:** ya prevé `origen = 'pedido_web'` (E5b).
-- **`cupon`** y **`cupon_uso`** (con estado `reservado` | `consumido` | `liberado`), según lo que se decida en la sección 9.
+- **`cupon`:** `codigo` (único, sin distinguir mayúsculas), `tipo` (`porcentaje` | `monto_fijo` | `envio_gratis`), `valor`, alcance (`pedido` | `categoria` | `marca` y su id), canales, `vigente_desde`, `vigente_hasta`, `usos_maximos`, `usos_por_cliente`, `compra_minima`, `tope_descuento`, `aprobado_bajo_costo_por`, `activo`, `created_by`. **`cupon_uso`:** `cupon_id`, documento del cliente, pedido o venta, `estado` (`reservado` | `consumido` | `liberado`), `vence_en`. Dinero en `numeric(14,2)`.
 - **`zona_envio`** y su tarifa con historial (las tarifas no se editan, como los precios), según la sección 10.
 - **`producto`:** `publicado_web` (`boolean`, `false` por defecto; punto 2).
 - **`producto_foto`:** `producto_id`, `color_id`, clave del archivo, `hash`, `ancho`, `alto`, `created_at`, `created_by`; una vigente por producto y color (sección 4.7).
@@ -227,7 +247,8 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 **Fotos:** archivo que dice ser JPG y no lo es; más de 5 MB; la foto guardada ya no tiene EXIF.
 **Idempotencia (tienda):** mismo `id` dos veces; `version` menor después de una mayor.
 **`POST /v1/pedidos` (integración):** reintento con la misma clave no duplica; misma clave con otro cuerpo; precio cambiado entre carrito y pago; dos compras simultáneas del último SKU; pedido de tres líneas donde falla la última (no reserva ninguna); cliente existente por DNI reutilizado; cliente nuevo creado; factura sin RUC rechazada.
-**Cupones y envío:** según las reglas que se aprueben (tope exacto y un céntimo por encima, último uso del cupón en dos pedidos simultáneos, envío gratis justo en el monto mínimo y un céntimo por debajo).
+**Cupones (TDD en `core`):** porcentaje y monto fijo repartido entre líneas (la suma cuadra al céntimo); tope exacto y un céntimo por encima; compra mínima justa y un céntimo por debajo; línea en liquidación excluida; alcance por categoría y por marca; mismo cupón con redondeo web (céntimo exacto) y de caja (sube a S/ 0.10); segundo cupón rechazado; uso por DNI repetido; último uso en dos pedidos simultáneos; cupón vencido entre carrito y pago; cupón de gerente bajo costo inactivo hasta aprobar; línea que cae bajo costo después de creado el cupón.
+**Envío:** según las reglas que se aprueben (envío gratis justo en el monto mínimo y un céntimo por debajo).
 **Reconciliación (W3):** evento perdido a propósito se detecta y se corrige.
 
 ## 14. Revisión
@@ -252,6 +273,17 @@ Tercera ronda (2026-11-28):
 10. Documento: **siempre** DNI, carné de extranjería o RUC; sin «VARIOS» en la web (sección 6).
 11. Ficha del cliente: ~~los datos de la web quedan solo en el pedido~~. **Cambio de Andrés (2026-11-28): la ficha se actualiza también en el ERP**, al confirmarse el pago, con historial y auditoría; el código de la W8 va al contacto anterior al cambio web (sección 6).
 
+Cuarta ronda, cupones (2026-11-28):
+12. Quién crea: **`admin` y `gerente`** (sección 9.1).
+13. Tipos: **porcentaje, monto fijo y envío gratis**.
+14. Alcance: **pedido completo, categoría o marca**; nunca liquidación.
+15. Límites: **fechas, usos totales, usos por DNI, compra mínima y tope**.
+16. **Un cupón por pedido.**
+17. Redondeo: **en la web no se redondea** (céntimo exacto); en caja y chat sigue la regla del POS (sección 9.2).
+18. Canales: **se elige por cupón** (web, caja, chat); los usos se cuentan juntos.
+19. Bajo costo: **vale lo aprobado al crear el cupón**. Al notar el choque con la regla «bajo costo solo con `admin`»: un cupón de `gerente` que deja productos bajo costo queda **inactivo hasta que `admin` lo apruebe**; la regla no cambia (sección 9.3).
+20. Descuentos automáticos sin código: **después**, con su propia spec.
+
 Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responderse antes de la W5, pero conviene cerrarlas pronto para que el contrato no cambie.
 
 **Pedido**
@@ -261,15 +293,15 @@ Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responde
 11. ~~Datos de la ficha~~: respondida arriba.
 
 **Cupones y descuentos**
-12. **Quién crea los cupones:** ¿solo `admin`? ¿O un rol de marketing o el `comercial` previsto (ADR 0016) cuando exista?
-13. **Tipos:** ¿porcentaje (10 %), monto fijo (S/ 20) o envío gratis? ¿Cuáles en la primera versión?
-14. **A qué aplica:** ¿todo el pedido, una categoría o marca, productos sueltos? ¿Excluye lo que ya está en liquidación?
-15. **Límites:** ¿fecha de inicio y fin; usos totales (los primeros 100); usos por cliente (uno por DNI); compra mínima (desde S/ 150); tope de descuento (máximo S/ 50)?
-16. **Combinar:** ¿un solo cupón por pedido? ¿El cupón se suma a la escala por volumen o se aplica el mejor de los dos?
-17. **Redondeo:** en caja, el total con descuento se redondea **hacia arriba** a S/ 0.10 (`pos.md`). ¿Igual en la web? Propuesta: sí, la misma regla.
-18. **Solo web o también caja y chat:** ¿un cupón de Instagram vale en la tienda física y en un pedido por WhatsApp?
-19. **Venta bajo costo:** en caja está bloqueada salvo aprobación del `admin`. Con un cupón grande la venta web podría quedar bajo costo. ¿Se rechaza el cupón en esa línea, se acepta igual (el cupón ya lo aprobó quien lo creó) o queda el pedido esperando aprobación? Propuesta: lo aprobado al crear el cupón vale; el ERP avisa al crearlo si puede dejar productos bajo costo.
-20. **Descuentos automáticos sin código** (todo «Running» al 20 % este fin de semana): ¿entran ahora o después? Propuesta: después; en la primera versión solo cupones con código.
+12. ~~Quién crea los cupones~~: respondida arriba.
+13. ~~Tipos~~: respondida arriba.
+14. ~~A qué aplica~~: respondida arriba.
+15. ~~Límites~~: respondida arriba.
+16. ~~Combinar~~: respondida arriba.
+17. ~~Redondeo~~: respondida arriba.
+18. ~~Solo web o también caja y chat~~: respondida arriba.
+19. ~~Venta bajo costo~~: respondida arriba.
+20. ~~Descuentos automáticos sin código~~: respondida arriba.
 
 **Envío**
 21. **Zonas:** ¿tarifa por distrito de Lima Metropolitana y Callao (por grupos: cercanos, lejanos), y para provincias una tarifa por departamento o una sola? Ejemplo: Miraflores S/ 10, Ate S/ 15, provincias S/ 25.
@@ -287,4 +319,4 @@ Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responde
 **Alcance de la puerta**
 30. **Puntos:** la W0 del roadmap incluye «las 7 preguntas de puntos», pero solo bloquean la E7 y la W9. ¿Las sacamos de esta puerta y se responden antes de la E7? Propuesta: sí.
 
-**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** 18 (puntos 12 a 28 y 30), antes de la W5.
+**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** 9 (puntos 21 a 28 y 30), antes de la W5.
