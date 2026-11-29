@@ -97,7 +97,7 @@ Previstos pero **no se crean en V1**: `comercial` (jefe comercial, que cambia pr
 
 ## Comandos
 - Primera vez: copiar `.env.example` a `.env` (raíz), generar `BETTER_AUTH_SECRET` (comando en `.env.example`) y `pnpm install`.
-- Roles de base de datos (ADR 0017): en el `.env` llena las tres claves `DB_*_PASSWORD` y pon cada una en su URL (`DATABASE_URL` = `aspire_app`, `MIGRATION_DATABASE_URL` = `aspire_migrator`); luego `pnpm db:up`, `pnpm db:roles` y `pnpm db:migrate`. Sin eso, las migraciones y la app no conectan.
+- Roles de base de datos (ADR 0017): en el `.env` llena las cuatro claves `DB_*_PASSWORD` y pon cada una en su URL (`DATABASE_URL` = `aspire_app`, `MIGRATION_DATABASE_URL` = `aspire_migrator`, `API_DATABASE_URL` = `aspire_api`, la API de la tienda); luego `pnpm db:up`, `pnpm db:roles` y `pnpm db:migrate`. Sin eso, las migraciones y la app no conectan.
 - `pnpm db:up` · `pnpm db:down` — encender o apagar PostgreSQL local (Docker)
 - `pnpm db:reset` — borrar la base local y crearla de nuevo con la clave del `.env` (se pierden los datos locales)
 - `pnpm dev` — levantar todo en local (ERP en http://localhost:3000 y worker)
@@ -105,9 +105,9 @@ Previstos pero **no se crean en V1**: `comercial` (jefe comercial, que cambia pr
 - `pnpm test:e2e` corre contra el build de producción (Turbo lo reutiliza si el código no cambió) en el puerto 3100 (`310<n>` en un worktree): un `pnpm dev` encendido no estorba (ADR 0014)
 - `pnpm test:integracion` — pruebas contra el PostgreSQL local (`*.integracion.test.ts`; no corren en `pnpm test` ni en la CI; ver ADR 0010). Corren como `aspire_app` y una (triggers con el dueño) usa `MIGRATION_DATABASE_URL`: el `.env` debe tener las dos URL (ADR 0017)
 - Probar la cámara en un celular (ADR 0011): necesita HTTPS. Opciones: `next dev --experimental-https -H 0.0.0.0` en `apps/erp` y abrir la IP de la laptop aceptando el certificado de desarrollo, o un túnel. Aún no se probó en un equipo real; anotar aquí lo que funcione.
-- `pnpm db:roles` — crea o actualiza los roles `aspire_migrator`, `aspire_app` y `aspire_analytics` en la base de `ADMIN_DATABASE_URL` (idempotente; en un worktree lo hace `worktree:preparar`)
+- `pnpm db:roles` — crea o actualiza los roles `aspire_migrator`, `aspire_app`, `aspire_analytics` y `aspire_api` en la base de `ADMIN_DATABASE_URL` (idempotente; en un worktree lo hace `worktree:preparar`)
 - `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle (corren como `aspire_migrator`)
-- `pnpm db:crear-admin` — crear el primer admin, solo con la base sin admins (producción); en desarrollo ya hay admins demo: el usuario propio se crea desde Usuarios · `pnpm db:seed:usuarios` — un usuario demo por rol; contraseñas en `.usuarios-demo.local.txt` (solo desarrollo)
+- `pnpm db:token-tienda crear|desactivar|listar <nombre>` — tokens de servicio de la tienda (se muestran una sola vez; en la base solo queda su hash) · `pnpm db:crear-admin` — crear el primer admin, solo con la base sin admins (producción); en desarrollo ya hay admins demo: el usuario propio se crea desde Usuarios · `pnpm db:seed:usuarios` — un usuario demo por rol; contraseñas en `.usuarios-demo.local.txt` (solo desarrollo)
 - `pnpm db:seed` — datos base (almacén de tránsito, tallas, colores, lista base) · `pnpm db:seed:demo` — además, empresa, locales, cajas, series, categorías y marcas ficticios (solo desarrollo; lo necesitan las pruebas e2e) · `pnpm db:seed:stock` — productos demo con stock en el central y las tiendas (solo desarrollo; requiere los usuarios demo)
 
 Versiones fijadas a propósito: TypeScript 6.0 (typescript-eslint aún no soporta TS 7) y ESLint 9 (los plugins de Next aún no soportan ESLint 10). Las versiones viven en el `catalog` de `pnpm-workspace.yaml`. pnpm bloquea paquetes publicados hace menos de un día; no se agregan excepciones.

@@ -4,6 +4,8 @@ import { z } from "zod";
 export const ROL_MIGRADOR = "aspire_migrator";
 export const ROL_APP = "aspire_app";
 export const ROL_ANALYTICS = "aspire_analytics";
+/** La API de la tienda: solo lectura y sin costos, márgenes ni datos de clientes (ADR 0017). */
+export const ROL_API = "aspire_api";
 
 const clave = z.string().min(16, "mínimo 16 caracteres");
 
@@ -12,12 +14,13 @@ const esquemaEnv = z.object({
   DB_MIGRATOR_PASSWORD: clave,
   DB_APP_PASSWORD: clave,
   DB_ANALYTICS_PASSWORD: clave,
+  DB_API_PASSWORD: clave,
 });
 
 export type ConfigRoles = {
   /** URL de un administrador (superusuario) de la base que se prepara. */
   urlAdmin: string;
-  claves: { migrador: string; app: string; analytics: string };
+  claves: { migrador: string; app: string; analytics: string; api: string };
 };
 
 /** Lee y valida lo que necesita `pnpm db:roles`. Los mensajes nunca incluyen los valores. */
@@ -30,7 +33,12 @@ export function leerConfigRoles(env: NodeJS.ProcessEnv = process.env): ConfigRol
     );
   }
   const datos = resultado.data;
-  const claves = [datos.DB_MIGRATOR_PASSWORD, datos.DB_APP_PASSWORD, datos.DB_ANALYTICS_PASSWORD];
+  const claves = [
+    datos.DB_MIGRATOR_PASSWORD,
+    datos.DB_APP_PASSWORD,
+    datos.DB_ANALYTICS_PASSWORD,
+    datos.DB_API_PASSWORD,
+  ];
   if (new Set(claves).size !== claves.length) {
     throw new Error("Cada rol necesita su propia contraseña: no repitas valores.");
   }
@@ -40,6 +48,7 @@ export function leerConfigRoles(env: NodeJS.ProcessEnv = process.env): ConfigRol
       migrador: datos.DB_MIGRATOR_PASSWORD,
       app: datos.DB_APP_PASSWORD,
       analytics: datos.DB_ANALYTICS_PASSWORD,
+      api: datos.DB_API_PASSWORD,
     },
   };
 }

@@ -26,7 +26,12 @@ export function urlConBase(url: string, base: string): string {
 }
 
 /** URLs del .env que apuntan a la base del proyecto: en un worktree cambian de base (ADR 0017). */
-const URLS_DE_BASE = ["DATABASE_URL", "MIGRATION_DATABASE_URL", "ADMIN_DATABASE_URL"] as const;
+const URLS_DE_BASE = [
+  "DATABASE_URL",
+  "MIGRATION_DATABASE_URL",
+  "ADMIN_DATABASE_URL",
+  "API_DATABASE_URL",
+] as const;
 
 /**
  * Devuelve el texto del .env del worktree con las URL de base, BETTER_AUTH_URL y PORT del worktree.

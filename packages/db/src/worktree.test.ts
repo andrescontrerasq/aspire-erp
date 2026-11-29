@@ -44,6 +44,18 @@ describe("ajustarEnvWorktree", () => {
     expect(resultado).not.toContain("aspire_dev");
   });
 
+  it("la URL del rol de la API también cambia de base, si existe", () => {
+    const conApi =
+      envBase + "API_DATABASE_URL=postgres://aspire_api:clave_api@localhost:5432/aspire_dev\n";
+    const resultado = ajustarEnvWorktree(conApi, 3);
+    expect(resultado).toContain(
+      "API_DATABASE_URL=postgres://aspire_api:clave_api@localhost:5432/aspire_wt3",
+    );
+    expect(resultado).not.toContain("aspire_dev");
+    // Sin esa línea en el .env, no se inventa una.
+    expect(ajustarEnvWorktree(envBase, 3)).not.toContain("API_DATABASE_URL");
+  });
+
   it("se puede correr dos veces sin duplicar líneas", () => {
     const dosVeces = ajustarEnvWorktree(ajustarEnvWorktree(envBase, 3), 4);
     expect(dosVeces.match(/^PORT=/gm)).toHaveLength(1);
