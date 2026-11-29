@@ -1,6 +1,6 @@
 # Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
 
-**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Pedido, cupones y envío: puntos 8 a 26 respondidos. Siguen **en revisión** los puntos 27, 28 y 30 de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
+**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Puntos 8 a 30 respondidos el mismo día; la spec completa queda **lista para aprobar** (sección 14) de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
 **Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
 
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
@@ -24,7 +24,7 @@ Que la tienda web venda con los mismos datos que la tienda física (producto, ta
 **No entra**
 - **Pago** (W6): depende de la pasarela, aún sin elegir. Aquí solo se deja la puerta (sección 5.5).
 - Cuentas de clientes, carrito y sesión web (W4, en `Aspire-Shop`).
-- Ver compras de tienda física desde la web (W8) y **puntos** (E7 y W9): las 7 preguntas de puntos siguen en `roadmap-tienda.md` (ver sección 14, punto 30).
+- Ver compras de tienda física desde la web (W8) y **puntos** (E7 y W9): sus 7 preguntas salen de esta spec y se responden antes de la E7 (punto 30).
 - Listas de precio por cliente en la web (clubes, colegios): la web muestra solo la lista base (decidido, sección 14, punto 4).
 - Escalas por volumen en la web: se vende siempre al precio desde 1 unidad; las compras por volumen van por chat o en tienda (decidido, punto 3).
 - Fotos extra de la ficha (otros ángulos, modelo puesto) y textos de la web: viven en `Aspire-Shop` (punto 7).
@@ -236,6 +236,25 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Logs sin tokens, firmas, documentos, nombres, teléfonos ni direcciones (solo ids).
 - **Revisión manual** en cada PR de esta frontera: toca pagos, datos personales y la comunicación con la tienda.
 
+## 11b. Pedidos web en el ERP y permisos (decidido 2026-11-28, puntos 27 y 28)
+- **Misma bandeja que el chat (punto 27):** los pedidos web aparecen en «Ventas y caja» → «Pedidos» con canal `web`, con los mismos estados y pantallas de `pedidos-mensaje.md`. No se crea otra bandeja.
+- **Serie propia web (punto 28):** un local virtual «web» con su serie de boleta y factura (por ejemplo, B004 y F004), como la de chat. Separa las ventas web en el registro de ventas. En producción se registra con el contador; en el seed demo se crea con el local.
+- **Permisos** (matriz en `core`; **revisión manual**):
+
+| Acción | admin | operaciones | encargada | vendedora | ventas_online | gerente | contador | compras |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `pedidos.ver` (pedidos web, con datos de entrega) | ✔ | ✔ | L | L | ✔ (solo ver) | ✔ | — | — |
+| `pedidos.despachar` (central) | ✔ | ✔ | — | — | — | — | — | — |
+| `pedidos.despachar_tienda` (**nueva**: pedido web que sale del stock de su tienda) | ✔ | — | L | L | — | — | — | — |
+| `pedidos.entregar_recojo` (en su tienda) | ✔ | — | L | L | — | — | — | — |
+| `cupones.gestionar` (**nueva**) | ✔ | — | — | — | — | ✔ | — | — |
+| `envios.gestionar` (**nueva**: zonas, tarifas y plazos) | ✔ | — | — | — | — | — | — | — |
+
+  - `L` = limitado a su tienda (rol × tienda × acción, verificado en el servidor). La encargada y la vendedora ven solo los pedidos web de su tienda (despacho desde su stock o recojo ahí).
+  - `ventas_online` ve los pedidos web (para responder consultas por chat) pero no los edita, no los cancela ni los despacha.
+  - Un pedido web no lo arma nadie del ERP: lo crea la tienda por la API. Su pago lo confirma la pasarela (W6), no una persona.
+  - El cupón de `gerente` que deja productos bajo costo necesita la aprobación de `admin` (sección 9.3).
+
 ## 12. Cambios al modelo del ERP (vista previa; se detallan en cada entrega)
 - **`outbox`:** `id`, `tipo`, `entidad_id`, `version` (`bigint` de secuencia), `esquema`, `datos` (`jsonb`), `estado` (`pendiente` | `enviado` | `reemplazado` | `fallido`), `intentos`, `proximo_intento_en`, `ultimo_error` (sin datos personales), `enviado_en`, `created_at`.
 - **`token_servicio`:** `nombre`, `hash`, `activo`, `creado_en`, `ultimo_uso_en`.
@@ -248,7 +267,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **`producto_foto`:** `producto_id`, `color_id`, clave del archivo, `hash`, `ancho`, `alto`, `created_at`, `created_by`; una vigente por producto y color (sección 4.7).
 - **Empresa:** parámetro de unidades que cada tienda se guarda para la web (hoy 1; sección 4.6).
 - **`cliente`:** `cliente_web_id` y canal de origen; historial de contactos (`cliente_contacto_historial`: valor anterior y nuevo, origen `erp` | `web`, pedido, fecha), que se cierra con la spec de clientes (E5).
-- **`venta.canal`** ya admite `web`. Serie de comprobante web: sección 14, punto 28.
+- **`venta.canal`** ya admite `web`. **`local`:** un local virtual «web» con su serie (sección 11b).
 - Dinero en `numeric(14,2)` y como texto en el contrato (`"59.90"`).
 
 ## 13. Pruebas que se escriben primero
@@ -305,7 +324,12 @@ Quinta ronda, envío (2026-11-28):
 25. Plazo: **por zona**, en días hábiles.
 26. Contraentrega: **no**.
 
-Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responderse antes de la W5, pero conviene cerrarlas pronto para que el contrato no cambie.
+Sexta ronda (2026-11-28):
+27. Pedidos web en el ERP: **misma bandeja que el chat**, con los permisos de la sección 11b.
+28. Serie: **propia para la web**, en un local virtual «web» (sección 11b).
+30. Puntos: **salen de esta puerta**; las 7 preguntas se responden antes de la E7, en su propia spec.
+
+Preguntas que había (2026-11-28); todas respondidas:
 
 **Pedido**
 8. ~~Cuánto dura la reserva web~~: respondida arriba.
@@ -333,11 +357,11 @@ Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responde
 26. ~~Contraentrega~~: respondida arriba.
 
 **Operación en el ERP**
-27. **Quién ve y despacha los pedidos web:** propuesta: la misma bandeja de pedidos con canal `web`, despacho por logística (`operaciones`) y recojo por la encargada o vendedora del local, con los mismos permisos de `pedidos-mensaje.md`. ¿De acuerdo?
-28. **Serie del comprobante web:** propuesta: serie propia en un local virtual «web» (como la de chat), para separar las ventas web en el registro de ventas. ¿De acuerdo? (Se registra con el contador.)
+27. ~~Quién ve y despacha los pedidos web~~: respondida arriba.
+28. ~~Serie del comprobante web~~: respondida arriba.
 29. ~~Alertas~~: respondida arriba.
 
 **Alcance de la puerta**
-30. **Puntos:** la W0 del roadmap incluye «las 7 preguntas de puntos», pero solo bloquean la E7 y la W9. ¿Las sacamos de esta puerta y se responden antes de la E7? Propuesta: sí.
+30. ~~Puntos~~: respondida arriba.
 
-**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** 3 (puntos 27, 28 y 30), antes de la W5.
+**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** ninguna (2026-11-28). La spec queda **lista para que Andrés la apruebe completa**.
