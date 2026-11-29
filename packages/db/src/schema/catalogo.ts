@@ -135,6 +135,8 @@ export const producto = erp.table(
     /** `false` para medias, ropa interior y personalizados: no se cambian salvo falla (pos.md, 9). */
     admiteCambio: boolean("admite_cambio").notNull().default(true),
     activo: boolean("activo").notNull().default(true),
+    /** Casilla «Publicar en la web» (tienda.md, punto 2): desmarcada por defecto. */
+    publicadoWeb: boolean("publicado_web").notNull().default(false),
     ...tiempos(),
     createdBy: creadoPor(),
   },

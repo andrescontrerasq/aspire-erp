@@ -1,2 +1,16 @@
-// Frontera con la tienda virtual (docs/modulos/tienda.md): reglas puras (entrega W1b1).
+// Frontera con la tienda virtual (docs/modulos/tienda.md): reglas puras (W1b1) y outbox (W1b2).
 export * from "./reglas";
+export {
+  ARRENDAMIENTO_MS,
+  depurar,
+  encolarEvento,
+  EventoInvalido,
+  guardarNivelWeb,
+  leerNivelWeb,
+  marcarEnviado,
+  // `registrarFallo` ya existe en el módulo de acceso (fallos de inicio de sesión).
+  registrarFallo as registrarFalloDeEnvio,
+  tomarLote,
+  type EventoParaEnviar,
+  type EventoPorEncolar,
+} from "./servicio-outbox";

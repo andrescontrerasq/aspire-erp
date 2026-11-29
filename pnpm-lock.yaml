@@ -400,6 +400,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@aspire/contratos':
+        specifier: workspace:*
+        version: link:../contratos
       '@aspire/db':
         specifier: workspace:*
         version: link:../db
