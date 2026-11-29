@@ -6,6 +6,7 @@ import {
   index,
   integer,
   numeric,
+  primaryKey,
   text,
   unique,
   uniqueIndex,
@@ -18,6 +19,8 @@ import { usuario } from "./usuarios";
 // docs/modelo-datos.md, sección 5, y docs/modulos/catalogo.md.
 
 export const TIPOS_CODIGO_BARRAS = ["ean13", "interno", "otro"] as const;
+/** A quién va dirigido el producto (tienda.md, 4.1b). */
+export const PUBLICOS_PRODUCTO = ["hombre", "mujer", "nino", "nina", "unisex"] as const;
 export const TIPOS_LISTA_PRECIO = ["base", "cliente"] as const;
 /** Catálogo SUNAT 03: NIU = unidad (bienes), ZZ = servicio. */
 export const UNIDADES_MEDIDA = ["NIU", "ZZ"] as const;
@@ -57,6 +60,20 @@ export const marca = erp.table("marca", {
   ...tiempos(),
   createdBy: creadoPor(),
 });
+
+/** Lista de deportes que mantiene `admin` (tienda.md, 4.1b). Se desactivan, no se borran. */
+export const deporte = erp.table(
+  "deporte",
+  {
+    id: idPrimario(),
+    nombre: text("nombre").notNull().unique(),
+    orden: integer("orden").notNull().default(0),
+    activo: boolean("activo").notNull().default(true),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [check("deporte_orden_no_negativo", sql`${t.orden} >= 0`)],
+);
 
 /** Ropa, Calzado, Pelota… Cada producto usa las tallas de un grupo. */
 export const grupoTalla = erp.table(
@@ -137,6 +154,10 @@ export const producto = erp.table(
     activo: boolean("activo").notNull().default(true),
     /** Casilla «Publicar en la web» (tienda.md, punto 2): desmarcada por defecto. */
     publicadoWeb: boolean("publicado_web").notNull().default(false),
+    /** A quién va dirigido; `unisex` por defecto (tienda.md, 4.1b). */
+    publico: text("publico", { enum: PUBLICOS_PRODUCTO }).notNull().default("unisex"),
+    /** Primera vez que se marcó «Publicar en la web». La fija el ERP; nunca se edita a mano. */
+    publicadoDesde: marcaTiempo("publicado_desde"),
     ...tiempos(),
     createdBy: creadoPor(),
   },
@@ -144,9 +165,28 @@ export const producto = erp.table(
     check("producto_codigo_formato", sql`${t.codigo} ~ '^[A-Z0-9]{2,12}$'`),
     check("producto_unidad_valida", enLista("unidad_medida", UNIDADES_MEDIDA)),
     check("producto_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
+    check("producto_publico_valido", enLista("publico", PUBLICOS_PRODUCTO)),
     index("producto_categoria_idx").on(t.categoriaId),
     index("producto_marca_idx").on(t.marcaId),
     index("producto_grupo_talla_idx").on(t.grupoTallaId),
+  ],
+);
+
+/** Deportes de un producto (muchos a muchos). */
+export const productoDeporte = erp.table(
+  "producto_deporte",
+  {
+    productoId: uuid("producto_id")
+      .notNull()
+      .references(() => producto.id),
+    deporteId: uuid("deporte_id")
+      .notNull()
+      .references(() => deporte.id),
+    ...tiempos(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.productoId, t.deporteId] }),
+    index("producto_deporte_deporte_idx").on(t.deporteId),
   ],
 );
 

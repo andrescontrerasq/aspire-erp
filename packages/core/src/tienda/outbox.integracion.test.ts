@@ -49,7 +49,7 @@ function entidadNueva(): string {
   return id;
 }
 
-const precio = (valor = "59.90") => ({ precio: valor });
+const precio = (valor = "59.90") => ({ precio: valor, precio_anterior: null });
 
 async function encolarPrecio(entidadId: string, valor = "59.90") {
   return obtenerDb().transaction((tx) =>
@@ -102,7 +102,7 @@ describe("encolarEvento: en la misma transacción que el cambio (sección 4.5)",
       esquema: 1,
       estado: "pendiente",
       intentos: 0,
-      datos: { precio: "59.90" },
+      datos: { precio: "59.90", precio_anterior: null },
       ultimoError: null,
       enviadoEn: null,
     });
@@ -169,7 +169,7 @@ describe("tomarLote (sección 4.5)", () => {
       entidad_id: entidadId,
       version,
       esquema: 1,
-      datos: { precio: "59.90" },
+      datos: { precio: "59.90", precio_anterior: null },
     });
 
     // Tomado: cuenta un intento y no lo toma otro hasta que venza el arrendamiento.
@@ -196,7 +196,7 @@ describe("tomarLote (sección 4.5)", () => {
 
     const lote = await tomarLote({ entidades: [entidadId] });
     expect(lote.map((e) => e.id)).toEqual([segundo.id]);
-    expect(lote[0]?.evento).toMatchObject({ datos: { precio: "55.00" } });
+    expect(lote[0]?.evento).toMatchObject({ datos: { precio: "55.00", precio_anterior: null } });
 
     const porId = new Map((await filas(entidadId)).map((f) => [f.id, f.estado]));
     expect(porId.get(primero.id)).toBe("reemplazado");
@@ -355,7 +355,7 @@ describe("protecciones de la tabla (revisión manual)", () => {
       expect(r, columna).toMatch(/outbox/);
     }
     const [fila] = await filas(entidadId);
-    expect(fila?.datos).toEqual({ precio: "59.90" });
+    expect(fila?.datos).toEqual({ precio: "59.90", precio_anterior: null });
   });
 
   it("solo valen las transiciones de estado válidas: lo enviado, reemplazado o fallido no vuelve", async () => {
