@@ -128,7 +128,7 @@ test("la plantilla se descarga con las hojas Productos y Ayuda", async ({ page }
   const hojas = await readXlsxFile(await archivo.path());
   expect(hojas.map((h) => h.sheet)).toEqual(["Productos", "Ayuda"]);
   // "Productos" solo tiene encabezados: un ejemplo olvidado no se importa.
-  expect(hojas[0]?.data).toEqual([ENCABEZADOS]);
+  expect(hojas[0]?.data).toEqual([[...ENCABEZADOS, "Deportes", "Público"]]);
   const ayuda = hojas[1]?.data.flat() ?? [];
   expect(ayuda).toContain("Fútbol > Camisetas");
   expect(ayuda).toContain("Negro (NEG)");
