@@ -5,6 +5,7 @@ import {
   respuestaDisponibilidad,
   respuestaPedidoCreado,
 } from "./api";
+import { solicitudEventos } from "./lote";
 import {
   esquemaEvento,
   eventoCategoria,
@@ -37,5 +38,7 @@ export const esquemasDeSalida = {
   errorApi,
   respuestaCancelacion,
   paginaInstantanea,
+  solicitudEventos,
 };
 export * from "./firma";
+export * from "./lote";

@@ -235,6 +235,15 @@ export async function leerNivelWeb(skuId: string): Promise<NivelDisponibilidad |
   return fila?.nivel ?? null;
 }
 
+/** Igual que `leerNivelWeb`, pero dentro de la transacción del movimiento (ve lo que ella escribió). */
+export async function leerNivelWebEn(tx: Tx, skuId: string): Promise<NivelDisponibilidad | null> {
+  const [fila] = await tx
+    .select({ nivel: disponibilidadWebNivel.nivel })
+    .from(disponibilidadWebNivel)
+    .where(eq(disponibilidadWebNivel.skuId, skuId));
+  return fila?.nivel ?? null;
+}
+
 /** Guarda el nivel emitido, en la misma transacción que su evento. */
 export async function guardarNivelWeb(
   tx: Tx,

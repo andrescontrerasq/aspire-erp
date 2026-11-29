@@ -6,6 +6,7 @@ import { and, asc, eq, max } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
+import { emitirCategoriaWeb, emitirMarcaWeb } from "./publicacion-web";
 import { ErrorDeNegocio } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
 
@@ -139,6 +140,8 @@ export async function crearCategoria(
         despues: datos,
         ip,
       });
+      // Las hermanas que quedan después cambian de lugar: también se reenvían.
+      if (creada) await emitirCategoriaWeb(tx, creada.id, { incluirSiguientes: true });
     });
   } catch (error) {
     if (esUnicoDuplicado(error, "categoria_nombre_por_padre")) {
@@ -176,6 +179,7 @@ export async function cambiarEstadoCategoria(
       }
     }
     await tx.update(categoria).set({ activo }).where(eq(categoria.id, id));
+    await emitirCategoriaWeb(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: activo ? "reactivar" : "desactivar",
@@ -208,6 +212,7 @@ export async function crearMarca(
         despues: datos,
         ip,
       });
+      if (creada) await emitirMarcaWeb(tx, creada.id);
     });
   } catch (error) {
     if (esUnicoDuplicado(error, "marca_nombre_unique")) {
@@ -328,6 +333,7 @@ export async function cambiarEstadoValor(
     if (!antes) throw new ErrorDeNegocio("NO_EXISTE", "Ese valor no existe.");
     if (antes.activo === activo) return;
     await tx.update(tabla).set({ activo }).where(eq(tabla.id, id));
+    if (tipo === "marca") await emitirMarcaWeb(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: activo ? "reactivar" : "desactivar",

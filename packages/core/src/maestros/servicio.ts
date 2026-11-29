@@ -409,3 +409,12 @@ export async function cambiarEstadoSerie(
     });
   });
 }
+
+/**
+ * Unidades por SKU que cada tienda se guarda y la web no ofrece (docs/modulos/tienda.md, sección
+ * 4.6). Parámetro de Empresa; sin empresa cargada vale 1.
+ */
+export async function unidadesGuardadasWeb(tx: Tx): Promise<number> {
+  const [fila] = await tx.select({ unidades: empresa.unidadesGuardadasWeb }).from(empresa);
+  return fila?.unidades ?? 1;
+}
