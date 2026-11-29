@@ -1,0 +1,108 @@
+import { z } from "zod";
+import { FechaHora, Monto, NivelDisponibilidad, Uuid } from "./comunes";
+
+// Eventos ERP → tienda (docs/modulos/tienda.md, sección 4). Cada evento lleva el
+// estado completo de una entidad. No viajan costos, proveedores, códigos de
+// barras ni stock por almacén (sección 7).
+
+function sobre<T extends string, D extends z.ZodType>(tipo: T, datos: D) {
+  return z.strictObject({
+    id: Uuid,
+    tipo: z.literal(tipo),
+    entidad_id: Uuid,
+    /** Entero como texto, creciente en toda la base. */
+    version: z.string().regex(/^\d+$/),
+    ocurrido_en: FechaHora,
+    /** Versión del contrato; un cambio incompatible sube el número. */
+    esquema: z.literal(1),
+    datos,
+  });
+}
+
+export const datosCategoria = z.strictObject({
+  nombre: z.string().min(1),
+  padre_id: Uuid.nullable(),
+  orden: z.number().int().min(0),
+  activo: z.boolean(),
+});
+
+export const datosMarca = z.strictObject({
+  nombre: z.string().min(1),
+  activo: z.boolean(),
+});
+
+const fotoPrincipal = z.strictObject({
+  color_id: Uuid,
+  id: Uuid,
+  hash: z.string().regex(/^[0-9a-f]{64}$/i),
+  ancho: z.number().int().positive(),
+  alto: z.number().int().positive(),
+});
+
+const skuPublicado = z.strictObject({
+  id: Uuid,
+  codigo: z.string().min(1),
+  talla: z.strictObject({ nombre: z.string().min(1), orden: z.number().int().min(0) }),
+  color: z.strictObject({
+    id: Uuid,
+    nombre: z.string().min(1),
+    hex: z.string().regex(/^#[0-9a-f]{6}$/i),
+  }),
+  activo: z.boolean(),
+});
+
+export const datosProducto = z.strictObject({
+  codigo: z.string().min(1),
+  nombre: z.string().min(1),
+  descripcion: z.string().nullable(),
+  subcategoria_id: Uuid,
+  marca_id: Uuid.nullable(),
+  grupo_tallas: z.string().min(1),
+  /** `false` cuando se retira de la web: la tienda lo oculta (punto 2). */
+  publicado: z.boolean(),
+  skus: z.array(skuPublicado),
+  fotos_principales: z.array(fotoPrincipal),
+});
+
+/** Solo el precio con IGV desde 1 unidad; las escalas no viajan (punto 3). */
+export const datosPrecio = z.strictObject({ precio: Monto });
+
+export const datosDisponibilidad = z.strictObject({ nivel: NivelDisponibilidad });
+
+export const datosTarifaEnvio = z
+  .strictObject({
+    nombre: z.string().min(1),
+    tipo: z.enum(["lima_callao", "departamento"]),
+    distritos: z.array(z.string().min(1)),
+    departamento: z.string().min(1).nullable(),
+    tarifa: Monto,
+    /** Nulo = esta zona no tiene envío gratis. */
+    envio_gratis_desde: Monto.nullable(),
+    /** Días hábiles. */
+    plazo_dias_min: z.number().int().min(1),
+    plazo_dias_max: z.number().int().min(1),
+    activo: z.boolean(),
+  })
+  .refine((d) => d.plazo_dias_min <= d.plazo_dias_max, {
+    message: "El plazo mínimo no puede superar al máximo",
+    path: ["plazo_dias_min"],
+  });
+
+export const eventoCategoria = sobre("categoria", datosCategoria);
+export const eventoMarca = sobre("marca", datosMarca);
+export const eventoProducto = sobre("producto", datosProducto);
+export const eventoPrecio = sobre("precio", datosPrecio);
+export const eventoDisponibilidad = sobre("disponibilidad", datosDisponibilidad);
+export const eventoTarifaEnvio = sobre("tarifa_envio", datosTarifaEnvio);
+
+export const esquemaEvento = z.discriminatedUnion("tipo", [
+  eventoCategoria,
+  eventoMarca,
+  eventoProducto,
+  eventoPrecio,
+  eventoDisponibilidad,
+  eventoTarifaEnvio,
+]);
+
+export type Evento = z.infer<typeof esquemaEvento>;
+export type TipoEvento = Evento["tipo"];
