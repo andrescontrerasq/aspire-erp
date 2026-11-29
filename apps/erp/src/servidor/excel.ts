@@ -3,6 +3,7 @@
 // Solo servidor. Las reglas (encabezados, celdas, validación) viven en `core`.
 import {
   COLUMNAS_IMPORTACION,
+  COLUMNAS_OPCIONALES_IMPORTACION,
   ErrorDeNegocio,
   type CategoriaArbol,
   type Celda,
@@ -65,6 +66,7 @@ const negrita = { fontWeight: "bold", backgroundColor: "#e8eaf6" } as const;
 export interface ValoresPlantilla {
   categorias: readonly CategoriaArbol[];
   marcas: readonly { nombre: string; activo: boolean }[];
+  deportes?: readonly { nombre: string; activo: boolean }[];
   grupos: readonly GrupoConTallas[];
   colores: readonly { nombre: string; abreviatura: string; activo: boolean }[];
 }
@@ -74,9 +76,8 @@ export interface ValoresPlantilla {
  * importa) y una hoja de ayuda con un ejemplo y los valores válidos de hoy.
  */
 export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffer> {
-  const encabezados: SheetData = [
-    COLUMNAS_IMPORTACION.map((c) => ({ value: c.encabezado, ...negrita })),
-  ];
+  const columnas = [...COLUMNAS_IMPORTACION, ...COLUMNAS_OPCIONALES_IMPORTACION];
+  const encabezados: SheetData = [columnas.map((c) => ({ value: c.encabezado, ...negrita }))];
 
   const ejemplo: (string | number | null)[][] = [
     [
@@ -93,6 +94,8 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
       52,
       12,
       47,
+      "Fútbol, Running",
+      "Hombre",
     ],
     [
       "CAM014",
@@ -108,6 +111,8 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
       52,
       12,
       47,
+      "Fútbol, Running",
+      "Hombre",
     ],
     [
       "PEL005",
@@ -123,6 +128,8 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
       null,
       null,
       null,
+      "Fútbol",
+      "Unisex",
     ],
   ];
 
@@ -135,6 +142,8 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
   const listas: [string, string[]][] = [
     ["Categorías", categorias],
     ["Marcas", valores.marcas.filter((m) => m.activo).map((m) => m.nombre)],
+    ["Deportes", (valores.deportes ?? []).filter((d) => d.activo).map((d) => d.nombre)],
+    ["Público", ["Hombre", "Mujer", "Niño", "Niña", "Unisex"]],
     [
       "Grupos de tallas: tallas",
       valores.grupos.map(
@@ -163,9 +172,12 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
       "Precio con IGV, desde 1 unidad. «Desde 2» y «Precio 2» (y 3) son las escalas por volumen; pueden ir vacías.",
     ],
     ["Si el producto ya existe, solo se agregan las combinaciones nuevas; lo demás se omite."],
+    [
+      "«Deportes» (varios separados por coma) y «Público» son opcionales. Vacío: sin deportes y Unisex. Solo valen en productos nuevos.",
+    ],
     [null],
     [{ value: "Ejemplo", fontWeight: "bold" }],
-    COLUMNAS_IMPORTACION.map((c) => ({ value: c.encabezado, ...negrita })),
+    columnas.map((c) => ({ value: c.encabezado, ...negrita })),
     ...ejemplo.map((fila) => fila.map((v) => (v === null ? null : { value: v }))),
     [null],
     [{ value: "Valores válidos hoy", fontWeight: "bold" }],
@@ -175,7 +187,7 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
     ]),
   ];
 
-  const anchos = COLUMNAS_IMPORTACION.map((c) => ({
+  const anchos = columnas.map((c) => ({
     width: Math.max(12, c.encabezado.length + 4),
   }));
   return writeExcelFile([

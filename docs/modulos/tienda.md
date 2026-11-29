@@ -46,14 +46,24 @@ Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): 
 |---|---|---|---|
 | `categoria` | categoría o subcategoría | alta, cambio, desactivación | nombre, padre, orden, `activo` |
 | `marca` | marca | alta, cambio, desactivación | nombre, `activo` |
-| `producto` | producto (el modelo) | alta, cambio de datos, de SKUs o de foto principal, publicación o retiro de la web | código, nombre, descripción, subcategoría, marca, grupo de tallas, `publicado`, la lista de SKUs (id, código, talla con su orden, color con su nombre y color en pantalla, `activo`) y la foto principal de cada color (sección 4.7) |
-| `precio` | SKU | cambio en la lista base | solo el precio con IGV **desde 1 unidad** (`"59.90"`, texto); las escalas no viajan (punto 3) |
+| `producto` | producto (el modelo) | alta, cambio de datos, de SKUs o de foto principal, publicación o retiro de la web | código, nombre, descripción, subcategoría, marca, grupo de tallas, `publicado`, `deportes` (id y nombre), `publico` (`hombre`, `mujer`, `nino`, `nina` o `unisex`), `publicado_desde`, la lista de SKUs (id, código, talla con su orden, color con su nombre y color en pantalla, `activo`) y la foto principal de cada color (sección 4.7) |
+| `precio` | SKU | cambio en la lista base | el precio con IGV **desde 1 unidad** (`"59.90"`, texto) y `precio_anterior` (texto o `null`, sección 4.1b); las escalas no viajan (punto 3) |
 | `disponibilidad` | SKU | cambia el disponible web (sección 4.6) por kardex, reserva o vencimiento | **nivel**: `disponible` \| `ultimas` \| `agotado` (punto 6); nunca la cantidad |
 | `tarifa_envio` | zona de envío | cambio del tarifario | sección 10 |
 
 - **No viajan** el código de barras, el costo, los proveedores, el stock por almacén ni nada de clientes.
 - **Qué se publica (punto 2):** el producto tiene la casilla **«Publicar en la web»**, desmarcada por defecto (un uniforme hecho para un colegio no sale). Solo un producto marcado, activo y con precio base emite eventos de precio y disponibilidad. Al desmarcarlo se envía una vez con `publicado = false` (la tienda lo oculta) y deja de emitir.
 - Fotos: sección 4.7.
+
+### 4.1b Deportes, público, «Nuevo» y «Oferta» (cambio 2026-11-29)
+Pedido por la tienda (`Aspire-Shop/docs/pendientes-erp.md`, sección 2, puntos 2 a 5). El ERP decide **qué es** el producto; la tienda decide cómo se ve.
+- **Deportes** (uno o varios por producto): lista que mantiene `admin` (tabla `deporte`: nombre, orden, `activo`; se desactivan, no se borran; relación muchos a muchos con el producto). **Es un atributo y no una categoría:** un deporte cruza categorías (zapatilla y camiseta de running) y la categoría es un árbol con un solo padre. Viaja como `[{ id, nombre }]` dentro de `producto`; **no hay evento `deporte`** (el nombre basta; el orden del menú lo fija la tienda). Si se renombra o desactiva un deporte, se reemiten los productos que lo usan.
+- **Público:** `hombre | mujer | nino | nina | unisex`, obligatorio, `unisex` por defecto.
+- **`publicado_desde`:** fecha y hora en que el producto se marcó «Publicar en la web» **por primera vez**. La fija el ERP; no se edita ni cambia si se despublica y se vuelve a publicar. Los productos ya publicados antes de este cambio quedan en `null` (no hay registro de su fecha). La tienda la usa para la etiqueta «Nuevo».
+- **«Oferta» = precio rebajado de lista** (decidido 2026-11-29). No es un cupón (sección 9) ni una liquidación con etiqueta propia. La tienda muestra «Oferta» y «S/ 99.90 → S/ 79.90» cuando llega `precio_anterior`.
+- **`precio_anterior`** se calcula en el ERP del historial de precios de la lista base, escala 1 (`vigente_hasta`): es el precio **inmediatamente anterior**, solo si de verdad estuvo vigente (`vigente_hasta > vigente_desde`) y es **mayor** que el actual; si no, `null`. Nunca se escribe a mano. Es lo que permite mostrar el precio tachado sin incumplir la regla de INDECOPI de precio de referencia real.
+- Ningún dato nuevo es costo, margen, proveedor ni stock (sección 7).
+- **Contrato:** `esquema` sigue en `1` mientras la tienda no esté publicada. **Desde la publicación, un cambio incompatible sube el número** (ver `packages/contratos/CHANGELOG.md`).
 
 ### 4.2 Sobre del evento
 ```
@@ -275,7 +285,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **`reserva_stock`:** ya prevé `origen = 'pedido_web'` (E5b).
 - **`cupon`:** `codigo` (único, sin distinguir mayúsculas), `tipo` (`porcentaje` | `monto_fijo` | `envio_gratis`), `valor`, alcance (`pedido` | `categoria` | `marca` y su id), canales, `vigente_desde`, `vigente_hasta`, `usos_maximos`, `usos_por_cliente`, `compra_minima`, `tope_descuento`, `aprobado_bajo_costo_por`, `activo`, `created_by`. **`cupon_uso`:** `cupon_id`, documento del cliente, pedido o venta, `estado` (`reservado` | `consumido` | `liberado`), `vence_en`. Dinero en `numeric(14,2)`.
 - **`zona_envio`:** `nombre`, `tipo` (`lima_callao` | `departamento`), `activo`; **`zona_envio_distrito`** (cada distrito de Lima y Callao en una sola zona) o el departamento; **`tarifa_envio`** con historial: `tarifa`, `envio_gratis_desde` (nulo = sin gratis), `plazo_dias_min`, `plazo_dias_max`, `vigente_desde`, `vigente_hasta`.
-- **`producto`:** `publicado_web` (`boolean`, `false` por defecto; punto 2).
+- **`producto`:** `publicado_web` (`boolean`, `false` por defecto; punto 2); `publico` (`unisex` por defecto) y `publicado_desde` (2026-11-29). **`deporte`** (`nombre`, `orden`, `activo`) y **`producto_deporte`** (2026-11-29).
 - **`producto_foto`:** `producto_id`, `color_id`, clave del archivo, `hash`, `ancho`, `alto`, `created_at`, `created_by`; una vigente por producto y color (sección 4.7).
 - **Empresa:** parámetro de unidades que cada tienda se guarda para la web (hoy 1; sección 4.6).
 - **`cliente`:** `cliente_web_id` y canal de origen; historial de contactos (`cliente_contacto_historial`: valor anterior y nuevo, origen `erp` | `web`, pedido, fecha), que se cierra con la spec de clientes (E5).
@@ -375,5 +385,7 @@ Preguntas que había (2026-11-28); todas respondidas:
 
 **Alcance de la puerta**
 30. ~~Puntos~~: respondida arriba.
+
+**Cambio 2026-11-29 (pedido de la tienda; aprobado por Andrés):** deportes, público, `publicado_desde` y `precio_anterior` (sección 4.1b). «Oferta» es un precio rebajado de lista. `publicado_desde` de lo ya publicado queda en `null`. Sin evento `deporte`.
 
 **Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** ninguna (2026-11-28). Spec completa: **aprobada** (2026-11-28).

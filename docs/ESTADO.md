@@ -2,13 +2,15 @@
 
 Bitácora viva. Se reescribe al cerrar cada sesión. Máximo una pantalla: si crece, resume.
 
-**Última actualización:** 2026-11-29 (tienda: W1a, W1b1, W1b2, W1b3a y W1b3b; tienda: W0 cumplida, #106; paso 8: B a E2b fusionadas, #92 a #101; la F espera el RUC. Costos del inventario inicial por Excel, #102)
+**Última actualización:** 2026-11-29 (tienda: deportes, público, `publicado_desde` y precio anterior, PR #114 abierto; tienda: W1a, W1b1, W1b2, W1b3a y W1b3b; tienda: W0 cumplida, #106; paso 8: B a E2b fusionadas, #92 a #101; la F espera el RUC. Costos del inventario inicial por Excel, #102)
 
 ## Fase actual
 V1 — piloto en 1 tienda (objetivo: mes 3).
 
 ## Frente activo: tienda virtual (desde 2026-11-28)
 Decisión de Andrés: centrarse en la tienda web, **independiente** del ERP (repo `Aspire-Shop`, base propia; ADR 0019 en estado Propuesta). Plan completo en `docs/roadmap-tienda.md`. **W0 cumplida (2026-11-28, #106):** `docs/modulos/tienda.md` aprobada completa (30 puntos; framework de `apps/api`: Hono) y ADR 0019 aceptada. **W1 casi completa (2026-11-29):** hechas la W1a `packages/contratos` (#109), W1b1 firma HMAC y reglas puras (#110), W1b2 `outbox` y su migración 0025 (#111), W1b3a ganchos de catálogo, precios e inventario (#112) y W1b3b el publicador del worker (en revisión; contrato del envío por lotes en `docs/modulos/tienda.md`, sección 4.5b). Falta la W1c `apps/api`. La web se programa en local; **no se publica ni cobra hasta que el ERP esté en el VPS con comprobantes reales y una semana estable**. Si sale el RUC, el paso 8 F pasa primero.
+
+**Pedido de la tienda, 2026-11-29 (PR #114, abierto; D1 a D5 en una sola rama):** el producto suma `deportes` (lista de `admin`, tabla `deporte`), `publico` y `publicado_desde` (primera publicación; lo anterior queda en `null`); el evento `precio` suma `precio_anterior` (del historial, solo si estuvo vigente y es mayor). «Oferta» = precio rebajado de lista. Migración 0026. Contrato sigue en `esquema: 1`. Pantallas en Productos y Categorías y tallas; Excel con columnas opcionales «Deportes» y «Público». **Pendiente:** e2e (turno del coordinador, ADR 0013), fusionar y avisar a `Aspire-Shop` para `pnpm contrato:sincronizar`.
 
 ## Módulo actual
 Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): spec aprobada y entregas **B a E2b fusionadas** (#92 a #101): reglas puras, adaptador Nubefact y su doble, `envio_sunat`, `procesarComprobante`, cola `emitir_comprobante` en `apps/worker` con revisión cada minuto, cobro con tope de 5 s, ticket con QR, estado en «Ventas del turno» y «Comprobantes» con «Reintentar». **E2b** (#101): migración 0022 (`cola_facturacion`), la pausa del worker vive en la base, «Reanudar» solo para admin (al reanudar, los detenidos por la cuenta vuelven solos: decisión del 2026-11-28), avisos en el encabezado y QR en la hoja de la nota de crédito. Unitarias, integración (306 + 2 + 4) y e2e 112/112 dos veces (3.8 y 2.7 min). El POS (paso 7) está completo en `main`.

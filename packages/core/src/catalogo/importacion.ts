@@ -30,10 +30,22 @@ export const COLUMNAS_IMPORTACION = [
 
 export type ColumnaImportacion = (typeof COLUMNAS_IMPORTACION)[number]["clave"];
 
+/**
+ * Columnas que pueden faltar en el archivo (2026-11-29): «Deportes» (separados por coma) y
+ * «Público». Si no están, se lee como vacío y no es un error. Solo cuentan en productos nuevos.
+ */
+export const COLUMNAS_OPCIONALES_IMPORTACION = [
+  { clave: "deportes", encabezado: "Deportes" },
+  { clave: "publico", encabezado: "Público" },
+] as const;
+
+export type ColumnaOpcional = (typeof COLUMNAS_OPCIONALES_IMPORTACION)[number]["clave"];
+type ColumnaLeida = ColumnaImportacion | ColumnaOpcional;
+
 /** Una fila del Excel ya convertida a texto (vacío = `null`). `fila` es el número en Excel. */
 export interface FilaImportacion {
   fila: number;
-  valores: Record<ColumnaImportacion, string | null>;
+  valores: Record<ColumnaLeida, string | null>;
 }
 
 /** `fila = null` cuando el problema es del archivo entero. */
@@ -54,6 +66,8 @@ export interface ProductoExistente {
   categoriaId: string;
   marcaId: string | null;
   grupoTallaId: string | null;
+  publico: string;
+  deporteIds: string[];
   skus: { tallaId: string | null; colorId: string | null; codigoSku: string }[];
 }
 
@@ -61,6 +75,7 @@ export interface ProductoExistente {
 export interface ContextoImportacion {
   categorias: readonly CategoriaArbol[];
   marcas: readonly { id: string; nombre: string; activo: boolean }[];
+  deportes?: readonly { id: string; nombre: string; activo: boolean }[];
   grupos: readonly GrupoConTallas[];
   colores: readonly { id: string; nombre: string; abreviatura: string; activo: boolean }[];
   productos: readonly ProductoExistente[];
@@ -87,6 +102,8 @@ export interface ProductoAImportar {
   categoriaId: string;
   marcaId: string | null;
   grupoTallaId: string | null;
+  publico: string;
+  deporteIds: string[];
   skus: SkuAImportar[];
 }
 
@@ -124,7 +141,7 @@ function numeroATexto(n: number): string {
 
 type CeldaLeida = { valor: string | null } | { invalida: true };
 
-function leerCelda(celda: Celda | undefined, clave: ColumnaImportacion): CeldaLeida {
+function leerCelda(celda: Celda | undefined, clave: ColumnaLeida): CeldaLeida {
   if (celda === undefined || celda === null) return { valor: null };
   if (typeof celda === "string") {
     const texto = celda.trim();
@@ -153,10 +170,10 @@ export function leerHoja(hoja: readonly (readonly Celda[])[]): HojaLeida {
     };
   }
 
-  const indice = new Map<ColumnaImportacion, number>();
+  const indice = new Map<ColumnaLeida, number>();
   encabezados.forEach((celda, i) => {
     if (typeof celda !== "string") return;
-    const columna = COLUMNAS_IMPORTACION.find(
+    const columna = [...COLUMNAS_IMPORTACION, ...COLUMNAS_OPCIONALES_IMPORTACION].find(
       (c) => normalizar(c.encabezado) === normalizar(celda),
     );
     if (columna && !indice.has(columna.clave)) indice.set(columna.clave, i);
@@ -174,10 +191,10 @@ export function leerHoja(hoja: readonly (readonly Celda[])[]): HojaLeida {
   let conDatos = 0;
   resto.forEach((celdas, i) => {
     const numero = i + 2;
-    const valores = {} as Record<ColumnaImportacion, string | null>;
+    const valores = {} as Record<ColumnaLeida, string | null>;
     let tieneAlgo = false;
     let invalida = false;
-    for (const columna of COLUMNAS_IMPORTACION) {
+    for (const columna of [...COLUMNAS_IMPORTACION, ...COLUMNAS_OPCIONALES_IMPORTACION]) {
       const leida = leerCelda(celdas[indice.get(columna.clave) ?? -1], columna.clave);
       if ("invalida" in leida) {
         errores.push({
@@ -220,8 +237,40 @@ export function leerHoja(hoja: readonly (readonly Celda[])[]): HojaLeida {
 // ── Vista previa ────────────────────────────────────────────────────────────
 
 const ENCABEZADO = Object.fromEntries(
-  COLUMNAS_IMPORTACION.map((c) => [c.clave, c.encabezado]),
-) as Record<ColumnaImportacion, string>;
+  [...COLUMNAS_IMPORTACION, ...COLUMNAS_OPCIONALES_IMPORTACION].map((c) => [c.clave, c.encabezado]),
+) as Record<ColumnaLeida, string>;
+
+const PUBLICOS_VALIDOS: Record<string, string> = {
+  hombre: "hombre",
+  mujer: "mujer",
+  nino: "nino",
+  nina: "nina",
+  unisex: "unisex",
+};
+
+/** «Niño» = nino, «Niña» = nina; sin tildes ni mayúsculas. */
+function buscarPublico(texto: string): Busqueda<string> {
+  const p = PUBLICOS_VALIDOS[normalizar(texto)];
+  return p
+    ? { ok: p }
+    : { error: `El público «${texto}» no es válido: usa Hombre, Mujer, Niño, Niña o Unisex.` };
+}
+
+/** Deportes separados por coma. Cada uno debe existir y estar activo. */
+function buscarDeportes(contexto: ContextoImportacion, texto: string): Busqueda<string[]> {
+  const nombres = texto
+    .split(",")
+    .map((n) => n.trim())
+    .filter((n) => n !== "");
+  const ids: string[] = [];
+  for (const n of nombres) {
+    const d = (contexto.deportes ?? []).find((x) => normalizar(x.nombre) === normalizar(n));
+    if (!d) return { error: `El deporte «${n}» no existe.` };
+    if (!d.activo) return { error: `El deporte «${n}» está desactivado.` };
+    if (!ids.includes(d.id)) ids.push(d.id);
+  }
+  return { ok: ids };
+}
 
 const COLUMNAS_PRECIO = ["precio", "desde2", "precio2", "desde3", "precio3"] as const;
 const ESCALAS = [
@@ -239,7 +288,15 @@ type Busqueda<T> = { ok: T } | { error: string };
 interface Agrupado {
   primera: number;
   /** Claves para comparar las filas de un producto nuevo entre sí. */
-  claves: { nombre: string; categoria: string; marca: string; grupo: string; conColor: boolean };
+  claves: {
+    nombre: string;
+    categoria: string;
+    marca: string;
+    grupo: string;
+    conColor: boolean;
+    publico: string;
+    deportes: string;
+  };
   producto: ProductoAImportar;
   combinaciones: Map<string, number>;
   avisados: Set<string>;
@@ -431,7 +488,16 @@ export function validarImportacion(
       categoriaId: string;
       marcaId: string | null;
       grupo: Grupo | null;
-    } = { nombre: "", categoriaId: "", marcaId: null, grupo: null };
+      publico: string;
+      deporteIds: string[];
+    } = {
+      nombre: "",
+      categoriaId: "",
+      marcaId: null,
+      grupo: null,
+      publico: "unisex",
+      deporteIds: [],
+    };
     let claves: Agrupado["claves"] | null = null;
 
     if (existente) {
@@ -441,6 +507,8 @@ export function validarImportacion(
         categoriaId: existente.categoriaId,
         marcaId: existente.marcaId,
         grupo,
+        publico: existente.publico,
+        deporteIds: existente.deporteIds,
       };
       if (grupo === null) {
         if (v.talla !== null) {
@@ -503,13 +571,35 @@ export function validarImportacion(
         }
       }
 
-      datos = { nombre: v.nombre ?? "", categoriaId: categoriaId ?? "", marcaId, grupo };
+      let publico = "unisex";
+      if (v.publico !== null) {
+        const p = buscarPublico(v.publico);
+        if ("ok" in p) publico = p.ok;
+        else errs.push(p.error);
+      }
+      let deporteIds: string[] = [];
+      if (v.deportes !== null) {
+        const d = buscarDeportes(contexto, v.deportes);
+        if ("ok" in d) deporteIds = d.ok;
+        else errs.push(d.error);
+      }
+
+      datos = {
+        nombre: v.nombre ?? "",
+        categoriaId: categoriaId ?? "",
+        marcaId,
+        grupo,
+        publico,
+        deporteIds,
+      };
       claves = {
         nombre: normalizar(v.nombre ?? ""),
         categoria: categoriaId ?? `texto:${normalizar(v.categoria ?? "")}`,
         marca: marcaId ?? `texto:${normalizar(v.marca ?? "")}`,
         grupo: grupo?.id ?? `texto:${normalizar(v.grupoTallas ?? "")}`,
         conColor: v.color !== null,
+        publico,
+        deportes: [...deporteIds].sort().join(",") || `texto:${normalizar(v.deportes ?? "")}`,
       };
     }
 
@@ -529,7 +619,15 @@ export function validarImportacion(
       if (!grupoProducto) {
         grupoProducto = {
           primera: fila,
-          claves: claves ?? { nombre: "", categoria: "", marca: "", grupo: "", conColor: false },
+          claves: claves ?? {
+            nombre: "",
+            categoria: "",
+            marca: "",
+            grupo: "",
+            conColor: false,
+            publico: "",
+            deportes: "",
+          },
           producto: {
             existenteId: existente?.id ?? null,
             codigo,
@@ -537,6 +635,8 @@ export function validarImportacion(
             categoriaId: datos.categoriaId,
             marcaId: datos.marcaId,
             grupoTallaId: datos.grupo?.id ?? null,
+            publico: datos.publico,
+            deporteIds: datos.deporteIds,
             skus: [],
           },
           combinaciones: new Map(),
@@ -551,6 +651,8 @@ export function validarImportacion(
         if (claves.categoria !== a.categoria) errs.push(otro("otra categoría"));
         if (claves.marca !== a.marca) errs.push(otro("otra marca"));
         if (claves.grupo !== a.grupo) errs.push(otro("otro grupo de tallas"));
+        if (claves.publico !== a.publico) errs.push(otro("otro público"));
+        if (claves.deportes !== a.deportes) errs.push(otro("otros deportes"));
         if (claves.conColor !== a.conColor) {
           errs.push(`El producto ${codigo} tiene color en unas filas y en otras no.`);
         }
@@ -583,6 +685,12 @@ export function validarImportacion(
           actual
             ? `con la marca «${actual}»: se mantiene la del ERP.`
             : "sin marca: se mantiene así.",
+        );
+      }
+      if (v.publico !== null || v.deportes !== null) {
+        avisar(
+          "web",
+          "con su público y sus deportes del ERP: se mantienen. Cámbialos desde el producto.",
         );
       }
       const grupo = v.grupoTallas === null ? null : buscarGrupo(contexto, v.grupoTallas);

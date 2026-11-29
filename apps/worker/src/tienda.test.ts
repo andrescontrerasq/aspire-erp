@@ -122,7 +122,7 @@ function evento(n: number): EventoParaEnviar {
       version: String(100 + n),
       ocurrido_en: "2026-12-01T14:59:00.000Z",
       esquema: 1,
-      datos: { precio: "59.90" },
+      datos: { precio: "59.90", precio_anterior: null },
     },
   };
 }

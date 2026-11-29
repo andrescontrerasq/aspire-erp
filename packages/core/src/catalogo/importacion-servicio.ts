@@ -1,6 +1,7 @@
 // Carga por Excel contra la base (docs/modulos/catalogo.md, sección 7). Las reglas están en
 // `importacion.ts` (puras); aquí se carga lo que ya existe y se escribe todo o nada.
 import { obtenerDb } from "@aspire/db";
+import type { PUBLICOS_PRODUCTO } from "@aspire/db/schema";
 import {
   categoria,
   codigoBarras,
@@ -8,6 +9,8 @@ import {
   grupoTalla,
   listaPrecio,
   marca,
+  deporte,
+  productoDeporte,
   producto,
   sku,
   talla,
@@ -65,6 +68,9 @@ async function cargarContexto(
   const marcas = await db
     .select({ id: marca.id, nombre: marca.nombre, activo: marca.activo })
     .from(marca);
+  const deportes = await db
+    .select({ id: deporte.id, nombre: deporte.nombre, activo: deporte.activo })
+    .from(deporte);
   const grupos = await db
     .select({ id: grupoTalla.id, codigo: grupoTalla.codigo, nombre: grupoTalla.nombre })
     .from(grupoTalla)
@@ -97,6 +103,7 @@ async function cargarContexto(
           categoriaId: producto.categoriaId,
           marcaId: producto.marcaId,
           grupoTallaId: producto.grupoTallaId,
+          publico: producto.publico,
         })
         .from(producto)
         .where(inArray(producto.codigo, codigos))
@@ -113,6 +120,17 @@ async function cargarContexto(
         .where(
           inArray(
             sku.productoId,
+            productos.map((p) => p.id),
+          ),
+        )
+    : [];
+  const deportesDeProductos = productos.length
+    ? await db
+        .select({ productoId: productoDeporte.productoId, deporteId: productoDeporte.deporteId })
+        .from(productoDeporte)
+        .where(
+          inArray(
+            productoDeporte.productoId,
             productos.map((p) => p.id),
           ),
         )
@@ -136,6 +154,7 @@ async function cargarContexto(
           .map(({ id, nombre, activo }) => ({ id, nombre, activo })),
       })),
     marcas,
+    deportes,
     grupos: grupos.map((g) => ({
       ...g,
       tallas: tallas.filter((t) => t.grupoId === g.id).map(({ grupoId: _, ...t }) => t),
@@ -143,6 +162,7 @@ async function cargarContexto(
     colores,
     productos: productos.map((p) => ({
       ...p,
+      deporteIds: deportesDeProductos.filter((d) => d.productoId === p.id).map((d) => d.deporteId),
       skus: skus.filter((s) => s.productoId === p.id).map(({ productoId: _, ...s }) => s),
     })),
     codigosBarras: new Set(usados.map((u) => u.codigo)),
@@ -228,10 +248,16 @@ export async function confirmarImportacion(
               categoriaId: p.categoriaId,
               marcaId: p.marcaId,
               grupoTallaId: p.grupoTallaId,
+              publico: p.publico as (typeof PUBLICOS_PRODUCTO)[number],
               createdBy: actor.id,
             })
             .returning({ id: producto.id });
           if (!nuevo) throw new Error("No se pudo crear el producto.");
+          if (p.deporteIds.length > 0) {
+            await tx
+              .insert(productoDeporte)
+              .values(p.deporteIds.map((deporteId) => ({ productoId: nuevo.id, deporteId })));
+          }
           productoId = nuevo.id;
           productosCreados++;
         }
@@ -275,6 +301,8 @@ export async function confirmarImportacion(
                   categoriaId: p.categoriaId,
                   marcaId: p.marcaId,
                   grupoTallaId: p.grupoTallaId,
+                  publico: p.publico,
+                  deporteIds: p.deporteIds,
                 }
               : {}),
             skus: p.skus.map((s) => ({

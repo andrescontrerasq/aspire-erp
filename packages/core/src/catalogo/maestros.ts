@@ -1,12 +1,12 @@
 // Categorías, marcas, tallas y colores (docs/modulos/catalogo.md, sección 3).
 // Ver: quien tiene `catalogo.ver`. Cambiar: `catalogo.gestionar` (admin y operaciones).
 import { obtenerDb } from "@aspire/db";
-import { categoria, color, grupoTalla, marca, producto, talla } from "@aspire/db/schema";
+import { categoria, color, deporte, grupoTalla, marca, producto, talla } from "@aspire/db/schema";
 import { and, asc, eq, max } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
-import { emitirCategoriaWeb, emitirMarcaWeb } from "./publicacion-web";
+import { emitirCategoriaWeb, emitirMarcaWeb, emitirProductosDeDeporteWeb } from "./publicacion-web";
 import { ErrorDeNegocio } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
 
@@ -49,6 +49,19 @@ export async function listarMarcas(actor: Actor) {
     .select({ id: marca.id, nombre: marca.nombre, activo: marca.activo })
     .from(marca)
     .orderBy(asc(marca.nombre));
+}
+
+export async function listarDeportes(actor: Actor) {
+  autorizar(actor, "catalogo.ver");
+  return obtenerDb()
+    .select({
+      id: deporte.id,
+      nombre: deporte.nombre,
+      orden: deporte.orden,
+      activo: deporte.activo,
+    })
+    .from(deporte)
+    .orderBy(asc(deporte.orden), asc(deporte.nombre));
 }
 
 export interface GrupoConTallas {
@@ -342,5 +355,112 @@ export async function cambiarEstadoValor(
       despues: { activo },
       ip,
     });
+  });
+}
+
+// ── Deportes (tienda.md, 4.1b) ──────────────────────────────────────────────
+// Los mantienen `admin` y `operaciones` (`catalogo.gestionar`). Se desactivan, no se borran. Todo
+// cambio reemite los productos publicados que usan el deporte (llevan su nombre dentro).
+
+const esquemaDeporte = z.object({
+  nombre: nombre("Escribe el nombre del deporte."),
+  orden: z.number().int().min(0).max(9999),
+});
+
+function traducirDeporteDuplicado(error: unknown): never {
+  if (esUnicoDuplicado(error, "deporte_nombre_unique")) {
+    throw new ErrorDeNegocio("DEPORTE_DUPLICADO", "Ese deporte ya existe.");
+  }
+  throw error;
+}
+
+export async function crearDeporte(
+  actor: Actor,
+  entrada: { nombre: string; orden?: number },
+  ip: string | null,
+): Promise<string> {
+  autorizar(actor, "catalogo.gestionar");
+  try {
+    return await obtenerDb().transaction(async (tx) => {
+      const [tope] = await tx.select({ m: max(deporte.orden) }).from(deporte);
+      const datos = esquemaDeporte.parse({
+        nombre: entrada.nombre,
+        orden: entrada.orden ?? (tope?.m ?? -1) + 1,
+      });
+      const [creado] = await tx
+        .insert(deporte)
+        .values({ ...datos, createdBy: actor.id })
+        .returning({ id: deporte.id });
+      if (!creado) throw new Error("No se pudo crear el deporte.");
+      await registrarAuditoria(tx, {
+        usuarioId: actor.id,
+        accion: "crear",
+        entidad: "deporte",
+        entidadId: creado.id,
+        despues: datos,
+        ip,
+      });
+      return creado.id;
+    });
+  } catch (error) {
+    return traducirDeporteDuplicado(error);
+  }
+}
+
+export async function editarDeporte(
+  actor: Actor,
+  id: string,
+  entrada: { nombre: string; orden: number },
+  ip: string | null,
+): Promise<void> {
+  autorizar(actor, "catalogo.gestionar");
+  const datos = esquemaDeporte.parse(entrada);
+  try {
+    await obtenerDb().transaction(async (tx) => {
+      const [antes] = await tx.select().from(deporte).where(eq(deporte.id, id)).for("update");
+      if (!antes) throw new ErrorDeNegocio("NO_EXISTE", "Ese deporte no existe.");
+      if (antes.nombre === datos.nombre && antes.orden === datos.orden) return;
+      await tx.update(deporte).set(datos).where(eq(deporte.id, id));
+      await registrarAuditoria(tx, {
+        usuarioId: actor.id,
+        accion: "modificar",
+        entidad: "deporte",
+        entidadId: id,
+        antes: { nombre: antes.nombre, orden: antes.orden },
+        despues: datos,
+        ip,
+      });
+      await emitirProductosDeDeporteWeb(tx, id);
+    });
+  } catch (error) {
+    traducirDeporteDuplicado(error);
+  }
+}
+
+export async function cambiarEstadoDeporte(
+  actor: Actor,
+  id: string,
+  activo: boolean,
+  ip: string | null,
+): Promise<void> {
+  autorizar(actor, "catalogo.gestionar");
+  await obtenerDb().transaction(async (tx) => {
+    const [antes] = await tx
+      .select({ activo: deporte.activo })
+      .from(deporte)
+      .where(eq(deporte.id, id))
+      .for("update");
+    if (!antes) throw new ErrorDeNegocio("NO_EXISTE", "Ese deporte no existe.");
+    if (antes.activo === activo) return;
+    await tx.update(deporte).set({ activo }).where(eq(deporte.id, id));
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: activo ? "reactivar" : "desactivar",
+      entidad: "deporte",
+      entidadId: id,
+      despues: { activo },
+      ip,
+    });
+    await emitirProductosDeDeporteWeb(tx, id);
   });
 }

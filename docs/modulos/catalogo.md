@@ -52,6 +52,9 @@ Tener el catálogo bien cargado desde el día 1: cada artículo que se vende es 
 - `codigo` interno corto (`CAM014`), nombre, descripción, subcategoría, marca, grupo de tallas.
 - Unidad SUNAT (`NIU` = unidad) y afectación del IGV (`10` = gravado). Por defecto: unidad y gravado.
 - Se desactiva, no se borra. Desactivar un producto desactiva sus SKUs.
+- **Deportes** (uno o varios) y **público** (`hombre | mujer | nino | nina | unisex`, por defecto `unisex`) — cambio 2026-11-29. Los deportes salen de una lista que mantiene `admin`, como las marcas (nombre, orden, activo; se desactivan, no se borran). Son un **atributo del producto y no una categoría**: un deporte cruza categorías y la categoría es un árbol con un solo padre. Detalle y motivo en `tienda.md`, sección 4.1b.
+- `publicado_desde`: la fija el ERP la primera vez que se marca «Publicar en la web»; no se edita.
+- **«Oferta»** es un precio rebajado de lista: el ERP calcula `precio_anterior` del historial (sección 4); nunca se escribe a mano.
 
 ### SKU (lo que se vende y se cuenta)
 - Al crear o editar un producto se marcan las tallas (de su grupo) y los colores: el ERP crea un SKU por combinación. Se pueden agregar combinaciones después; las que ya no se venden se desactivan.
@@ -189,6 +192,8 @@ Respuestas de Andrés (2026-11-12):
 3. Carga: **desde las pantallas y masiva por Excel** (sección 7).
 4. Etiquetas: Xprinter XP-TT426B; el tamaño del rollo se confirma al probar, por eso es configurable (sección 8).
 5. Código interno: EAN-13 de circulación restringida con prefijo `29`, según la práctica del retail (sección 3).
+
+Cambio 2026-11-29 (Andrés): deportes y público en el producto, y carga por Excel con columnas opcionales «Deportes» (separados por coma) y «Público» (sección 7).
 
 Spec completa: **aprobada** (2026-11-12).
 

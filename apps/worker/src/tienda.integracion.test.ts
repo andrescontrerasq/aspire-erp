@@ -56,7 +56,7 @@ function entidadNueva(): string {
 
 async function cambiarPrecio(entidadId: string, precio = "59.90") {
   return obtenerDb().transaction((tx) =>
-    encolarEvento(tx, { tipo: "precio", entidadId, datos: { precio } }),
+    encolarEvento(tx, { tipo: "precio", entidadId, datos: { precio, precio_anterior: null } }),
   );
 }
 
@@ -100,7 +100,10 @@ describe("un cambio llega a la tienda firmado", () => {
 
     // La tienda lo recibió con firma válida y lo aplicó.
     expect(tienda.firmasRechazadas).toBe(0);
-    expect(tienda.copia.get(`precio:${entidadId}`)?.datos).toEqual({ precio: "64.90" });
+    expect(tienda.copia.get(`precio:${entidadId}`)?.datos).toEqual({
+      precio: "64.90",
+      precio_anterior: null,
+    });
     expect(tienda.idsVistos.has(id)).toBe(true);
 
     const [fila] = await filaDe(entidadId);
@@ -116,7 +119,10 @@ describe("un cambio llega a la tienda firmado", () => {
 
     await publicarPendientes(dependencias(), { maxLotes: 5 });
     expect(tienda.ordenDeLlegada).toEqual([segundo.id]);
-    expect(tienda.copia.get(`precio:${entidadId}`)?.datos).toEqual({ precio: "55.00" });
+    expect(tienda.copia.get(`precio:${entidadId}`)?.datos).toEqual({
+      precio: "55.00",
+      precio_anterior: null,
+    });
     const estados = new Map((await filaDe(entidadId)).map((f) => [f.id, f.estado]));
     expect(estados.get(primero.id)).toBe("reemplazado");
     expect(estados.get(segundo.id)).toBe("enviado");
