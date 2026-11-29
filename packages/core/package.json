@@ -16,6 +16,7 @@
     "seed:stock": "tsx --env-file-if-exists=../../.env src/comandos/stock-demo.ts"
   },
   "dependencies": {
+    "@aspire/contratos": "workspace:*",
     "@aspire/db": "workspace:*",
     "better-auth": "catalog:",
     "decimal.js": "catalog:",

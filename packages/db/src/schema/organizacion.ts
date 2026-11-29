@@ -50,6 +50,8 @@ export const empresa = erp.table(
     })
       .notNull()
       .default(0),
+    /** Unidades por SKU que cada tienda se guarda y la web no ofrece (tienda.md, sección 4.6). */
+    unidadesGuardadasWeb: integer("unidades_guardadas_web").notNull().default(1),
     ...tiempos(),
     createdBy: creadoPor(),
   },
@@ -69,6 +71,7 @@ export const empresa = erp.table(
     ),
     check("empresa_ruc_formato", sql`${t.ruc} ~ '^(10|15|16|17|20)[0-9]{9}$'`),
     check("empresa_ubigeo_formato", sql`${t.ubigeo} ~ '^[0-9]{6}$'`),
+    check("empresa_unidades_guardadas_web_valida", sql`${t.unidadesGuardadasWeb} >= 0`),
   ],
 );
 

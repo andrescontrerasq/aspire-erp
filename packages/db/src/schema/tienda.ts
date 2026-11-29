@@ -1,0 +1,69 @@
+import { sql } from "drizzle-orm";
+import { check, index, integer, jsonb, text, unique, uuid } from "drizzle-orm/pg-core";
+import { customType } from "drizzle-orm/pg-core";
+import { sku } from "./catalogo";
+import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+
+// Frontera con la tienda virtual (docs/modulos/tienda.md, secciones 4.5, 4.6 y 12; migración 0025).
+
+export const ESTADOS_OUTBOX = ["pendiente", "enviado", "reemplazado", "fallido"] as const;
+export const NIVELES_WEB = ["disponible", "ultimas", "agotado"] as const;
+
+/** `bigint` que se lee y se escribe como texto (la `version` del contrato es un entero como texto). */
+const bigintTexto = customType<{ data: string; driverData: string }>({
+  dataType: () => "bigint",
+});
+
+/**
+ * Bandeja de salida de eventos hacia la tienda. El evento se escribe en la misma transacción que
+ * el cambio. `datos`, `tipo`, `entidad_id`, `version` y `esquema` no se modifican nunca; solo el
+ * estado de envío (un trigger y los permisos por columna lo garantizan).
+ */
+export const outbox = erp.table(
+  "outbox",
+  {
+    id: idPrimario(),
+    tipo: text("tipo").notNull(),
+    entidadId: uuid("entidad_id").notNull(),
+    /** De `erp.evento_version_seq`, creciente en toda la base (sección 4.2). */
+    version: bigintTexto("version")
+      .notNull()
+      .default(sql`nextval('erp.evento_version_seq')`),
+    /** Versión del contrato (`esquema` del sobre). */
+    esquema: integer("esquema").notNull().default(1),
+    datos: jsonb("datos").notNull(),
+    estado: text("estado", { enum: ESTADOS_OUTBOX }).notNull().default("pendiente"),
+    intentos: integer("intentos").notNull().default(0),
+    proximoIntentoEn: marcaTiempo("proximo_intento_en").notNull().defaultNow(),
+    /** Motivo corto del último fallo, sin datos personales. */
+    ultimoError: text("ultimo_error"),
+    enviadoEn: marcaTiempo("enviado_en"),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("outbox_version_unico").on(t.version),
+    check("outbox_estado_valido", enLista("estado", ESTADOS_OUTBOX)),
+    check("outbox_intentos_no_negativo", sql`${t.intentos} >= 0`),
+    check("outbox_esquema_positivo", sql`${t.esquema} >= 1`),
+    index("outbox_pendientes")
+      .on(t.proximoIntentoEn, t.id)
+      .where(sql`${t.estado} = 'pendiente'`),
+    index("outbox_entidad").on(t.tipo, t.entidadId),
+  ],
+);
+
+/**
+ * Último nivel de disponibilidad web emitido por SKU: el evento solo sale cuando el nivel cambia
+ * (sección 4.6). Se actualiza en la misma transacción que el evento.
+ */
+export const disponibilidadWebNivel = erp.table(
+  "disponibilidad_web_nivel",
+  {
+    skuId: uuid("sku_id")
+      .primaryKey()
+      .references(() => sku.id),
+    nivel: text("nivel", { enum: NIVELES_WEB }).notNull(),
+    ...tiempos(),
+  },
+  () => [check("disponibilidad_web_nivel_valido", enLista("nivel", NIVELES_WEB))],
+);

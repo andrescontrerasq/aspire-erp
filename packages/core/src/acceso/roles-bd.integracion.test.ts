@@ -74,10 +74,11 @@ async function tienePermisoDeColumna(tabla: string, columna: string): Promise<bo
   return filas[0]?.ok === true;
 }
 
-/** Lo único que core borra de verdad (migraciones 0015 y 0024). */
+/** Lo único que core borra de verdad (migraciones 0015, 0024 y 0025; `outbox` solo lo viejo, lo acota su trigger). */
 const CON_DELETE = [
   "erp.codigo_barras",
   "erp.orden_compra_linea",
+  "erp.outbox",
   "erp.pedido_mensaje_linea",
   "erp.sesion",
   "erp.toma_lectura",

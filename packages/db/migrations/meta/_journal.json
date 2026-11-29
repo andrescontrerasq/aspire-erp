@@ -176,6 +176,13 @@
       "when": 1795917656868,
       "tag": "0024_pedidos_mensaje",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795928239522,
+      "tag": "0025_tienda_outbox",
+      "breakpoints": true
     }
   ]
 }
