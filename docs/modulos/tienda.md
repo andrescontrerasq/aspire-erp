@@ -1,6 +1,6 @@
 # Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
 
-**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Pedido y cupones: puntos 8 a 20 respondidos. Envío y operación siguen **en revisión**: puntos 21 a 28 y 30 de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
+**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Pedido, cupones y envío: puntos 8 a 26 respondidos. Siguen **en revisión** los puntos 27, 28 y 30 de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
 **Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
 
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
@@ -18,7 +18,7 @@ Que la tienda web venda con los mismos datos que la tienda física (producto, ta
 - Cliente único por documento: búsqueda o creación al recibir un pedido (sección 6).
 - La regla de que **costos y márgenes nunca salen** (sección 7).
 - **Reconciliación nocturna** (sección 8).
-- **Cupones y descuentos** (sección 9, decidido) y **costo de envío** (sección 10: propuesta; sus reglas aún son preguntas).
+- **Cupones y descuentos** (sección 9, decidido) y **costo de envío y entrega** (sección 10, decidido).
 - Seguridad de la frontera (sección 11) y cambios al modelo del ERP (sección 12).
 
 **No entra**
@@ -205,15 +205,28 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Si el cupón dejó de valer entre el carrito y el pago, `422 cupon_invalido` con el motivo («Este cupón ya venció», «Ya usaste este cupón», «Tu compra no llega al mínimo de S/ 150»).
 - Para probar el cupón en el carrito sin crear pedido: `POST /v1/disponibilidad` acepta el código y devuelve el descuento que daría (sin reservar uso).
 
-## 10. Costo de envío (propuesta; reglas por decidir)
+## 10. Costo de envío y entrega (decidido 2026-11-28, puntos 21 a 26)
 
-**Propuesta técnica:** el **tarifario vive en el ERP** (el ERP confirma el total) y se publica a la tienda con eventos `tarifa_envio`, para que la tienda muestre el costo antes de pagar sin llamar al ERP. Al crear el pedido, el ERP vuelve a calcularlo; si cambió, `409 precio_cambio`.
+**Dónde vive:** el **tarifario está en el ERP** (el ERP confirma el total) y se publica a la tienda con eventos `tarifa_envio`, para que la tienda muestre el costo y el plazo antes de pagar sin llamar al ERP. Al crear el pedido, el ERP lo vuelve a calcular; si cambió, `409 precio_cambio`.
 
-- El envío va **en el mismo comprobante como línea de servicio gravada** (unidad `ZZ`, sin SKU, sin costo ni kardex), la misma regla aprobada para los pedidos por mensaje (`pedidos-mensaje.md`, sección 9). Se propone reutilizarla tal cual.
-- **Recojo en tienda:** sin costo de envío; la reserva se hace en el almacén del local elegido, como en la E5b.
-- El pedido web se despacha y se entrega con los mismos estados y permisos que el pedido por chat (sección 14, punto 27).
+### 10.1 Zonas y tarifas
+- **Zonas (punto 21):** los distritos de **Lima Metropolitana y Callao se agrupan en zonas** (por ejemplo, «Lima centro» S/ 10 y «Lima lejana» S/ 15) y las **provincias tienen una tarifa por departamento** (por ejemplo, Arequipa S/ 25). Cada distrito de Lima y Callao pertenece a una sola zona; un departamento sin tarifa no admite despacho (la tienda lo avisa).
+- **Envío gratis (punto 22):** cada zona tiene un **monto opcional** desde el que el envío es gratis (por ejemplo, Lima desde S/ 199; provincias sin envío gratis). Se mide sobre el total de productos **después del cupón**.
+- **Plazo (punto 25):** cada zona lleva su plazo en **días hábiles** («1 a 2 días hábiles»), que la clienta ve antes de pagar.
+- Los montos y plazos los carga `admin` en el ERP (acción `envios.gestionar`, nueva, **revisión manual**). La tarifa nunca se edita: cambiarla cierra la vigente y crea otra, como los precios (`catalogo.md`). Montos con IGV, múltiplos de S/ 0.10, en `numeric(14,2)`.
+- Evento `tarifa_envio`: zona, nombre, distritos o departamento, tarifa, monto de envío gratis y plazo.
 
-**Preguntas para Andrés (sección 14, puntos 21 a 26):** zonas y tarifas; envío gratis; recojo; quién entrega; plazos; contraentrega.
+### 10.2 Cómo se cobra
+- El envío va **en el mismo comprobante como línea de servicio gravada** (unidad `ZZ`, sin SKU, sin costo ni kardex), la misma regla aprobada para los pedidos por mensaje (`pedidos-mensaje.md`, sección 9). Con envío gratis (por monto o por cupón) la línea se emite con descuento total.
+- **Sin contraentrega (punto 26):** se paga al comprar; la reserva y el pago van juntos y ningún motorizado cobra dinero.
+
+### 10.3 Quién entrega
+- **Punto 24:** en **Lima y Callao, motorizado** (propio o por aplicativo); en **provincias, courier**. Como en el chat, al despachar se anotan quién entregó (motorizado o courier) y el número de guía; el ERP no se integra con ningún courier en esta versión.
+- Desde el central lo despacha logística (`operaciones`); desde una tienda física, la propia tienda (sección 5.3).
+
+### 10.4 Recojo en tienda (punto 23)
+- Se puede recoger en **las dos tiendas físicas**; sin costo de envío. La reserva se hace en el almacén de esa tienda, como en la E5b.
+- El pedido pagado se guarda **7 días**. Al **día 5** sin recoger se le recuerda a la clienta (por correo, cuando exista el correo transaccional). Al **día 7** se cancela y se devuelve el dinero; como la venta y el comprobante se emitieron al pagar, la devolución usa la **nota de crédito** de siempre (`pos.md`) y el reembolso por la pasarela (W6). Si la clienta avisa, se puede coordinar fuera del ERP antes del día 7.
 
 ## 11. Seguridad de la frontera
 - **Token de servicio** para la tienda: se guarda en el ERP solo su hash; se envía como `Authorization: Bearer`. Se puede rotar con dos tokens válidos durante el cambio. Es distinto del secreto que firma los eventos.
@@ -230,7 +243,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **`pedido_web`** y **`pedido_web_linea`:** como `pedido_mensaje` (estados, almacén de origen, entrega, `costo_envio`, `venta_id`) más `pedido_tienda_id`, `cliente_web_id` y el cupón.
 - **`reserva_stock`:** ya prevé `origen = 'pedido_web'` (E5b).
 - **`cupon`:** `codigo` (único, sin distinguir mayúsculas), `tipo` (`porcentaje` | `monto_fijo` | `envio_gratis`), `valor`, alcance (`pedido` | `categoria` | `marca` y su id), canales, `vigente_desde`, `vigente_hasta`, `usos_maximos`, `usos_por_cliente`, `compra_minima`, `tope_descuento`, `aprobado_bajo_costo_por`, `activo`, `created_by`. **`cupon_uso`:** `cupon_id`, documento del cliente, pedido o venta, `estado` (`reservado` | `consumido` | `liberado`), `vence_en`. Dinero en `numeric(14,2)`.
-- **`zona_envio`** y su tarifa con historial (las tarifas no se editan, como los precios), según la sección 10.
+- **`zona_envio`:** `nombre`, `tipo` (`lima_callao` | `departamento`), `activo`; **`zona_envio_distrito`** (cada distrito de Lima y Callao en una sola zona) o el departamento; **`tarifa_envio`** con historial: `tarifa`, `envio_gratis_desde` (nulo = sin gratis), `plazo_dias_min`, `plazo_dias_max`, `vigente_desde`, `vigente_hasta`.
 - **`producto`:** `publicado_web` (`boolean`, `false` por defecto; punto 2).
 - **`producto_foto`:** `producto_id`, `color_id`, clave del archivo, `hash`, `ancho`, `alto`, `created_at`, `created_by`; una vigente por producto y color (sección 4.7).
 - **Empresa:** parámetro de unidades que cada tienda se guarda para la web (hoy 1; sección 4.6).
@@ -248,7 +261,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 **Idempotencia (tienda):** mismo `id` dos veces; `version` menor después de una mayor.
 **`POST /v1/pedidos` (integración):** reintento con la misma clave no duplica; misma clave con otro cuerpo; precio cambiado entre carrito y pago; dos compras simultáneas del último SKU; pedido de tres líneas donde falla la última (no reserva ninguna); cliente existente por DNI reutilizado; cliente nuevo creado; factura sin RUC rechazada.
 **Cupones (TDD en `core`):** porcentaje y monto fijo repartido entre líneas (la suma cuadra al céntimo); tope exacto y un céntimo por encima; compra mínima justa y un céntimo por debajo; línea en liquidación excluida; alcance por categoría y por marca; mismo cupón con redondeo web (céntimo exacto) y de caja (sube a S/ 0.10); segundo cupón rechazado; uso por DNI repetido; último uso en dos pedidos simultáneos; cupón vencido entre carrito y pago; cupón de gerente bajo costo inactivo hasta aprobar; línea que cae bajo costo después de creado el cupón.
-**Envío:** según las reglas que se aprueben (envío gratis justo en el monto mínimo y un céntimo por debajo).
+**Envío (TDD en `core`):** distrito de Lima en su zona; departamento sin tarifa rechazado; envío gratis justo en el monto y un céntimo por debajo, medido después del cupón; cupón de envío gratis; recojo sin envío; tarifa vigente en la fecha del pedido; recojo al día 7 cancelado y al día 6 no.
 **Reconciliación (W3):** evento perdido a propósito se detecta y se corrige.
 
 ## 14. Revisión
@@ -284,6 +297,14 @@ Cuarta ronda, cupones (2026-11-28):
 19. Bajo costo: **vale lo aprobado al crear el cupón**. Al notar el choque con la regla «bajo costo solo con `admin`»: un cupón de `gerente` que deja productos bajo costo queda **inactivo hasta que `admin` lo apruebe**; la regla no cambia (sección 9.3).
 20. Descuentos automáticos sin código: **después**, con su propia spec.
 
+Quinta ronda, envío (2026-11-28):
+21. Zonas: **grupos de distritos en Lima y Callao, y tarifa por departamento** en provincias (sección 10.1).
+22. Envío gratis: **monto opcional por zona**, medido después del cupón.
+23. Recojo: **en las dos tiendas; se guarda 7 días**, con recordatorio al día 5 (sección 10.4).
+24. Entrega: **motorizado en Lima y Callao, courier en provincias** (sección 10.3).
+25. Plazo: **por zona**, en días hábiles.
+26. Contraentrega: **no**.
+
 Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responderse antes de la W5, pero conviene cerrarlas pronto para que el contrato no cambie.
 
 **Pedido**
@@ -304,12 +325,12 @@ Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responde
 20. ~~Descuentos automáticos sin código~~: respondida arriba.
 
 **Envío**
-21. **Zonas:** ¿tarifa por distrito de Lima Metropolitana y Callao (por grupos: cercanos, lejanos), y para provincias una tarifa por departamento o una sola? Ejemplo: Miraflores S/ 10, Ate S/ 15, provincias S/ 25.
-22. **Envío gratis:** ¿desde qué monto, y solo en Lima o también provincias? ¿El monto se mide antes o después del cupón? Propuesta: después del cupón.
-23. **Recojo en tienda:** ¿en cuáles locales? ¿Cuántos días se guarda el pedido sin recoger antes de cancelarlo?
-24. **Quién entrega:** ¿motorizado propio en Lima y courier en provincias? ¿Con cuál courier?
-25. **Plazos:** ¿qué plazo se muestra por zona («llega en 24–48 h en Lima»)?
-26. **Contraentrega** (pagar al recibir): ¿no se ofrece? Propuesta: no (la reserva y el pago van juntos).
+21. ~~Zonas~~: respondida arriba.
+22. ~~Envío gratis~~: respondida arriba.
+23. ~~Recojo en tienda~~: respondida arriba.
+24. ~~Quién entrega~~: respondida arriba.
+25. ~~Plazos~~: respondida arriba.
+26. ~~Contraentrega~~: respondida arriba.
 
 **Operación en el ERP**
 27. **Quién ve y despacha los pedidos web:** propuesta: la misma bandeja de pedidos con canal `web`, despacho por logística (`operaciones`) y recojo por la encargada o vendedora del local, con los mismos permisos de `pedidos-mensaje.md`. ¿De acuerdo?
@@ -319,4 +340,4 @@ Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responde
 **Alcance de la puerta**
 30. **Puntos:** la W0 del roadmap incluye «las 7 preguntas de puntos», pero solo bloquean la E7 y la W9. ¿Las sacamos de esta puerta y se responden antes de la E7? Propuesta: sí.
 
-**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** 9 (puntos 21 a 28 y 30), antes de la W5.
+**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** 3 (puntos 27, 28 y 30), antes de la W5.

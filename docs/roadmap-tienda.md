@@ -70,7 +70,7 @@ E5 (módulo de clientes) y E5b (pedidos por mensaje, que trae la reserva de stoc
 
 ## Puertas de control
 
-**W0 → W1: cumplida el 2026-11-28** (spec `docs/modulos/tienda.md` aprobada para la W1 y ADR 0019 aceptada). El contrato de pedidos, cupones y envío se cierra antes de la W5 (puntos 21 a 28 y 30 de la spec; los 8 a 20 se respondieron el 2026-11-28).
+**W0 → W1: cumplida el 2026-11-28** (spec `docs/modulos/tienda.md` aprobada para la W1 y ADR 0019 aceptada). El contrato de pedidos, cupones y envío se cierra antes de la W5 (puntos 27, 28 y 30 de la spec; los 8 a 26 se respondieron el 2026-11-28).
 
 - **W0 → W1:** spec y ADR aprobadas; contrato de eventos y de pedidos cerrado.
 - **E3 → publicar la web (no para programarla):** ERP estable en el VPS, con comprobantes reales y una semana de ventas sin incidentes. Hasta entonces la tienda corre solo en local.
