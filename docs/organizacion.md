@@ -31,4 +31,5 @@ El rol `gerente` (el otro gerente) no es un área: da la 2.ª y 3.ª liberación
 - Andrés sigue como `admin` (acceso a todo), aunque cubra varias áreas.
 - En V1 no hacen falta `comercial` ni `producto`: `admin` y `operaciones` cubren esas funciones. Se crean cuando entre la persona que los ocupe.
 - Mientras la empresa sea pequeña, `comercial` podrá **cambiar precios y escalas directamente**. Cuando crezca y haya más puestos se revisa (por ejemplo, proponer y aprobar).
+- **Pedidos por mensaje (2026-11-28, `docs/modulos/pedidos-mensaje.md`):** Andrés pidió que el pago por Yape o Plin lo confirme el área de **cuentas por cobrar** (dentro de Administración y finanzas) y que el despacho lo haga **logística** (dentro de Supply chain). Sin personas en esos cargos, las cubren `gerente`/`admin` y `operaciones`; al entrar alguien se agrega su rol por migración.
 - Fuera de V1: conciliación Yape/Plin y tesorería (Fase 2), planilla (el contador, fuera del ERP al inicio), línea tech con serie y garantía (Fase 2), tienda virtual y marketing (Fase 2).
