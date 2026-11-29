@@ -4,10 +4,13 @@ import {
   categoria,
   codigoBarras,
   color,
+  deporte,
   listaPrecio,
   marca,
   precio,
   producto,
+  productoDeporte,
+  PUBLICOS_PRODUCTO,
   sku,
   talla,
 } from "@aspire/db/schema";
@@ -36,6 +39,10 @@ export const esquemaDatosProducto = z.object({
   descripcion: z.string().trim().max(1000).nullable(),
   categoriaId: z.uuid("Elige la categoría."),
   marcaId: z.uuid().nullable(),
+  /** Sin dato = no se toca (al editar) o `unisex` (al crear). */
+  publico: z.enum(PUBLICOS_PRODUCTO).optional(),
+  /** Sin dato = no se tocan (al editar) o ninguno (al crear). */
+  deporteIds: z.array(z.uuid()).max(10).optional(),
 });
 export type DatosProducto = z.infer<typeof esquemaDatosProducto>;
 
@@ -55,6 +62,48 @@ export const esquemaNuevoProducto = esquemaDatosProducto.extend({
 export type NuevoProducto = z.infer<typeof esquemaNuevoProducto>;
 
 // ── Ayudas internas ─────────────────────────────────────────────────────────
+
+/**
+ * Deja al producto con exactamente esos deportes. Un deporte nuevo debe existir y estar activo;
+ * uno que ya tenía se conserva aunque se haya desactivado. Devuelve si algo cambió.
+ */
+async function fijarDeportes(
+  tx: Tx,
+  productoId: string,
+  ids: string[],
+): Promise<{ cambio: boolean; antes: string[]; despues: string[] }> {
+  const querido = [...new Set(ids)];
+  const actuales = (
+    await tx
+      .select({ id: productoDeporte.deporteId })
+      .from(productoDeporte)
+      .where(eq(productoDeporte.productoId, productoId))
+  ).map((f) => f.id);
+  const nuevos = querido.filter((id) => !actuales.includes(id));
+  const quitar = actuales.filter((id) => !querido.includes(id));
+  if (nuevos.length > 0) {
+    const validos = await tx
+      .select({ id: deporte.id })
+      .from(deporte)
+      .where(and(inArray(deporte.id, nuevos), eq(deporte.activo, true)));
+    if (validos.length !== nuevos.length) {
+      throw new ErrorDeNegocio("DEPORTE_INVALIDO", "Elige deportes que existan y estén activos.");
+    }
+    await tx.insert(productoDeporte).values(nuevos.map((deporteId) => ({ productoId, deporteId })));
+  }
+  if (quitar.length > 0) {
+    await tx
+      .delete(productoDeporte)
+      .where(
+        and(eq(productoDeporte.productoId, productoId), inArray(productoDeporte.deporteId, quitar)),
+      );
+  }
+  return {
+    cambio: nuevos.length + quitar.length > 0,
+    antes: [...actuales].sort(),
+    despues: [...querido].sort(),
+  };
+}
 
 export async function siguienteCodigoInterno(tx: Tx): Promise<string> {
   const filas = await tx.execute<{ n: string }>(
@@ -203,10 +252,14 @@ export async function crearProducto(
           categoriaId: datos.categoriaId,
           marcaId: datos.marcaId,
           grupoTallaId: datos.grupoTallaId,
+          publico: datos.publico ?? "unisex",
           createdBy: actor.id,
         })
         .returning({ id: producto.id });
       if (!prod) throw new Error("No se pudo crear el producto.");
+      if (datos.deporteIds && datos.deporteIds.length > 0) {
+        await fijarDeportes(tx, prod.id, datos.deporteIds);
+      }
       const skus = await crearCombinaciones(
         tx,
         actor,
@@ -304,7 +357,11 @@ export async function editarProducto(
     const [antes] = await tx.select().from(producto).where(eq(producto.id, id)).for("update");
     if (!antes) throw new ErrorDeNegocio("PRODUCTO_NO_EXISTE", "Ese producto no existe.");
     if (antes.categoriaId !== datos.categoriaId) await verificarCategoria(tx, datos.categoriaId);
-    await tx.update(producto).set(datos).where(eq(producto.id, id));
+    const { deporteIds, ...columnas } = datos;
+    await tx.update(producto).set(columnas).where(eq(producto.id, id));
+    const deportes = deporteIds
+      ? await fijarDeportes(tx, id, deporteIds)
+      : { cambio: false, antes: [], despues: [] };
     await emitirProductoWeb(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
@@ -316,8 +373,10 @@ export async function editarProducto(
         descripcion: antes.descripcion,
         categoriaId: antes.categoriaId,
         marcaId: antes.marcaId,
+        publico: antes.publico,
+        ...(deportes.cambio ? { deporteIds: deportes.antes } : {}),
       },
-      despues: datos,
+      despues: { ...columnas, ...(deportes.cambio ? { deporteIds: deportes.despues } : {}) },
       ip,
     });
   });

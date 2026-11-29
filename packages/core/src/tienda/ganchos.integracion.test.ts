@@ -21,8 +21,11 @@ import {
 } from "../catalogo/productos";
 import {
   cambiarEstadoCategoria,
+  cambiarEstadoDeporte,
   cambiarEstadoValor,
   crearCategoria,
+  crearDeporte,
+  editarDeporte,
   crearMarca,
   listarCategorias,
   listarColores,
@@ -681,5 +684,183 @@ describe("disponibilidad: el nivel se recalcula con cada movimiento del kardex (
     secuencia.forEach((nivel, i) => {
       if (i > 0) expect(nivel).not.toBe(secuencia[i - 1]);
     });
+  });
+});
+
+// ── deportes, público, publicado_desde y precio anterior (2026-11-29, tienda.md 4.1b) ─────────
+
+const nombreUnico = (base: string) => `${base} ${randomBytes(4).toString("hex")}`;
+
+/** Los datos editables de un producto, con lo que ya tiene. */
+async function datosEdicion(productoId: string) {
+  const [f] = await db().select().from(producto).where(eq(producto.id, productoId));
+  if (!f) throw new Error("No existe el producto.");
+  return {
+    nombre: f.nombre,
+    descripcion: f.descripcion,
+    categoriaId: f.categoriaId,
+    marcaId: f.marcaId,
+  };
+}
+
+const ultimoProducto = async (id: string) => deTipo(await eventosDe(id), "producto").at(-1);
+
+describe("precio anterior en el evento precio", () => {
+  it("de 99.90 a 79.90 emite precio_anterior '99.90'", async () => {
+    const p = await crearProductoPublicado();
+    const [a, b] = p.skuIds as [string, string];
+    const lista = await obtenerListaBase(admin);
+    await guardarEscalas(admin, lista.id, a, [{ cantidadMinima: 1, precio: "99.90" }], null);
+    await guardarEscalas(admin, lista.id, a, [{ cantidadMinima: 1, precio: "79.90" }], null);
+    const ultimo = deTipo(await eventosDe(a, b), "precio").at(-1);
+    expect(ultimo?.datos.datos).toEqual({ precio: "79.90", precio_anterior: "99.90" });
+  });
+
+  it("si el precio sube, no hay precio_anterior", async () => {
+    const p = await crearProductoPublicado();
+    const [a, b] = p.skuIds as [string, string];
+    const lista = await obtenerListaBase(admin);
+    await guardarEscalas(admin, lista.id, a, [{ cantidadMinima: 1, precio: "89.90" }], null);
+    const ultimo = deTipo(await eventosDe(a, b), "precio").at(-1);
+    expect(ultimo?.datos.datos).toEqual({ precio: "89.90", precio_anterior: null });
+  });
+
+  it("al publicar por primera vez, un SKU con un solo precio sale sin precio_anterior", async () => {
+    const p = await crearProductoPublicado();
+    const precios = deTipo(await eventosDe(...p.skuIds), "precio");
+    expect(precios.length).toBeGreaterThan(0);
+    for (const e of precios) {
+      expect(e.datos.datos).toEqual({ precio: "59.90", precio_anterior: null });
+    }
+  });
+});
+
+describe("deportes y público del producto", () => {
+  it("un producto con dos deportes los lleva en el evento, con id y nombre", async () => {
+    const p = await crearProductoPublicado();
+    const run = await crearDeporte(admin, { nombre: nombreUnico("Running") }, null);
+    const tra = await crearDeporte(admin, { nombre: nombreUnico("Training") }, null);
+    usar(run, tra);
+    await editarProducto(
+      admin,
+      p.id,
+      { ...(await datosEdicion(p.id)), deporteIds: [run, tra], publico: "mujer" },
+      null,
+    );
+    const datos = (await ultimoProducto(p.id))?.datos.datos as {
+      deportes: { id: string; nombre: string }[];
+      publico: string;
+    };
+    expect(datos.deportes.map((d) => d.id).sort()).toEqual([run, tra].sort());
+    expect(datos.publico).toBe("mujer");
+  });
+
+  it("editar sin deportes ni público no los toca", async () => {
+    const p = await crearProductoPublicado();
+    const run = await crearDeporte(admin, { nombre: nombreUnico("Fútbol") }, null);
+    usar(run);
+    await editarProducto(
+      admin,
+      p.id,
+      { ...(await datosEdicion(p.id)), deporteIds: [run], publico: "nino" },
+      null,
+    );
+    await editarProducto(
+      admin,
+      p.id,
+      { ...(await datosEdicion(p.id)), nombre: "Otro nombre" },
+      null,
+    );
+    const datos = (await ultimoProducto(p.id))?.datos.datos as {
+      deportes: unknown[];
+      publico: string;
+    };
+    expect(datos.deportes).toHaveLength(1);
+    expect(datos.publico).toBe("nino");
+  });
+
+  it("un producto nuevo es unisex y sin deportes", async () => {
+    const p = await crearProductoPublicado();
+    const datos = (await ultimoProducto(p.id))?.datos.datos as {
+      deportes: unknown[];
+      publico: string;
+    };
+    expect(datos.publico).toBe("unisex");
+    expect(datos.deportes).toEqual([]);
+  });
+
+  it("un deporte desactivado no se puede asignar a otro producto", async () => {
+    const p = await crearProductoNuevo();
+    const id = await crearDeporte(admin, { nombre: nombreUnico("Vóley") }, null);
+    usar(id);
+    await cambiarEstadoDeporte(admin, id, false, null);
+    await expect(
+      editarProducto(admin, p.id, { ...(await datosEdicion(p.id)), deporteIds: [id] }, null),
+    ).rejects.toMatchObject({ codigo: "DEPORTE_INVALIDO" });
+  });
+
+  it("renombrar o desactivar un deporte reemite los productos publicados que lo usan", async () => {
+    const p = await crearProductoPublicado();
+    const id = await crearDeporte(admin, { nombre: nombreUnico("Natación") }, null);
+    usar(id);
+    await editarProducto(admin, p.id, { ...(await datosEdicion(p.id)), deporteIds: [id] }, null);
+    const nuevoNombre = nombreUnico("Natación libre");
+    await editarDeporte(admin, id, { nombre: nuevoNombre, orden: 3 }, null);
+    let datos = (await ultimoProducto(p.id))?.datos.datos as { deportes: { nombre: string }[] };
+    expect(datos.deportes.map((d) => d.nombre)).toEqual([nuevoNombre]);
+    await cambiarEstadoDeporte(admin, id, false, null);
+    datos = (await ultimoProducto(p.id))?.datos.datos as { deportes: { nombre: string }[] };
+    expect(datos.deportes).toEqual([]);
+  });
+
+  it("una edición que se revierte no deja evento", async () => {
+    const p = await crearProductoPublicado();
+    const antes = (await eventosDe(p.id)).length;
+    await expect(
+      db().transaction(async (tx) => {
+        await tx.update(producto).set({ publico: "hombre" }).where(eq(producto.id, p.id));
+        await emitirProductoWeb(tx, p.id);
+        throw new Error("se revierte");
+      }),
+    ).rejects.toThrow("se revierte");
+    expect(await eventosDe(p.id)).toHaveLength(antes);
+  });
+
+  it("solo admin y operaciones mantienen deportes y público; una vendedora no", async () => {
+    await expect(crearDeporte(vendedora, { nombre: nombreUnico("Pádel") }, null)).rejects.toThrow();
+    const p = await crearProductoNuevo();
+    await expect(
+      editarProducto(vendedora, p.id, { ...(await datosEdicion(p.id)), publico: "mujer" }, null),
+    ).rejects.toThrow();
+  });
+
+  it("dos deportes con el mismo nombre no se permiten", async () => {
+    const n = nombreUnico("Remo");
+    usar(await crearDeporte(admin, { nombre: n }, null));
+    await expect(crearDeporte(admin, { nombre: n }, null)).rejects.toMatchObject({
+      codigo: "DEPORTE_DUPLICADO",
+    });
+  });
+});
+
+describe("publicado_desde", () => {
+  it("se fija al publicar por primera vez y se conserva al despublicar y republicar", async () => {
+    const p = await crearProductoNuevo();
+    const leer = async () => {
+      const [f] = await db()
+        .select({ d: producto.publicadoDesde })
+        .from(producto)
+        .where(eq(producto.id, p.id));
+      return f?.d ?? null;
+    };
+    expect(await leer()).toBeNull();
+    await publicarEnWeb(admin, p.id, true, null);
+    const primera = await leer();
+    expect(primera).not.toBeNull();
+    await publicarEnWeb(admin, p.id, false, null);
+    await publicarEnWeb(admin, p.id, true, null);
+    expect(await leer()).toEqual(primera);
+    const datos = (await ultimoProducto(p.id))?.datos.datos as { publicado_desde: string };
+    expect(datos.publicado_desde).toBe(primera?.toISOString());
   });
 });

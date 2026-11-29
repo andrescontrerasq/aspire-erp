@@ -11,9 +11,13 @@ export {
 } from "./precios";
 export {
   cambiarEstadoCategoria,
+  cambiarEstadoDeporte,
   cambiarEstadoValor,
   crearCategoria,
   crearColor,
+  crearDeporte,
+  editarDeporte,
+  listarDeportes,
   crearMarca,
   crearTalla,
   listarCategorias,

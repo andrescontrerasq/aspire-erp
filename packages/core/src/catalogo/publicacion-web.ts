@@ -12,11 +12,13 @@ import { obtenerDb } from "@aspire/db";
 import {
   categoria,
   color,
+  deporte,
   grupoTalla,
   listaPrecio,
   marca,
   precio,
   producto,
+  productoDeporte,
   sku,
   talla,
 } from "@aspire/db/schema";
@@ -26,6 +28,7 @@ import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import { actualizarDisponibilidadWeb } from "../inventario/disponibilidad-web";
 import { encolarEvento } from "../tienda";
+import { calcularPrecioAnterior, fijarPublicadoDesde } from "./precio-anterior";
 import type { Tx } from "./productos";
 import { skusPublicadosEnWeb } from "./web-lectura";
 
@@ -49,6 +52,8 @@ export async function emitirProductoWeb(
       marcaId: producto.marcaId,
       grupo: grupoTalla.codigo,
       publicado: producto.publicadoWeb,
+      publico: producto.publico,
+      publicadoDesde: producto.publicadoDesde,
     })
     .from(producto)
     .leftJoin(grupoTalla, eq(grupoTalla.id, producto.grupoTallaId))
@@ -72,6 +77,14 @@ export async function emitirProductoWeb(
     .where(eq(sku.productoId, productoId))
     .orderBy(asc(talla.orden), asc(sku.codigoSku));
 
+  // Solo deportes activos, por orden de la lista (4.1b). Desactivar uno reemite sus productos.
+  const deportes = await tx
+    .select({ id: deporte.id, nombre: deporte.nombre })
+    .from(productoDeporte)
+    .innerJoin(deporte, eq(deporte.id, productoDeporte.deporteId))
+    .where(and(eq(productoDeporte.productoId, productoId), eq(deporte.activo, true)))
+    .orderBy(asc(deporte.orden), asc(deporte.nombre));
+
   await encolarEvento(tx, {
     tipo: "producto",
     entidadId: productoId,
@@ -83,10 +96,9 @@ export async function emitirProductoWeb(
       marca_id: p.marcaId,
       grupo_tallas: p.grupo,
       publicado: p.publicado,
-      // Provisional hasta la entrega D4 (2026-11-29): aún no existen deportes, público ni fecha.
-      deportes: [],
-      publico: "unisex",
-      publicado_desde: null,
+      deportes,
+      publico: p.publico,
+      publicado_desde: p.publicadoDesde === null ? null : p.publicadoDesde.toISOString(),
       skus: skus.map((s) => ({
         id: s.id,
         codigo: s.codigo,
@@ -104,13 +116,28 @@ export async function emitirProductoWeb(
   return true;
 }
 
-/** Precio con IGV desde 1 unidad de la lista base, el único que ve la web (punto 3). */
+/**
+ * Precio con IGV desde 1 unidad de la lista base, el único que ve la web (punto 3), y su
+ * `precio_anterior` calculado del historial (4.1b). Se llama dentro de la transacción del cambio,
+ * ya con el precio nuevo guardado.
+ */
 export async function emitirPrecioWeb(tx: Tx, skuId: string, precioTexto: string): Promise<void> {
   if (!(await skusPublicadosEnWeb(tx, [skuId])).has(skuId)) return;
+  const historial = await tx
+    .select({
+      precio: precio.precio,
+      vigenteDesde: precio.vigenteDesde,
+      vigenteHasta: precio.vigenteHasta,
+    })
+    .from(precio)
+    .innerJoin(listaPrecio, eq(listaPrecio.id, precio.listaPrecioId))
+    .where(
+      and(eq(precio.skuId, skuId), eq(listaPrecio.tipo, "base"), eq(precio.cantidadMinima, 1)),
+    );
   await encolarEvento(tx, {
     tipo: "precio",
     entidadId: skuId,
-    datos: { precio: precioTexto, precio_anterior: null }, // provisional hasta D4
+    datos: { precio: precioTexto, precio_anterior: calcularPrecioAnterior(historial, precioTexto) },
   });
 }
 
@@ -147,7 +174,11 @@ export async function publicarEnWeb(
   autorizar(actor, "catalogo.gestionar");
   await obtenerDb().transaction(async (tx) => {
     const [antes] = await tx
-      .select({ activo: producto.activo, publicado: producto.publicadoWeb })
+      .select({
+        activo: producto.activo,
+        publicado: producto.publicadoWeb,
+        publicadoDesde: producto.publicadoDesde,
+      })
       .from(producto)
       .where(eq(producto.id, productoId))
       .for("update");
@@ -167,7 +198,16 @@ export async function publicarEnWeb(
       }
     }
 
-    await tx.update(producto).set({ publicadoWeb: publicado }).where(eq(producto.id, productoId));
+    // `publicado_desde` se fija la primera vez y no cambia al despublicar ni al republicar.
+    await tx
+      .update(producto)
+      .set({
+        publicadoWeb: publicado,
+        publicadoDesde: publicado
+          ? fijarPublicadoDesde(antes.publicadoDesde, new Date())
+          : antes.publicadoDesde,
+      })
+      .where(eq(producto.id, productoId));
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",
@@ -238,4 +278,16 @@ export async function emitirCategoriaWeb(
       datos: { nombre: h.nombre, padre_id: c.padreId, orden: h.orden, activo: h.activo },
     });
   }
+}
+
+// ── Deporte ─────────────────────────────────────────────────────────────────
+
+/** Reemite los productos publicados que usan el deporte (cambió su nombre, orden o estado). */
+export async function emitirProductosDeDeporteWeb(tx: Tx, deporteId: string): Promise<void> {
+  const filas = await tx
+    .select({ id: productoDeporte.productoId })
+    .from(productoDeporte)
+    .innerJoin(producto, eq(producto.id, productoDeporte.productoId))
+    .where(and(eq(productoDeporte.deporteId, deporteId), eq(producto.publicadoWeb, true)));
+  for (const f of filas) await emitirProductoWeb(tx, f.id);
 }
