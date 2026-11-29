@@ -224,6 +224,14 @@ describe("errores de la API (sección 5.1 y 5.3)", () => {
     "sin_almacen_unico",
     "clave_reutilizada",
     "cupon_invalido",
+    "sku_no_disponible",
+    "no_autorizado",
+    "limite_excedido",
+    "solicitud_invalida",
+    "cuerpo_muy_grande",
+    "tiempo_agotado",
+    "no_encontrado",
+    "error_interno",
   ])("acepta el código %s", (error) => {
     expect(errorApi.safeParse({ error, ...base }).success).toBe(true);
   });

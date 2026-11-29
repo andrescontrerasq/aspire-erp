@@ -9,6 +9,7 @@ allowBuilds:
 # Versiones compartidas: cada paquete usa "catalog:" para no desalinearse.
 catalog:
   "@eslint/js": ^9.39.5
+  "@hono/node-server": ^2.1.11
   "@playwright/test": ^1.65.0
   "@tailwindcss/postcss": ^4.3.5
   "@types/node": ^26.6.6
@@ -25,6 +26,7 @@ catalog:
   # Los plugins de eslint-config-next (react, jsx-a11y, import) aún no soportan ESLint 10.
   eslint: ^9.39.5
   eslint-config-next: ^16.4.6
+  hono: ^4.13.23
   next: ^16.4.6
   pg-boss: ^12.38.2
   postgres: ^4.1.1

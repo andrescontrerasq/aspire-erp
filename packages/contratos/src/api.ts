@@ -151,6 +151,20 @@ export const errorApi = z.discriminatedUnion("error", [
   }),
   z.strictObject({ error: z.literal("sin_almacen_unico"), mensaje }),
   z.strictObject({ error: z.literal("clave_reutilizada"), mensaje }),
+  // Errores propios de la frontera (autenticación, límites y formato), sin detalle.
+  z.strictObject({
+    error: z.enum([
+      "sku_no_disponible",
+      "no_autorizado",
+      "limite_excedido",
+      "solicitud_invalida",
+      "cuerpo_muy_grande",
+      "tiempo_agotado",
+      "no_encontrado",
+      "error_interno",
+    ]),
+    mensaje,
+  }),
 ]);
 
 // ── POST /v1/pedidos/{id}/cancelar ──────────────────────────────────────────
