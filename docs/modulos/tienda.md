@@ -1,6 +1,6 @@
 # Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
 
-**Estado:** borrador para revisar con Andrés (2026-11-28). Puntos 1 a 7 y 29 respondidos (2026-11-28); el resto sigue como **preguntas abiertas** (sección 14): nada de lo marcado «Propuesta» está decidido.
+**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). El contrato de pedidos, cupones y envío sigue **en revisión**: puntos 8 a 28 y 30 de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
 **Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
 
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
@@ -278,4 +278,4 @@ Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responde
 **Alcance de la puerta**
 30. **Puntos:** la W0 del roadmap incluye «las 7 preguntas de puntos», pero solo bloquean la E7 y la W9. ¿Las sacamos de esta puerta y se responden antes de la E7? Propuesta: sí.
 
-**Preguntas abiertas:** 22 (puntos 8 a 28 y 30). La spec queda **en revisión**.
+**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** 22 (puntos 8 a 28 y 30), antes de la W5.
