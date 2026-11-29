@@ -11,6 +11,7 @@ La estructura de la empresa (`docs/organizacion.md`) define seis áreas. Hoy And
 - Se prevén dos roles nuevos, `comercial` y `producto`, que **no se crean en V1**: se agregan cuando haya una persona que los ocupe, con su columna en la matriz de `docs/modulos/acceso.md`, una migración al `CHECK` del rol y aprobación.
 - `comercial` podrá cambiar precios, escalas y listas directamente (sin flujo de propuesta y aprobación) mientras la empresa sea pequeña. Al crecer se revisa con una ADR nueva.
 - Supply chain se muestra así en pantalla y usa `operaciones` y `compras`.
+- **Actualización 2026-11-28:** se crea `ventas_online`, la vendedora online de los pedidos por chat (`docs/modulos/pedidos-mensaje.md`). Es un rol distinto de `comercial`: no cambia precios. `comercial` sigue previsto para el jefe comercial.
 
 ## Alternativas descartadas
 - Una tabla de permisos editable: más riesgo de dar permisos por error, sin beneficio con pocos roles.

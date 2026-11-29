@@ -17,7 +17,7 @@ Propiedad y comité no tienen pantallas propias en el ERP: les llegan reportes y
 
 | Área | Funciones | Responsable hoy | Cargo futuro | Rol en el ERP |
 | --- | --- | --- | --- | --- |
-| Comercial | Precios, promociones, surtido, clientes y listas, marketing, tienda virtual, personalización | Andrés | Jefe comercial y e-commerce | `comercial` (nuevo, después de V1) |
+| Comercial | Precios, promociones, surtido, clientes y listas, marketing, tienda virtual, personalización | Andrés | Jefe comercial y e-commerce | `comercial` (nuevo, después de V1); la vendedora online de los chats usa `ventas_online` (creado 2026-11-28) |
 | Producto e innovación | Marca propia, muestras, costo objetivo, calidad, certificados MTC, línea tech | Andrés define, hermano ejecuta | Responsable de producto | `producto` (nuevo, después de V1) |
 | Supply chain | Compras, importación, almacén, transferencias, despacho | Hermano | Jefe de compras, almacenero | `operaciones` (se muestra "Supply chain") y `compras` |
 | Operaciones de tienda | Caja, venta, stock de tienda, recepción a ciegas, devoluciones, posventa | Mamá y tía + vendedoras | Jefe de tiendas | `encargada`, `vendedora` |

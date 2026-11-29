@@ -114,7 +114,7 @@ Acciones nuevas (la matriz vive en `core` y se aprueba aquí; la propuesta toma 
 - **Quien creó el pedido no confirma su pago** (aunque tenga la acción). Lo exige el servidor y un `CHECK` o trigger, no la pantalla.
 - La `ventas_online` ve en la bandeja solo sus pedidos; la encargada, los de su local; operaciones, admin y gerente, todos.
 
-## 11. Cambios al modelo de datos (para la migración 0023)
+## 11. Cambios al modelo de datos (migración 0024; la 0023 es el rol de la A0)
 - **`pedido_mensaje`:** `id`, `numero` (`PM-000001`), `canal` (`whatsapp` | `instagram` | `telefono`), `estado` (sección 4), `cliente_id` (obligatorio al pasar a `esperando_pago`), `tipo_comprobante` (`boleta` | `factura`), `entrega` (`despacho` | `recojo`), `local_recojo_id` (solo si `recojo`), `almacen_origen_id`, datos de entrega (`nombre`, `telefono`, `direccion`, `distrito`), `costo_envio` (`numeric(14,2)`, 0 si recojo), `courier` y `guia_courier` (al despachar), `atendido_por`, `venta_id` (al pagar), `enviado_a_pago_en`, `vence_en`, `motivo_cancelacion`, `created_at`, `updated_at`, `created_by`.
 - **`pedido_mensaje_linea`:** `pedido_id`, `sku_id`, `cantidad`, `precio_lista`, `descuento_*` (igual que `venta_linea`), `afectacion_igv`, `base_imponible`, `igv`, `total`. Un SKU por pedido.
 - **`pedido_mensaje_pago`:** `pedido_id` (único), `medio` (`yape` | `plin`), `numero_operacion` (**único global**), `monto`, `pagado_en`, `confirmado_por` (usuario o `automatico`), `confirmado_en`.

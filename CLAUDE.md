@@ -48,9 +48,9 @@ Si alguno de estos archivos aún no existe, dilo y propón crearlo; no inventes 
 El detalle está en `.claude/rules/`.
 
 ## Roles
-`admin` (todo) · `operaciones` (compras, almacén, transferencias, despacho; todas las tiendas) · `encargada` (su tienda, caja, aprobaciones) · `vendedora` (POS y stock de su tienda) · `contador` (finanzas y contabilidad; sin precios ni stock) · `compras` (proveedores, órdenes y facturas de compra; no libera ni recibe contra una orden) · `gerente` (libera compras y consulta costos y reportes; no administra).
+`admin` (todo) · `operaciones` (compras, almacén, transferencias, despacho; todas las tiendas) · `encargada` (su tienda, caja, aprobaciones) · `vendedora` (POS y stock de su tienda) · `contador` (finanzas y contabilidad; sin precios ni stock) · `compras` (proveedores, órdenes y facturas de compra; no libera ni recibe contra una orden) · `gerente` (libera compras y consulta costos y reportes; no administra) · `ventas_online` (la vendedora online: arma pedidos por WhatsApp, Instagram y teléfono; no cambia precios ni ve costos; ADR 0016).
 
-Previstos pero **no se crean en V1**: `comercial` y `producto` (ADR 0016). Los roles siguen las áreas de la empresa, no las personas; se agregan cuando haya quien los ocupe.
+Previstos pero **no se crean en V1**: `comercial` (jefe comercial, que cambia precios) y `producto` (ADR 0016). `ventas_online` sí se creó (2026-11-28, pedidos por mensaje). Los roles siguen las áreas de la empresa, no las personas; se agregan cuando haya quien los ocupe.
 
 ## Forma de trabajar
 - Tarea no trivial: primero un plan, y espera aprobación.
