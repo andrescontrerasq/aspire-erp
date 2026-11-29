@@ -64,7 +64,7 @@ async function sembrarBase(tx: Transaccion): Promise<void> {
 interface LocalDemo {
   codigo: string;
   nombre: string;
-  tipo: "tienda" | "almacen";
+  tipo: "tienda" | "almacen" | "virtual";
   establecimiento: string;
   series: { tipo: "01" | "03" | "07" | "09"; serie: string; enCaja: boolean }[];
 }
@@ -101,6 +101,19 @@ const LOCALES_DEMO: LocalDemo[] = [
       { tipo: "07", serie: "F002", enCaja: true },
       { tipo: "07", serie: "B002", enCaja: true },
       { tipo: "09", serie: "T003", enCaja: false },
+    ],
+  },
+  // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 9): sin caja ni almacén propios.
+  {
+    codigo: "VIRTUAL",
+    nombre: "Ventas por chat",
+    tipo: "virtual",
+    establecimiento: "0003",
+    series: [
+      { tipo: "01", serie: "F003", enCaja: false },
+      { tipo: "03", serie: "B003", enCaja: false },
+      { tipo: "07", serie: "F003", enCaja: false },
+      { tipo: "07", serie: "B003", enCaja: false },
     ],
   },
 ];
@@ -143,10 +156,12 @@ async function sembrarDemo(tx: Transaccion): Promise<void> {
       `el local ${datos.codigo}`,
     );
 
-    await tx
-      .insert(almacen)
-      .values({ localId, nombre: "Principal", tipo: "normal" })
-      .onConflictDoNothing();
+    if (datos.tipo !== "virtual") {
+      await tx
+        .insert(almacen)
+        .values({ localId, nombre: "Principal", tipo: "normal" })
+        .onConflictDoNothing();
+    }
 
     let cajaId: string | null = null;
     if (datos.tipo === "tienda") {

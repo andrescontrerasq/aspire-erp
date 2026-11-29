@@ -78,7 +78,7 @@ export interface LocalResumen {
   id: string;
   codigo: string;
   nombre: string;
-  tipo: "tienda" | "almacen";
+  tipo: "tienda" | "almacen" | "virtual";
   direccion: string;
   ubigeo: string;
   codigoEstablecimientoSunat: string;

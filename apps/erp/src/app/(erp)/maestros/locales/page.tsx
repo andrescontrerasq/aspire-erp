@@ -42,7 +42,9 @@ export default async function PaginaLocales() {
                   </Link>
                 </td>
                 <td className="px-4 py-3">{l.nombre}</td>
-                <td className="px-4 py-3">{l.tipo === "tienda" ? "Tienda" : "Almacén"}</td>
+                <td className="px-4 py-3">
+                  {l.tipo === "tienda" ? "Tienda" : l.tipo === "virtual" ? "Virtual" : "Almacén"}
+                </td>
                 <td className="px-4 py-3">{l.codigoEstablecimientoSunat}</td>
                 <td className="px-4 py-3">{l.activo ? "Activo" : "Inactivo"}</td>
               </tr>

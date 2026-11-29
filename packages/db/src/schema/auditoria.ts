@@ -18,6 +18,11 @@ export const ACCIONES_AUDITORIA = [
   "liberar",
   "rechazar",
   "cerrar",
+  "reservar",
+  "confirmar_pago",
+  "reabrir",
+  "despachar",
+  "cancelar",
 ] as const;
 
 export const registroAuditoria = auditoriaSchema.table(
