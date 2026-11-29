@@ -13,7 +13,8 @@ import {
 } from ".";
 
 // Matriz aprobada en docs/modulos/acceso.md, sección 4 (roles `compras` y `gerente` y
-// `compras.liberar`: docs/modulos/compras.md, sección 9, 2026-11-12). Esta tabla ES la especificación:
+// `compras.liberar`: docs/modulos/compras.md, sección 9, 2026-11-12; rol `ventas_online` y acciones `pedidos.*`:
+// docs/modulos/pedidos-mensaje.md, sección 10, 2026-11-28). Esta tabla ES la especificación:
 // si la matriz cambia, cambia primero el documento y luego esta prueba.
 // "todos" = cualquier local · "local" = solo sus locales · "no" = nunca.
 type Alcance = "todos" | "local" | "no";
@@ -25,53 +26,61 @@ type Fila = [
   contador: Alcance,
   compras: Alcance,
   gerente: Alcance,
+  ventas_online: Alcance,
 ];
 
 const MATRIZ: Record<Accion, Fila> = {
   // Acceso
-  "usuarios.ver": ["todos", "no", "local", "no", "no", "no", "no"],
-  "usuarios.gestionar": ["todos", "no", "no", "no", "no", "no", "no"],
-  "maestros.gestionar": ["todos", "no", "no", "no", "no", "no", "no"],
-  "auditoria.ver": ["todos", "no", "no", "no", "todos", "no", "no"],
+  "usuarios.ver": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "usuarios.gestionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "maestros.gestionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "auditoria.ver": ["todos", "no", "no", "no", "todos", "no", "no", "no"],
   // Catálogo
-  "catalogo.ver": ["todos", "todos", "todos", "todos", "no", "todos", "todos"],
-  "catalogo.gestionar": ["todos", "todos", "no", "no", "no", "no", "no"],
-  "etiquetas.imprimir": ["todos", "todos", "local", "no", "no", "todos", "no"],
-  "precios.gestionar": ["todos", "no", "no", "no", "no", "no", "no"],
-  "costos.ver": ["todos", "todos", "no", "no", "no", "todos", "todos"],
+  "catalogo.ver": ["todos", "todos", "todos", "todos", "no", "todos", "todos", "todos"],
+  "catalogo.gestionar": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
+  "etiquetas.imprimir": ["todos", "todos", "local", "no", "no", "todos", "no", "no"],
+  "precios.gestionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "costos.ver": ["todos", "todos", "no", "no", "no", "todos", "todos", "no"],
   // Clientes
-  "clientes.gestionar": ["todos", "no", "local", "local", "no", "no", "no"],
-  "clientes.asignar_lista": ["todos", "no", "no", "no", "no", "no", "no"],
-  "clientes.exportar": ["todos", "no", "no", "no", "no", "no", "no"],
+  "clientes.gestionar": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "clientes.asignar_lista": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "clientes.exportar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Proveedores
-  "proveedores.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no"],
+  "proveedores.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no", "no"],
   // Inventario
-  "stock.ver": ["todos", "todos", "todos", "todos", "no", "todos", "todos"],
-  "inventario.contar": ["todos", "todos", "local", "local", "no", "no", "no"],
-  "inventario.ajustar": ["todos", "todos", "local", "no", "no", "no", "no"],
-  "inventario.aprobar_ajuste": ["todos", "todos", "no", "no", "no", "no", "no"],
-  "transferencias.gestionar": ["todos", "todos", "local", "no", "no", "no", "no"],
-  "transferencias.recibir": ["todos", "todos", "local", "no", "no", "no", "no"],
+  "stock.ver": ["todos", "todos", "todos", "todos", "no", "todos", "todos", "todos"],
+  "inventario.contar": ["todos", "todos", "local", "local", "no", "no", "no", "no"],
+  "inventario.ajustar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "inventario.aprobar_ajuste": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
+  "transferencias.gestionar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "transferencias.recibir": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
   // Compras
-  "compras.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no"],
-  "compras.liberar": ["todos", "todos", "no", "no", "no", "no", "todos"],
-  "compras.recibir": ["todos", "todos", "local", "no", "no", "no", "no"],
-  "compras.ver_documentos": ["todos", "todos", "no", "no", "todos", "todos", "todos"],
+  "compras.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no", "no"],
+  "compras.liberar": ["todos", "todos", "no", "no", "no", "no", "todos", "no"],
+  "compras.recibir": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "compras.ver_documentos": ["todos", "todos", "no", "no", "todos", "todos", "todos", "no"],
   // Caja y POS
-  "caja.abrir_cerrar": ["todos", "no", "local", "no", "no", "no", "no"],
-  "caja.movimientos": ["todos", "no", "local", "no", "no", "no", "no"],
-  "ventas.vender": ["todos", "no", "local", "local", "no", "no", "no"],
-  "ventas.aprobar": ["todos", "no", "local", "no", "no", "no", "no"],
-  "ventas.aprobar_bajo_costo": ["todos", "no", "no", "no", "no", "no", "no"],
-  "ventas.devolver": ["todos", "no", "local", "no", "no", "no", "no"],
+  "caja.abrir_cerrar": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "caja.movimientos": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "ventas.vender": ["todos", "no", "local", "local", "no", "no", "no", "no"],
+  "ventas.aprobar": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "ventas.aprobar_bajo_costo": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "ventas.devolver": ["todos", "no", "local", "no", "no", "no", "no", "no"],
   // Comprobantes
-  "comprobantes.ver": ["todos", "no", "local", "local", "todos", "no", "no"],
-  "comprobantes.reintentar": ["todos", "no", "no", "no", "todos", "no", "no"],
-  "comprobantes.reanudar": ["todos", "no", "no", "no", "no", "no", "no"],
+  "comprobantes.ver": ["todos", "no", "local", "local", "todos", "no", "no", "no"],
+  "comprobantes.reintentar": ["todos", "no", "no", "no", "todos", "no", "no", "no"],
+  "comprobantes.reanudar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Pedidos por mensaje
+  "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
+  "pedidos.ver": ["todos", "todos", "local", "no", "no", "no", "todos", "todos"],
+  "pedidos.confirmar_pago": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  "pedidos.despachar": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
+  "pedidos.entregar_recojo": ["todos", "no", "local", "local", "no", "no", "no", "no"],
+  "pedidos.cancelar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
   // Reportes
-  "reportes.ventas": ["todos", "todos", "local", "no", "todos", "no", "todos"],
-  "reportes.margen": ["todos", "todos", "no", "no", "no", "no", "todos"],
-  "reportes.stock": ["todos", "todos", "local", "no", "no", "todos", "todos"],
+  "reportes.ventas": ["todos", "todos", "local", "no", "todos", "no", "todos", "no"],
+  "reportes.margen": ["todos", "todos", "no", "no", "no", "no", "todos", "no"],
+  "reportes.stock": ["todos", "todos", "local", "no", "no", "todos", "todos", "no"],
 };
 
 const TIENDA_1 = "local-tienda-1";
@@ -114,6 +123,7 @@ describe("matriz de permisos", () => {
       "contador",
       "compras",
       "gerente",
+      "ventas_online",
     ]);
   });
 
@@ -207,6 +217,7 @@ describe("separación de funciones", () => {
     "inventario.aprobar_ajuste",
     "transferencias.recibir",
     "compras.liberar",
+    "pedidos.confirmar_pago",
   ];
 
   for (const accion of ACCIONES_CON_SEPARACION) {
@@ -292,6 +303,103 @@ describe("roles compras y gerente", () => {
     expect(motivo(a, "compras.liberar", { ahora: AHORA, creadoPor: a.id })).toBe(
       "separacion_funciones",
     );
+  });
+});
+
+describe("rol ventas_online (la vendedora online)", () => {
+  it("ve todos los locales sin tener locales asignados", () => {
+    expect(ROLES_CON_LOCAL).toEqual(["encargada", "vendedora"]);
+    expect(localesPermitidos(actor("ventas_online"), "pedidos.crear")).toBe("todos");
+    expect(localesPermitidos(actor("ventas_online"), "stock.ver")).toBe("todos");
+  });
+
+  it("arma y ve pedidos por mensaje, consulta catálogo y stock y atiende clientes", () => {
+    const a = actor("ventas_online");
+    const permitidas: Accion[] = [
+      "pedidos.crear",
+      "pedidos.ver",
+      "catalogo.ver",
+      "stock.ver",
+      "clientes.gestionar",
+    ];
+    for (const accion of permitidas) {
+      expect(permitido(a, accion, { ahora: AHORA }), accion).toBe(true);
+    }
+  });
+
+  it("no cambia precios, no ve costos, no vende en caja, no ajusta inventario ni administra", () => {
+    const a = actor("ventas_online");
+    const prohibidas: Accion[] = [
+      "precios.gestionar",
+      "clientes.asignar_lista",
+      "clientes.exportar",
+      "costos.ver",
+      "catalogo.gestionar",
+      "ventas.vender",
+      "ventas.aprobar",
+      "ventas.aprobar_bajo_costo",
+      "ventas.devolver",
+      "caja.abrir_cerrar",
+      "inventario.ajustar",
+      "transferencias.gestionar",
+      "compras.gestionar",
+      "comprobantes.ver",
+      "reportes.ventas",
+      "reportes.margen",
+      "usuarios.gestionar",
+      "maestros.gestionar",
+    ];
+    for (const accion of prohibidas) {
+      expect(motivo(a, accion, { localId: TIENDA_1, ahora: AHORA }), accion).toBe("rol");
+    }
+  });
+
+  it("no confirma pagos, no despacha ni entrega recojos", () => {
+    const a = actor("ventas_online");
+    for (const accion of [
+      "pedidos.confirmar_pago",
+      "pedidos.despachar",
+      "pedidos.entregar_recojo",
+      "pedidos.cancelar",
+    ] as const) {
+      expect(motivo(a, accion, { localId: TIENDA_1, ahora: AHORA, ...creadoPorOtro }), accion).toBe(
+        "rol",
+      );
+    }
+  });
+});
+
+describe("pedidos por mensaje: quién confirma el pago", () => {
+  it("confirman admin y gerente, pero nunca el pedido que ellos mismos crearon", () => {
+    for (const rol of ["admin", "gerente"] as const) {
+      const a = actor(rol);
+      expect(permitido(a, "pedidos.confirmar_pago", { ahora: AHORA, ...creadoPorOtro }), rol).toBe(
+        true,
+      );
+      expect(motivo(a, "pedidos.confirmar_pago", { ahora: AHORA, creadoPor: a.id }), rol).toBe(
+        "separacion_funciones",
+      );
+    }
+  });
+
+  it("no confirman operaciones, encargada, vendedora, contador ni compras", () => {
+    for (const rol of ["operaciones", "encargada", "vendedora", "contador", "compras"] as const) {
+      expect(
+        motivo(actor(rol), "pedidos.confirmar_pago", {
+          localId: TIENDA_1,
+          ahora: AHORA,
+          ...creadoPorOtro,
+        }),
+        rol,
+      ).toBe("rol");
+    }
+  });
+
+  it("la vendedora de tienda entrega recojos solo en su local", () => {
+    const a = actor("vendedora");
+    expect(permitido(a, "pedidos.entregar_recojo", { localId: TIENDA_1, ahora: AHORA })).toBe(true);
+    expect(motivo(a, "pedidos.entregar_recojo", { localId: TIENDA_2, ahora: AHORA })).toBe("local");
+    expect(motivo(a, "pedidos.crear", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
   });
 });
 

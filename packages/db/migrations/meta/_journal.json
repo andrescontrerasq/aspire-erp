@@ -162,6 +162,13 @@
       "when": 1795842045756,
       "tag": "0022_cola_facturacion",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795911812107,
+      "tag": "0023_usuario_rol_ventas_online",
+      "breakpoints": true
     }
   ]
 }

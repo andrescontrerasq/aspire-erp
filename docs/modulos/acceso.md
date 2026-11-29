@@ -53,7 +53,7 @@ Al cerrar el turno de caja se cierra la sesión (lo implementa el módulo POS, p
 - **Datos personales de clientes (Ley 29733):** en tienda se registran y consultan los clientes al vender; exportar listas de clientes es solo del `admin`.
 
 ### Alcance por local
-- `admin`, `operaciones`, `contador`, `compras` y `gerente` ven todos los locales; no necesitan filas en `usuario_local`.
+- `admin`, `operaciones`, `contador`, `compras`, `gerente` y `ventas_online` ven todos los locales; no necesitan filas en `usuario_local`.
 - `encargada` y `vendedora` operan los locales asignados en `usuario_local` (al menos uno). Una vendedora puede tener las dos tiendas si rota.
 
 ### Matriz de V1
@@ -216,3 +216,5 @@ Cambio pedido el 2026-11-12: **liberación de compras por monto** (1, 2 o 3 pers
 Cambio pedido el 2026-11-12: **rol nuevo `gerente`** (el otro gerente), que da la 2.ª y la 3.ª liberación junto con `admin`. Su columna (`docs/modulos/compras.md`, sección 9) fue **aprobada el 2026-11-12** y ya está en la matriz de la sección 4.
 
 Decisión del 2026-11-26 (ADR 0016, aceptada): los roles siguen las áreas de la empresa (`docs/organizacion.md`). Andrés sigue como `admin`. Los roles `comercial` y `producto` **no se crean en V1**; se agregan cuando haya quien los ocupe, con su columna en la matriz y una migración al `CHECK`. `comercial` podrá cambiar precios y escalas directamente mientras la empresa sea pequeña.
+
+Cambio pedido el 2026-11-28: **rol nuevo `ventas_online`** (la vendedora online, que atiende los pedidos por WhatsApp, Instagram y teléfono) y las acciones `pedidos.*`. Su columna y las de los demás roles están en `docs/modulos/pedidos-mensaje.md`, sección 10 (**aprobada el 2026-11-28**), y en `packages/core/src/acceso/permisos.test.ts`. Además de `pedidos.crear` y `pedidos.ver`, tiene `catalogo.ver`, `stock.ver` y `clientes.gestionar` (necesita registrar al cliente del pedido; no ve costos). `pedidos.confirmar_pago` tiene separación de funciones. Migración 0023.

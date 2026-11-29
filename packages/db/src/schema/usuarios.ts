@@ -23,6 +23,7 @@ export const ROLES_USUARIO = [
   "contador",
   "compras",
   "gerente",
+  "ventas_online",
 ] as const;
 export const CONTEXTOS_SESION = ["erp", "pos"] as const;
 

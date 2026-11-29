@@ -9,6 +9,7 @@ export const ROLES = [
   "contador",
   "compras",
   "gerente",
+  "ventas_online",
 ] as const;
 export type Rol = (typeof ROLES)[number];
 
@@ -24,7 +25,9 @@ const L = "local";
 
 /**
  * Matriz de permisos aprobada en docs/modulos/acceso.md, sección 4.
- * `compras` compra y no libera; `gerente` libera y consulta, pero no administra.
+ * `compras` compra y no libera; `gerente` libera y consulta, pero no administra;
+ * `ventas_online` atiende los pedidos por chat y no cambia precios ni ve costos
+ * (docs/modulos/pedidos-mensaje.md, sección 10).
  * Cambiarla exige cambiar primero el documento y la prueba `permisos.test.ts`.
  */
 const PERMISOS = {
@@ -34,19 +37,35 @@ const PERMISOS = {
   "maestros.gestionar": { admin: T },
   "auditoria.ver": { admin: T, contador: T },
   // Catálogo
-  "catalogo.ver": { admin: T, operaciones: T, encargada: T, vendedora: T, compras: T, gerente: T },
+  "catalogo.ver": {
+    admin: T,
+    operaciones: T,
+    encargada: T,
+    vendedora: T,
+    compras: T,
+    gerente: T,
+    ventas_online: T,
+  },
   "catalogo.gestionar": { admin: T, operaciones: T },
   "etiquetas.imprimir": { admin: T, operaciones: T, encargada: L, compras: T },
   "precios.gestionar": { admin: T },
   "costos.ver": { admin: T, operaciones: T, compras: T, gerente: T },
   // Clientes
-  "clientes.gestionar": { admin: T, encargada: L, vendedora: L },
+  "clientes.gestionar": { admin: T, encargada: L, vendedora: L, ventas_online: T },
   "clientes.asignar_lista": { admin: T },
   "clientes.exportar": { admin: T },
   // Proveedores
   "proveedores.gestionar": { admin: T, operaciones: T, compras: T },
   // Inventario
-  "stock.ver": { admin: T, operaciones: T, encargada: T, vendedora: T, compras: T, gerente: T },
+  "stock.ver": {
+    admin: T,
+    operaciones: T,
+    encargada: T,
+    vendedora: T,
+    compras: T,
+    gerente: T,
+    ventas_online: T,
+  },
   "inventario.contar": { admin: T, operaciones: T, encargada: L, vendedora: L },
   "inventario.ajustar": { admin: T, operaciones: T, encargada: L },
   "inventario.aprobar_ajuste": { admin: T, operaciones: T },
@@ -70,6 +89,15 @@ const PERMISOS = {
   "comprobantes.reintentar": { admin: T, contador: T },
   /** Reanudar la cola de envío a SUNAT pausada por la cuenta de Nubefact (facturacion.md, E2b). */
   "comprobantes.reanudar": { admin: T },
+  // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
+  "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
+  "pedidos.ver": { admin: T, operaciones: T, encargada: L, gerente: T, ventas_online: T },
+  /** Confirma el Yape o Plin (hoy el área de cuentas por cobrar la cubren admin y gerente). */
+  "pedidos.confirmar_pago": { admin: T, gerente: T },
+  /** Despacho desde el almacén central (logística; hoy la cubre operaciones). */
+  "pedidos.despachar": { admin: T, operaciones: T },
+  "pedidos.entregar_recojo": { admin: T, encargada: L, vendedora: L },
+  "pedidos.cancelar": { admin: T, operaciones: T, encargada: L },
   // Reportes
   "reportes.ventas": { admin: T, operaciones: T, encargada: L, contador: T, gerente: T },
   "reportes.margen": { admin: T, operaciones: T, gerente: T },
@@ -84,6 +112,7 @@ const CON_SEPARACION_DE_FUNCIONES: ReadonlySet<Accion> = new Set<Accion>([
   "inventario.aprobar_ajuste",
   "transferencias.recibir",
   "compras.liberar",
+  "pedidos.confirmar_pago",
 ]);
 
 /** Quién actúa. Se arma en el servidor a partir de la sesión, nunca con datos del cliente. */
