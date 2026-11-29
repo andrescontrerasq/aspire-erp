@@ -1,6 +1,6 @@
 # Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
 
-**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). El contrato de pedidos, cupones y envío sigue **en revisión**: puntos 8 a 28 y 30 de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
+**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Pedido: puntos 8 a 11 respondidos. Cupones, envío y operación siguen **en revisión**: puntos 12 a 28 y 30 de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
 **Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
 
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
@@ -132,7 +132,7 @@ Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, canti
 - **Concurrencia:** la reserva usa el mismo candado y la misma `reserva_stock` que la E5b (`origen = 'pedido_web'`). Dos compras simultáneas del último SKU: una recibe `201` y la otra `409 sin_stock`.
 - **De qué almacén sale (decidido 2026-11-28, punto 5):** un pedido sale de **un solo almacén** (misma regla que la E5b). En un despacho, el ERP elige solo: **el central** si alcanza para todo el pedido; si no, **la tienda que tenga todo** respetando la unidad guardada (sección 4.6); entre dos tiendas que alcancen, la que tenga más unidades del pedido. En un recojo, el almacén es el del local elegido (con la misma unidad guardada).
 - **Despacho desde una tienda física (decidido, punto 5):** al reservarse, el ERP avisa a la tienda de ese almacén; la encargada o vendedora **retira la prenda del exhibidor**, la empaca y la marca despachada cuando el courier o motorizado la recoge en la tienda. Pide dar a `encargada` y `vendedora` una acción de despacho limitada a su tienda (permiso nuevo, **revisión manual**; se cierra con el punto 27).
-- Duración de la reserva web: sección 14, punto 8.
+- **Duración de la reserva web (decidido 2026-11-28, punto 8): 30 minutos** (`vence_en = creación + 30 min`), con el mismo límite exacto de la E5b: a los 29 min 59 s vale; a los 30 min 00 s ya no.
 
 ### 5.4 `POST /v1/pedidos/{id}/cancelar`
 La tienda avisa que la cliente abandonó o el pago fue rechazado del todo: el ERP libera la reserva y el uso del cupón. Idempotente (cancelar dos veces responde igual).
@@ -140,7 +140,7 @@ La tienda avisa que la cliente abandonó o el pago fue rechazado del todo: el ER
 ### 5.5 Pago (W6, solo la puerta)
 - El pago lo confirma el ERP con la misma función de la E5b (`confirmado_por = 'automatico'`): crea la `venta` con `canal = 'web'`, consume la reserva, mueve el kardex y encola el comprobante.
 - Quién recibe el webhook de la pasarela (la tienda o el ERP) y cómo el ERP verifica el pago con la pasarela se decide con la pasarela (antes de W6). **Regla fija desde ya:** el ERP no confirma un pago solo porque la tienda lo dice; lo verifica contra la pasarela o contra un webhook firmado.
-- Pago que llega con la reserva vencida: sección 14, punto 9.
+- **Pago que llega con la reserva vencida (decidido, punto 9): igual que el chat** (`pedidos-mensaje.md`, sección 7). El ERP intenta reservar de nuevo el mismo stock: si alcanza, confirma el pedido; si no, el pago **se devuelve por la pasarela** y el pedido se cancela con motivo «pago tardío sin stock». Cómo se pide la devolución a la pasarela se define con ella (W6).
 
 ### 5.6 Otras rutas (después)
 Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la reconciliación: sección 8.
@@ -148,8 +148,8 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 ## 6. Cliente por documento
 - Al recibir el pedido, `core` busca el cliente por (`tipo_documento`, `numero_documento`). Si existe (ya compró en tienda), **se reutiliza**; si no, se crea con canal de origen `web`.
 - Se guarda `cliente_web_id` (el id de la cuenta en la tienda) para vincularlos; **ver compras de tienda física** exige además el código de verificación de la W8.
-- Los datos de contacto y entrega que llegan de la web se guardan **en el pedido**. Si se actualiza o no la ficha del cliente con ellos: sección 14, punto 11.
-- Sin documento: sección 14, punto 10. Factura exige RUC; la boleta de S/ 700 o más exige documento (`pos.md`).
+- **La ficha no cambia desde la web (decidido 2026-11-28, punto 11):** el teléfono, correo y dirección que llegan de la web se guardan **solo en el pedido**. Si la clienta ya existe, su ficha del ERP queda igual: cualquiera puede escribir un DNI ajeno en la web, y eso no debe cambiar los datos de otra persona. La ficha se corrige en el ERP. Un cliente **nuevo** sí se crea con los datos del pedido.
+- **Documento siempre (decidido, punto 10):** todo pedido web exige **DNI, carné de extranjería o RUC**; la web no vende a «VARIOS». Factura exige RUC (`pos.md`). El esquema de `POST /v1/pedidos` rechaza un pedido sin documento.
 - Solo se envían al ERP los datos necesarios (Ley 29733): documento, nombre, correo y teléfono, y la dirección solo en despacho. La tienda envía también si la cliente dio su consentimiento y cuándo.
 
 ## 7. Costos y márgenes nunca salen
@@ -243,13 +243,19 @@ Respuestas de Andrés (2026-11-28):
 
 29. Alertas: **aviso en el encabezado del ERP y correo** cuando exista el correo transaccional; las ven **`admin` y `operaciones`** (sección 8).
 
+Tercera ronda (2026-11-28):
+8. Reserva web: **30 minutos** (sección 5.3).
+9. Pago tardío: **igual que el chat**; sin stock, se devuelve por la pasarela (sección 5.5).
+10. Documento: **siempre** DNI, carné de extranjería o RUC; sin «VARIOS» en la web (sección 6).
+11. Ficha del cliente: los datos de la web quedan **solo en el pedido**; la ficha no cambia sola (sección 6).
+
 Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responderse antes de la W5, pero conviene cerrarlas pronto para que el contrato no cambie.
 
 **Pedido**
-8. **Cuánto dura la reserva web:** en chat son 3 horas. En la web la cliente paga en el momento. Propuesta: **30 minutos**. ¿Te parece?
-9. **Pago que llega con la reserva vencida:** ¿mismo trato que el chat (se intenta reservar de nuevo; si no hay stock, se devuelve el dinero y se cancela)?
-10. **Cliente sin documento:** ¿la web exige DNI (o RUC) siempre? Ejemplo: una boleta de S/ 80 podría ir a «VARIOS», pero el courier y un cambio posterior necesitan saber quién es. Propuesta: exigir documento siempre en la web.
-11. **Datos de la ficha:** si la cliente ya existe por DNI y en la web pone otro teléfono, ¿se actualiza su ficha en el ERP o solo queda en el pedido? Propuesta: solo en el pedido (la ficha la corrige el ERP).
+8. ~~Cuánto dura la reserva web~~: respondida arriba.
+9. ~~Pago que llega con la reserva vencida~~: respondida arriba.
+10. ~~Cliente sin documento~~: respondida arriba.
+11. ~~Datos de la ficha~~: respondida arriba.
 
 **Cupones y descuentos**
 12. **Quién crea los cupones:** ¿solo `admin`? ¿O un rol de marketing o el `comercial` previsto (ADR 0016) cuando exista?
@@ -278,4 +284,4 @@ Preguntas abiertas (2026-11-28). **Ninguna bloquea la W1**; todas deben responde
 **Alcance de la puerta**
 30. **Puntos:** la W0 del roadmap incluye «las 7 preguntas de puntos», pero solo bloquean la E7 y la W9. ¿Las sacamos de esta puerta y se responden antes de la E7? Propuesta: sí.
 
-**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** 22 (puntos 8 a 28 y 30), antes de la W5.
+**Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** 18 (puntos 12 a 28 y 30), antes de la W5.
