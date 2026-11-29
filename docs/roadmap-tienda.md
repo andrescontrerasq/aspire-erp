@@ -43,7 +43,7 @@ Al inicio, el mismo VPS con Docker Compose y Caddy: ERP restringido (IP o VPN), 
 
 | Etapa | Qué | Terminada cuando | Depende de |
 |---|---|---|---|
-| **W0. Diseño** (ahora, en paralelo) | `docs/modulos/tienda.md`, ADR de la separación, contrato de eventos y pedidos, respuestas a las 7 preguntas de puntos | Andrés las aprueba | Nada |
+| **W0. Diseño** (ahora, en paralelo) | `docs/modulos/tienda.md`, ADR de la separación, contrato de eventos y pedidos (las preguntas de puntos pasan a la E7, decisión del 2026-11-28) | Andrés las aprueba | Nada |
 | **W1. Frontera en el ERP** | `apps/api`, `core/tienda`, `outbox` y publicador en el worker, `packages/contratos`, token de servicio | Un cambio de precio genera un evento firmado y reintentado; pruebas de que la API no devuelve costos | W0 aprobada |
 | **W2. Catálogo web** | Repo `Aspire-Shop` con su base; catálogo desde eventos, fichas, botón de WhatsApp, caché y CDN | La web muestra el catálogo y se actualiza sola, aunque el ERP esté apagado | W1 |
 | **W3. Reconciliación** | Comparación nocturna con alertas | Un evento perdido a propósito se detecta y se corrige | W2 |
@@ -70,6 +70,8 @@ E5 (módulo de clientes) y E5b (pedidos por mensaje, que trae la reserva de stoc
 
 ## Puertas de control
 
+**W0 → W1: cumplida el 2026-11-28** (spec `docs/modulos/tienda.md` aprobada para la W1 y ADR 0019 aceptada). El contrato de pedidos, cupones y envío se cierra antes de la W5 (puntos 8 a 30 de la spec, respondidos el 2026-11-28). Las 7 preguntas de puntos salen de la W0 y se responden antes de la E7 (punto 30).
+
 - **W0 → W1:** spec y ADR aprobadas; contrato de eventos y de pedidos cerrado.
 - **E3 → publicar la web (no para programarla):** ERP estable en el VPS, con comprobantes reales y una semana de ventas sin incidentes. Hasta entonces la tienda corre solo en local.
 - **Prioridad del piloto:** cuando el RUC salga de «baja de oficio», el paso 8 F pasa antes que cualquier etapa de la web.
@@ -81,7 +83,7 @@ E5 (módulo de clientes) y E5b (pedidos por mensaje, que trae la reserva de stoc
 
 1. **Pasarela de pago** (tarjeta, Yape, Plin): antes de W6.
 2. **Preguntas de puntos:** puntos por sol, valor del punto al canjear, vencimiento, reversa por devolución o nota de crédito, mismo acumulado en tienda y web, canje en caja, base del cálculo (con IGV y descuentos). Antes de E7.
-3. **Framework de `apps/api`** (propuesta: Hono, dependencia nueva que se justifica en la ADR): antes de W1.
+3. ~~Framework de `apps/api`~~: **Hono**, aprobado el 2026-11-28 (`docs/modulos/tienda.md`, punto 1).
 4. **Dominio y correo transaccional:** antes de W2.
 5. **Pedidos por mensaje (E5b):** cuántas personas atienden WhatsApp e Instagram y cuántos pedidos llegan por semana. Decide si basta un registro mínimo (pedido, reserva, pago) o una bandeja con estados (nuevo, esperando pago, pagado, despachado). Antes de escribir su spec.
 

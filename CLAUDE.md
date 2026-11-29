@@ -26,7 +26,7 @@ Si alguno de estos archivos aún no existe, dilo y propón crearlo; no inventes 
 - Monorepo pnpm workspaces + Turborepo. TypeScript estricto en todo.
 - `apps/erp` — Next.js (App Router) + React: ERP y POS.
 - `apps/worker` — colas con pg-boss: SUNAT, guías, correos y, con la tienda, el envío de eventos (`outbox`).
-- `apps/api` — **previsto** (W1 de `docs/roadmap-tienda.md`, ADR 0019): única superficie pública del ERP, solo para la tienda. Delgada: valida con Zod y llama a `core/tienda`. Framework por decidir (propuesta: Hono; dependencia nueva, se justifica en la ADR).
+- `apps/api` — **previsto** (W1 de `docs/roadmap-tienda.md`, ADR 0019): única superficie pública del ERP, solo para la tienda. Delgada: valida con Zod y llama a `core/tienda`. Framework: **Hono** (aprobado 2026-11-28, `docs/modulos/tienda.md`, punto 1; sus paquetes se justifican en la W1c).
 - `packages/contratos` — **previsto**: esquemas Zod de eventos y pedidos compartidos con la tienda.
 - La tienda virtual **no** vive en este repo: es `Aspire-Shop` (repo y base propios). No importa código del ERP ni accede a su base.
 - `packages/db` — PostgreSQL + Drizzle ORM + migraciones versionadas.

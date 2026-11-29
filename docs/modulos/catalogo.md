@@ -19,7 +19,7 @@ Tener el catálogo bien cargado desde el día 1: cada artículo que se vende es 
 - Aritmética decimal para dinero (sección 10).
 
 **No entra**
-- Fotos y catálogo web (Fase 2).
+- Fotos y catálogo web (Fase 2). Cambio del 2026-11-28: la **foto principal por producto y color** y la casilla «Publicar en la web» entran con la tienda virtual (`tienda.md`, secciones 4.1 y 4.7; punto 15 de la revisión).
 - Número de serie y garantía (Fase 2; el campo `controla_serie` existe y queda en `false`).
 - Costos: los da inventario y compras (pasos 5 y 6). Aquí no se ve ni se edita costo.
 - Topes de descuento por rol: van con el POS (paso 7).
@@ -210,3 +210,6 @@ Rollos de varias columnas, aprobado por Andrés (2026-11-12), sección 8:
 Cambio aprobado por Andrés (2026-11-15), al revisar la spec del POS (`pos.md`, revisión, puntos 3 y 4), sección 4:
 13. **Precios en múltiplos de S/ 0.10:** antes se aceptaba cualquier céntimo. Como el POS redondea hacia arriba a S/ 0.10 el total con descuento, un precio como S/ 59.95 volvería a dejar céntimos sueltos en una venta sin descuento. Se valida en `core` al guardar y en la carga por Excel, y en la base con un `CHECK` (migración nueva, después de revisar que ningún precio vigente lo incumpla).
 14. **Productos sin cambio** (2026-11-15, `pos.md`, revisión, punto 15): el producto tiene `admite_cambio` (por defecto sí). Se desmarca en medias, ropa interior y personalizados; se edita en la ficha y en la carga por Excel (columna opcional). Lo usa la devolución del POS; la falla de fábrica se acepta igual.
+
+Cambio aprobado por Andrés (2026-11-28), al revisar la spec de la tienda (`tienda.md`, revisión, puntos 2 y 7), sección 2:
+15. **Foto principal y publicación en la web:** el producto tiene `publicado_web` (desmarcado por defecto) y una foto principal por color, guardada en almacenamiento de archivos (no en la base). Las fotos extra viven en la tienda. Se construye con la W1 de la tienda, no antes.

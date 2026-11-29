@@ -1,6 +1,6 @@
 # 0019. Tienda virtual independiente
 
-**Estado:** Propuesta (2026-11-28) · **Aplica a:** `Aspire-ERP` y `Aspire-Shop`
+**Estado:** Aceptada (2026-11-28; propuesta el mismo día) · **Aplica a:** `Aspire-ERP` y `Aspire-Shop`
 
 ## Contexto
 La tienda virtual va a recibir tráfico anónimo, cuentas de clientes y pagos. El ERP maneja costos, márgenes y caja. Se quiere que un ataque, un pico de visitas o un cambio en la web no puedan tocar al ERP ni al POS, y poder crecer (app móvil, marketplaces, otro equipo) sin reescribir. Antes se había previsto `apps/shop` dentro de este monorepo y sobre la misma base.
@@ -30,5 +30,6 @@ La tienda virtual va a recibir tráfico anónimo, cuentas de clientes y pagos. E
 - Las bases pueden desfasarse; la reconciliación y el rechazo al pagar con datos viejos no son opcionales.
 - Una sola persona sostiene dos sistemas: la web no se publica hasta que el ERP esté estable en el VPS (ver `docs/roadmap-tienda.md`).
 - Todo lo que toque pagos, datos personales (Ley 29733) o permisos va a revisión manual.
-- `apps/api` es una dependencia nueva (framework por decidir) y un servicio nuevo en `CLAUDE.md`: requiere aprobación explícita antes de la W1.
+- `apps/api` es un servicio nuevo con **Hono** como framework (aprobado por Andrés el 2026-11-28, `docs/modulos/tienda.md`, punto 1); sus paquetes exactos se justifican en la W1c.
+- El contrato (eventos, firma, API, reconciliación y alertas) se detalla en `docs/modulos/tienda.md`.
 - Reemplaza lo previsto sobre `apps/shop` en la documentación anterior.
