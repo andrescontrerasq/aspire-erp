@@ -46,6 +46,11 @@ export {
   type SkuDetalle,
   type SkuEncontrado,
 } from "./productos";
+export {
+  calcularPrecioAnterior,
+  fijarPublicadoDesde,
+  type PrecioHistorico,
+} from "./precio-anterior";
 export { escalasVigentes, guardarEscalas, obtenerListaBase } from "./servicio-precios";
 export {
   aplicarCambioMasivo,
