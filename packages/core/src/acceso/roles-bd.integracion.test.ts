@@ -74,10 +74,11 @@ async function tienePermisoDeColumna(tabla: string, columna: string): Promise<bo
   return filas[0]?.ok === true;
 }
 
-/** Lo único que core borra de verdad (migración 0015). */
+/** Lo único que core borra de verdad (migraciones 0015 y 0024). */
 const CON_DELETE = [
   "erp.codigo_barras",
   "erp.orden_compra_linea",
+  "erp.pedido_mensaje_linea",
   "erp.sesion",
   "erp.toma_lectura",
   "erp.usuario_local",
@@ -174,7 +175,9 @@ describe("el rol de la app (aspire_app)", () => {
     for (const fila of filas) {
       const p = privilegios.get(fila.tabla);
       if (fila.en_update) expect(p?.actualizar, `${fila.tabla} UPDATE`).toBe(false);
-      if (fila.en_delete) expect(p?.borrar, `${fila.tabla} DELETE`).toBe(false);
+      // Las líneas de un pedido nuevo sí se borran: su trigger lo permite solo en estado `nuevo`.
+      if (fila.en_delete && !CON_DELETE.includes(fila.tabla))
+        expect(p?.borrar, `${fila.tabla} DELETE`).toBe(false);
     }
   });
 

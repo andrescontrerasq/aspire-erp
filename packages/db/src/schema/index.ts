@@ -6,5 +6,6 @@ export * from "./clientes";
 export * from "./compras";
 export * from "./inventario";
 export * from "./organizacion";
+export * from "./pedidos";
 export * from "./usuarios";
 export * from "./ventas";
