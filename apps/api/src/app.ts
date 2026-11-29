@@ -1,0 +1,210 @@
+// API de la tienda (docs/modulos/tienda.md, secciones 5 y 11; entrega W1c3). Delgada: autentica,
+// limita, valida con Zod y llama a `core/tienda`; no tiene reglas propias. Las respuestas se arman
+// con los esquemas estrictos de `@aspire/contratos`, nunca con filas de la base (sección 7).
+import {
+  paginaInstantanea as esquemaPagina,
+  respuestaDisponibilidad,
+  solicitudDisponibilidad,
+} from "@aspire/contratos";
+import {
+  autenticarTokenServicio,
+  consultarDisponibilidad,
+  esErrorDeNegocio,
+  LIMITE_INSTANTANEA,
+  paginaInstantanea,
+} from "@aspire/core";
+import { pingBaseDatos } from "@aspire/db";
+import { Hono, type Context, type Next } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { LimiteDeSolicitudes } from "./limite";
+
+export const LIMITES = {
+  cuerpoMaximoBytes: 16 * 1024,
+  tiempoMaximoMs: 10_000,
+  porMinuto: { disponibilidad: 60, instantanea: 10 },
+} as const;
+
+export interface Dependencias {
+  autenticar: typeof autenticarTokenServicio;
+  consultarDisponibilidad: typeof consultarDisponibilidad;
+  paginaInstantanea: typeof paginaInstantanea;
+  ping: () => Promise<void>;
+  /** Para las pruebas: hora en milisegundos. */
+  ahoraMs: () => number;
+  /** Para las pruebas: dónde se escriben los registros. */
+  registrar: (linea: string) => void;
+}
+
+export const dependenciasReales: Dependencias = {
+  autenticar: autenticarTokenServicio,
+  consultarDisponibilidad,
+  paginaInstantanea,
+  ping: pingBaseDatos,
+  ahoraMs: () => Date.now(),
+  registrar: (linea) => console.log(linea),
+};
+
+type CodigoError =
+  | "sku_no_disponible"
+  | "no_autorizado"
+  | "limite_excedido"
+  | "solicitud_invalida"
+  | "cuerpo_muy_grande"
+  | "tiempo_agotado"
+  | "no_encontrado"
+  | "error_interno";
+
+type Entorno = { Variables: { idSolicitud: string; tokenId: string } };
+
+function fallo(
+  estado: 401 | 404 | 413 | 422 | 429 | 500 | 504,
+  error: CodigoError,
+  mensaje: string,
+  cabeceras: Record<string, string> = {},
+): Response {
+  return new Response(JSON.stringify({ error, mensaje }), {
+    status: estado,
+    headers: { "content-type": "application/json", ...cabeceras },
+  });
+}
+
+class TiempoAgotado extends Error {
+  override readonly name = "TiempoAgotado";
+}
+
+function conTiempo<T>(promesa: Promise<T>): Promise<T> {
+  let reloj: NodeJS.Timeout | undefined;
+  const limiteDeTiempo = new Promise<never>((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(new TiempoAgotado()), LIMITES.tiempoMaximoMs);
+  });
+  return Promise.race([promesa, limiteDeTiempo]).finally(() => clearTimeout(reloj));
+}
+
+export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> {
+  const limite = new LimiteDeSolicitudes();
+  const app = new Hono<Entorno>();
+
+  // Cabeceras seguras, id de solicitud y registro: solo método, ruta, estado y duración (nunca
+  // tokens, cuerpos ni datos personales; sección 11).
+  app.use("*", secureHeaders());
+  app.use("*", async (c, siguiente) => {
+    const inicio = dep.ahoraMs();
+    c.set("idSolicitud", randomUUID());
+    await siguiente();
+    c.header("Cache-Control", "no-store");
+    c.header("X-Request-Id", c.get("idSolicitud"));
+    dep.registrar(
+      JSON.stringify({
+        id: c.get("idSolicitud"),
+        metodo: c.req.method,
+        ruta: c.req.path,
+        estado: c.res.status,
+        ms: dep.ahoraMs() - inicio,
+        token: c.get("tokenId") ?? null,
+      }),
+    );
+  });
+
+  app.get("/salud", async (c) => {
+    try {
+      await dep.ping();
+      return c.json({ estado: "ok" });
+    } catch {
+      return c.json({ estado: "sin_base_de_datos" }, 503);
+    }
+  });
+
+  const v1 = new Hono<Entorno>();
+
+  // 1) Token de servicio.
+  v1.use("*", async (c, siguiente) => {
+    const m = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "");
+    const token = m?.[1] ? await dep.autenticar(m[1]) : null;
+    if (!token) return fallo(401, "no_autorizado", "Falta el token de servicio o no es válido.");
+    c.set("tokenId", token.id);
+    return siguiente();
+  });
+
+  // 2) Límite por token y ruta y 3) tamaño del cuerpo. El tiempo máximo (4) lo pone `conTiempo`.
+  const protegida = (ruta: keyof typeof LIMITES.porMinuto) =>
+    [
+      async (c: Context<Entorno, string>, siguiente: Next) => {
+        const r = limite.intentar(
+          `${c.get("tokenId")}:${ruta}`,
+          LIMITES.porMinuto[ruta],
+          dep.ahoraMs(),
+        );
+        if (!r.permitido) {
+          return fallo(429, "limite_excedido", "Demasiadas solicitudes: espera un momento.", {
+            "retry-after": String(r.reintentarEnSegundos),
+          });
+        }
+        return siguiente();
+      },
+      bodyLimit({
+        maxSize: LIMITES.cuerpoMaximoBytes,
+        onError: () => fallo(413, "cuerpo_muy_grande", "El cuerpo es demasiado grande."),
+      }),
+    ] as const;
+
+  v1.post("/disponibilidad", ...protegida("disponibilidad"), async (c) => {
+    let cuerpo: unknown;
+    try {
+      cuerpo = await c.req.json();
+    } catch {
+      return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
+    }
+    const entrada = solicitudDisponibilidad.safeParse(cuerpo);
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const r = await conTiempo(
+      dep.consultarDisponibilidad(
+        entrada.data.lineas.map((l) => ({ skuId: l.sku_id, cantidad: l.cantidad })),
+      ),
+    );
+    return c.json(
+      respuestaDisponibilidad.parse({
+        lineas: r.lineas.map((l) => ({ sku_id: l.skuId, precio: l.precio, nivel: l.nivel })),
+        cabe_en_un_almacen: r.cabeEnUnAlmacen,
+      }),
+    );
+  });
+
+  const consultaInstantanea = z.strictObject({
+    cursor: z.string().regex(/^\d+$/).optional(),
+    limite: z.coerce.number().int().min(1).max(LIMITE_INSTANTANEA.maximo).optional(),
+  });
+
+  v1.get("/catalogo/instantanea", ...protegida("instantanea"), async (c) => {
+    const consulta = consultaInstantanea.safeParse(c.req.query());
+    if (!consulta.success) {
+      return fallo(422, "solicitud_invalida", "Los parámetros no cumplen el formato esperado.");
+    }
+    const pagina = await conTiempo(dep.paginaInstantanea(consulta.data));
+    return c.json(esquemaPagina.parse(pagina));
+  });
+
+  app.route("/v1", v1);
+
+  app.notFound(() => fallo(404, "no_encontrado", "No existe esa ruta."));
+
+  app.onError((error, c) => {
+    if (error instanceof TiempoAgotado) {
+      return fallo(504, "tiempo_agotado", "La consulta tardó demasiado.");
+    }
+    if (esErrorDeNegocio(error) && error.codigo === "SKU_NO_DISPONIBLE") {
+      return fallo(422, "sku_no_disponible", error.message);
+    }
+    // Solo el tipo del error: el mensaje podría traer datos.
+    dep.registrar(
+      JSON.stringify({ id: c.get("idSolicitud"), error: error.name, ruta: c.req.path }),
+    );
+    return fallo(500, "error_interno", "No se pudo procesar la solicitud.");
+  });
+
+  return app;
+}
