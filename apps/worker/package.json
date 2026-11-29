@@ -11,6 +11,7 @@
     "test:integracion": "vitest run integracion"
   },
   "dependencies": {
+    "@aspire/contratos": "workspace:*",
     "@aspire/core": "workspace:*",
     "@aspire/db": "workspace:*",
     "@aspire/sunat": "workspace:*",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "drizzle-orm": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
