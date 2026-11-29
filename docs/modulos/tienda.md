@@ -1,6 +1,6 @@
 # Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
 
-**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Puntos 8 a 30 respondidos el mismo día; la spec completa queda **lista para aprobar** (sección 14) de la sección 14, que se cierran antes de la W5. Lo marcado «Propuesta» no está decidido.
+**Estado:** **aprobada para la W1** por Andrés el 2026-11-28 (eventos, firma, `outbox`, consulta de disponibilidad, fotos, reconciliación y alertas; puntos 1 a 7 y 29). Puntos 8 a 30 respondidos el mismo día; la spec completa queda **lista para aprobar** (sección 14). Lo marcado «propuesta» son valores técnicos por defecto (lotes, horarios, plazos de guardado) que se ajustan al implementar.
 **Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
 
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
@@ -13,7 +13,7 @@ Que la tienda web venda con los mismos datos que la tienda física (producto, ta
 ## 2. Alcance
 
 **Entra (en esta spec)**
-- Contrato de **eventos ERP → tienda**: catálogo, modelos, tallas, colores, precios, disponibilidad y (propuesta) tarifas de envío. Firma, `id`/`version`, idempotencia, `outbox` y reintentos (sección 4).
+- Contrato de **eventos ERP → tienda**: catálogo, modelos, tallas, colores, precios, disponibilidad y tarifas de envío. Firma, `id`/`version`, idempotencia, `outbox` y reintentos (sección 4).
 - Contrato de **API tienda → ERP** (`apps/api`): consulta de precio y disponibilidad, `POST /pedidos` con clave de idempotencia, cancelación (sección 5).
 - Cliente único por documento: búsqueda o creación al recibir un pedido (sección 6).
 - La regla de que **costos y márgenes nunca salen** (sección 7).
@@ -49,7 +49,7 @@ Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): 
 | `producto` | producto (el modelo) | alta, cambio de datos, de SKUs o de foto principal, publicación o retiro de la web | código, nombre, descripción, subcategoría, marca, grupo de tallas, `publicado`, la lista de SKUs (id, código, talla con su orden, color con su nombre y color en pantalla, `activo`) y la foto principal de cada color (sección 4.7) |
 | `precio` | SKU | cambio en la lista base | solo el precio con IGV **desde 1 unidad** (`"59.90"`, texto); las escalas no viajan (punto 3) |
 | `disponibilidad` | SKU | cambia el disponible web (sección 4.6) por kardex, reserva o vencimiento | **nivel**: `disponible` \| `ultimas` \| `agotado` (punto 6); nunca la cantidad |
-| `tarifa_envio` (propuesta) | zona de envío | cambio del tarifario | sección 10 |
+| `tarifa_envio` | zona de envío | cambio del tarifario | sección 10 |
 
 - **No viajan** el código de barras, el costo, los proveedores, el stock por almacén ni nada de clientes.
 - **Qué se publica (punto 2):** el producto tiene la casilla **«Publicar en la web»**, desmarcada por defecto (un uniforme hecho para un colegio no sale). Solo un producto marcado, activo y con precio base emite eventos de precio y disponibilidad. Al desmarcarlo se envía una vez con `publicado = false` (la tienda lo oculta) y deja de emitir.
