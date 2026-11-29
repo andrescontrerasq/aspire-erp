@@ -1,0 +1,252 @@
+# Módulo: tienda virtual (frontera ERP ↔ `Aspire-Shop`)
+
+**Estado:** borrador para revisar con Andrés (2026-11-28). Tiene **preguntas abiertas** (sección 14): nada de lo marcado «Propuesta» está decidido.
+**Roadmap:** W0 de `docs/roadmap-tienda.md` (puerta W0 → W1). **Arquitectura:** ADR 0019. **Relacionadas:** `catalogo.md` (precios), `pedidos-mensaje.md` (reserva de stock, envío como línea de servicio), `pos.md` (descuentos y redondeo), `facturacion.md`.
+
+Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
+
+## 1. Objetivo
+Que la tienda web venda con los mismos datos que la tienda física (producto, talla, color, precio y stock del ERP) sin que el ERP quede expuesto a internet ni dependa de la web, y que cada pedido web termine en una `venta` del ERP con `canal = 'web'`, reserva de stock, comprobante y despacho, igual que un pedido por chat.
+
+**Qué decisión ayuda a tomar (ADR 0018):** qué productos se venden por la web y cuáles se agotan ahí, cuántos pedidos se pierden por reserva vencida o precio cambiado, qué cupones generan ventas y a qué costo en descuento, a qué distritos y provincias se envía y cuánto cuesta enviar frente a lo que se cobra. Todo sale de `pedido_web`, sus estados y fechas, los usos de cupón y las líneas de envío.
+
+## 2. Alcance
+
+**Entra (en esta spec)**
+- Contrato de **eventos ERP → tienda**: catálogo, modelos, tallas, colores, precios, disponibilidad y (propuesta) tarifas de envío. Firma, `id`/`version`, idempotencia, `outbox` y reintentos (sección 4).
+- Contrato de **API tienda → ERP** (`apps/api`): consulta de precio y disponibilidad, `POST /pedidos` con clave de idempotencia, cancelación (sección 5).
+- Cliente único por documento: búsqueda o creación al recibir un pedido (sección 6).
+- La regla de que **costos y márgenes nunca salen** (sección 7).
+- **Reconciliación nocturna** (sección 8).
+- **Cupones y descuentos** (sección 9) y **costo de envío** (sección 10): propuesta de dónde viven y cómo se confirman; las reglas de negocio son preguntas.
+- Seguridad de la frontera (sección 11) y cambios al modelo del ERP (sección 12).
+
+**No entra**
+- **Pago** (W6): depende de la pasarela, aún sin elegir. Aquí solo se deja la puerta (sección 5.5).
+- Cuentas de clientes, carrito y sesión web (W4, en `Aspire-Shop`).
+- Ver compras de tienda física desde la web (W8) y **puntos** (E7 y W9): las 7 preguntas de puntos siguen en `roadmap-tienda.md` (ver sección 14, punto 30).
+- Listas de precio por cliente en la web (clubes, colegios): la web muestra la lista base (sección 14, punto 4).
+- Marketplaces, app móvil y la API oficial de Meta.
+
+## 3. Entregas (W1 y siguientes)
+- **W1a — `packages/contratos`:** esquemas Zod de la sección 4 y 5, con pruebas (incluida la de «sin costos», sección 7). Se copian a `Aspire-Shop/contratos/` y su prueba de paridad deja de estar vacía.
+- **W1b — `outbox` y publicador:** migración de `outbox`, escritura del evento en la misma transacción que el cambio (precio, producto, kardex, reserva), tarea del worker con firma y reintentos.
+- **W1c — `apps/api`:** servidor delgado (framework por aprobar, sección 14, punto 1), token de servicio, `POST /v1/disponibilidad` e instantánea para la reconciliación.
+- **W5:** `POST /v1/pedidos`, `pedido_web`, cupones y envío (reutiliza `reserva_stock` de la E5b).
+- Cada entrega con su rama y su PR; TDD en `core` donde hay dinero o stock.
+
+## 4. Eventos ERP → tienda
+
+### 4.1 Qué se publica
+Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): si se pierde uno, el siguiente lo corrige solo.
+
+| `tipo` | Entidad (`entidad_id`) | Cuándo se emite | Contenido (`datos`) |
+|---|---|---|---|
+| `categoria` | categoría o subcategoría | alta, cambio, desactivación | nombre, padre, orden, `activo` |
+| `marca` | marca | alta, cambio, desactivación | nombre, `activo` |
+| `producto` | producto (el modelo) | alta, cambio de datos o de SKUs, publicación o retiro de la web | código, nombre, descripción, subcategoría, marca, grupo de tallas, `publicado` y la lista de SKUs (id, código, talla con su orden, color con su nombre y color en pantalla, `activo`) |
+| `precio` | SKU | cambio en la lista base | precio con IGV desde 1 unidad (`"59.90"`, texto) y, si se aprueba, sus escalas (sección 14, punto 3) |
+| `disponibilidad` | SKU | cambia el disponible de los almacenes que abastecen la web (kardex, reserva, vencimiento) | según la sección 14, puntos 5 y 6: nivel (`disponible` \| `pocas` \| `agotado`) o cantidad |
+| `tarifa_envio` (propuesta) | zona de envío | cambio del tarifario | sección 10 |
+
+- **No viajan** el código de barras, el costo, los proveedores, el stock por almacén ni nada de clientes.
+- Un producto **no publicado** se envía una vez con `publicado = false` (la tienda lo oculta) y luego deja de emitir eventos de precio y disponibilidad. Qué marca un producto como publicado: sección 14, punto 2.
+- Fotos y textos largos de la ficha: sección 14, punto 7.
+
+### 4.2 Sobre del evento
+```
+{
+  "id": "uuid v4",                 // único por evento
+  "tipo": "precio",
+  "entidad_id": "uuid del SKU",
+  "version": "18342",              // entero como texto, creciente
+  "ocurrido_en": "2026-12-01T15:04:05.123Z",
+  "esquema": 1,                    // versión del contrato
+  "datos": { ... }                 // estado completo según el tipo
+}
+```
+- `version` sale de **una secuencia de PostgreSQL** tomada en la misma transacción que el cambio: es creciente para toda la base, así dos cambios de la misma entidad nunca empatan.
+- `esquema` permite cambiar el contrato sin romper: un cambio incompatible sube el número y la tienda acepta los dos durante la transición.
+
+### 4.3 Firma
+- **HMAC-SHA256** con un secreto compartido solo entre el ERP y la tienda (variable de entorno, nunca en el código ni en logs).
+- Cabecera `Aspire-Firma: t=<segundos unix>,v1=<hex>`, donde `v1 = HMAC(secreto, t + "." + cuerpo crudo)`.
+- La tienda rechaza si falta la firma, si no coincide (comparación en tiempo constante) o si `t` difiere más de **5 minutos** de su hora (evita reenvíos de un mensaje capturado).
+- **Rotación:** la tienda acepta dos secretos a la vez (`actual` y `anterior`); el ERP firma con el nuevo y, cuando ya no quedan envíos pendientes, se retira el anterior.
+
+### 4.4 Idempotencia y orden (lado tienda)
+- La tienda guarda los `id` ya procesados: un `id` repetido responde `200` sin hacer nada.
+- Guarda la última `version` aplicada por (`tipo`, `entidad_id`): un evento con `version` menor o igual **se ignora** (llegó tarde o repetido). Por eso no importa el orden de llegada.
+- Un evento que no pasa el esquema Zod se rechaza con `422` y queda registrado en la tienda; el ERP no lo reintenta (no se arregla reintentando) y lo marca `fallido` con alerta.
+
+### 4.5 `outbox` y reintentos (lado ERP)
+- El evento se escribe en `outbox` **dentro de la misma transacción** que el cambio. Si la transacción se revierte, no hay evento; si se confirma, el evento existe aunque el worker esté apagado.
+- Lo escribe `core/tienda` al ser llamado por los servicios de catálogo, inventario y pedidos (regla de oro 1: ningún módulo escribe en la tabla de otro).
+- `apps/worker` toma los pendientes en orden de `version`, en lotes (propuesta: hasta 100 por envío a `POST /api/eventos` de la tienda) y los marca `enviado` con la respuesta.
+- **Reintentos** si la tienda no responde o responde `5xx`: a 1 min, 5 min, 15 min, 1 h y luego cada 6 h, hasta 24 h. Pasado eso queda `fallido` con alerta; la reconciliación de la noche lo corrige igual.
+- Varios cambios seguidos de la misma entidad antes de enviarse: se envía solo el de mayor `version` (los anteriores se marcan `reemplazado`). Así un día de muchas ventas no genera miles de eventos de disponibilidad del mismo SKU.
+- El ERP sigue funcionando igual con la tienda caída: el POS nunca espera a la web.
+- La `outbox` no se borra a mano; se depura lo `enviado` con más de 30 días (propuesta).
+
+### 4.6 Disponibilidad
+- Se calcula como en la E5b: **existencia − reservas activas** de los almacenes que abastecen la web (sección 14, punto 5).
+- Lo publicado es **informativo**: el disponible real se vuelve a calcular y se reserva al crear el pedido (sección 5.3).
+- El vencimiento de una reserva no tiene transacción propia: la tarea que vence reservas (E5b) emite el evento de disponibilidad del SKU liberado.
+
+## 5. API tienda → ERP (`apps/api`)
+
+### 5.1 Reglas comunes
+- Prefijo `/v1`. JSON. Autenticación con **token de servicio** (sección 11). Cada cuerpo y cada respuesta tiene su esquema en `packages/contratos`.
+- Errores con un código estable y un mensaje en español: `{ "error": "sin_stock", "mensaje": "No hay stock suficiente de este SKU", "detalle": {...} }`.
+- La API **no tiene reglas propias**: valida con Zod y llama a `core/tienda`, que usa las funciones públicas de catálogo, inventario, clientes y pedidos.
+
+### 5.2 `POST /v1/disponibilidad` (consulta, no reserva)
+Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, cantidad }` (máximo 50 líneas); sale por línea el precio vigente que cobraría el ERP, si alcanza el disponible y, según la sección 14, punto 6, el nivel o la cantidad. No reserva nada.
+
+### 5.3 `POST /v1/pedidos` (crea el pedido y reserva)
+- Cabecera **`Idempotency-Key`** (UUID que la tienda genera por intento de compra) obligatoria.
+- **Cuerpo:** id del pedido en la tienda; líneas `{ sku_id, cantidad, precio_unitario_esperado }`; cliente (sección 6); comprobante (`boleta` o `factura`, con RUC y razón social si es factura); entrega (`despacho` con dirección, distrito, provincia y departamento, o `recojo` con el local); cupón (código, opcional); `costo_envio_esperado` y `total_esperado`.
+- **El ERP decide todo de nuevo:** precio de cada línea con la función de catálogo, cupón (sección 9), envío (sección 10), IGV y total. Lo que mandó la tienda solo sirve para **comparar**.
+- **Respuestas:**
+  - `201`: pedido creado (`PW-000001`), stock reservado **todo o nada** con `vence_en`, montos confirmados por línea y total.
+  - `409 precio_cambio`: algún precio, el envío o el cupón no coincide con lo esperado. Devuelve los montos vigentes; **no reserva nada**. La tienda muestra el cambio y la cliente vuelve a confirmar.
+  - `409 sin_stock`: alguna línea no alcanza. Devuelve el disponible por línea; no reserva nada.
+  - `422`: el cuerpo no pasa el esquema, o el cupón no es válido (sección 9) con su motivo.
+- **Idempotencia:** el ERP guarda la clave con el hash del cuerpo y la respuesta. La misma clave con el mismo cuerpo devuelve **la misma respuesta** sin crear otro pedido (un reintento por corte de red no duplica). La misma clave con otro cuerpo responde `422 clave_reutilizada`. Las claves se guardan 30 días (propuesta).
+- **Concurrencia:** la reserva usa el mismo candado y la misma `reserva_stock` que la E5b (`origen = 'pedido_web'`). Dos compras simultáneas del último SKU: una recibe `201` y la otra `409 sin_stock`.
+- Duración de la reserva web: sección 14, punto 8.
+
+### 5.4 `POST /v1/pedidos/{id}/cancelar`
+La tienda avisa que la cliente abandonó o el pago fue rechazado del todo: el ERP libera la reserva y el uso del cupón. Idempotente (cancelar dos veces responde igual).
+
+### 5.5 Pago (W6, solo la puerta)
+- El pago lo confirma el ERP con la misma función de la E5b (`confirmado_por = 'automatico'`): crea la `venta` con `canal = 'web'`, consume la reserva, mueve el kardex y encola el comprobante.
+- Quién recibe el webhook de la pasarela (la tienda o el ERP) y cómo el ERP verifica el pago con la pasarela se decide con la pasarela (antes de W6). **Regla fija desde ya:** el ERP no confirma un pago solo porque la tienda lo dice; lo verifica contra la pasarela o contra un webhook firmado.
+- Pago que llega con la reserva vencida: sección 14, punto 9.
+
+### 5.6 Otras rutas (después)
+Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la reconciliación: sección 8.
+
+## 6. Cliente por documento
+- Al recibir el pedido, `core` busca el cliente por (`tipo_documento`, `numero_documento`). Si existe (ya compró en tienda), **se reutiliza**; si no, se crea con canal de origen `web`.
+- Se guarda `cliente_web_id` (el id de la cuenta en la tienda) para vincularlos; **ver compras de tienda física** exige además el código de verificación de la W8.
+- Los datos de contacto y entrega que llegan de la web se guardan **en el pedido**. Si se actualiza o no la ficha del cliente con ellos: sección 14, punto 11.
+- Sin documento: sección 14, punto 10. Factura exige RUC; la boleta de S/ 700 o más exige documento (`pos.md`).
+- Solo se envían al ERP los datos necesarios (Ley 29733): documento, nombre, correo y teléfono, y la dirección solo en despacho. La tienda envía también si la cliente dio su consentimiento y cuándo.
+
+## 7. Costos y márgenes nunca salen
+- Ningún evento ni respuesta de la API contiene costo, costo promedio, valor unitario de compra, margen, proveedor ni stock por almacén.
+- Las respuestas se arman con **tipos propios de `packages/contratos`** (esquemas Zod `.strict()`), nunca devolviendo filas de la base ni objetos de `core` completos.
+- **Pruebas:** (1) cada esquema de salida rechaza un campo de más; (2) una prueba recorre todos los esquemas de salida y falla si alguna clave contiene `costo`, `margen`, `valor_unitario` o `proveedor`; (3) prueba de la API: un SKU con costo cargado no lo devuelve en ninguna ruta.
+- Una venta web bajo costo (por ejemplo con un cupón grande) se detecta **dentro del ERP**; la respuesta a la tienda nunca dice el costo (sección 14, punto 19).
+- Si la tienda recibe un dato con costo o margen, es un error del contrato: lo rechaza y lo reporta (regla 4 de `Aspire-Shop`).
+
+## 8. Reconciliación nocturna
+- Todos los días a las **03:00 de Lima** (propuesta) la tienda pide `GET /v1/catalogo/instantanea` (paginada) con el estado y la `version` vigentes de cada entidad publicada: productos, precios, disponibilidad y tarifas.
+- La tienda compara con su copia:
+  - si la `version` del ERP es mayor o la tienda no tiene la entidad, **aplica la del ERP**;
+  - si la tienda tiene una entidad que el ERP ya no publica, la oculta;
+  - nunca gana la copia de la tienda.
+- Cada diferencia corregida se registra y genera una **alerta** con el resumen (cuántas y de qué tipo). Diferencias todas las noches significan que se están perdiendo eventos: se investiga. Por dónde llega la alerta: sección 14, punto 29.
+- Prueba de la W3: se borra un evento a propósito y la reconciliación lo detecta y lo corrige.
+
+## 9. Cupones y descuentos (propuesta; reglas por decidir)
+
+**Propuesta técnica:** los cupones **viven en el ERP**, porque el ERP decide el total. La tienda solo recibe el código que escribe la cliente y lo manda en `POST /v1/pedidos`; no hay eventos de cupones (un código no se publica antes de usarse).
+
+- **Confirmación al pagar:** el ERP valida el código (vigente, con usos libres, cumple el mínimo y el alcance) y calcula el descuento por línea. Si es válido, **reserva un uso** del cupón junto con el stock: se consume al confirmar el pago y se libera si el pedido vence o se cancela. Dos clientes con el último uso de un cupón: gana una, igual que con el último SKU.
+- Si el cupón dejó de valer entre el carrito y el pago, `422 cupon_invalido` con el motivo («Este cupón ya venció»).
+- El descuento queda en la línea de venta como en el POS (`descuento`, `descuento_motivo = 'cupon'` y el cupón usado).
+- Para probar el cupón en el carrito sin crear pedido: `POST /v1/disponibilidad` acepta el código y devuelve el descuento que daría (sin reservar uso).
+
+**Preguntas para Andrés (sección 14, puntos 12 a 20):** quién crea los cupones; tipo (porcentaje, monto fijo, envío gratis); a qué aplica; límites; si se combinan; redondeo; venta bajo costo; si valen también en caja y chat; descuentos automáticos sin código.
+
+## 10. Costo de envío (propuesta; reglas por decidir)
+
+**Propuesta técnica:** el **tarifario vive en el ERP** (el ERP confirma el total) y se publica a la tienda con eventos `tarifa_envio`, para que la tienda muestre el costo antes de pagar sin llamar al ERP. Al crear el pedido, el ERP vuelve a calcularlo; si cambió, `409 precio_cambio`.
+
+- El envío va **en el mismo comprobante como línea de servicio gravada** (unidad `ZZ`, sin SKU, sin costo ni kardex), la misma regla aprobada para los pedidos por mensaje (`pedidos-mensaje.md`, sección 9). Se propone reutilizarla tal cual.
+- **Recojo en tienda:** sin costo de envío; la reserva se hace en el almacén del local elegido, como en la E5b.
+- El pedido web se despacha y se entrega con los mismos estados y permisos que el pedido por chat (sección 14, punto 27).
+
+**Preguntas para Andrés (sección 14, puntos 21 a 26):** zonas y tarifas; envío gratis; recojo; quién entrega; plazos; contraentrega.
+
+## 11. Seguridad de la frontera
+- **Token de servicio** para la tienda: se guarda en el ERP solo su hash; se envía como `Authorization: Bearer`. Se puede rotar con dos tokens válidos durante el cambio. Es distinto del secreto que firma los eventos.
+- `apps/api` solo acepta la red de la tienda (red de Docker o IP de la tienda); el ERP sigue restringido (IP o VPN). Las bases no tienen puertos abiertos.
+- **Límite de solicitudes** por token y por ruta (más estricto en `POST /v1/pedidos`), tamaño máximo de cuerpo y tiempo máximo de respuesta.
+- Zod en toda entrada; consultas solo por Drizzle.
+- Logs sin tokens, firmas, documentos, nombres, teléfonos ni direcciones (solo ids).
+- **Revisión manual** en cada PR de esta frontera: toca pagos, datos personales y la comunicación con la tienda.
+
+## 12. Cambios al modelo del ERP (vista previa; se detallan en cada entrega)
+- **`outbox`:** `id`, `tipo`, `entidad_id`, `version` (`bigint` de secuencia), `esquema`, `datos` (`jsonb`), `estado` (`pendiente` | `enviado` | `reemplazado` | `fallido`), `intentos`, `proximo_intento_en`, `ultimo_error` (sin datos personales), `enviado_en`, `created_at`.
+- **`token_servicio`:** `nombre`, `hash`, `activo`, `creado_en`, `ultimo_uso_en`.
+- **`clave_idempotencia`:** `clave`, `ruta`, `hash_cuerpo`, `respuesta`, `creada_en`, `vence_en`.
+- **`pedido_web`** y **`pedido_web_linea`:** como `pedido_mensaje` (estados, almacén de origen, entrega, `costo_envio`, `venta_id`) más `pedido_tienda_id`, `cliente_web_id` y el cupón.
+- **`reserva_stock`:** ya prevé `origen = 'pedido_web'` (E5b).
+- **`cupon`** y **`cupon_uso`** (con estado `reservado` | `consumido` | `liberado`), según lo que se decida en la sección 9.
+- **`zona_envio`** y su tarifa con historial (las tarifas no se editan, como los precios), según la sección 10.
+- **`producto`:** marca de publicación en la web (sección 14, punto 2).
+- **`cliente`:** `cliente_web_id` y canal de origen.
+- **`venta.canal`** ya admite `web`. Serie de comprobante web: sección 14, punto 28.
+- Dinero en `numeric(14,2)` y como texto en el contrato (`"59.90"`).
+
+## 13. Pruebas que se escriben primero
+**`packages/contratos`:** cada esquema acepta un ejemplo válido y rechaza un campo de más; ningún esquema de salida tiene claves de costo o margen; los montos solo aceptan texto con 2 decimales (`"59.90"` sí; `59.9` y `"59.9"` no).
+**Firma:** firma válida; cuerpo alterado en un byte; `t` a 4 min 59 s y a 5 min 1 s; secreto anterior durante la rotación.
+**`outbox` (integración):** cambio de precio que se revierte no deja evento; cambio confirmado sí; dos cambios seguidos de la misma entidad envían solo el último; tienda caída → reintentos y luego `fallido`.
+**Idempotencia (tienda):** mismo `id` dos veces; `version` menor después de una mayor.
+**`POST /v1/pedidos` (integración):** reintento con la misma clave no duplica; misma clave con otro cuerpo; precio cambiado entre carrito y pago; dos compras simultáneas del último SKU; pedido de tres líneas donde falla la última (no reserva ninguna); cliente existente por DNI reutilizado; cliente nuevo creado; factura sin RUC rechazada.
+**Cupones y envío:** según las reglas que se aprueben (tope exacto y un céntimo por encima, último uso del cupón en dos pedidos simultáneos, envío gratis justo en el monto mínimo y un céntimo por debajo).
+**Reconciliación (W3):** evento perdido a propósito se detecta y se corrige.
+
+## 14. Revisión
+
+Preguntas para Andrés (2026-11-28). Cada una dice qué bloquea. **Bloquean la W1** los puntos 1 a 7 y 29; el resto puede responderse antes de la W5, pero conviene cerrarlos ahora para que el contrato no cambie.
+
+**Técnica que pide tu aprobación**
+1. **Framework de `apps/api`** (bloquea W1; ADR 0019 lo exige). Propuesta: **Hono** — pequeño, sin dependencias propias y con tipos de TypeScript; en Node necesita su adaptador `@hono/node-server`, y para Zod hay un validador oficial (`@hono/zod-validator`) o se valida a mano con los esquemas de `packages/contratos`. La lista exacta de paquetes se justifica en la W1c. Descartadas: rutas de Next.js dentro de `apps/erp` (la API compartiría despliegue y superficie con el ERP, lo que la ADR 0019 quiere evitar), Fastify (más grande para una API de pocas rutas) y `node:http` a mano (más código propio de seguridad). ¿Apruebas Hono?
+
+**Catálogo en la web**
+2. **Qué se publica:** ¿todo producto activo con precio base sale en la web, o se marca uno por uno «publicar en la web»? Ejemplo: un uniforme hecho para un colegio no debería aparecer en la web. Propuesta: marca por producto, desmarcada por defecto.
+3. **Escalas por volumen en la web:** la camiseta cuesta S/ 59.90 y desde 12 unidades S/ 47. ¿La web muestra y aplica la escala, o vende solo a precio de 1 unidad?
+4. **Listas por cliente (clubes, colegios):** ¿quedan fuera de la web por ahora (se atienden por chat o en tienda)? Propuesta: sí, fuera.
+5. **De qué almacén vende la web:** ¿solo del almacén central, o también del stock de las tiendas? Ejemplo: quedan 2 pares en la tienda 1 y 0 en el central. Propuesta: solo el central (más simple y no le quita stock a la tienda física); el recojo en tienda usa el almacén de ese local.
+6. **Cómo se muestra el stock:** ¿cantidad exacta («quedan 3») o niveles («disponible», «últimas unidades», «agotado»)? Propuesta: niveles, con «últimas unidades» desde 3 o menos (no le muestra el inventario a la competencia y genera menos eventos). ¿Y el umbral?
+7. **Fotos y descripción larga:** ¿se cargan en el ERP (ficha del producto) o solo en la tienda? Propuesta: en la tienda, ligadas al id del producto, porque son de la web y el ERP no las usa; el ERP sigue mandando nombre, precio y stock.
+
+**Pedido**
+8. **Cuánto dura la reserva web:** en chat son 3 horas. En la web la cliente paga en el momento. Propuesta: **30 minutos**. ¿Te parece?
+9. **Pago que llega con la reserva vencida:** ¿mismo trato que el chat (se intenta reservar de nuevo; si no hay stock, se devuelve el dinero y se cancela)?
+10. **Cliente sin documento:** ¿la web exige DNI (o RUC) siempre? Ejemplo: una boleta de S/ 80 podría ir a «VARIOS», pero el courier y un cambio posterior necesitan saber quién es. Propuesta: exigir documento siempre en la web.
+11. **Datos de la ficha:** si la cliente ya existe por DNI y en la web pone otro teléfono, ¿se actualiza su ficha en el ERP o solo queda en el pedido? Propuesta: solo en el pedido (la ficha la corrige el ERP).
+
+**Cupones y descuentos**
+12. **Quién crea los cupones:** ¿solo `admin`? ¿O un rol de marketing o el `comercial` previsto (ADR 0016) cuando exista?
+13. **Tipos:** ¿porcentaje (10 %), monto fijo (S/ 20) o envío gratis? ¿Cuáles en la primera versión?
+14. **A qué aplica:** ¿todo el pedido, una categoría o marca, productos sueltos? ¿Excluye lo que ya está en liquidación?
+15. **Límites:** ¿fecha de inicio y fin; usos totales (los primeros 100); usos por cliente (uno por DNI); compra mínima (desde S/ 150); tope de descuento (máximo S/ 50)?
+16. **Combinar:** ¿un solo cupón por pedido? ¿El cupón se suma a la escala por volumen o se aplica el mejor de los dos?
+17. **Redondeo:** en caja, el total con descuento se redondea **hacia arriba** a S/ 0.10 (`pos.md`). ¿Igual en la web? Propuesta: sí, la misma regla.
+18. **Solo web o también caja y chat:** ¿un cupón de Instagram vale en la tienda física y en un pedido por WhatsApp?
+19. **Venta bajo costo:** en caja está bloqueada salvo aprobación del `admin`. Con un cupón grande la venta web podría quedar bajo costo. ¿Se rechaza el cupón en esa línea, se acepta igual (el cupón ya lo aprobó quien lo creó) o queda el pedido esperando aprobación? Propuesta: lo aprobado al crear el cupón vale; el ERP avisa al crearlo si puede dejar productos bajo costo.
+20. **Descuentos automáticos sin código** (todo «Running» al 20 % este fin de semana): ¿entran ahora o después? Propuesta: después; en la primera versión solo cupones con código.
+
+**Envío**
+21. **Zonas:** ¿tarifa por distrito de Lima Metropolitana y Callao (por grupos: cercanos, lejanos), y para provincias una tarifa por departamento o una sola? Ejemplo: Miraflores S/ 10, Ate S/ 15, provincias S/ 25.
+22. **Envío gratis:** ¿desde qué monto, y solo en Lima o también provincias? ¿El monto se mide antes o después del cupón? Propuesta: después del cupón.
+23. **Recojo en tienda:** ¿en cuáles locales? ¿Cuántos días se guarda el pedido sin recoger antes de cancelarlo?
+24. **Quién entrega:** ¿motorizado propio en Lima y courier en provincias? ¿Con cuál courier?
+25. **Plazos:** ¿qué plazo se muestra por zona («llega en 24–48 h en Lima»)?
+26. **Contraentrega** (pagar al recibir): ¿no se ofrece? Propuesta: no (la reserva y el pago van juntos).
+
+**Operación en el ERP**
+27. **Quién ve y despacha los pedidos web:** propuesta: la misma bandeja de pedidos con canal `web`, despacho por logística (`operaciones`) y recojo por la encargada o vendedora del local, con los mismos permisos de `pedidos-mensaje.md`. ¿De acuerdo?
+28. **Serie del comprobante web:** propuesta: serie propia en un local virtual «web» (como la de chat), para separar las ventas web en el registro de ventas. ¿De acuerdo? (Se registra con el contador.)
+29. **Alertas** (reconciliación, eventos fallidos): ¿por correo, por WhatsApp o en el inicio del ERP? Propuesta: aviso en el encabezado del ERP para `admin` (como la cola pausada de facturación) y correo cuando haya correo transaccional.
+
+**Alcance de la puerta**
+30. **Puntos:** la W0 del roadmap incluye «las 7 preguntas de puntos», pero solo bloquean la E7 y la W9. ¿Las sacamos de esta puerta y se responden antes de la E7? Propuesta: sí.
+
+**Preguntas abiertas:** 30. La spec queda **en revisión**.
