@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   COLUMNAS_IMPORTACION,
+  COLUMNAS_OPCIONALES_IMPORTACION,
   leerHoja,
   validarImportacion,
   type Celda,
   type ColumnaImportacion,
+  type ColumnaOpcional,
   type ContextoImportacion,
   type FilaImportacion,
 } from ".";
@@ -72,6 +74,11 @@ const CONTEXTO: ContextoImportacion = {
       tallas: [{ id: "t-guan-10", codigo: "10OZ", nombre: "10 oz", orden: 1, activo: true }],
     },
   ],
+  deportes: [
+    { id: "dep-futbol", nombre: "Fútbol", activo: true },
+    { id: "dep-running", nombre: "Running", activo: true },
+    { id: "dep-tenis", nombre: "Tenis", activo: false },
+  ],
   colores: [
     { id: "c-azul", nombre: "Azul", abreviatura: "AZU", activo: true },
     { id: "c-negro", nombre: "Negro", abreviatura: "NEG", activo: true },
@@ -86,6 +93,8 @@ const CONTEXTO: ContextoImportacion = {
       categoriaId: "cat-camisetas",
       marcaId: "marca-nike",
       grupoTallaId: "g-ropa",
+      publico: "hombre",
+      deporteIds: ["dep-futbol"],
       skus: [
         { tallaId: "t-ropa-m", colorId: "c-azul", codigoSku: "CAM014-M-AZU" },
         { tallaId: "t-ropa-l", colorId: "c-azul", codigoSku: "CAM014-L-AZU" },
@@ -98,9 +107,11 @@ const CONTEXTO: ContextoImportacion = {
 
 // ── Ayudas ──────────────────────────────────────────────────────────────────
 
-type Valores = Partial<Record<ColumnaImportacion, string | null>>;
+type Valores = Partial<Record<ColumnaImportacion | ColumnaOpcional, string | null>>;
 
-const VACIA: Record<ColumnaImportacion, string | null> = {
+const VACIA: Record<ColumnaImportacion | ColumnaOpcional, string | null> = {
+  deportes: null,
+  publico: null,
   codigoProducto: null,
   nombre: null,
   categoria: null,
@@ -180,6 +191,23 @@ describe("leerHoja", () => {
     ]);
     expect(errs).toEqual([]);
     expect(filas).toEqual([{ fila: 3, valores: { ...VACIA, nombre: "Polo" } }]);
+  });
+
+  it("las columnas Deportes y Público pueden faltar, y se leen si están", () => {
+    const con = leerHoja([
+      [...ENCABEZADOS, "Deportes", "Público"],
+      ["POL020", ...Array.from({ length: 12 }, () => null), "Running, Fútbol", "Mujer"],
+    ]);
+    expect(con.errores).toEqual([]);
+    expect(con.filas[0]?.valores.deportes).toBe("Running, Fútbol");
+    expect(con.filas[0]?.valores.publico).toBe("Mujer");
+    const sin = leerHoja(hoja({ codigoProducto: "POL020", nombre: "Polo" }));
+    expect(sin.errores).toEqual([]);
+    expect(sin.filas[0]?.valores.deportes).toBeNull();
+    expect(COLUMNAS_OPCIONALES_IMPORTACION.map((c) => c.encabezado)).toEqual([
+      "Deportes",
+      "Público",
+    ]);
   });
 
   it("avisa cada columna de la plantilla que falta", () => {
@@ -278,6 +306,8 @@ describe("validarImportacion: fila válida", () => {
           categoriaId: "cat-camisetas",
           marcaId: "marca-adidas",
           grupoTallaId: "g-ropa",
+          publico: "unisex",
+          deporteIds: [],
           skus: [
             {
               fila: 2,
@@ -446,6 +476,63 @@ describe("validarImportacion: datos del producto", () => {
     expect(errores([fila(2, { marca: "Umbro" })])).toEqual([
       { fila: 2, mensaje: "La marca «Umbro» está desactivada." },
     ]);
+  });
+});
+
+describe("validarImportacion: deportes y público (columnas opcionales, 2026-11-29)", () => {
+  it("un producto nuevo sin esas columnas es unisex y sin deportes", () => {
+    const [p] = validar([fila(2)]).productos;
+    expect(p?.publico).toBe("unisex");
+    expect(p?.deporteIds).toEqual([]);
+  });
+
+  it("lee deportes separados por coma y el público, sin importar mayúsculas ni tildes", () => {
+    const v = validar([fila(2, { deportes: "fútbol, RUNNING", publico: "Niña" })]);
+    expect(v.errores).toEqual([]);
+    expect(v.productos[0]?.deporteIds).toEqual(["dep-futbol", "dep-running"]);
+    expect(v.productos[0]?.publico).toBe("nina");
+  });
+
+  it("un deporte repetido se cuenta una sola vez", () => {
+    const v = validar([fila(2, { deportes: "Running, running" })]);
+    expect(v.productos[0]?.deporteIds).toEqual(["dep-running"]);
+  });
+
+  it("rechaza un deporte que no existe o está desactivado", () => {
+    expect(errores([fila(2, { deportes: "Running, Golf" })])).toEqual([
+      { fila: 2, mensaje: "El deporte «Golf» no existe." },
+    ]);
+    expect(errores([fila(2, { deportes: "Tenis" })])).toEqual([
+      { fila: 2, mensaje: "El deporte «Tenis» está desactivado." },
+    ]);
+  });
+
+  it("rechaza un público que no es de la lista", () => {
+    expect(errores([fila(2, { publico: "todos" })])).toEqual([
+      {
+        fila: 2,
+        mensaje: "El público «todos» no es válido: usa Hombre, Mujer, Niño, Niña o Unisex.",
+      },
+    ]);
+  });
+
+  it("las filas de un mismo producto deben coincidir en público y deportes", () => {
+    const e = errores([
+      fila(2, { deportes: "Running", publico: "Mujer" }),
+      fila(3, { talla: "L", deportes: "Fútbol", publico: "Hombre" }),
+    ]).map((x) => x.mensaje);
+    expect(e).toContain("El producto POL020 tiene otro público en la fila 2.");
+    expect(e).toContain("El producto POL020 tiene otros deportes en la fila 2.");
+  });
+
+  it("en un producto que ya existe se avisa y se mantiene lo del ERP", () => {
+    const v = validar([
+      fila(2, { codigoProducto: "CAM014", talla: "S", color: "Rojo", publico: "Mujer" }),
+    ]);
+    expect(v.errores).toEqual([]);
+    expect(v.avisos.map((a) => a.mensaje).join(" ")).toContain("público y sus deportes del ERP");
+    expect(v.productos[0]?.publico).toBe("hombre");
+    expect(v.productos[0]?.deporteIds).toEqual(["dep-futbol"]);
   });
 });
 
@@ -699,6 +786,8 @@ describe("validarImportacion: productos que ya existen", () => {
         categoriaId: "cat-camisetas",
         marcaId: "marca-nike",
         grupoTallaId: "g-ropa",
+        publico: "hombre",
+        deporteIds: ["dep-futbol"],
         skus: [
           {
             fila: 3,

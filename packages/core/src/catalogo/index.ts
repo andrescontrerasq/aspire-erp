@@ -35,6 +35,7 @@ export {
   cambiarEstadoSku,
   crearProducto,
   editarProducto,
+  PUBLICOS_PRODUCTO,
   esquemaDatosProducto,
   esquemaNuevoProducto,
   listarProductos,
@@ -71,11 +72,13 @@ export {
 } from "./gestion-precios";
 export {
   COLUMNAS_IMPORTACION,
+  COLUMNAS_OPCIONALES_IMPORTACION,
   MAX_FILAS_IMPORTACION,
   leerHoja,
   validarImportacion,
   type Celda,
   type ColumnaImportacion,
+  type ColumnaOpcional,
   type ContextoImportacion,
   type FilaImportacion,
   type HojaLeida,

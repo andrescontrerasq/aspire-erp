@@ -1,6 +1,7 @@
 import {
   listarCategorias,
   listarColores,
+  listarDeportes,
   listarGruposTalla,
   listarMarcas,
   permisosCatalogo,
@@ -15,9 +16,12 @@ import { requerirSesion } from "@/servidor/sesion";
 import {
   accionCrearCategoria,
   accionCrearColor,
+  accionCrearDeporte,
+  accionEditarDeporte,
   accionCrearMarca,
   accionCrearTalla,
   accionEstadoCategoria,
+  accionEstadoDeporte,
   accionEstadoValor,
 } from "../acciones";
 
@@ -30,9 +34,10 @@ function Etiqueta({ activo, children }: { activo: boolean; children: React.React
 export default async function PaginaValores() {
   const { actor } = await requerirSesion();
   if (!permisosCatalogo(actor).gestiona) return <SinPermiso />;
-  const [categorias, marcas, grupos, colores] = await Promise.all([
+  const [categorias, marcas, deportes, grupos, colores] = await Promise.all([
     listarCategorias(actor),
     listarMarcas(actor),
+    listarDeportes(actor),
     listarGruposTalla(actor),
     listarColores(actor),
   ]);
@@ -120,6 +125,64 @@ export default async function PaginaValores() {
         >
           <Campo id="marca-nombre" etiqueta="Nombre">
             <Input id="marca-nombre" name="nombre" className="w-48" />
+          </Campo>
+        </FormularioAccion>
+      </Tarjeta>
+
+      <Tarjeta titulo="Deportes">
+        <p className="mb-3 text-sm text-muted-foreground">
+          Para filtrar la tienda web. Un producto puede tener varios. Se desactivan, no se borran;
+          el orden es el del menú (el menor primero).
+        </p>
+        <ul className="mb-4 space-y-2 text-sm" data-testid="lista-deportes">
+          {deportes.map((d) => (
+            <li key={d.id} className="flex flex-wrap items-end justify-between gap-3">
+              <FormularioAccion
+                accion={accionEditarDeporte.bind(null, d.id)}
+                boton="Guardar"
+                variante="outline"
+                className="flex flex-wrap items-end gap-3"
+              >
+                <Campo
+                  id={`deporte-nombre-${d.id}`}
+                  etiqueta={d.activo ? "Nombre" : "Nombre (inactivo)"}
+                >
+                  <Input
+                    id={`deporte-nombre-${d.id}`}
+                    name="nombre"
+                    defaultValue={d.nombre}
+                    className="w-48"
+                  />
+                </Campo>
+                <Campo id={`deporte-orden-${d.id}`} etiqueta="Orden">
+                  <Input
+                    id={`deporte-orden-${d.id}`}
+                    name="orden"
+                    type="number"
+                    min={0}
+                    defaultValue={d.orden}
+                    className="w-20"
+                  />
+                </Campo>
+              </FormularioAccion>
+              <BotonAccion
+                accion={accionEstadoDeporte.bind(null, d.id, !d.activo)}
+                variante="outline"
+              >
+                {d.activo ? "Desactivar" : "Reactivar"}
+              </BotonAccion>
+            </li>
+          ))}
+        </ul>
+        <FormularioAccion
+          accion={accionCrearDeporte}
+          boton="Agregar deporte"
+          variante="outline"
+          limpiar
+          className="flex flex-wrap items-end gap-3"
+        >
+          <Campo id="deporte-nombre" etiqueta="Nombre">
+            <Input id="deporte-nombre" name="nombre" className="w-48" />
           </Campo>
         </FormularioAccion>
       </Tarjeta>

@@ -30,6 +30,8 @@ import {
 } from "./codigos";
 import { guardarEscalasEn } from "./servicio-precios";
 
+export { PUBLICOS_PRODUCTO };
+
 export type Tx = Parameters<Parameters<ReturnType<typeof obtenerDb>["transaction"]>[0]>[0];
 
 // ── Entradas ────────────────────────────────────────────────────────────────
@@ -669,6 +671,10 @@ export interface ProductoDetalle {
   marcaId: string | null;
   grupoTallaId: string | null;
   activo: boolean;
+  publico: (typeof PUBLICOS_PRODUCTO)[number];
+  deporteIds: string[];
+  publicadoWeb: boolean;
+  publicadoDesde: Date | null;
   skus: SkuDetalle[];
 }
 
@@ -702,6 +708,9 @@ export async function obtenerProducto(actor: Actor, id: string): Promise<Product
       marcaId: producto.marcaId,
       grupoTallaId: producto.grupoTallaId,
       activo: producto.activo,
+      publico: producto.publico,
+      publicadoWeb: producto.publicadoWeb,
+      publicadoDesde: producto.publicadoDesde,
     })
     .from(producto)
     .where(eq(producto.id, id));
@@ -736,9 +745,16 @@ export async function obtenerProducto(actor: Actor, id: string): Promise<Product
         .orderBy(asc(codigoBarras.createdAt))
     : [];
   const precios = await preciosBaseUno(ids);
+  const deporteIds = (
+    await db
+      .select({ id: productoDeporte.deporteId })
+      .from(productoDeporte)
+      .where(eq(productoDeporte.productoId, id))
+  ).map((d) => d.id);
 
   return {
     ...prod,
+    deporteIds,
     skus: skus.map((s) => ({
       ...s,
       precioBase: precios.get(s.id) ?? null,

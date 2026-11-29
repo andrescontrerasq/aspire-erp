@@ -1,6 +1,7 @@
 import {
   listarCategorias,
   listarColores,
+  listarDeportes,
   listarGruposTalla,
   listarMarcas,
   permisosCatalogo,
@@ -14,6 +15,7 @@ import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { accionCrearProducto } from "../../acciones";
 import { opcionesCategoria } from "../../opciones";
+import { CamposWeb } from "../campos-web";
 import { SelectorCategoria } from "../selector-categoria";
 import { Variantes } from "../variantes";
 
@@ -24,9 +26,10 @@ export default async function PaginaNuevoProducto() {
   const { gestiona, cambiaPrecios } = permisosCatalogo(actor);
   if (!gestiona) return <SinPermiso />;
 
-  const [categorias, marcas, grupos, colores] = await Promise.all([
+  const [categorias, marcas, deportes, grupos, colores] = await Promise.all([
     listarCategorias(actor),
     listarMarcas(actor),
+    listarDeportes(actor),
     listarGruposTalla(actor),
     listarColores(actor),
   ]);
@@ -71,6 +74,8 @@ export default async function PaginaNuevoProducto() {
               </Selector>
             </Campo>
           </div>
+
+          <CamposWeb deportes={deportes} />
 
           <Variantes grupos={grupos} colores={colores.filter((c) => c.activo)} />
 

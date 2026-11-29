@@ -2,6 +2,7 @@ import {
   esErrorDeNegocio,
   listarCategorias,
   listarColores,
+  listarDeportes,
   listarGruposTalla,
   listarMarcas,
   obtenerProducto,
@@ -30,6 +31,7 @@ import {
   accionQuitarCodigo,
 } from "../../acciones";
 import { opcionesCategoria } from "../../opciones";
+import { CamposWeb } from "../campos-web";
 import { SelectorCategoria } from "../selector-categoria";
 import { Variantes } from "../variantes";
 
@@ -54,9 +56,10 @@ export default async function PaginaProducto({
     if (esErrorDeNegocio(error) && error.codigo === "PRODUCTO_NO_EXISTE") notFound();
     throw error;
   });
-  const [categorias, marcas, grupos, colores] = await Promise.all([
+  const [categorias, marcas, deportes, grupos, colores] = await Promise.all([
     listarCategorias(actor),
     listarMarcas(actor),
+    listarDeportes(actor),
     listarGruposTalla(actor),
     listarColores(actor),
   ]);
@@ -246,6 +249,21 @@ export default async function PaginaProducto({
                   ))}
                 </Selector>
               </Campo>
+              <CamposWeb
+                deportes={deportes}
+                seleccionados={producto.deporteIds}
+                publico={producto.publico}
+              />
+              {producto.publicadoDesde && (
+                <p className="text-xs text-muted-foreground" data-testid="publicado-desde">
+                  Publicado en la web por primera vez el{" "}
+                  {producto.publicadoDesde.toLocaleDateString("es-PE", {
+                    timeZone: "America/Lima",
+                    dateStyle: "long",
+                  })}
+                  .
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 El código del producto y su grupo de tallas no cambian: los SKUs dependen de ellos.
               </p>

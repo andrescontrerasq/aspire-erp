@@ -9,7 +9,11 @@ import {
   cambiarEstadoValor,
   crearCategoria,
   crearColor,
+  cambiarEstadoDeporte,
+  crearDeporte,
   crearMarca,
+  editarDeporte,
+  PUBLICOS_PRODUCTO,
   crearProducto,
   crearTalla,
   editarProducto,
@@ -34,6 +38,12 @@ async function contexto() {
 
 // ── Productos ───────────────────────────────────────────────────────────────
 
+/** El público elegido en el formulario; sin dato, `core` deja el que ya tenía (o unisex). */
+function publico(f: FormData) {
+  const valor = texto(f, "publico");
+  return valor === null ? undefined : z.enum(PUBLICOS_PRODUCTO).parse(valor);
+}
+
 export async function accionCrearProducto(
   _previo: ResultadoAccion,
   f: FormData,
@@ -54,6 +64,8 @@ export async function accionCrearProducto(
         colorIds: ids(f, "colorIds"),
         generarCodigos: f.get("generarCodigos") === "on",
         precioBase: texto(f, "precioBase"),
+        publico: publico(f),
+        deporteIds: ids(f, "deporteIds"),
       },
       ip,
     );
@@ -79,6 +91,8 @@ export async function accionEditarProducto(
           descripcion: texto(f, "descripcion"),
           categoriaId: texto(f, "categoriaId") ?? "",
           marcaId: texto(f, "marcaId"),
+          publico: publico(f),
+          deporteIds: ids(f, "deporteIds"),
         },
         ip,
       ),
@@ -273,6 +287,53 @@ export async function accionEstadoValor(
       z.boolean().parse(activo),
       ip,
     ),
+  );
+  revalidatePath(RUTA_VALORES);
+  return resultado;
+}
+
+// ── Deportes ────────────────────────────────────────────────────────────────
+
+export async function accionCrearDeporte(
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(async () => {
+    await crearDeporte(actor, { nombre: texto(f, "nombre") ?? "" }, ip);
+  }, "Deporte creado.");
+  revalidatePath(RUTA_VALORES);
+  return resultado;
+}
+
+export async function accionEditarDeporte(
+  deporteId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const orden = Number(texto(f, "orden") ?? "");
+  const resultado = await ejecutar(
+    () =>
+      editarDeporte(
+        actor,
+        id.parse(deporteId),
+        { nombre: texto(f, "nombre") ?? "", orden: Number.isInteger(orden) ? orden : -1 },
+        ip,
+      ),
+    "Deporte guardado.",
+  );
+  revalidatePath(RUTA_VALORES);
+  return resultado;
+}
+
+export async function accionEstadoDeporte(
+  deporteId: string,
+  activo: boolean,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(() =>
+    cambiarEstadoDeporte(actor, id.parse(deporteId), z.boolean().parse(activo), ip),
   );
   revalidatePath(RUTA_VALORES);
   return resultado;

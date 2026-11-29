@@ -1,6 +1,7 @@
 import {
   listarCategorias,
   listarColores,
+  listarDeportes,
   listarGruposTalla,
   listarMarcas,
   puedeEnAlgunLocal,
@@ -14,12 +15,13 @@ export async function GET(): Promise<Response> {
   if (!puedeEnAlgunLocal(actor, "catalogo.gestionar")) {
     return new Response("No tienes permiso para importar productos.", { status: 403 });
   }
-  const [categorias, marcas, grupos, colores] = await Promise.all([
+  const [categorias, marcas, deportes, grupos, colores] = await Promise.all([
     listarCategorias(actor),
     listarMarcas(actor),
+    listarDeportes(actor),
     listarGruposTalla(actor),
     listarColores(actor),
   ]);
-  const contenido = await generarPlantilla({ categorias, marcas, grupos, colores });
+  const contenido = await generarPlantilla({ categorias, marcas, deportes, grupos, colores });
   return new Response(new Uint8Array(contenido), { headers: CABECERAS_PLANTILLA });
 }
