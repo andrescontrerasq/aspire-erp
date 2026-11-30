@@ -204,6 +204,13 @@
       "when": 1795995287042,
       "tag": "0028_venta_sin_turno_y_servicios",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796010457011,
+      "tag": "0029_empresa_cuentas_pago",
+      "breakpoints": true
     }
   ]
 }

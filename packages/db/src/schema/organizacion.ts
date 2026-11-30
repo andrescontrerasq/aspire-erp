@@ -52,6 +52,9 @@ export const empresa = erp.table(
       .default(0),
     /** Unidades por SKU que cada tienda se guarda y la web no ofrece (tienda.md, sección 4.6). */
     unidadesGuardadasWeb: integer("unidades_guardadas_web").notNull().default(1),
+    /** Cuentas de la empresa para el pago por chat (pedidos-mensaje.md, sección 6). */
+    yapeNumero: text("yape_numero"),
+    plinNumero: text("plin_numero"),
     ...tiempos(),
     createdBy: creadoPor(),
   },
@@ -72,6 +75,11 @@ export const empresa = erp.table(
     check("empresa_ruc_formato", sql`${t.ruc} ~ '^(10|15|16|17|20)[0-9]{9}$'`),
     check("empresa_ubigeo_formato", sql`${t.ubigeo} ~ '^[0-9]{6}$'`),
     check("empresa_unidades_guardadas_web_valida", sql`${t.unidadesGuardadasWeb} >= 0`),
+    check(
+      "empresa_cuentas_pago_formato",
+      sql`(${t.yapeNumero} IS NULL OR ${t.yapeNumero} ~ '^9[0-9]{8}$')
+        AND (${t.plinNumero} IS NULL OR ${t.plinNumero} ~ '^9[0-9]{8}$')`,
+    ),
   ],
 );
 

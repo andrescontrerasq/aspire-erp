@@ -1,2 +1,4 @@
 // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md): reglas puras (entrega A).
 export * from "./reglas";
+export * from "./servicio-pedidos";
+export * from "./texto-pago";
