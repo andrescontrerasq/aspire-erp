@@ -172,3 +172,40 @@ Cuarta ronda (2026-11-28):
 **Pruebas que se escriben primero (entrega A, TDD):** reserva a las 2 h 59 min 59 s y a las 3 h 0 min 0 s; disponible con reservas activas y vencidas; dos pedidos por el último SKU; pedido de tres líneas donde falla la última (no reserva ninguna); transiciones válidas e inválidas de estado; monto del pedido con IGV redondeado y suma de líneas igual al total; descuento en el tope exacto y un céntimo por encima; venta bajo costo; pago con monto distinto al total; número de operación repetido; quien creó el pedido intentando confirmarlo; pago tardío con y sin stock; recojo con almacén de la tienda; cancelación con reserva activa.
 
 **Para tener presente:** la confirmación automática del Yape, el cobro por pasarela y el carrito compartido de la tienda web reutilizan `reserva_stock` y la función de confirmación; no se rehace nada de esta spec.
+
+## 14. Devolución de una venta por chat (entrega B2d)
+**Estado:** aprobada por Andrés el 2026-11-30 (preguntas 20 a 26, con las recomendaciones tal como están escritas). Las reglas de la devolución en tienda están en `pos.md`, sección 9, y no cambian.
+
+**Por qué una entrega aparte.** Hoy la devolución del POS exige que la venta sea del local de la caja que la registra (`servicio-devolucion.ts`). Una venta por chat es del local virtual, que no tiene caja, así que **ninguna caja de tienda puede devolverla**. Además, la nota de crédito, el reingreso del stock y el dinero dependen de dónde y quién la haga.
+
+**Qué decisión ayuda a tomar (ADR 0018):** cuántos pedidos por chat se devuelven, por qué (cambio o falla), cuánto tarda la devolución y si el chat vende lo que luego se devuelve.
+
+### 14.1 Los tres casos
+1. **Todavía no salió (estado `pagado`).** La cliente pagó y se arrepiente antes de que el pedido se despache o se recoja. Ejemplo: pagó S/ 191.50 el lunes y el martes avisa que ya no lo quiere; el pedido sigue en el almacén.
+2. **Ya salió (estado `despachado`) y la cliente quiere cambiar o devolver.** Ejemplo: le llegó una talla M y quería S.
+3. **Ya salió y tiene falla** (prenda con defecto o equivocada). Aplica la garantía legal: puede pedir el dinero.
+
+### 14.2 Lo que se propone
+- **Caso 1, «cancelar un pedido pagado»** (acción nueva, de `gerente` y `admin`, que ya confirman los pagos): la venta se anula con una **nota de crédito total** (motivo SUNAT `01`, anulación de la operación), el stock **vuelve al almacén de origen al costo de la venta** y el pedido pasa a `cancelado` (hoy `pagado` solo avanza a `despachado`). El dinero se devuelve **fuera del ERP** por Yape o Plin, como en el pago tardío sin stock (sección 7), y queda anotado: número de operación del reembolso, quién lo hizo y cuándo. El envío se devuelve entero, porque el pedido no salió.
+- **Caso 2, cambio:** la cliente **lleva la prenda a una tienda** y la encargada registra la devolución en su caja, como cualquier otra. Cambia solo que la venta original es del chat: la regla «misma tienda que la venta» no se exige. El stock reingresa **al almacén de la tienda donde se devuelve** (la prenda está ahí), al costo de la venta, y la nota de crédito sale con la serie de esa caja. Plazo de 15 días, política y saldo como en `pos.md`. El envío **no** se devuelve (punto 19).
+- **Caso 3, falla:** igual que el caso 2, pero sin las exclusiones de cambio, con el envío incluido si la falla es de la empresa (punto 19) y con reembolso **por el mismo medio de pago** (Yape o Plin) con su número de operación. Ese reembolso no entra al arqueo de ningún turno (no hay dinero físico).
+- **Devolución por courier hacia el central:** **fuera de la V1**. Si hiciera falta, la cliente llega a una tienda; el central recibe la prenda con una transferencia normal.
+
+### 14.3 Preguntas para Andrés (con ejemplo)
+20. **Caso 1, ¿se devuelve el dinero si el pedido no salió?** La regla de tienda es «no se devuelve dinero, solo saldo, salvo falla». Aquí el producto nunca salió del almacén. *Ejemplo:* pagó S/ 191.50 y cancela al día siguiente: ¿se le devuelven los S/ 191.50 por Yape, o se le deja un saldo para comprar en tienda? **Recomendación:** devolver el dinero, porque no hubo entrega ni uso; es lo habitual cuando el pedido no salió.
+21. **Caso 1, ¿quién cancela un pedido ya pagado?** **Recomendación:** `gerente` y `admin` (los que confirman los pagos), con motivo escrito y auditoría. La atendedora (`ventas_online`) no, para que quien vende no deshaga un cobro.
+22. **Caso 2, ¿dónde se devuelve?** **Recomendación:** solo en una tienda, con la encargada. La mercadería entra al almacén de esa tienda. *Ejemplo:* la cliente de Lince lleva la prenda a la tienda 1; el stock queda en la tienda 1, no en el central.
+23. **Plazo de 15 días: ¿desde cuándo?** *Ejemplo:* pagó el 1 de diciembre, se despachó el 2 y le llegó el 8. **Recomendación:** contar desde la fecha de despacho o de entrega del recojo (`despachado_en`), porque antes la cliente no tiene la prenda; la venta se considera ese día.
+24. **El saldo de la nota de crédito de una venta por chat: ¿dónde vale?** Hoy el saldo solo se usa en la tienda de la venta original, y la venta por chat no tiene tienda. **Recomendación:** vale en **cualquier tienda** durante 15 días; no se usa para pagar un pedido por chat en la V1.
+25. **Reembolso por falla de una venta por chat:** **recomendación:** por el mismo medio (Yape o Plin) con número de operación, fuera del arqueo. ¿Quién lo autoriza? **Recomendación:** quien aprueba la devolución (encargada o admin), como en tienda.
+26. **Una venta por chat con descuento o pagada con nota de crédito:** el chat no acepta nota de crédito como medio (solo Yape o Plin), así que no aparece el caso. Solo confirmar que se mantiene así en la V1.
+
+### 14.4 Efecto en el código (para estimar, no para programar todavía)
+- Quitar la exigencia «misma tienda» en la devolución cuando la venta es de un canal de mensaje, y reingresar el stock al almacén de la caja que registra la devolución.
+- Una transición nueva `pagado → cancelado` (trigger de la base y `core`) con la anulación de la venta, la nota de crédito total y el stock de vuelta.
+- Reembolso por Yape o Plin sin turno de caja.
+- La devolución de la línea de envío (nota de crédito de una línea de servicio, sin kardex).
+- Migración probable: motivo `01` de la nota de crédito y la anotación del reembolso. Se confirma al escribir las pruebas.
+
+### 14.5 Revisión
+Respuestas de Andrés (2026-11-30): **de acuerdo con las recomendaciones de las preguntas 20 a 26**: dinero devuelto por Yape o Plin si el pedido no salió (20); cancela el pedido pagado `gerente` y `admin` (21); el cambio y la falla se devuelven solo en una tienda (22); plazo de 15 días desde `despachado_en` (23); saldo de la nota válido en cualquier tienda y no para pagar un pedido por chat (24); reembolso por falla por el mismo medio, sin pasar por el arqueo, autorizado por quien aprueba la devolución (25); el chat no acepta nota de crédito como medio de pago en la V1 (26).
