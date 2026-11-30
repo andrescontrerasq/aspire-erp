@@ -173,8 +173,8 @@ Cuarta ronda (2026-11-28):
 
 **Para tener presente:** la confirmación automática del Yape, el cobro por pasarela y el carrito compartido de la tienda web reutilizan `reserva_stock` y la función de confirmación; no se rehace nada de esta spec.
 
-## 14. Devolución de una venta por chat (entrega B2d) — borrador del 2026-11-30
-**Estado:** borrador para que Andrés responda las preguntas 20 a 26; no se programa hasta que estén aprobadas. Las reglas de la devolución en tienda están en `pos.md`, sección 9, y no cambian.
+## 14. Devolución de una venta por chat (entrega B2d)
+**Estado:** aprobada por Andrés el 2026-11-30 (preguntas 20 a 26, con las recomendaciones tal como están escritas). Las reglas de la devolución en tienda están en `pos.md`, sección 9, y no cambian.
 
 **Por qué una entrega aparte.** Hoy la devolución del POS exige que la venta sea del local de la caja que la registra (`servicio-devolucion.ts`). Una venta por chat es del local virtual, que no tiene caja, así que **ninguna caja de tienda puede devolverla**. Además, la nota de crédito, el reingreso del stock y el dinero dependen de dónde y quién la haga.
 
@@ -206,3 +206,6 @@ Cuarta ronda (2026-11-28):
 - Reembolso por Yape o Plin sin turno de caja.
 - La devolución de la línea de envío (nota de crédito de una línea de servicio, sin kardex).
 - Migración probable: motivo `01` de la nota de crédito y la anotación del reembolso. Se confirma al escribir las pruebas.
+
+### 14.5 Revisión
+Respuestas de Andrés (2026-11-30): **de acuerdo con las recomendaciones de las preguntas 20 a 26**: dinero devuelto por Yape o Plin si el pedido no salió (20); cancela el pedido pagado `gerente` y `admin` (21); el cambio y la falla se devuelven solo en una tienda (22); plazo de 15 días desde `despachado_en` (23); saldo de la nota válido en cualquier tienda y no para pagar un pedido por chat (24); reembolso por falla por el mismo medio, sin pasar por el arqueo, autorizado por quien aprueba la devolución (25); el chat no acepta nota de crédito como medio de pago en la V1 (26).
