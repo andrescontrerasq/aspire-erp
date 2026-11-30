@@ -2,7 +2,7 @@
 // transacción del documento con `UPDATE … RETURNING`; si la transacción falla, el número no se
 // consume.
 import { serie } from "@aspire/db/schema";
-import { and, asc, eq, like, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, like, sql, type SQL } from "drizzle-orm";
 import { ErrorDeNegocio } from "../errores";
 import type { Tx } from "../inventario/servicio-kardex";
 
@@ -27,12 +27,37 @@ export async function tomarCorrelativo(
   tx: Tx,
   datos: { cajaId: string; tipo: "01" | "03" | "07"; letra?: "B" | "F"; ahora: Date },
 ): Promise<NumeroTomado> {
+  return tomarDeSerie(tx, eq(serie.cajaId, datos.cajaId), "Esta caja", datos);
+}
+
+/**
+ * Lo mismo para un local virtual (las ventas por chat: sus series no están ligadas a una caja;
+ * docs/modulos/pedidos-mensaje.md, sección 9). Lanza `ErrorDeNegocio` `SIN_SERIE`.
+ */
+export async function tomarCorrelativoDeLocal(
+  tx: Tx,
+  datos: { localId: string; tipo: "01" | "03" | "07"; letra?: "B" | "F"; ahora: Date },
+): Promise<NumeroTomado> {
+  return tomarDeSerie(
+    tx,
+    and(eq(serie.localId, datos.localId), isNull(serie.cajaId)),
+    "Este local",
+    datos,
+  );
+}
+
+async function tomarDeSerie(
+  tx: Tx,
+  dueno: SQL | undefined,
+  nombreDelDueno: string,
+  datos: { tipo: "01" | "03" | "07"; letra?: "B" | "F"; ahora: Date },
+): Promise<NumeroTomado> {
   const [fila] = await tx
     .select({ id: serie.id, serie: serie.serie })
     .from(serie)
     .where(
       and(
-        eq(serie.cajaId, datos.cajaId),
+        dueno,
         eq(serie.tipoDocumento, datos.tipo),
         eq(serie.activo, true),
         datos.letra ? like(serie.serie, `${datos.letra}%`) : undefined,
@@ -46,7 +71,7 @@ export async function tomarCorrelativo(
     const deBoletas = datos.tipo === "07" && datos.letra === "B" ? " de boletas" : "";
     throw new ErrorDeNegocio(
       "SIN_SERIE",
-      `Esta caja no tiene serie de ${NOMBRES[datos.tipo]}${sobre}${deBoletas}.`,
+      `${nombreDelDueno} no tiene serie de ${NOMBRES[datos.tipo]}${sobre}${deBoletas}.`,
     );
   }
   const [numero] = await tx
