@@ -130,7 +130,7 @@ async function leerAlmacenDeOrigen(tx: Tx, almacenId: string) {
 }
 
 /** Bloquea el pedido (primer candado de todo servicio que lo cambia). */
-async function bloquearPedido(tx: Tx, pedidoId: string) {
+export async function bloquearPedido(tx: Tx, pedidoId: string) {
   // Se bloquea solo el pedido: Drizzle escribe `FOR UPDATE OF` con el esquema y PostgreSQL no lo acepta.
   await tx
     .select({ id: pedidoMensaje.id })
@@ -148,6 +148,11 @@ async function bloquearPedido(tx: Tx, pedidoId: string) {
       almacenOrigenId: pedidoMensaje.almacenOrigenId,
       localRecojoId: pedidoMensaje.localRecojoId,
       costoEnvio: pedidoMensaje.costoEnvio,
+      canal: pedidoMensaje.canal,
+      tipoComprobante: pedidoMensaje.tipoComprobante,
+      createdBy: pedidoMensaje.createdBy,
+      createdAt: pedidoMensaje.createdAt,
+      venceEn: pedidoMensaje.venceEn,
       localOrigenId: almacen.localId,
     })
     .from(pedidoMensaje)
@@ -158,7 +163,7 @@ async function bloquearPedido(tx: Tx, pedidoId: string) {
 }
 
 /** Totales del pedido desde lo guardado: productos más el envío (con IGV incluido). */
-function totalesGuardados(
+export function totalesGuardados(
   lineas: readonly { total: string; baseImponible: string; igv: string }[],
   costoEnvio: string,
 ) {
@@ -173,7 +178,7 @@ function totalesGuardados(
   };
 }
 
-async function registrarEstado(
+export async function registrarEstado(
   tx: Tx,
   pedidoId: string,
   estado: EstadoPedido,
@@ -762,7 +767,8 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
     .select()
     .from(pedidoMensajeEstado)
     .where(eq(pedidoMensajeEstado.pedidoId, pedidoId))
-    .orderBy(pedidoMensajeEstado.createdAt);
+    // Por id (UUID v7, en orden de inserción): la hora puede ser la de una prueba o un reloj atrasado.
+    .orderBy(pedidoMensajeEstado.id);
   const comprador = p.pedido.clienteId
     ? ((
         await db
