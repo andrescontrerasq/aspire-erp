@@ -21,7 +21,11 @@ export const metadata: Metadata = { title: "Nota de crédito" };
 
 const NOMBRE_REFERENCIA = { "01": "Factura", "03": "Boleta" };
 /** Catálogo SUNAT 09. */
-const NOMBRE_MOTIVO_NOTA = { "06": "Devolución total", "07": "Devolución por ítem" };
+const NOMBRE_MOTIVO_NOTA = {
+  "01": "Anulación de la operación",
+  "06": "Devolución total",
+  "07": "Devolución por ítem",
+};
 
 const positivo = (valor: string) => comparar(monto(valor), monto("0")) > 0;
 

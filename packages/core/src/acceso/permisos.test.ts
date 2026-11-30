@@ -77,6 +77,7 @@ const MATRIZ: Record<Accion, Fila> = {
   "pedidos.despachar": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
   "pedidos.entregar_recojo": ["todos", "no", "local", "local", "no", "no", "no", "no"],
   "pedidos.cancelar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "pedidos.cancelar_pagado": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
   // Reportes
   "reportes.ventas": ["todos", "todos", "local", "no", "todos", "no", "todos", "no"],
   "reportes.margen": ["todos", "todos", "no", "no", "no", "no", "todos", "no"],
@@ -361,6 +362,7 @@ describe("rol ventas_online (la vendedora online)", () => {
       "pedidos.despachar",
       "pedidos.entregar_recojo",
       "pedidos.cancelar",
+      "pedidos.cancelar_pagado",
     ] as const) {
       expect(motivo(a, accion, { localId: TIENDA_1, ahora: AHORA, ...creadoPorOtro }), accion).toBe(
         "rol",

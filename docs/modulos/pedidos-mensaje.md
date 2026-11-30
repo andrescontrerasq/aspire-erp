@@ -207,5 +207,8 @@ Cuarta ronda (2026-11-28):
 - La devolución de la línea de envío (nota de crédito de una línea de servicio, sin kardex).
 - Migración probable: motivo `01` de la nota de crédito y la anotación del reembolso. Se confirma al escribir las pruebas.
 
+### 14.4b Entrega B2d-1 (hecha 2026-11-30, migración 0030)
+`cancelarPedidoPagado` (acción `pedidos.cancelar_pagado`: gerente y admin) cancela un pedido `pagado` que no salió: devolución total con motivo nuevo `cancelacion` y nota de crédito con motivo SUNAT `01` (serie B003 o F003 según el original), stock de vuelta al costo de la venta y reembolso anotado (Yape o Plin, número de operación, sin turno de caja). La venta queda `completada` con su devolución total, como una devolución total del POS. La migración 0030 amplía los `CHECK` de `devolucion` y `comprobante` (motivos `cancelacion` y `01`; el reembolso por Yape o Plin no exige turno) y deja que un pedido cancelado conserve su `venta_id`; el trigger del pedido admite `pagado → cancelado`. Nubefact recibe `tipo_de_nota_de_credito = 1`. Sigue la B2d-2 (devolver en una tienda lo que ya salió).
+
 ### 14.5 Revisión
 Respuestas de Andrés (2026-11-30): **de acuerdo con las recomendaciones de las preguntas 20 a 26**: dinero devuelto por Yape o Plin si el pedido no salió (20); cancela el pedido pagado `gerente` y `admin` (21); el cambio y la falla se devuelven solo en una tienda (22); plazo de 15 días desde `despachado_en` (23); saldo de la nota válido en cualquier tienda y no para pagar un pedido por chat (24); reembolso por falla por el mismo medio, sin pasar por el arqueo, autorizado por quien aprueba la devolución (25); el chat no acepta nota de crédito como medio de pago en la V1 (26).

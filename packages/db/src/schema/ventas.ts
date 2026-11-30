@@ -67,12 +67,13 @@ export const TIPOS_APROBACION = [
 ] as const;
 export const ESTADOS_APROBACION = ["pendiente", "aprobada", "rechazada", "vencida"] as const;
 export const CANALES_APROBACION = ["pin", "remota"] as const;
-export const MOTIVOS_DEVOLUCION = ["cambio", "falla"] as const;
+/** `cancelacion`: un pedido por chat pagado que no salió (pedidos-mensaje.md, sección 14). */
+export const MOTIVOS_DEVOLUCION = ["cambio", "falla", "cancelacion"] as const;
 export const TIPOS_DEVOLUCION = ["parcial", "total"] as const;
 /** Catálogo SUNAT 01: factura, boleta y nota de crédito. */
 export const TIPOS_COMPROBANTE = ["01", "03", "07"] as const;
-/** Catálogo SUNAT 09: `06` devolución total, `07` devolución por ítem. */
-export const MOTIVOS_NOTA_CREDITO = ["06", "07"] as const;
+/** Catálogo SUNAT 09: `01` anulación de la operación, `06` devolución total, `07` por ítem. */
+export const MOTIVOS_NOTA_CREDITO = ["01", "06", "07"] as const;
 export const ESTADOS_SUNAT = [
   "pendiente",
   "enviado",
@@ -494,12 +495,15 @@ export const devolucion = erp.table(
   (t) => [
     check("devolucion_motivo_valido", enLista("motivo", MOTIVOS_DEVOLUCION)),
     check("devolucion_tipo_valido", enLista("tipo", TIPOS_DEVOLUCION)),
-    check("devolucion_condiciones", sql`${t.condicionesConfirmadas} OR ${t.motivo} = 'falla'`),
+    check(
+      "devolucion_condiciones",
+      sql`${t.condicionesConfirmadas} OR ${t.motivo} IN ('falla', 'cancelacion')`,
+    ),
     check("devolucion_total_positivo", sql`${t.total} > 0`),
     check("devolucion_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
     check(
       "devolucion_reembolso_solo_falla",
-      sql`${t.reembolsoMedioPago} IS NULL OR ${t.motivo} = 'falla'`,
+      sql`${t.reembolsoMedioPago} IS NULL OR ${t.motivo} IN ('falla', 'cancelacion')`,
     ),
     // O se reembolsa (entero) o queda saldo, nunca las dos cosas ni ninguna.
     check(
@@ -508,9 +512,16 @@ export const devolucion = erp.table(
         THEN ${t.saldoVenceEn} IS NOT NULL AND ${t.reembolsoMonto} IS NULL
           AND ${t.reembolsoNumeroOperacion} IS NULL AND ${t.turnoCajaId} IS NULL
         ELSE ${t.saldoVenceEn} IS NULL AND ${t.reembolsoMonto} = ${t.total}
-          AND ${t.turnoCajaId} IS NOT NULL
+          AND (${t.turnoCajaId} IS NOT NULL OR ${t.reembolsoMedioPago} <> 'efectivo')
           AND (${t.reembolsoMedioPago} = 'efectivo') = (${t.reembolsoNumeroOperacion} IS NULL)
       END`,
+    ),
+    // Cancelar un pedido por chat siempre devuelve el dinero (Yape o Plin, fuera del arqueo).
+    check(
+      "devolucion_cancelacion_reembolsada",
+      sql`${t.motivo} <> 'cancelacion'
+        OR (${t.reembolsoMedioPago} IN ('yape', 'plin') AND ${t.turnoCajaId} IS NULL
+          AND ${t.tipo} = 'total')`,
     ),
     check(
       "devolucion_reembolso_medio_valido",

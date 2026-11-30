@@ -1,6 +1,7 @@
 // «Saldos de notas de crédito» y «Devoluciones» en el ERP (docs/modulos/pos.md, pantallas 12 y
 // 13, punto 43; entrega C5). Con `reportes.ventas` (la encargada, solo su tienda). Sin costos.
 // Un número fijo de consultas, no una por fila.
+import type { MotivoDevolucion } from "./devolucion";
 import { obtenerDb } from "@aspire/db";
 import {
   comprobante,
@@ -89,7 +90,7 @@ export interface SaldoNotaCredito {
   ventaOriginal: string;
   clienteNombre: string;
   fechaDevolucion: Date;
-  motivo: "cambio" | "falla";
+  motivo: MotivoDevolucion;
   total: string;
   venceEn: Date;
   estado: EstadoSaldoLista;
@@ -269,7 +270,7 @@ export interface FilaDevolucion {
   ventaOriginal: string | null;
   vendedora: string;
   registro: string;
-  motivo: "cambio" | "falla";
+  motivo: MotivoDevolucion;
   codigoSku: string;
   descripcion: string;
   cantidad: number;

@@ -1,6 +1,7 @@
 // Nota de crédito impresa en la ticketera de 80 mm (docs/modulos/pos.md, sección 9; entrega C3b):
 // el cliente se la lleva y la presenta (o la escanean) para usar su saldo. Aceptada por SUNAT,
 // lleva su hash y su QR como el ticket (facturacion.md, E2b); si no, sale «SIN VALOR TRIBUTARIO».
+import type { MotivoDevolucion, MotivoNotaCredito } from "./devolucion";
 import { obtenerDb } from "@aspire/db";
 import {
   comprobante,
@@ -39,8 +40,8 @@ export interface HojaNotaCredito {
   /** El comprobante que modifica («B001-15») y su tipo. */
   referencia: { tipo: "01" | "03"; numero: string };
   /** Catálogo SUNAT 09: 06 devolución total, 07 devolución por ítem. */
-  motivoNota: "06" | "07";
-  motivo: "cambio" | "falla";
+  motivoNota: MotivoNotaCredito;
+  motivo: MotivoDevolucion;
   cliente: { tipoDocumento: string; numeroDocumento: string; nombre: string };
   registro: string;
   lineas: { descripcion: string; cantidad: number; total: string }[];

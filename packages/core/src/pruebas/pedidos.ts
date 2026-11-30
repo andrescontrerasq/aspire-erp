@@ -13,7 +13,13 @@ import {
   liberarOrden,
   recibirOrden,
 } from "../compras";
-import { enviarAPago, crearPedido, type DatosPedido } from "../pedidos";
+import {
+  confirmarPago,
+  crearPedido,
+  enviarAPago,
+  obtenerPedido,
+  type DatosPedido,
+} from "../pedidos";
 import { actorDemo, almacenDeLocal, crearSkuDePrueba, rucAlAzar } from "./integracion";
 
 export interface ContextoPedidos {
@@ -220,4 +226,31 @@ export async function ingresarCompra(
     await liberarOrden(quien, id, null);
   }
   await recibirOrden(ctx.admin, { ordenId: id, lecturas: [{ skuId, cantidad }] }, null);
+}
+
+/** El gerente confirma el pago exacto del pedido por Yape: lo deja `pagado`. */
+export async function pagarPedido(ctx: ContextoPedidos, pedidoId: string) {
+  const { totales } = await obtenerPedido(ctx.admin, pedidoId);
+  return confirmarPago(
+    ctx.gerente,
+    pedidoId,
+    {
+      medio: "yape",
+      numeroOperacion: numeroOperacionNuevo(),
+      monto: totales.total,
+      pagadoEn: new Date(),
+    },
+    null,
+  );
+}
+
+/** Un pedido armado por `ventas_online`, enviado a pago y ya pagado. */
+export async function pedidoPagado(
+  ctx: ContextoPedidos,
+  lineas: [string, number][],
+  extra: Partial<DatosPedido> = {},
+): Promise<{ pedidoId: string; ventaId: string; comprobanteId: string }> {
+  const pedidoId = await pedidoEsperandoPago(ctx, lineas, extra);
+  const r = await pagarPedido(ctx, pedidoId);
+  return { pedidoId, ventaId: r.ventaId, comprobanteId: r.comprobanteId };
 }
