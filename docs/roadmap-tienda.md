@@ -36,8 +36,10 @@ Al inicio, el mismo VPS con Docker Compose y Caddy: ERP restringido (IP o VPN), 
 | **E4. Ajustes y 2.ª tienda** | Lo que salga del piloto; activar la segunda tienda | Dos tiendas operando |
 | **E5. Clientes** | Módulo de clientes: documento único, contacto, canal de origen, lista de precios por cliente, consentimiento | Un cliente de tienda tiene una sola ficha |
 | **E5b. Pedidos por mensaje** (WhatsApp, Instagram, llamadas) | Flujo del ERP, no de la tienda: la vendedora registra el pedido (cliente por documento, SKUs, canal), el ERP reserva stock con vencimiento, se registra el pago (Yape, Plin, transferencia con número de operación) y al confirmarlo pasa a venta con comprobante y despacho o recojo. Misma `venta` con `canal` (`whatsapp`, `instagram`, `telefono`). Sin API oficial de Meta por ahora. La **reserva de stock** se construye aquí y la reutiliza la W5 | Un pedido por WhatsApp recorre reserva, pago, comprobante y despacho; Análisis puede separar las ventas por canal | E5 |
+| **E5c. CRM: historial y segmentación** | Lectura en «Análisis» sobre la ficha de E5: compras por cliente (tienda, chat y web), frecuencia, ticket promedio, fecha de la última compra y segmentos (nuevo, frecuente, dormido) con una sola definición en `packages/core` (ADR 0018). Spec en `docs/modulos/crm.md` antes de programar. **Con datos reales del piloto** (6 a 8 semanas de ventas), igual que `analisis.md` | Se puede listar a los clientes dormidos de una tienda y de un canal | E5, E3 |
 | **E6. Fase 2 del ERP** | Asientos PCGE, stock mínimo, reportes por SKU (con 6 a 8 semanas de datos reales) | Los que se elijan |
 | **E7. Puntos de beneficio** | Movimientos de puntos en el ERP: acumular y canjear en caja; reglas aprobadas | Una venta en tienda suma puntos y una nota de crédito los revierte |
+| **E8. CRM: seguimiento y campañas** | Notas de contacto, recordatorios de recompra, listas para escribir por WhatsApp (sin API oficial de Meta) y campañas por segmento, respetando el consentimiento de contacto (Ley 29733). Se conecta con los puntos. Su rol y permisos se deciden en la spec del CRM (candidatos: `ventas_online`, `encargada`, `gerente`) | Una vendedora recibe la lista de clientes a contactar y registra el resultado | E5c, E7 |
 
 ## Pista web
 
@@ -66,7 +68,7 @@ ERP:  E1·E2·E3 (piloto) en paralelo,    E4 (2.ª tienda)  E5·E6          E7
       con prioridad cuando salga el RUC
 ```
 
-E5 (módulo de clientes) y E5b (pedidos por mensaje, que trae la reserva de stock) deben estar listas antes de la W5; si la W5 llega primero, se adelantan. La publicación de la web (catálogo con WhatsApp) ocurre cuando se cumpla la puerta **E3 → publicar**.
+El **CRM** se construye en capas: la ficha (E5), la lectura de historial y segmentos (E5c, tras el piloto) y el seguimiento activo (E8, tras los puntos). E5 (módulo de clientes) y E5b (pedidos por mensaje, que trae la reserva de stock) deben estar listas antes de la W5; si la W5 llega primero, se adelantan. La publicación de la web (catálogo con WhatsApp) ocurre cuando se cumpla la puerta **E3 → publicar**.
 
 ## Puertas de control
 
@@ -86,6 +88,7 @@ E5 (módulo de clientes) y E5b (pedidos por mensaje, que trae la reserva de stoc
 3. ~~Framework de `apps/api`~~: **Hono**, aprobado el 2026-11-28 (`docs/modulos/tienda.md`, punto 1).
 4. **Dominio y correo transaccional:** antes de W2.
 5. **Pedidos por mensaje (E5b):** cuántas personas atienden WhatsApp e Instagram y cuántos pedidos llegan por semana. Decide si basta un registro mínimo (pedido, reserva, pago) o una bandeja con estados (nuevo, esperando pago, pagado, despachado). Antes de escribir su spec.
+6. **CRM (antes de la spec de E5c):** si el uso inicial es consultar historial o hacer seguimiento activo con tareas, y qué roles lo usan.
 
 ## Ventas por mensajes (decisión del 2026-11-28)
 

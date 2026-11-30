@@ -35,7 +35,7 @@ Requisito de datos desde el día 1, aunque el módulo contable llegue después: 
 - Stock mínimo y alertas de reposición.
 - Número de serie y garantía.
 - Reportes por SKU: rotación, ABC, margen por talla y color.
-- Historial de clientes y segmentación.
+- Historial de clientes y segmentación (CRM, etapa E5c de `docs/roadmap-tienda.md`; el seguimiento y las campañas son la E8).
 - Comisiones de vendedoras.
 
 ## Fase 3 (mes 7 en adelante)
