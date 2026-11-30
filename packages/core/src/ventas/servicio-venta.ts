@@ -24,6 +24,7 @@ import { aTexto, comparar, monto, multiplicar, restar, sumar } from "../dinero";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { ErrorDeSkus, StockInsuficiente, type Faltante } from "../inventario/errores";
 import { bloquearExistencias, clave, registrarMovimientos } from "../inventario/servicio-kardex";
+import { reservasActivasPorAlmacenSku } from "../pedidos/reservas";
 import { vendedoraQueAtendio } from "./atendio";
 import { validarClienteComprobante } from "./comprobante";
 import { totalesVenta } from "./montos";
@@ -205,10 +206,19 @@ export async function registrarVenta(
       tx,
       lineas.map((l) => ({ almacenId, skuId: l.skuId })),
     );
+    // Lo que un pedido por chat tiene reservado (y no ha vencido) no se vende en caja (E5b).
+    const reservado = await reservasActivasPorAlmacenSku(
+      tx,
+      lineas.map((l) => l.skuId),
+      ahora,
+    );
     const faltantes: Faltante[] = [];
     const costos = lineas.map((l) => {
       const e = existencias.get(clave(almacenId, l.skuId));
-      const disponible = e?.cantidad ?? 0;
+      const disponible = Math.max(
+        0,
+        (e?.cantidad ?? 0) - (reservado.get(`${almacenId}:${l.skuId}`) ?? 0),
+      );
       if (!e || disponible < l.cantidad || e.costoPromedio === null) {
         faltantes.push({ skuId: l.skuId, disponible, solicitado: l.cantidad });
         return "0";
