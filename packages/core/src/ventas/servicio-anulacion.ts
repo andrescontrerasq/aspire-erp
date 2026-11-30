@@ -12,7 +12,7 @@ import {
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { obtenerActor, type ActorConDatos } from "../acceso/servicio";
@@ -20,7 +20,7 @@ import { verificarPinAprobador } from "../acceso/servicio-pin";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
 import { exigirCajaDelEquipo, type CajaDelEquipo } from "../caja/servicio-equipos";
 import { turnoAbiertoDeCaja } from "../caja/servicio-turnos";
-import { ErrorDeNegocio } from "../errores";
+import { ErrorDeNegocio, exigir } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
 import { validarAnulacion, validarAprobadorDeVenta, validarCorreccionPago } from "./anulacion";
 
@@ -179,10 +179,13 @@ export async function anularVenta(
         costoUnitario: ventaLinea.costoUnitario,
       })
       .from(ventaLinea)
-      .where(eq(ventaLinea.ventaId, vendida.id));
+      .where(and(eq(ventaLinea.ventaId, vendida.id), isNotNull(ventaLinea.skuId)));
     const existencias = await bloquearExistencias(
       tx,
-      lineas.map((l) => ({ almacenId: vendida.almacenId, skuId: l.skuId })),
+      lineas.map((l) => ({
+        almacenId: vendida.almacenId,
+        skuId: exigir(l.skuId, "Una línea de producto sin SKU."),
+      })),
     );
 
     const [aprobada] = await tx
@@ -220,7 +223,7 @@ export async function anularVenta(
       fecha: ahora,
       movimientos: lineas.map((l) => ({
         almacenId: vendida.almacenId,
-        skuId: l.skuId,
+        skuId: exigir(l.skuId, "Una línea de producto sin SKU."),
         pedido: {
           tipo: "ingreso_devolucion",
           cantidad: l.cantidad,

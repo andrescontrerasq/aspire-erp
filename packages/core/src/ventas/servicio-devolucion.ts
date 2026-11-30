@@ -15,7 +15,7 @@ import {
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, type Actor } from "../acceso/permisos";
@@ -162,7 +162,9 @@ async function leerLineasVendidas(db: Ejecutor, ventaId: string, comprobanteId: 
         eq(comprobanteLinea.skuId, ventaLinea.skuId),
       ),
     )
-    .where(eq(ventaLinea.ventaId, ventaId))
+    // Las líneas de servicio (el envío) no tienen SKU y quedan fuera: su devolución llega con la
+    // entrega B2 (pedidos-mensaje.md, 13.19).
+    .where(and(eq(ventaLinea.ventaId, ventaId), isNotNull(ventaLinea.skuId)))
     .orderBy(ventaLinea.createdAt, ventaLinea.id);
   const devuelto = await devueltoPorLinea(
     db,
@@ -303,7 +305,7 @@ export async function buscarVentaParaDevolver(
     clienteNombre: fila.clienteNombre,
     lineas: lineas.map((l) => ({
       ventaLineaId: l.ventaLineaId,
-      skuId: l.skuId,
+      skuId: exigir(l.skuId, "Una línea de producto sin SKU."),
       descripcion: l.descripcion,
       cantidadVendida: l.cantidad,
       cantidadDevuelta: l.devuelto.cantidad,

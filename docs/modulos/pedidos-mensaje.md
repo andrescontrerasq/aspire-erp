@@ -126,6 +126,7 @@ Acciones nuevas (la matriz vive en `core` y se aprueba aquí; la propuesta toma 
 - **`auditoria.registro`:** acciones `reservar`, `confirmar_pago`, `reabrir`, `despachar` y `cancelar`.
 - **Triggers:** quien confirma ≠ quien creó; el `numero_operacion` no se repite; un pedido `pagado` o `despachado` no se edita ni se borra.
 - Dinero en `numeric(14,2)`; los costos, en `numeric(14,6)`.
+- **B1b (hecha 2026-11-29, migración 0028):** `venta.turno_caja_id` y `venta.caja_id` pasan a nulo (la spec solo nombraba el turno; el local virtual tampoco tiene caja), con el `CHECK` `venta_turno_segun_canal` (turno y caja si y solo si `canal = 'tienda'`); `CANALES_VENTA` admite `whatsapp`, `instagram` y `telefono`. `venta_linea.tipo` (`producto` por defecto o `servicio`) con `sku_id` nulo solo en el servicio y costo 0 (`venta_linea_servicio_sin_sku`); `comprobante_linea.sku_id` nulo solo con unidad `ZZ`. Una venta sin turno no se anula en caja (`ANULACION_OTRO_TURNO`): se devuelve. La devolución de la línea de envío (punto 19) queda para la B2: hoy la lista de líneas a devolver deja fuera las de servicio.
 
 ## 12. Pantallas (menú «Ventas y caja» → «Pedidos por mensaje»)
 - **Bandeja** `/ventas/pedidos`: columnas por estado (o pestañas en celular), con tiempo restante de la reserva, canal, cliente, total y quién atiende; filtros por canal, estado y atendedora.

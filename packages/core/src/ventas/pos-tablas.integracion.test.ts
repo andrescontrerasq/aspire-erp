@@ -7,6 +7,7 @@ import {
   caja,
   cliente,
   comprobante,
+  comprobanteLinea,
   devolucion,
   devolucionLinea,
   envioSunat,
@@ -356,6 +357,98 @@ describe("venta", () => {
       "venta_linea_motivo_otro_con_texto",
     );
     expect(await rechazo(linea({ descuentoMotivo: "cliente_frecuente" }))).toBeUndefined();
+  });
+});
+
+describe("venta por mensaje (pedidos-mensaje.md, secciones 9 y 11)", () => {
+  /** Una venta por chat sin caja ni turno, con el pago por Yape. */
+  async function ventaPorChat(canal: "whatsapp" | "tienda", conTurno: boolean) {
+    const db = obtenerDb();
+    const cajaId = conTurno ? await crearCaja() : null;
+    const turno = cajaId ? (await abrirTurno(cajaId))[0] : undefined;
+    return db
+      .insert(venta)
+      .values({
+        localId,
+        cajaId,
+        turnoCajaId: turno?.id ?? null,
+        almacenId,
+        clienteId: clienteVarios,
+        vendedoraId: vendedora.id,
+        canal,
+        tipoComprobante: "03",
+        baseImponible: "84.75",
+        igv: "15.25",
+        total: "100.00",
+        createdBy: vendedora.id,
+      })
+      .returning({ id: venta.id });
+  }
+
+  it("una venta por mensaje no tiene turno ni caja; una de tienda sí los exige", async () => {
+    expect(await rechazo(ventaPorChat("whatsapp", false))).toBeUndefined();
+    expect(await rechazo(ventaPorChat("tienda", false))).toBe("venta_turno_segun_canal");
+    expect(await rechazo(ventaPorChat("whatsapp", true))).toBe("venta_turno_segun_canal");
+    expect(await rechazo(ventaPorChat("tienda", true))).toBeUndefined();
+  });
+
+  const servicio = (ventaId: string) => ({
+    ventaId,
+    tipo: "servicio" as const,
+    skuId: null,
+    cantidad: 1,
+    precioLista: "11.80",
+    origenPrecio: "base" as const,
+    precioUnitario: "11.80",
+    valorUnitario: "10.000000",
+    baseImponible: "10.00",
+    igv: "1.80",
+    total: "11.80",
+    costoUnitario: "0.000000",
+    costoTotal: "0.00",
+  });
+
+  it("la línea de servicio (el envío) va sin SKU y sin costo; la de producto exige SKU", async () => {
+    const [v] = await ventaPorChat("whatsapp", false);
+    if (!v) throw new Error("No se creó la venta.");
+    const db = obtenerDb();
+    expect(await rechazo(db.insert(ventaLinea).values(servicio(v.id)))).toBeUndefined();
+    expect(await rechazo(db.insert(ventaLinea).values({ ...servicio(v.id), skuId }))).toBe(
+      "venta_linea_servicio_sin_sku",
+    );
+    expect(
+      await rechazo(
+        db
+          .insert(ventaLinea)
+          .values({ ...servicio(v.id), costoUnitario: "1.000000", costoTotal: "1.00" }),
+      ),
+    ).toBe("venta_linea_servicio_sin_sku");
+    expect(
+      await rechazo(db.insert(ventaLinea).values({ ...servicio(v.id), tipo: "producto" })),
+    ).toBe("venta_linea_servicio_sin_sku");
+  });
+
+  it("en el comprobante, una línea sin SKU solo puede ser de servicio (unidad ZZ)", async () => {
+    const v = await crearVenta();
+    const db = obtenerDb();
+    const base = {
+      comprobanteId: v.boletaId,
+      skuId: null,
+      descripcion: "Envío",
+      cantidad: 1,
+      valorUnitario: "10.000000",
+      precioUnitario: "11.80",
+      afectacionIgv: "10" as const,
+      baseImponible: "10.00",
+      igv: "1.80",
+      total: "11.80",
+    };
+    expect(
+      await rechazo(db.insert(comprobanteLinea).values({ ...base, unidadMedida: "NIU" })),
+    ).toBe("comprobante_linea_servicio_sin_sku");
+    expect(
+      await rechazo(db.insert(comprobanteLinea).values({ ...base, unidadMedida: "ZZ" })),
+    ).toBeUndefined();
   });
 });
 

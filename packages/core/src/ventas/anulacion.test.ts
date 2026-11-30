@@ -102,6 +102,12 @@ describe("validarAnulacion", () => {
     );
   });
 
+  it("venta por mensaje (sin turno): no se anula en caja, se devuelve", () => {
+    expect(() => validarAnulacion({ ...ok, venta: { ...venta, turnoCajaId: null } })).toThrow(
+      expect.objectContaining({ codigo: "ANULACION_OTRO_TURNO" }),
+    );
+  });
+
   it("venta de otro turno (cerrado o de otra caja): se hace una devolución", () => {
     expect(() => validarAnulacion({ ...ok, turnoAbiertoId: "otro-turno" })).toThrow(
       expect.objectContaining({ codigo: "ANULACION_OTRO_TURNO" }),
