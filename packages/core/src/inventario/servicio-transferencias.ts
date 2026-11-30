@@ -2,6 +2,7 @@
 // Enviar: sale del origen y entra a tránsito. Recibir (recepción ciega, otra persona): sale de
 // tránsito y entra al destino por lo recibido; el faltante queda en tránsito con un ajuste en
 // borrador y el sobrante va a un ajuste aparte en el destino.
+import { reservasActivasPorAlmacenSku } from "../pedidos/reservas";
 import { obtenerDb } from "@aspire/db";
 import { almacen, transferencia, transferenciaLinea } from "@aspire/db/schema";
 import { and, asc, eq } from "drizzle-orm";
@@ -159,10 +160,19 @@ export async function enviarTransferencia(
       ...lineas.map((l) => ({ almacenId: origen.id, skuId: l.skuId })),
       ...lineas.map((l) => ({ almacenId: transito, skuId: l.skuId })),
     ]);
+    // Lo reservado por un pedido por chat (sin vencer) no sale en una transferencia (E5b).
+    const reservado = await reservasActivasPorAlmacenSku(
+      tx,
+      lineas.map((l) => l.skuId),
+      ahora,
+    );
     const existenciasOrigen = new Map<string, Existencia>();
     for (const l of lineas) {
       const e = bloqueadas.get(clave(origen.id, l.skuId));
-      if (e) existenciasOrigen.set(l.skuId, e);
+      if (e) {
+        const apartado = reservado.get(`${origen.id}:${l.skuId}`) ?? 0;
+        existenciasOrigen.set(l.skuId, { ...e, cantidad: Math.max(0, e.cantidad - apartado) });
+      }
     }
     validarEnvio({
       origen,

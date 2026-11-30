@@ -3,3 +3,4 @@ export * from "./reglas";
 export * from "./servicio-pedidos";
 export * from "./texto-pago";
 export * from "./servicio-pagos";
+export * from "./servicio-despacho";

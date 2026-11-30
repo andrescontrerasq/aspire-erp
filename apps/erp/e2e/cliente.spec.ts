@@ -182,7 +182,7 @@ test("pago con nota de crédito: se usa entera, se completa el saldo y la difere
   await abrirCobro(page, "S/ 50.00");
   const cobro = page.getByTestId("cobro");
   await cobro.getByRole("button", { name: "+ Nota de crédito" }).click();
-  await cobro.getByTestId("numero-nota").fill("B999-1");
+  await cobro.getByTestId("numero-nota").fill("B999-987654");
   await cobro.getByTestId("numero-nota").press("Enter");
   await expect(cobro.getByTestId("error-nota")).toHaveText(
     "No hay una nota de crédito con ese número.",
