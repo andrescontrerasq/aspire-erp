@@ -21,10 +21,10 @@ export const VIGENCIA_SALDO_DIAS = 15;
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 /** `falla` es la garantía legal: no aplican las exclusiones y es el único con reembolso. */
-export type MotivoDevolucion = "cambio" | "falla";
+export type MotivoDevolucion = "cambio" | "falla" | "cancelacion";
 
 /** Catálogo SUNAT 09: `06` devolución total; `07` devolución por ítem. */
-export type MotivoNotaCredito = "06" | "07";
+export type MotivoNotaCredito = "01" | "06" | "07";
 
 export interface MontosDevueltos {
   cantidad: number;

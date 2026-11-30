@@ -149,6 +149,7 @@ export async function bloquearPedido(tx: Tx, pedidoId: string) {
       localRecojoId: pedidoMensaje.localRecojoId,
       costoEnvio: pedidoMensaje.costoEnvio,
       canal: pedidoMensaje.canal,
+      ventaId: pedidoMensaje.ventaId,
       tipoComprobante: pedidoMensaje.tipoComprobante,
       createdBy: pedidoMensaje.createdBy,
       createdAt: pedidoMensaje.createdAt,

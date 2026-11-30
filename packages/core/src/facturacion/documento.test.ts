@@ -480,6 +480,22 @@ describe("nota de crédito", () => {
     expect(doc.tipo_de_nota_de_credito).toBe(6);
   });
 
+  it("la nota por anulación de la operación (cancelar un pedido por chat) lleva el tipo 1", () => {
+    const doc = armarDocumentoNubefact(
+      nota({
+        serie: "F003",
+        cliente: CLIENTE_RUC,
+        referencia: { tipoDocumento: "01", serie: "F003", correlativo: 2 },
+        motivoNota: "01",
+        lineas: [LINEA_POLO],
+        baseImponible: "50.76",
+        igv: "9.14",
+        total: "59.90",
+      }),
+    );
+    expect(doc.tipo_de_nota_de_credito).toBe(1);
+  });
+
   it("la nota de una boleta con VARIOS se arma aunque la cliente no tenga documento", () => {
     expect(() => armarDocumentoNubefact(nota())).not.toThrow();
   });

@@ -57,7 +57,7 @@ export interface ComprobanteParaEmitir {
   /** Solo en la nota de crédito. */
   referencia: ReferenciaNota | null;
   /** Catálogo 09: `06` devolución total, `07` devolución por ítem. Solo en la nota. */
-  motivoNota: "06" | "07" | null;
+  motivoNota: "01" | "06" | "07" | null;
   /** Solo si la cliente lo dio y aceptó recibir ahí el comprobante. */
   correoCliente: string | null;
   lineas: readonly LineaParaEmitir[];
@@ -103,7 +103,7 @@ export interface DocumentoNubefact {
   documento_que_se_modifica_tipo: 1 | 2 | "";
   documento_que_se_modifica_serie: string;
   documento_que_se_modifica_numero: number | "";
-  tipo_de_nota_de_credito: 6 | 7 | "";
+  tipo_de_nota_de_credito: 1 | 6 | 7 | "";
   enviar_automaticamente_a_la_sunat: true;
   enviar_automaticamente_al_cliente: boolean;
   /** Venta al contado: ya está pagada. */
@@ -332,7 +332,13 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
     documento_que_se_modifica_tipo: ref ? (ref.tipoDocumento === "01" ? 1 : 2) : "",
     documento_que_se_modifica_serie: ref ? ref.serie : "",
     documento_que_se_modifica_numero: ref ? ref.correlativo : "",
-    tipo_de_nota_de_credito: esNota ? (c.motivoNota === "06" ? 6 : 7) : "",
+    tipo_de_nota_de_credito: esNota
+      ? c.motivoNota === "01"
+        ? 1
+        : c.motivoNota === "06"
+          ? 6
+          : 7
+      : "",
     enviar_automaticamente_a_la_sunat: true,
     enviar_automaticamente_al_cliente: email !== "",
     cancelado: true,

@@ -122,7 +122,8 @@ export const pedidoMensaje = erp.table(
     check("pedido_vence_despues", sql`${t.venceEn} IS NULL OR ${t.venceEn} > ${t.enviadoAPagoEn}`),
     check(
       "pedido_venta_si_pagado",
-      sql`(${t.estado} IN ('pagado', 'despachado')) = (${t.ventaId} IS NOT NULL)`,
+      // Un pedido cancelado después de pagarse conserva su venta (y su nota de crédito).
+      sql`(${t.estado} IN ('pagado', 'despachado')) = (${t.ventaId} IS NOT NULL) OR ${t.estado} = 'cancelado'`,
     ),
     check(
       "pedido_cancelacion_con_motivo",

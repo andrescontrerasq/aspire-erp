@@ -98,6 +98,8 @@ const PERMISOS = {
   "pedidos.despachar": { admin: T, operaciones: T },
   "pedidos.entregar_recojo": { admin: T, encargada: L, vendedora: L },
   "pedidos.cancelar": { admin: T, operaciones: T, encargada: L },
+  /** Cancela un pedido ya pagado que no salió (nota de crédito y reembolso; sección 14). */
+  "pedidos.cancelar_pagado": { admin: T, gerente: T },
   // Reportes
   "reportes.ventas": { admin: T, operaciones: T, encargada: L, contador: T, gerente: T },
   "reportes.margen": { admin: T, operaciones: T, gerente: T },
