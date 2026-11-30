@@ -136,6 +136,9 @@ async function sembrarDemo(tx: Transaccion): Promise<void> {
       nombreComercial: "Aspire (demo)",
       direccionFiscal: "Av. Ficticia 123, Lima",
       ubigeo: UBIGEO_LIMA,
+      // Ficticios, para probar el mensaje de pago de los pedidos por chat.
+      yapeNumero: "900000001",
+      plinNumero: "900000002",
     })
     .onConflictDoNothing();
 
