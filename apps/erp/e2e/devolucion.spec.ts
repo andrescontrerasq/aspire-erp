@@ -68,7 +68,7 @@ test("cambio de talla: la vendedora devuelve con el PIN de la encargada y paga l
   // Se escanea el ticket (el lector escribe su número y Enter).
   const buscar = page.getByTestId("buscar-comprobante");
   await expect(buscar).toBeFocused();
-  await buscar.fill("B999-1");
+  await buscar.fill("B999-987654");
   await buscar.press("Enter");
   await expect(page.getByTestId("error-buscar")).toHaveText(
     "No hay una venta con ese comprobante.",
