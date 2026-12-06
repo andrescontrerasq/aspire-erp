@@ -44,6 +44,7 @@ async function leerSaldo(
       estadoSunat: comprobante.estadoSunat,
       venceEn: devolucion.saldoVenceEn,
       localId: venta.localId,
+      canal: venta.canal,
     })
     .from(comprobante)
     .innerJoin(devolucion, eq(devolucion.id, comprobante.devolucionId))
@@ -69,7 +70,8 @@ async function leerSaldo(
     id: fila.id,
     numero: `${fila.serie}-${String(fila.correlativo)}`,
     total: fila.total,
-    localId: fila.localId,
+    // La nota de una venta por chat vale en cualquier tienda (pedidos-mensaje.md, sección 14).
+    localId: fila.canal === "tienda" ? fila.localId : null,
     venceEn: fila.venceEn,
     usada: uso !== undefined,
   };
@@ -125,6 +127,6 @@ export async function consultarNotaCredito(
     total: saldo.total,
     venceEn: saldo.venceEn,
     usada: saldo.usada,
-    deOtraTienda: saldo.localId !== equipo.localId,
+    deOtraTienda: saldo.localId !== null && saldo.localId !== equipo.localId,
   };
 }

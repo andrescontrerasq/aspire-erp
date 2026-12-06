@@ -27,8 +27,9 @@ export async function despacharPedido(
   pedidoId: string,
   datos: DatosDespacho,
   ip: string | null,
+  opciones: { ahora?: Date } = {},
 ): Promise<void> {
-  const ahora = new Date();
+  const ahora = opciones.ahora ?? new Date();
   autorizar(actor, "pedidos.despachar", { ahora });
   const courier = datos.courier.trim();
   const guia = datos.guia.trim();

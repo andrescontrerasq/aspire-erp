@@ -81,6 +81,17 @@ describe("validarPagoConNota", () => {
       }),
     ).toThrow(expect.objectContaining({ codigo: "NOTA_OTRA_TIENDA" }));
   });
+
+  it("la nota de una venta por chat (sin tienda) vale en cualquier tienda", () => {
+    expect(
+      validarPagoConNota({
+        nota: { ...NOTA, localId: null },
+        totalVenta: "120.00",
+        localId: "local-tienda-2",
+        ahora: AHORA,
+      }),
+    ).toMatchObject({ montoNota: NOTA.total });
+  });
 });
 
 describe("validarReembolso", () => {
