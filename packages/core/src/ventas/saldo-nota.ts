@@ -8,8 +8,8 @@ import { pideNumeroOperacion, type MedioPago } from "./pagos";
 export interface NotaCreditoSaldo {
   id: string;
   total: string;
-  /** Tienda de la venta original: solo ahí se usa. */
-  localId: string;
+  /** Tienda de la venta original: solo ahí se usa. `null`: vale en cualquier tienda (venta por chat). */
+  localId: string | null;
   /** Vale mientras `ahora < venceEn`. */
   venceEn: Date;
   /** Ya se pagó una venta con ella. */
@@ -35,7 +35,7 @@ export function validarPagoConNota(datos: {
   if (datos.ahora >= nota.venceEn) {
     throw new ErrorDeNegocio("NOTA_VENCIDA", "El saldo de esta nota de crédito venció.");
   }
-  if (nota.localId !== datos.localId) {
+  if (nota.localId !== null && nota.localId !== datos.localId) {
     throw new ErrorDeNegocio(
       "NOTA_OTRA_TIENDA",
       "Esta nota de crédito solo se usa en la tienda donde se hizo la compra.",
