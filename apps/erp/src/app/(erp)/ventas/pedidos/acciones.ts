@@ -1,6 +1,25 @@
 "use server";
 
-import { cancelarPedido, enviarAPago } from "@aspire/core";
+import {
+  buscarClientesParaPedido,
+  buscarSkus,
+  cancelarPedido,
+  cotizarPedido,
+  crearPedido,
+  disponiblePorAlmacen,
+  editarPedido,
+  enviarAPago,
+  esErrorDeNegocio,
+  esquemaPedido,
+  puedeEnAlgunLocal,
+  registrarClienteParaPedido,
+  type ClienteParaPedido,
+  type DatosClienteRapido,
+  type DatosCotizacionDePedido,
+  type DisponibleEnAlmacen,
+  type PedidoCotizado,
+} from "@aspire/core";
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
@@ -46,4 +65,151 @@ export async function accionCancelarPedido(
   );
   refrescar(pedidoId);
   return resultado;
+}
+
+// --- Lecturas y altas del formulario de pedido (entrega C1b) ---------------------------------
+
+/** Un SKU de los resultados de búsqueda del formulario. */
+export interface SkuDePedido {
+  id: string;
+  codigoSku: string;
+  producto: string;
+  talla: string | null;
+  color: string | null;
+}
+
+const MAX_RESULTADOS = 20;
+
+/** Busca productos por nombre, código o código de barras. Solo quien arma pedidos. */
+export async function accionBuscarSkuPedido(textoBuscado: string): Promise<SkuDePedido[]> {
+  const { actor } = await requerirSesion();
+  if (!puedeEnAlgunLocal(actor, "pedidos.crear")) return [];
+  const t = z.string().trim().min(1).max(60).safeParse(textoBuscado);
+  if (!t.success) return [];
+  const encontrados = await buscarSkus(actor, t.data);
+  return encontrados.slice(0, MAX_RESULTADOS).map((e) => ({
+    id: e.id,
+    codigoSku: e.codigoSku,
+    producto: e.producto,
+    talla: e.talla,
+    color: e.color,
+  }));
+}
+
+/** La cliente por su documento exacto; vacío si no hay o el número no sirve. */
+export async function accionBuscarClientePedido(numero: string): Promise<ClienteParaPedido[]> {
+  const { actor } = await requerirSesion();
+  try {
+    return await buscarClientesParaPedido(actor, numero);
+  } catch (error) {
+    if (esErrorDeNegocio(error) || error instanceof z.ZodError) return [];
+    throw error;
+  }
+}
+
+export interface ResultadoClienteNueva {
+  cliente?: ClienteParaPedido;
+  error?: string;
+}
+
+/** Registra a la cliente de un pedido (documento, nombre, teléfono y, con RUC, dirección). */
+export async function accionRegistrarClientePedido(
+  datos: DatosClienteRapido,
+): Promise<ResultadoClienteNueva> {
+  const { actor } = await requerirSesion();
+  try {
+    const creada = await registrarClienteParaPedido(actor, datos);
+    return {
+      cliente: {
+        ...creada,
+        telefono:
+          typeof datos.telefono === "string" && datos.telefono.trim() !== ""
+            ? datos.telefono.trim()
+            : null,
+      },
+    };
+  } catch (error) {
+    if (esErrorDeNegocio(error)) return { error: error.message };
+    if (error instanceof z.ZodError)
+      return { error: error.issues[0]?.message ?? "Revisa los datos." };
+    throw error;
+  }
+}
+
+/** El disponible de cada producto en cada almacén (sin costos). */
+export async function accionDisponiblePedido(skuIds: string[]): Promise<DisponibleEnAlmacen[]> {
+  const { actor } = await requerirSesion();
+  try {
+    return await disponiblePorAlmacen(actor, skuIds);
+  } catch (error) {
+    if (esErrorDeNegocio(error) || error instanceof z.ZodError) return [];
+    throw error;
+  }
+}
+
+export interface ResultadoCotizacion {
+  cotizado?: PedidoCotizado;
+  error?: string;
+}
+
+/** Lo que valdría el pedido, para mostrar los totales mientras se arma. */
+export async function accionCotizarPedido(
+  datos: DatosCotizacionDePedido,
+): Promise<ResultadoCotizacion> {
+  const { actor } = await requerirSesion();
+  try {
+    return { cotizado: await cotizarPedido(actor, datos) };
+  } catch (error) {
+    if (esErrorDeNegocio(error)) return { error: error.message };
+    if (error instanceof z.ZodError)
+      return { error: error.issues[0]?.message ?? "Revisa los datos." };
+    throw error;
+  }
+}
+
+/**
+ * Guarda el pedido (nuevo o editado) y, con `modo = enviar`, reserva el stock. Si se guardó pero no
+ * se pudo reservar (por ejemplo, sin stock), el pedido queda `nuevo` y se abre su detalle con el
+ * motivo, para no duplicarlo al volver a intentar.
+ */
+export async function accionGuardarPedido(
+  pedidoId: string | null,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  let destino = "";
+  const resultado = await ejecutar(async () => {
+    const crudo = f.get("datos");
+    let objeto: unknown;
+    try {
+      objeto = JSON.parse(typeof crudo === "string" ? crudo : "");
+    } catch {
+      throw new z.ZodError([{ code: "custom", message: "Revisa los datos del pedido.", path: [] }]);
+    }
+    const datos = esquemaPedido.parse(objeto);
+    let idDelPedido: string;
+    if (pedidoId) {
+      idDelPedido = id.parse(pedidoId);
+      await editarPedido(actor, idDelPedido, datos, ip);
+    } else {
+      idDelPedido = await crearPedido(actor, datos, ip);
+    }
+    destino = `/ventas/pedidos/${idDelPedido}`;
+    if (f.get("modo") === "enviar") {
+      try {
+        await enviarAPago(actor, idDelPedido, ip);
+      } catch (error) {
+        if (!esErrorDeNegocio(error)) throw error;
+        destino = `${destino}?aviso=${encodeURIComponent(`Se guardó, pero no se pudo reservar: ${error.message}`)}`;
+      }
+    }
+  });
+  refrescarTodo();
+  if (resultado.error) return resultado;
+  redirect(destino);
+}
+
+function refrescarTodo(): void {
+  revalidatePath("/ventas/pedidos");
 }

@@ -13,6 +13,7 @@ import {
   pedidoMensajeEstado,
   pedidoMensajeLinea,
   reservaStock,
+  sku,
   usuario,
 } from "@aspire/db/schema";
 import { and, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
@@ -41,6 +42,7 @@ import {
   prepararLineas,
   requisitosDeLinea,
 } from "../ventas/servicio-lineas";
+import type { MotivoDescuento } from "../ventas/motivos-descuento";
 import { desglosarTotal } from "../ventas/montos";
 import type { Tx } from "../catalogo/productos";
 import {
@@ -739,10 +741,13 @@ export interface DetallePedido {
   motivoCancelacion: string | null;
   lineas: {
     skuId: string;
+    codigoSku: string;
     descripcion: string;
     cantidad: number;
     precioUnitario: string;
     descuento: string;
+    descuentoMotivo: MotivoDescuento | null;
+    descuentoMotivoTexto: string | null;
     total: string;
   }[];
   totales: ReturnType<typeof totalesGuardados>;
@@ -803,6 +808,19 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
     db,
     lineas.map((l) => l.skuId),
   );
+  const codigos = new Map(
+    (
+      await db
+        .select({ id: sku.id, codigo: sku.codigoSku })
+        .from(sku)
+        .where(
+          inArray(
+            sku.id,
+            lineas.map((l) => l.skuId),
+          ),
+        )
+    ).map((c) => [c.id, c.codigo]),
+  );
   const usuarioIds = [...new Set([e.atendidoPor, ...historial.flatMap((h) => h.usuarioId ?? [])])];
   const nombres = new Map(
     (
@@ -842,10 +860,13 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
     motivoCancelacion: e.motivoCancelacion,
     lineas: lineas.map((l) => ({
       skuId: l.skuId,
+      codigoSku: codigos.get(l.skuId) ?? l.skuId,
       descripcion: skus.get(l.skuId)?.descripcion ?? l.skuId,
       cantidad: l.cantidad,
       precioUnitario: l.precioUnitario,
       descuento: l.descuento,
+      descuentoMotivo: l.descuentoMotivo,
+      descuentoMotivoTexto: l.descuentoMotivoTexto,
       total: l.total,
     })),
     totales: totalesGuardados(lineas, e.costoEnvio),
