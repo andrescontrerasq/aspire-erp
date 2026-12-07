@@ -103,7 +103,9 @@ export async function leerHojaNotaCredito(
       saldoVenceEn: devolucion.saldoVenceEn,
       reembolsoMedio: devolucion.reembolsoMedioPago,
       reembolsoMonto: devolucion.reembolsoMonto,
-      localId: venta.localId,
+      // La tienda donde se registró la nota (la de su serie): en una venta por chat, la de la venta
+      // es el local virtual y no sirve para saber quién la ve ni qué dirección lleva.
+      localId: serie.localId,
       localNombre: local.nombre,
       localDireccion: local.direccion,
       cajaNombre: caja.nombre,
@@ -112,10 +114,10 @@ export async function leerHojaNotaCredito(
     .from(comprobante)
     .innerJoin(devolucion, eq(devolucion.id, comprobante.devolucionId))
     .innerJoin(venta, eq(venta.id, devolucion.ventaId))
-    .innerJoin(local, eq(local.id, venta.localId))
     .innerJoin(original, eq(original.id, comprobante.comprobanteReferenciaId))
     .innerJoin(registra, eq(registra.id, devolucion.createdBy))
     .innerJoin(serie, eq(serie.id, comprobante.serieId))
+    .innerJoin(local, eq(local.id, serie.localId))
     .leftJoin(caja, eq(caja.id, serie.cajaId))
     .where(and(eq(comprobante.id, id), eq(comprobante.tipoDocumento, "07")));
   if (!n || !n.motivoNota) {

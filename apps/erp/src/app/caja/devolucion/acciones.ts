@@ -34,6 +34,7 @@ export async function accionCotizarDevolucion(datos: {
   ventaId: string;
   lineas: { ventaLineaId: string; cantidad: number }[];
   motivo: "cambio" | "falla";
+  incluirEnvio?: boolean;
 }): Promise<Respuesta<DevolucionCotizada>> {
   return responder(async (actor) => cotizarDevolucion(actor, datos));
 }

@@ -144,11 +144,17 @@ function FormularioDevolucion({
   const [motivo, setMotivo] = useState<Motivo>("cambio");
   const [condiciones, setCondiciones] = useState(false);
   const [reembolsar, setReembolsar] = useState(false);
-  const medios: MedioReembolso[] = [
-    "efectivo",
-    ...venta.medios.filter((m): m is MedioReembolso => m !== "efectivo"),
-  ];
-  const [medio, setMedio] = useState<MedioReembolso>("efectivo");
+  const [incluirEnvio, setIncluirEnvio] = useState(false);
+  // Una venta por chat (pedido por WhatsApp, Instagram o teléfono) se devuelve en la tienda, pero el
+  // dinero no pasó por esta caja: solo vuelve por el medio con que se pagó, nunca en efectivo.
+  const esChat = venta.canal !== "tienda";
+  const noSalio = esChat && venta.pedido?.estado !== "despachado";
+  const medios: MedioReembolso[] = esChat
+    ? venta.medios
+    : ["efectivo", ...venta.medios.filter((m): m is MedioReembolso => m !== "efectivo")];
+  const [medio, setMedio] = useState<MedioReembolso>(
+    esChat ? (venta.medios[0] ?? "yape") : "efectivo",
+  );
   const [numeroOperacion, setNumeroOperacion] = useState("");
   const [cotizacion, setCotizacion] = useState<{
     clave: string;
@@ -162,13 +168,19 @@ function FormularioDevolucion({
   const lineas = venta.lineas
     .map((l) => ({ ventaLineaId: l.ventaLineaId, cantidad: cantidades[l.ventaLineaId] ?? 0 }))
     .filter((l) => l.cantidad > 0);
-  const clave = JSON.stringify({ lineas, motivo });
+  const conEnvio = motivo === "falla" && incluirEnvio && venta.envio !== null;
+  const clave = JSON.stringify({ lineas, motivo, conEnvio });
 
   // La nota que saldría: la misma cuenta del servidor, sin guardar nada.
   useEffect(() => {
     if (lineas.length === 0) return;
     let vigente = true;
-    void accionCotizarDevolucion({ ventaId: venta.ventaId, lineas, motivo }).then((r) => {
+    void accionCotizarDevolucion({
+      ventaId: venta.ventaId,
+      lineas,
+      motivo,
+      incluirEnvio: conEnvio,
+    }).then((r) => {
       if (!vigente) return;
       if (revisar(r)) setCotizacion({ clave, datos: r.datos, error: null });
       else if (!r.sesionVencida) setCotizacion({ clave, datos: null, error: r.error });
@@ -184,10 +196,13 @@ function FormularioDevolucion({
   const conReembolso = motivo === "falla" && reembolsar;
   const pideNumero = conReembolso && pideNumeroOperacion(medio);
   const anulada = venta.estado === "anulada";
-  const dias = diasDesde(venta.fecha);
+  // El plazo de un pedido por chat corre desde que salió, no desde que se pagó.
+  const desde = venta.pedido?.despachadoEn ?? venta.fecha;
+  const dias = diasDesde(desde);
   const ocupado = registrando || aprobacion.enviando;
   const listo =
     !anulada &&
+    !noSalio &&
     actual?.datos != null &&
     (motivo === "falla" || condiciones) &&
     (!pideNumero || numeroOperacion.trim() !== "") &&
@@ -206,6 +221,7 @@ function FormularioDevolucion({
       ventaId: venta.ventaId,
       lineas,
       motivo,
+      incluirEnvio: conEnvio,
       condicionesConfirmadas: motivo === "cambio" && condiciones,
       reembolso: conReembolso
         ? { medio, numeroOperacion: pideNumero ? numeroOperacion : null }
@@ -245,9 +261,9 @@ function FormularioDevolucion({
           <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
             <dt className="text-muted-foreground">Cliente</dt>
             <dd>{venta.clienteNombre}</dd>
-            <dt className="text-muted-foreground">Fecha</dt>
+            <dt className="text-muted-foreground">{esChat ? "Despachado" : "Fecha"}</dt>
             <dd data-testid="devolucion-fecha">
-              {formatoFecha(hoyLima(new Date(venta.fecha)))} ·{" "}
+              {formatoFecha(hoyLima(new Date(desde)))} ·{" "}
               {dias === 0 ? "hoy" : dias === 1 ? "hace 1 día" : `hace ${String(dias)} días`}
             </dd>
             <dt className="text-muted-foreground">Total</dt>
@@ -257,6 +273,21 @@ function FormularioDevolucion({
             Buscar otra venta
           </Button>
         </div>
+        {esChat && (
+          <p className="mt-4 text-sm text-muted-foreground" data-testid="venta-chat">
+            Es un pedido por mensaje: el stock entra a esta tienda y el saldo de la nota vale en
+            cualquier tienda.
+          </p>
+        )}
+        {noSalio && !anulada && (
+          <p
+            className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+            data-testid="pedido-no-salio"
+          >
+            Este pedido todavía no salió: no se devuelve en tienda. Si la cliente ya no lo quiere,
+            el gerente o el admin lo cancela con reembolso desde «Pedidos por mensaje».
+          </p>
+        )}
         {anulada && (
           <p className="mt-4 text-sm font-semibold text-destructive" data-testid="venta-anulada">
             Esta venta está anulada: no tiene devolución.
@@ -272,7 +303,7 @@ function FormularioDevolucion({
         )}
       </Tarjeta>
 
-      {!anulada && (
+      {!anulada && !noSalio && (
         <>
           <Tarjeta titulo="¿Qué devuelve el cliente?">
             <p className="mb-3 text-sm text-muted-foreground">
@@ -421,6 +452,25 @@ function FormularioDevolucion({
                       falla). Si no, queda como saldo.
                     </span>
                   </label>
+                  {venta.envio && (
+                    <label className="flex items-start gap-3 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4"
+                        checked={incluirEnvio}
+                        disabled={ocupado}
+                        onChange={(e) => {
+                          setIncluirEnvio(e.target.checked);
+                        }}
+                        data-testid="incluir-envio"
+                      />
+                      <span>
+                        Devolver también{" "}
+                        <strong>el envío ({formatoSoles(venta.envio.total)})</strong>: la falla es
+                        de la empresa (prenda con defecto o equivocada).
+                      </span>
+                    </label>
+                  )}
                   {reembolsar && (
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
@@ -496,8 +546,10 @@ function FormularioDevolucion({
                     </p>
                     <p className="text-muted-foreground">
                       {conReembolso
-                        ? `Se devuelve en ${NOMBRE_MEDIO_PAGO[medio].toLowerCase()}: sale de la caja de este turno.`
-                        : `Queda como saldo para una sola compra en esta tienda, de igual o mayor valor. Vale hasta el ${ultimoDiaDeSaldo(new Date(actual.datos.saldoVenceEn))}.`}
+                        ? esChat
+                          ? `Se devuelve por ${NOMBRE_MEDIO_PAGO[medio]}, el mismo medio del pago: anota el número de operación del reembolso. No sale de la caja de este turno.`
+                          : `Se devuelve en ${NOMBRE_MEDIO_PAGO[medio].toLowerCase()}: sale de la caja de este turno.`
+                        : `Queda como saldo para una sola compra ${esChat ? "en cualquier tienda" : "en esta tienda"}, de igual o mayor valor. Vale hasta el ${ultimoDiaDeSaldo(new Date(actual.datos.saldoVenceEn))}.`}
                     </p>
                   </div>
                 )
