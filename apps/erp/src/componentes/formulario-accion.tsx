@@ -19,6 +19,7 @@ export function FormularioAccion({
   variante = "default",
   limpiar = false,
   tamano = "default",
+  confirmar,
   className,
   children,
 }: {
@@ -28,6 +29,8 @@ export function FormularioAccion({
   limpiar?: boolean;
   /** "sm" para formularios dentro de tablas. */
   tamano?: "default" | "sm";
+  /** Pregunta que se hace antes de enviar (para lo que mueve dinero o no se deshace). */
+  confirmar?: string;
   className?: string;
   children?: ReactNode;
 }) {
@@ -46,6 +49,7 @@ export function FormularioAccion({
       className={className ?? "grid max-w-xl gap-4"}
       onSubmit={(e) => {
         e.preventDefault();
+        if (confirmar && !window.confirm(confirmar)) return;
         const datos = new FormData(e.currentTarget);
         startTransition(() => enviar(datos));
       }}

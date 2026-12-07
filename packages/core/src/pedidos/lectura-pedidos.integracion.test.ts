@@ -10,7 +10,14 @@ import {
   skuConStock,
   type ContextoPedidos,
 } from "../pruebas/pedidos";
-import { crearPedido, enviarAPago, obtenerPedido, textoDePagoDelPedido } from ".";
+import {
+  cancelarPedidoPagado,
+  crearPedido,
+  despacharPedido,
+  enviarAPago,
+  obtenerPedido,
+  textoDePagoDelPedido,
+} from ".";
 
 const HORA = 3_600_000;
 let ctx: ContextoPedidos;
@@ -84,5 +91,67 @@ describe("mensaje de pago de un pedido", () => {
         ahora: new Date(venceEn.getTime() + HORA),
       }),
     ).toBeNull();
+  });
+});
+
+describe("pago, comprobante y despacho en el detalle", () => {
+  it("un pedido sin pagar no trae pago, comprobante ni despacho", async () => {
+    const skuId = await skuConStock(ctx, { centro: 5 });
+    const id = await crearPedido(ctx.online, pedidoBase(ctx, [[skuId, 1]]), null);
+    const d = await obtenerPedido(ctx.online, id);
+    expect(d.pago).toBeNull();
+    expect(d.comprobante).toBeNull();
+    expect(d.despacho).toBeNull();
+  });
+
+  it("pagado: el pago con quién lo confirmó y el comprobante B003 pendiente", async () => {
+    const skuId = await skuConStock(ctx, { centro: 5 });
+    const { pedidoId } = await pedidoPagado(ctx, [[skuId, 1]]);
+    const d = await obtenerPedido(ctx.online, pedidoId);
+    expect(d.pago).toMatchObject({
+      medio: "yape",
+      confirmadoPorNombre: ctx.gerente.nombre,
+      monto: d.totales.total,
+    });
+    expect(d.pago?.numeroOperacion).toMatch(/^OP/);
+    expect(d.comprobante).toMatchObject({
+      tipo: "03",
+      estadoSunat: "pendiente",
+      porDarDeBaja: false,
+      notasDeCredito: [],
+    });
+    expect(d.comprobante?.numero).toMatch(/^B003-\d+$/);
+    expect(d.despacho).toBeNull();
+  });
+
+  it("despachado: courier, guía, quién y cuándo", async () => {
+    const skuId = await skuConStock(ctx, { centro: 5 });
+    const { pedidoId } = await pedidoPagado(ctx, [[skuId, 1]]);
+    await despacharPedido(ctx.operaciones, pedidoId, { courier: "Olva", guia: "OLV-9" }, null);
+    const d = await obtenerPedido(ctx.online, pedidoId);
+    expect(d.despacho).toMatchObject({
+      courier: "Olva",
+      guia: "OLV-9",
+      despachadoPorNombre: ctx.operaciones.nombre,
+    });
+  });
+
+  it("cancelado después de pagar: trae la nota de crédito que lo anula", async () => {
+    const skuId = await skuConStock(ctx, { centro: 5 });
+    const { pedidoId } = await pedidoPagado(ctx, [[skuId, 1]]);
+    const r = await cancelarPedidoPagado(
+      ctx.gerente,
+      pedidoId,
+      { motivo: "Ya no lo quiere", reembolso: { medio: "yape", numeroOperacion: "RE-LEC-1" } },
+      null,
+    );
+    const d = await obtenerPedido(ctx.online, pedidoId);
+    expect(d.estado).toBe("cancelado");
+    expect(d.comprobante?.notasDeCredito).toEqual([
+      expect.objectContaining({
+        id: r.notaCreditoId,
+        numero: `${r.serie}-${String(r.correlativo)}`,
+      }),
+    ]);
   });
 });

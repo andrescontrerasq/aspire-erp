@@ -7,11 +7,13 @@ import {
   almacen,
   aprobacion,
   cliente,
+  comprobante,
   empresa,
   local,
   pedidoMensaje,
   pedidoMensajeEstado,
   pedidoMensajeLinea,
+  pedidoMensajePago,
   reservaStock,
   sku,
   usuario,
@@ -751,6 +753,36 @@ export interface DetallePedido {
     total: string;
   }[];
   totales: ReturnType<typeof totalesGuardados>;
+  /** El pago confirmado (Yape o Plin), si ya se confirmó. */
+  pago: {
+    medio: "yape" | "plin";
+    numeroOperacion: string;
+    monto: string;
+    pagadoEn: Date;
+    confirmadoPorNombre: string | null;
+    confirmadoEn: Date;
+  } | null;
+  /** El comprobante de la venta (con su estado ante SUNAT) y las notas de crédito que lo corrigen. */
+  comprobante: {
+    id: string;
+    numero: string;
+    tipo: "01" | "03";
+    estadoSunat: "pendiente" | "enviado" | "aceptado" | "observado" | "rechazado" | "de_baja";
+    porDarDeBaja: boolean;
+    notasDeCredito: {
+      id: string;
+      numero: string;
+      estadoSunat: "pendiente" | "enviado" | "aceptado" | "observado" | "rechazado" | "de_baja";
+      porDarDeBaja: boolean;
+    }[];
+  } | null;
+  /** Cuándo y quién lo despachó (o entregó el recojo), y el courier y la guía de un despacho. */
+  despacho: {
+    courier: string | null;
+    guia: string | null;
+    despachadoPorNombre: string | null;
+    despachadoEn: Date;
+  } | null;
   historial: {
     estado: EstadoPedido;
     usuarioId: string | null;
@@ -821,7 +853,33 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
         )
     ).map((c) => [c.id, c.codigo]),
   );
-  const usuarioIds = [...new Set([e.atendidoPor, ...historial.flatMap((h) => h.usuarioId ?? [])])];
+  const [pagoFila] = await db
+    .select()
+    .from(pedidoMensajePago)
+    .where(eq(pedidoMensajePago.pedidoId, pedidoId));
+  const [original] = e.ventaId
+    ? await db.select().from(comprobante).where(eq(comprobante.ventaId, e.ventaId))
+    : [];
+  const notas = original
+    ? await db
+        .select()
+        .from(comprobante)
+        .where(
+          and(
+            eq(comprobante.tipoDocumento, "07"),
+            eq(comprobante.comprobanteReferenciaId, original.id),
+          ),
+        )
+        .orderBy(comprobante.correlativo)
+    : [];
+  const usuarioIds = [
+    ...new Set([
+      e.atendidoPor,
+      ...historial.flatMap((h) => h.usuarioId ?? []),
+      ...(pagoFila?.confirmadoPor ? [pagoFila.confirmadoPor] : []),
+      ...(e.despachadoPor ? [e.despachadoPor] : []),
+    ]),
+  ];
   const nombres = new Map(
     (
       await db
@@ -870,6 +928,41 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
       total: l.total,
     })),
     totales: totalesGuardados(lineas, e.costoEnvio),
+    pago: pagoFila
+      ? {
+          medio: pagoFila.medio,
+          numeroOperacion: pagoFila.numeroOperacion,
+          monto: pagoFila.monto,
+          pagadoEn: pagoFila.pagadoEn,
+          confirmadoPorNombre: pagoFila.confirmadoPor
+            ? (nombres.get(pagoFila.confirmadoPor) ?? null)
+            : null,
+          confirmadoEn: pagoFila.confirmadoEn,
+        }
+      : null,
+    comprobante: original
+      ? {
+          id: original.id,
+          numero: `${original.serie}-${String(original.correlativo)}`,
+          tipo: original.tipoDocumento as "01" | "03",
+          estadoSunat: original.estadoSunat,
+          porDarDeBaja: original.porDarDeBaja,
+          notasDeCredito: notas.map((n) => ({
+            id: n.id,
+            numero: `${n.serie}-${String(n.correlativo)}`,
+            estadoSunat: n.estadoSunat,
+            porDarDeBaja: n.porDarDeBaja,
+          })),
+        }
+      : null,
+    despacho: e.despachadoEn
+      ? {
+          courier: e.courier,
+          guia: e.guiaCourier,
+          despachadoPorNombre: e.despachadoPor ? (nombres.get(e.despachadoPor) ?? null) : null,
+          despachadoEn: e.despachadoEn,
+        }
+      : null,
     historial: historial.map((h) => ({
       estado: h.estado,
       usuarioId: h.usuarioId,
