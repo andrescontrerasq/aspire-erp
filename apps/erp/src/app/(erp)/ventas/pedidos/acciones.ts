@@ -4,14 +4,20 @@ import {
   buscarClientesParaPedido,
   buscarSkus,
   cancelarPedido,
+  cancelarPedidoPagado,
+  confirmarPago,
   cotizarPedido,
   crearPedido,
+  despacharPedido,
   disponiblePorAlmacen,
   editarPedido,
+  entregarRecojo,
   enviarAPago,
   esErrorDeNegocio,
   esquemaPedido,
+  MOTIVO_PAGO_TARDIO_SIN_STOCK,
   puedeEnAlgunLocal,
+  reabrirYConfirmar,
   registrarClienteParaPedido,
   type ClienteParaPedido,
   type DatosClienteRapido,
@@ -212,4 +218,124 @@ export async function accionGuardarPedido(
 
 function refrescarTodo(): void {
   revalidatePath("/ventas/pedidos");
+}
+
+// --- Pago, despacho, recojo y cancelación con reembolso (entrega C2a) ------------------------
+
+/** La fecha y hora que escribió quien confirma (hora de Lima, UTC−5); vacío = ahora. */
+function fechaDelPago(f: FormData): Date {
+  const crudo = texto(f, "pagadoEn");
+  if (crudo === null) return new Date();
+  const fecha = new Date(`${crudo}:00-05:00`);
+  if (Number.isNaN(fecha.getTime())) {
+    throw new z.ZodError([{ code: "custom", message: "Revisa la fecha del pago.", path: [] }]);
+  }
+  return fecha;
+}
+
+const medioPago = z.enum(["yape", "plin"], "Elige Yape o Plin.");
+
+function datosDelPago(f: FormData) {
+  return {
+    medio: medioPago.parse(texto(f, "medio")),
+    numeroOperacion: texto(f, "numeroOperacion") ?? "",
+    monto: texto(f, "monto") ?? "",
+    pagadoEn: fechaDelPago(f),
+  };
+}
+
+/** Confirma el pago exacto: nacen la venta, el comprobante y la salida de stock. */
+export async function accionConfirmarPago(
+  pedidoId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => confirmarPago(actor, id.parse(pedidoId), datosDelPago(f), ip),
+    "Pago confirmado: ya hay venta y comprobante.",
+  );
+  refrescar(pedidoId);
+  return resultado;
+}
+
+/**
+ * Pago que llegó después de las 3 horas: reserva de nuevo y confirma, o cancela si ya no alcanza
+ * el stock (el dinero se devuelve fuera del ERP).
+ */
+export async function accionReabrirYConfirmar(
+  pedidoId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  let mensaje = "Pago confirmado: ya hay venta y comprobante.";
+  const resultado = await ejecutar(async () => {
+    const r = await reabrirYConfirmar(actor, id.parse(pedidoId), datosDelPago(f), ip);
+    if (r.resultado === "cancelado") {
+      mensaje = `El stock ya no alcanzaba: el pedido se canceló (${MOTIVO_PAGO_TARDIO_SIN_STOCK}). Devuelve el dinero a la cliente fuera del ERP.`;
+    }
+  }, mensaje);
+  refrescar(pedidoId);
+  return resultado.error ? resultado : { ok: mensaje };
+}
+
+export async function accionDespacharPedido(
+  pedidoId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () =>
+      despacharPedido(
+        actor,
+        id.parse(pedidoId),
+        { courier: texto(f, "courier") ?? "", guia: texto(f, "guia") ?? "" },
+        ip,
+      ),
+    "Pedido despachado.",
+  );
+  refrescar(pedidoId);
+  return resultado;
+}
+
+export async function accionEntregarRecojo(
+  pedidoId: string,
+  _previo: ResultadoAccion,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => entregarRecojo(actor, id.parse(pedidoId), ip),
+    "Recojo entregado.",
+  );
+  refrescar(pedidoId);
+  return resultado;
+}
+
+/** Cancela un pedido pagado que no salió: nota de crédito, stock de vuelta y reembolso anotado. */
+export async function accionCancelarPedidoPagado(
+  pedidoId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () =>
+      cancelarPedidoPagado(
+        actor,
+        id.parse(pedidoId),
+        {
+          motivo: texto(f, "motivo") ?? "",
+          reembolso: {
+            medio: medioPago.parse(texto(f, "medio")),
+            numeroOperacion: texto(f, "numeroOperacion") ?? "",
+          },
+        },
+        ip,
+      ),
+    "Pedido cancelado: se emitió la nota de crédito.",
+  );
+  refrescar(pedidoId);
+  return resultado;
 }

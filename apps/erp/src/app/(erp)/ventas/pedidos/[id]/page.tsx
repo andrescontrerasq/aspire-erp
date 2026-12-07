@@ -1,15 +1,19 @@
 import {
-  obtenerPedido,
   esErrorDeNegocio,
+  MOTIVO_PAGO_TARDIO_SIN_STOCK,
+  obtenerPedido,
   puedeEnAlgunLocal,
   textoDePagoDelPedido,
 } from "@aspire/core";
+import { estadoEnCaja } from "@aspire/core/cliente";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BotonAccion } from "@/componentes/boton-accion";
 import { variantesBoton } from "@aspire/ui/button";
-import { Campo, Tarjeta } from "@/componentes/campos";
+import { Input } from "@aspire/ui/input";
+import { Campo, Selector, Tarjeta } from "@/componentes/campos";
+import { EstadoComprobante } from "@/componentes/estado-comprobante";
 import { FormularioAccion } from "@/componentes/formulario-accion";
 import { formatoSoles } from "@/componentes/formatos";
 import {
@@ -19,7 +23,15 @@ import {
 } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
-import { accionCancelarPedido, accionEnviarAPago } from "../acciones";
+import {
+  accionCancelarPedido,
+  accionCancelarPedidoPagado,
+  accionConfirmarPago,
+  accionDespacharPedido,
+  accionEntregarRecojo,
+  accionEnviarAPago,
+  accionReabrirYConfirmar,
+} from "../acciones";
 import { EstadoPedidoEtiqueta } from "../estado-pedido";
 import { TiempoRestante } from "../tiempo-restante";
 import { CopiarTexto } from "./copiar-texto";
@@ -65,6 +77,25 @@ export default async function PaginaPedido({
   const puedeEnviar = puedeCrear && (actor.rol !== "ventas_online" || esPropio);
   const puedeCancelar = esPropio ? puedeCrear : puedeEnAlgunLocal(actor, "pedidos.cancelar");
   const sePuedeCancelar = ["nuevo", "esperando_pago", "vencido"].includes(pedido.estado);
+  const ahora = new Date();
+  const reservaVencida =
+    pedido.estado === "vencido" ||
+    (pedido.estado === "esperando_pago" &&
+      pedido.venceEn !== null &&
+      pedido.venceEn.getTime() <= ahora.getTime());
+  // Quien atendió el chat no confirma su propio cobro (core lo vuelve a exigir).
+  const puedeConfirmar =
+    puedeEnAlgunLocal(actor, "pedidos.confirmar_pago") && pedido.atendidoPor !== actor.id;
+  const puedeDespachar =
+    puedeEnAlgunLocal(actor, "pedidos.despachar") &&
+    pedido.estado === "pagado" &&
+    pedido.entrega === "despacho";
+  const puedeEntregar =
+    puedeEnAlgunLocal(actor, "pedidos.entregar_recojo") &&
+    pedido.estado === "pagado" &&
+    pedido.entrega === "recojo";
+  const puedeCancelarPagado =
+    puedeEnAlgunLocal(actor, "pedidos.cancelar_pagado") && pedido.estado === "pagado";
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -136,7 +167,112 @@ export default async function PaginaPedido({
       {pedido.estado === "cancelado" && pedido.motivoCancelacion && (
         <p className="rounded-xl border bg-muted/40 p-3 text-sm" data-testid="motivo-cancelacion">
           Cancelado: {pedido.motivoCancelacion}
+          {pedido.motivoCancelacion === MOTIVO_PAGO_TARDIO_SIN_STOCK &&
+            ". La cliente pagó tarde y el stock ya no alcanzaba: devuélvele el dinero fuera del ERP."}
         </p>
+      )}
+
+      {(pedido.estado === "esperando_pago" || pedido.estado === "vencido") && puedeConfirmar && (
+        <Tarjeta titulo={reservaVencida ? "Pago tardío" : "Confirmar el pago"}>
+          <p className="mb-4 max-w-xl text-sm text-muted-foreground">
+            {reservaVencida
+              ? "La reserva venció. Se intenta reservar de nuevo: si alcanza, se confirma el pago; si no, el pedido se cancela y el dinero se devuelve fuera del ERP."
+              : "Revisa el abono en la aplicación o el extracto de la cuenta de la empresa, no en la captura de la cliente. El monto debe ser exacto."}
+          </p>
+          <FormularioAccion
+            accion={(reservaVencida ? accionReabrirYConfirmar : accionConfirmarPago).bind(
+              null,
+              pedido.id,
+            )}
+            boton={reservaVencida ? "Reabrir y confirmar" : "Confirmar pago"}
+            confirmar={`¿Confirmas el pago de ${formatoSoles(pedido.totales.total)}? Se emite el comprobante y sale el stock.`}
+          >
+            <CamposDelPago total={pedido.totales.total} />
+          </FormularioAccion>
+        </Tarjeta>
+      )}
+
+      {puedeDespachar && (
+        <Tarjeta titulo="Despachar">
+          <FormularioAccion
+            accion={accionDespacharPedido.bind(null, pedido.id)}
+            boton="Marcar como despachado"
+          >
+            <Campo id="courier" etiqueta="Courier o motorizado">
+              <Input id="courier" name="courier" maxLength={80} />
+            </Campo>
+            <Campo id="guia" etiqueta="Número de guía">
+              <Input id="guia" name="guia" maxLength={80} />
+            </Campo>
+          </FormularioAccion>
+        </Tarjeta>
+      )}
+
+      {puedeEntregar && (
+        <Tarjeta titulo="Entregar el recojo">
+          <p className="mb-3 max-w-xl text-sm text-muted-foreground">
+            Márcalo cuando la cliente retire el pedido en {pedido.localRecojoNombre}.
+          </p>
+          <BotonAccion accion={accionEntregarRecojo.bind(null, pedido.id)} variante="default">
+            Marcar como entregado
+          </BotonAccion>
+        </Tarjeta>
+      )}
+
+      {(pedido.pago ?? pedido.comprobante ?? pedido.despacho) && (
+        <div className="grid gap-6 md:grid-cols-2">
+          {pedido.pago && (
+            <Tarjeta titulo="Pago">
+              <dl className="grid gap-3" data-testid="datos-pago">
+                <Dato etiqueta="Medio">{pedido.pago.medio === "yape" ? "Yape" : "Plin"}</Dato>
+                <Dato etiqueta="Número de operación">{pedido.pago.numeroOperacion}</Dato>
+                <Dato etiqueta="Monto">{formatoSoles(pedido.pago.monto)}</Dato>
+                <Dato etiqueta="Pagó">{formatoFechaHora(pedido.pago.pagadoEn)}</Dato>
+                <Dato etiqueta="Confirmó">
+                  {pedido.pago.confirmadoPorNombre ?? "Automático"} ·{" "}
+                  {formatoFechaHora(pedido.pago.confirmadoEn)}
+                </Dato>
+              </dl>
+            </Tarjeta>
+          )}
+          {pedido.comprobante && (
+            <Tarjeta titulo="Comprobante">
+              <dl className="grid gap-3" data-testid="datos-comprobante">
+                <Dato etiqueta={NOMBRE_TIPO_COMPROBANTE[pedido.comprobante.tipo]}>
+                  <span data-testid="numero-comprobante">{pedido.comprobante.numero}</span>{" "}
+                  <EstadoComprobante
+                    estado={estadoEnCaja(
+                      pedido.comprobante.estadoSunat,
+                      pedido.comprobante.porDarDeBaja,
+                    )}
+                  />
+                </Dato>
+                {pedido.comprobante.notasDeCredito.map((n) => (
+                  <Dato key={n.id} etiqueta="Nota de crédito">
+                    <span data-testid="numero-nota-credito">{n.numero}</span>{" "}
+                    <EstadoComprobante estado={estadoEnCaja(n.estadoSunat, n.porDarDeBaja)} />
+                  </Dato>
+                ))}
+              </dl>
+            </Tarjeta>
+          )}
+          {pedido.despacho && (
+            <Tarjeta titulo={pedido.entrega === "recojo" ? "Entrega del recojo" : "Despacho"}>
+              <dl className="grid gap-3" data-testid="datos-despacho">
+                {pedido.despacho.courier && (
+                  <Dato etiqueta="Courier o motorizado">{pedido.despacho.courier}</Dato>
+                )}
+                {pedido.despacho.guia && (
+                  <Dato etiqueta="Número de guía">{pedido.despacho.guia}</Dato>
+                )}
+                <Dato etiqueta="Salió">
+                  {formatoFechaHora(pedido.despacho.despachadoEn)} ·{" "}
+                  {pedido.despacho.despachadoPorNombre ?? "—"}
+                </Dato>
+              </dl>
+            </Tarjeta>
+          )}
+        </div>
       )}
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -219,6 +355,35 @@ export default async function PaginaPedido({
         </dl>
       </Tarjeta>
 
+      {puedeCancelarPagado && (
+        <Tarjeta titulo="Cancelar con reembolso">
+          <p className="mb-4 max-w-xl text-sm text-muted-foreground">
+            Para un pedido pagado que todavía no salió: se emite una nota de crédito que anula el
+            comprobante y el stock vuelve al almacén. El dinero se devuelve a la cliente fuera del
+            ERP, por Yape o Plin; aquí solo se anota.
+          </p>
+          <FormularioAccion
+            accion={accionCancelarPedidoPagado.bind(null, pedido.id)}
+            boton="Cancelar y emitir la nota de crédito"
+            variante="destructive"
+            confirmar="¿Cancelas el pedido pagado? Se emite una nota de crédito y no se deshace."
+          >
+            <Campo id="motivo-reembolso" etiqueta="Motivo">
+              <Input id="motivo-reembolso" name="motivo" maxLength={200} />
+            </Campo>
+            <Campo id="medio-reembolso" etiqueta="Reembolso por">
+              <Selector id="medio-reembolso" name="medio" defaultValue={pedido.pago?.medio}>
+                <option value="yape">Yape</option>
+                <option value="plin">Plin</option>
+              </Selector>
+            </Campo>
+            <Campo id="operacion-reembolso" etiqueta="Número de operación del reembolso">
+              <Input id="operacion-reembolso" name="numeroOperacion" maxLength={40} />
+            </Campo>
+          </FormularioAccion>
+        </Tarjeta>
+      )}
+
       {sePuedeCancelar && puedeCancelar && (
         <Tarjeta titulo="Cancelar el pedido">
           <FormularioAccion
@@ -243,5 +408,28 @@ export default async function PaginaPedido({
         </Tarjeta>
       )}
     </div>
+  );
+}
+
+/** Medio, número de operación, monto y fecha del pago que la persona leyó en la cuenta. */
+function CamposDelPago({ total }: { total: string }) {
+  return (
+    <>
+      <Campo id="medio" etiqueta="Medio">
+        <Selector id="medio" name="medio" defaultValue="yape">
+          <option value="yape">Yape</option>
+          <option value="plin">Plin</option>
+        </Selector>
+      </Campo>
+      <Campo id="numeroOperacion" etiqueta="Número de operación">
+        <Input id="numeroOperacion" name="numeroOperacion" maxLength={40} />
+      </Campo>
+      <Campo id="monto" etiqueta="Monto pagado (S/)" ayuda="Debe ser igual al total del pedido.">
+        <Input id="monto" name="monto" inputMode="decimal" defaultValue={total} maxLength={12} />
+      </Campo>
+      <Campo id="pagadoEn" etiqueta="Fecha y hora del pago" ayuda="Hora de Lima. Vacío = ahora.">
+        <Input id="pagadoEn" name="pagadoEn" type="datetime-local" />
+      </Campo>
+    </>
   );
 }

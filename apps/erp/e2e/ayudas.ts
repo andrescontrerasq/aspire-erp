@@ -1,5 +1,9 @@
 import {
   abrirTurno,
+  almacenesParaTransferir,
+  crearPedido,
+  obtenerPedido,
+  registrarClienteParaPedido,
   buscarUsuarioParaIngreso,
   buscarVentaParaDevolver,
   cargarStockDePrueba,
@@ -454,4 +458,61 @@ export async function esperarTicketDe80mm(page: Page) {
   const ancho = await page.getByTestId("ticket").evaluate((e) => e.getBoundingClientRect().width);
   expect(ancho).toBeGreaterThan(290);
   expect(ancho).toBeLessThan(310);
+}
+
+/**
+ * Un pedido por mensaje armado con `core` (el formulario se prueba aparte): 1 producto de S/ 59.90
+ * con stock en TDA1, cliente nueva con DNI y envío de S/ 11.80 (en un recojo, sin envío).
+ * `cantidad` y `stock` permiten probar el último producto.
+ */
+export async function pedidoPorCore(
+  opciones: {
+    quien?: "ventas_online" | "operaciones";
+    entrega?: "despacho" | "recojo";
+    cantidad?: number;
+    stock?: number;
+    /** Un producto que ya existe (para que dos pedidos compitan por el mismo stock). */
+    skuId?: string;
+  } = {},
+): Promise<{ id: string; numero: string; arma: ActorConDatos; skuId: string; total: string }> {
+  const arma = await actorDe(opciones.quien ?? "ventas_online");
+  const admin = await actorDe("admin");
+  const skuId =
+    opciones.skuId ??
+    (await productoParaVender({ tallas: ["M"], precio: "59.90", stock: opciones.stock ?? 5 })).skus
+      .M?.skuId;
+  if (!skuId) throw new Error("Falta el SKU.");
+  const origen = (await almacenesParaTransferir(admin)).destinos.find((a) => a.local === "TDA1");
+  const tienda = (await listarLocales(admin)).find((l) => l.codigo === "TDA1");
+  if (!origen || !tienda) throw new Error("Falta TDA1: corre pnpm db:seed:demo.");
+  const cliente = await registrarClienteParaPedido(arma, {
+    tipoDocumento: "1",
+    numeroDocumento: String(10_000_000 + Math.floor(Math.random() * 89_999_999)),
+    nombre: `Cliente ${sufijo(4)}`,
+    direccion: null,
+    telefono: "999111222",
+    email: null,
+    aceptaMarketing: false,
+  });
+  const recojo = opciones.entrega === "recojo";
+  const id = await crearPedido(
+    arma,
+    {
+      canal: "whatsapp",
+      clienteId: cliente.id,
+      tipoComprobante: "03",
+      entrega: recojo ? "recojo" : "despacho",
+      localRecojoId: recojo ? tienda.id : null,
+      almacenOrigenId: origen.id,
+      nombre: "Rosa Quispe",
+      telefono: "999111222",
+      direccion: recojo ? null : "Av. Arequipa 1234",
+      distrito: recojo ? null : "Lince",
+      costoEnvio: recojo ? "0" : "11.80",
+      lineas: [{ skuId, cantidad: opciones.cantidad ?? 1 }],
+    },
+    null,
+  );
+  const detalle = await obtenerPedido(arma, id);
+  return { id, numero: detalle.numero, arma, skuId, total: detalle.totales.total };
 }

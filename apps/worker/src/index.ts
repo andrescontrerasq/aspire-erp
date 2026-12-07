@@ -7,6 +7,7 @@ import {
   procesarComprobante,
   registrarFalloDeEnvio,
   tomarLote,
+  vencerReservas,
   type MotivoDetencion,
 } from "@aspire/core";
 import { leerUrlBaseDatos } from "@aspire/db";
@@ -19,6 +20,7 @@ import {
   type DatosEmitir,
   type DependenciasFacturacion,
 } from "./facturacion";
+import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
 import { iniciarDepuracion, iniciarPublicador, leerConfigTienda } from "./tienda";
 
 // Procesa trabajos en segundo plano: envío a SUNAT, guías de remisión y correos.
@@ -51,6 +53,7 @@ async function asegurarCola(name: string, options: object): Promise<void> {
 }
 await asegurarCola(COLAS_FACTURACION.emitir.name, COLAS_FACTURACION.emitir.options);
 await asegurarCola(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.conciliar.options);
+await asegurarCola(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.vencer.options);
 
 const deps: DependenciasFacturacion = {
   cola: boss,
@@ -88,6 +91,13 @@ await boss.work(COLAS_FACTURACION.conciliar.name, async () => {
   if (encolados > 0) console.info(`[worker] ${String(encolados)} comprobante(s) encolado(s).`);
 });
 await boss.schedule(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.cron);
+
+// Pedidos por mensaje: cada minuto vence las reservas que llegaron a su hora.
+await boss.work(COLAS_PEDIDOS.vencer.name, async () => {
+  const vencidos = await manejarVencerReservas({ vencer: () => vencerReservas() });
+  if (vencidos > 0) console.info(`[worker] ${String(vencidos)} pedido(s) por mensaje vencido(s).`);
+});
+await boss.schedule(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.cron);
 
 console.info(
   `[worker] listo. Facturación con Nubefact (${modo}), comprobantes desde ${creadosDesde.toISOString()}.`,
