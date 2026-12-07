@@ -5,7 +5,7 @@ import { obtenerDb } from "@aspire/db";
 import { cliente } from "@aspire/db/schema";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
-import { autorizar, type Actor } from "../acceso/permisos";
+import { autorizar, ErrorNoAutorizado, localesPermitidos, type Actor } from "../acceso/permisos";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { ErrorDeNegocio } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
@@ -15,6 +15,8 @@ import {
   MAX_NUMERO_DOCUMENTO,
   type DatosClienteRapido,
 } from "./cliente-rapido";
+
+type DatosClienteValidados = ReturnType<typeof esquemaClienteRapido.parse>;
 
 /** Lo que la caja ve del cliente: lo mismo que se imprime en el comprobante. */
 export interface ClienteEnCaja {
@@ -106,9 +108,34 @@ export async function registrarClienteRapido(
   const ahora = new Date();
   const { localId } = await exigirCajaDelEquipo(db, tokenEquipo);
   autorizar(actor, "clientes.gestionar", { localId, ahora });
-  const entrada = esquemaClienteRapido.parse(datos);
+  return insertarCliente(actor, esquemaClienteRapido.parse(datos), ahora);
+}
+
+/**
+ * Registro de la cliente de un pedido por chat, sin caja (pedidos-mensaje.md, sección 12): la
+ * vendedora online no tiene `clientes.gestionar` (es por tienda), así que lo autoriza
+ * `pedidos.crear`. Pide lo mismo que el registro rápido y no activa marketing sin consentimiento.
+ * La ficha completa llega con el módulo de clientes (E5). Lanza `CLIENTE_YA_EXISTE`.
+ */
+export async function registrarClienteParaPedido(
+  actor: Actor,
+  datos: DatosClienteRapido,
+): Promise<ClienteEnCaja> {
+  const ahora = new Date();
+  const locales = localesPermitidos(actor, "pedidos.crear", ahora);
+  if (locales !== "todos" && locales.length === 0) {
+    throw new ErrorNoAutorizado("pedidos.crear", "rol");
+  }
+  return insertarCliente(actor, esquemaClienteRapido.parse(datos), ahora);
+}
+
+async function insertarCliente(
+  actor: Actor,
+  entrada: DatosClienteValidados,
+  ahora: Date,
+): Promise<ClienteEnCaja> {
   try {
-    const [creado] = await db
+    const [creado] = await obtenerDb()
       .insert(cliente)
       .values({
         tipoDocumento: entrada.tipoDocumento,

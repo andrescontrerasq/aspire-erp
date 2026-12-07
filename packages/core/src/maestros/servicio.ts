@@ -9,11 +9,13 @@ import { ErrorDeNegocio } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
 import {
   esquemaCaja,
+  esquemaCuentasDePago,
   esquemaDatosLocal,
   esquemaEmpresa,
   esquemaLocal,
   esquemaSerie,
   validarDestinoSerie,
+  type CuentasDePago,
   type DatosEmpresa,
   type DatosLocal,
   type NuevoLocal,
@@ -66,6 +68,44 @@ export async function guardarEmpresa(
             ubigeo: antes.ubigeo,
           }
         : undefined,
+      despues: datos,
+      ip,
+    });
+  });
+}
+
+/** Los números de Yape y Plin de la empresa, para el mensaje de pago de los pedidos por chat. */
+export async function obtenerCuentasDePago(actor: Actor): Promise<CuentasDePago | null> {
+  autorizar(actor, "maestros.gestionar");
+  const [fila] = await obtenerDb()
+    .select({ yape: empresa.yapeNumero, plin: empresa.plinNumero })
+    .from(empresa);
+  return fila ?? null;
+}
+
+/** Guarda los números de Yape y Plin (vacío = sin cuenta). Requiere que la empresa ya exista. */
+export async function guardarCuentasDePago(
+  actor: Actor,
+  entrada: { yape: string; plin: string },
+  ip: string | null,
+): Promise<void> {
+  autorizar(actor, "maestros.gestionar");
+  const datos = esquemaCuentasDePago.parse(entrada);
+  await obtenerDb().transaction(async (tx) => {
+    const [antes] = await tx.select().from(empresa).for("update");
+    if (!antes) {
+      throw new ErrorDeNegocio("EMPRESA_NO_EXISTE", "Guarda primero los datos de la empresa.");
+    }
+    await tx
+      .update(empresa)
+      .set({ yapeNumero: datos.yape, plinNumero: datos.plin, updatedAt: new Date() })
+      .where(eq(empresa.id, antes.id));
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: "modificar",
+      entidad: "empresa",
+      entidadId: antes.id,
+      antes: { yape: antes.yapeNumero, plin: antes.plinNumero },
       despues: datos,
       ip,
     });

@@ -11,6 +11,7 @@ import {
   crearSerie,
   desvincularEquipo,
   editarLocal,
+  guardarCuentasDePago,
   guardarEmpresa,
   guardarFormatoEtiqueta,
 } from "@aspire/core";
@@ -47,6 +48,24 @@ export async function accionGuardarEmpresa(
         ip,
       ),
     "Datos de la empresa guardados.",
+  );
+  revalidatePath("/maestros/empresa");
+  return resultado;
+}
+
+export async function accionGuardarCuentasDePago(
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () =>
+      guardarCuentasDePago(
+        actor,
+        { yape: texto(f, "yape") ?? "", plin: texto(f, "plin") ?? "" },
+        ip,
+      ),
+    "Cuentas de pago guardadas.",
   );
   revalidatePath("/maestros/empresa");
   return resultado;

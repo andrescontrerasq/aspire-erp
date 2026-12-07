@@ -174,3 +174,18 @@ export const NOMBRE_TIPO_COMPROBANTE: Record<TipoComprobanteVenta, string> = {
 export function ultimoDiaDeSaldo(venceEn: Date): string {
   return formatoFecha(hoyLima(new Date(venceEn.getTime() - 1)));
 }
+
+export const NOMBRE_ESTADO_PEDIDO = {
+  nuevo: "Nuevo",
+  esperando_pago: "Esperando pago",
+  pagado: "Pagado",
+  despachado: "Despachado",
+  vencido: "Vencido",
+  cancelado: "Cancelado",
+} as const;
+
+export const NOMBRE_CANAL_PEDIDO = {
+  whatsapp: "WhatsApp",
+  instagram: "Instagram",
+  telefono: "Teléfono",
+} as const;

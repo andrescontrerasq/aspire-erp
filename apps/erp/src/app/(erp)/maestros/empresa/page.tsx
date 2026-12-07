@@ -1,4 +1,10 @@
-import { anchoFila, obtenerEmpresa, obtenerFormatoEtiqueta, puedeEnAlgunLocal } from "@aspire/core";
+import {
+  anchoFila,
+  obtenerCuentasDePago,
+  obtenerEmpresa,
+  obtenerFormatoEtiqueta,
+  puedeEnAlgunLocal,
+} from "@aspire/core";
 import { variantesBoton } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import type { Metadata } from "next";
@@ -7,16 +13,21 @@ import { Campo, Selector, Tarjeta } from "@/componentes/campos";
 import { FormularioAccion } from "@/componentes/formulario-accion";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
-import { accionGuardarEmpresa, accionGuardarFormatoEtiqueta } from "../acciones";
+import {
+  accionGuardarCuentasDePago,
+  accionGuardarEmpresa,
+  accionGuardarFormatoEtiqueta,
+} from "../acciones";
 
 export const metadata: Metadata = { title: "Empresa" };
 
 export default async function PaginaEmpresa() {
   const { actor } = await requerirSesion();
   if (!puedeEnAlgunLocal(actor, "maestros.gestionar")) return <SinPermiso />;
-  const [empresa, formato] = await Promise.all([
+  const [empresa, formato, cuentas] = await Promise.all([
     obtenerEmpresa(actor),
     obtenerFormatoEtiqueta(actor),
+    obtenerCuentasDePago(actor),
   ]);
 
   return (
@@ -64,6 +75,47 @@ export default async function PaginaEmpresa() {
             />
           </Campo>
         </FormularioAccion>
+      </Tarjeta>
+
+      <Tarjeta titulo="Cuentas de pago por chat">
+        <div className="max-w-xl space-y-5">
+          <p className="text-sm text-muted-foreground">
+            Los números de Yape y Plin de la empresa. Salen en el mensaje de pago que la vendedora
+            online copia al chat. Sin al menos uno, un pedido no se puede enviar a pago.
+          </p>
+          {empresa ? (
+            <FormularioAccion accion={accionGuardarCuentasDePago} boton="Guardar cuentas">
+              <Campo
+                id="yape"
+                etiqueta="Yape"
+                ayuda="9 dígitos que empiezan en 9. Vacío = sin Yape."
+              >
+                <Input
+                  id="yape"
+                  name="yape"
+                  inputMode="numeric"
+                  maxLength={9}
+                  defaultValue={cuentas?.yape ?? ""}
+                />
+              </Campo>
+              <Campo
+                id="plin"
+                etiqueta="Plin"
+                ayuda="9 dígitos que empiezan en 9. Vacío = sin Plin."
+              >
+                <Input
+                  id="plin"
+                  name="plin"
+                  inputMode="numeric"
+                  maxLength={9}
+                  defaultValue={cuentas?.plin ?? ""}
+                />
+              </Campo>
+            </FormularioAccion>
+          ) : (
+            <p className="text-sm">Guarda primero los datos de la empresa.</p>
+          )}
+        </div>
       </Tarjeta>
 
       <Tarjeta titulo="Etiquetas de precio">

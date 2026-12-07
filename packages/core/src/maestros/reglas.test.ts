@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { esquemaEmpresa, esquemaLocal, esquemaSerie, validarDestinoSerie } from "./reglas";
+import {
+  esquemaCuentasDePago,
+  esquemaEmpresa,
+  esquemaLocal,
+  esquemaSerie,
+  validarDestinoSerie,
+} from "./reglas";
 
 const empresaOk = {
   ruc: "20100047218",
@@ -63,5 +69,21 @@ describe("validarDestinoSerie", () => {
   it("la guía de remisión es del local, sin caja", () => {
     expect(validarDestinoSerie("09", false)).toBeNull();
     expect(validarDestinoSerie("09", true)).toMatch(/local/);
+  });
+});
+
+describe("esquemaCuentasDePago", () => {
+  it("acepta 9 dígitos que empiezan en 9 y deja vacío como sin cuenta", () => {
+    expect(esquemaCuentasDePago.parse({ yape: " 987654321 ", plin: "" })).toEqual({
+      yape: "987654321",
+      plin: null,
+    });
+    expect(esquemaCuentasDePago.parse({ yape: "", plin: "" })).toEqual({ yape: null, plin: null });
+  });
+
+  it("rechaza números que no son celulares de 9 dígitos", () => {
+    for (const malo of ["87654321", "8765432100", "98765432a", "01234567"]) {
+      expect(esquemaCuentasDePago.safeParse({ yape: malo, plin: "" }).success, malo).toBe(false);
+    }
   });
 });

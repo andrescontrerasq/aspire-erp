@@ -8,6 +8,7 @@ import {
   aprobacion,
   cliente,
   empresa,
+  local,
   pedidoMensaje,
   pedidoMensajeEstado,
   pedidoMensajeLinea,
@@ -723,7 +724,9 @@ export interface DetallePedido {
   tipoComprobante: "01" | "03";
   entrega: "despacho" | "recojo";
   almacenOrigenId: string;
+  almacenOrigenNombre: string;
   localRecojoId: string | null;
+  localRecojoNombre: string | null;
   cliente: { id: string; nombre: string; numeroDocumento: string } | null;
   nombre: string;
   telefono: string;
@@ -731,17 +734,25 @@ export interface DetallePedido {
   distrito: string | null;
   costoEnvio: string;
   atendidoPor: string;
+  atendidoPorNombre: string;
   venceEn: Date | null;
   motivoCancelacion: string | null;
   lineas: {
     skuId: string;
+    descripcion: string;
     cantidad: number;
     precioUnitario: string;
     descuento: string;
     total: string;
   }[];
   totales: ReturnType<typeof totalesGuardados>;
-  historial: { estado: EstadoPedido; usuarioId: string | null; fecha: Date }[];
+  historial: {
+    estado: EstadoPedido;
+    usuarioId: string | null;
+    /** Nulo cuando lo hizo el sistema (la tarea que vence las reservas). */
+    usuarioNombre: string | null;
+    fecha: Date;
+  }[];
 }
 
 /** Un pedido con sus líneas y su historial. Los datos de entrega son personales (Ley 29733). */
@@ -788,6 +799,26 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
       )[0] ?? null)
     : null;
   const e = p.pedido;
+  const skus = await leerSkusParaVenta(
+    db,
+    lineas.map((l) => l.skuId),
+  );
+  const usuarioIds = [...new Set([e.atendidoPor, ...historial.flatMap((h) => h.usuarioId ?? [])])];
+  const nombres = new Map(
+    (
+      await db
+        .select({ id: usuario.id, nombre: usuario.name })
+        .from(usuario)
+        .where(inArray(usuario.id, usuarioIds))
+    ).map((u) => [u.id, u.nombre]),
+  );
+  const [origen] = await db
+    .select({ nombre: almacen.nombre })
+    .from(almacen)
+    .where(eq(almacen.id, e.almacenOrigenId));
+  const [recojo] = e.localRecojoId
+    ? await db.select({ nombre: local.nombre }).from(local).where(eq(local.id, e.localRecojoId))
+    : [];
   return {
     id: e.id,
     numero: e.numero,
@@ -796,7 +827,9 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
     tipoComprobante: e.tipoComprobante,
     entrega: e.entrega,
     almacenOrigenId: e.almacenOrigenId,
+    almacenOrigenNombre: origen?.nombre ?? "",
     localRecojoId: e.localRecojoId,
+    localRecojoNombre: recojo?.nombre ?? null,
     cliente: comprador,
     nombre: e.nombre,
     telefono: e.telefono,
@@ -804,10 +837,12 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
     distrito: e.distrito,
     costoEnvio: e.costoEnvio,
     atendidoPor: e.atendidoPor,
+    atendidoPorNombre: nombres.get(e.atendidoPor) ?? "",
     venceEn: e.venceEn,
     motivoCancelacion: e.motivoCancelacion,
     lineas: lineas.map((l) => ({
       skuId: l.skuId,
+      descripcion: skus.get(l.skuId)?.descripcion ?? l.skuId,
       cantidad: l.cantidad,
       precioUnitario: l.precioUnitario,
       descuento: l.descuento,
@@ -817,7 +852,35 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
     historial: historial.map((h) => ({
       estado: h.estado,
       usuarioId: h.usuarioId,
+      usuarioNombre: h.usuarioId ? (nombres.get(h.usuarioId) ?? null) : null,
       fecha: h.createdAt,
     })),
   };
+}
+
+/**
+ * El mensaje de pago de un pedido que espera pago y no venció, para volver a copiarlo en el chat.
+ * `null` si el pedido está en otro estado. Lo ve quien puede ver el pedido (`pedidos.ver`).
+ */
+export async function textoDePagoDelPedido(
+  actor: Actor,
+  pedidoId: string,
+  opciones: { ahora?: Date } = {},
+): Promise<string | null> {
+  const ahora = opciones.ahora ?? new Date();
+  const db = obtenerDb();
+  const detalle = await obtenerPedido(actor, pedidoId);
+  if (detalle.estado !== "esperando_pago" || detalle.venceEn === null) return null;
+  if (detalle.venceEn.getTime() <= ahora.getTime()) return null;
+  const [cuentas] = await db
+    .select({ yape: empresa.yapeNumero, plin: empresa.plinNumero })
+    .from(empresa);
+  return textoMensajePago({
+    numero: detalle.numero,
+    total: detalle.totales.total,
+    venceEn: detalle.venceEn,
+    yape: cuentas?.yape ?? null,
+    plin: cuentas?.plin ?? null,
+    entrega: detalle.entrega,
+  });
 }

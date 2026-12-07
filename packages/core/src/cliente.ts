@@ -47,3 +47,4 @@ export {
   type MedioArqueo,
 } from "./caja/arqueo";
 export { estadoEnCaja, type EstadoEnCaja } from "./facturacion/comun";
+export { segundosRestantes, vencePronto, type EstadoPedido } from "./pedidos/reglas";
