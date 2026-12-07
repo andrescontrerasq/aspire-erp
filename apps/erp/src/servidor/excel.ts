@@ -38,7 +38,7 @@ export async function leerExcel(archivo: File, nombreHoja = HOJA_PRODUCTOS): Pro
   // Un .xlsx es un zip: se mira su tamaño descomprimido antes de abrirlo (bomba de zip).
   verificarTamanoZip(contenido);
   try {
-    return (await leerHojaLlamada(contenido, nombreHoja)) as Celda[][];
+    return await leerHojaLlamada(contenido, nombreHoja);
   } catch (error) {
     if (error instanceof ErrorDeNegocio) throw error;
     throw new ErrorDeNegocio(
