@@ -29,6 +29,7 @@ import {
 } from "../pruebas/pos";
 import { actorDemo } from "../pruebas/integracion";
 import { buscarVentaParaDevolver, registrarDevolucion } from "../ventas/servicio-devolucion";
+import { leerHojaNotaCredito } from "../ventas/servicio-hoja-nota";
 import { registrarVenta } from "../ventas/servicio-venta";
 import { despacharPedido } from ".";
 
@@ -113,6 +114,10 @@ describe("buscar la venta por chat en una tienda", () => {
     // Las líneas a devolver son los productos; el envío se ofrece aparte y solo por falla.
     expect(vista.lineas.map((l) => l.ventaLineaId)).toEqual([v.lineaId]);
     expect(vista.envio).toMatchObject({ ventaLineaId: v.envioId, total: "11.80" });
+    // La pantalla sabe que es un pedido por chat y si ya salió (de ahí corre el plazo).
+    expect(vista.canal).toBe("whatsapp");
+    expect(vista.pedido).toMatchObject({ estado: "despachado" });
+    expect(vista.pedido?.despachadoEn).toBeInstanceOf(Date);
     await expect(buscarVentaParaDevolver(pos.vendedora, datos)).resolves.toBeDefined();
     const contador = await actorDemo("demo.contador");
     await expect(buscarVentaParaDevolver(contador, datos)).rejects.toBeInstanceOf(
@@ -150,6 +155,16 @@ describe("cambio en una tienda", () => {
     });
     const [nota] = await db().select().from(comprobante).where(eq(comprobante.id, r.notaCreditoId));
     expect(nota).toMatchObject({ motivoNota: "07", comprobanteReferenciaId: v.comprobanteId });
+    // La nota se imprime en la tienda donde se registró, aunque la venta fue del local virtual.
+    const [original] = await db()
+      .select()
+      .from(comprobante)
+      .where(eq(comprobante.id, v.comprobanteId));
+    const hoja = await leerHojaNotaCredito(pos.encargada1, r.notaCreditoId);
+    expect(hoja.local.nombre).not.toBe("Ventas por chat");
+    expect(hoja.referencia.numero).toBe(
+      `${original?.serie ?? ""}-${String(original?.correlativo ?? 0)}`,
+    );
     const lineas = await db()
       .select()
       .from(comprobanteLinea)
@@ -188,6 +203,12 @@ describe("cambio en una tienda", () => {
   it("un pedido que todavía no salió no se devuelve en tienda: se cancela", async () => {
     const v = await ventaDeChat(0, false);
     await expect(devolver(v)).rejects.toMatchObject({ codigo: "PEDIDO_NO_DESPACHADO" });
+    const [c] = await db().select().from(comprobante).where(eq(comprobante.id, v.comprobanteId));
+    const vista = await buscarVentaParaDevolver(pos.encargada1, {
+      serie: c?.serie ?? "",
+      correlativo: c?.correlativo ?? 0,
+    });
+    expect(vista.pedido).toMatchObject({ estado: "pagado", despachadoEn: null });
     expect(await existenciaEn(pos.almacenTda2, v.skuId)).toBe(0);
   });
 

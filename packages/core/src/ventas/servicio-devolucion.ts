@@ -94,6 +94,10 @@ export interface VentaParaDevolver {
   total: string;
   clienteNombre: string;
   lineas: LineaParaDevolver[];
+  /** `tienda` es una venta de caja; las demás (`whatsapp`, `instagram`, `telefono`) son pedidos por chat. */
+  canal: "tienda" | "whatsapp" | "instagram" | "telefono";
+  /** El pedido de una venta por chat: solo se devuelve uno `despachado`, y el plazo corre desde ahí. */
+  pedido: { estado: string; despachadoEn: Date | null } | null;
   /** La línea del envío de una venta por chat, si todavía no se devolvió (solo por falla). */
   envio: { ventaLineaId: string; total: string } | null;
 }
@@ -388,6 +392,8 @@ export async function buscarVentaParaDevolver(
       admiteCambio: l.admiteCambio,
       enLiquidacion: l.descuentoMotivo === "liquidacion",
     })),
+    canal: fila.canal,
+    pedido: fila.canal === "tienda" ? null : await pedidoDeLaVenta(db, fila.ventaId),
     envio: envio ? { ventaLineaId: envio.ventaLineaId, total: envio.total } : null,
   };
 }

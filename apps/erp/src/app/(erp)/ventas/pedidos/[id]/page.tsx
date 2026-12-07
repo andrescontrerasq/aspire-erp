@@ -116,6 +116,18 @@ export default async function PaginaPedido({
         <p className="mt-1 text-sm text-muted-foreground">
           {NOMBRE_CANAL_PEDIDO[pedido.canal]} · Atiende {pedido.atendidoPorNombre}
         </p>
+        {(pedido.estado === "pagado" || pedido.estado === "despachado") && (
+          <p className="mt-2">
+            <Link
+              href={`/hojas/despacho/${pedido.id}`}
+              target="_blank"
+              className={variantesBoton({ variant: "outline", size: "sm" })}
+              data-testid="hoja-despacho"
+            >
+              {pedido.entrega === "recojo" ? "Constancia de recojo" : "Hoja de despacho"}
+            </Link>
+          </p>
+        )}
       </div>
 
       {aviso && (
