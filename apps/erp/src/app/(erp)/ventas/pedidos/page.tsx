@@ -1,5 +1,6 @@
 import { esquemaFiltrosPedidos, listarPedidos, puedeEnAlgunLocal } from "@aspire/core";
-import { Button } from "@aspire/ui/button";
+import { Button, variantesBoton } from "@aspire/ui/button";
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Selector } from "@/componentes/campos";
 import { NOMBRE_CANAL_PEDIDO, NOMBRE_ESTADO_PEDIDO } from "@/componentes/nombres";
@@ -42,12 +43,23 @@ export default async function PaginaPedidos({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-aspire-azul">Pedidos por mensaje</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Lo que se vende por WhatsApp, Instagram y teléfono. Un pedido reserva el stock 3 horas
-          mientras la cliente paga.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-aspire-azul">Pedidos por mensaje</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Lo que se vende por WhatsApp, Instagram y teléfono. Un pedido reserva el stock 3 horas
+            mientras la cliente paga.
+          </p>
+        </div>
+        {puedeEnAlgunLocal(actor, "pedidos.crear") && (
+          <Link
+            href="/ventas/pedidos/nuevo"
+            className={variantesBoton({ variant: "default" })}
+            data-testid="nuevo-pedido"
+          >
+            Nuevo pedido
+          </Link>
+        )}
       </div>
 
       <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">

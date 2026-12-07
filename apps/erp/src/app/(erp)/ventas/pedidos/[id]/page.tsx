@@ -8,6 +8,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BotonAccion } from "@/componentes/boton-accion";
+import { variantesBoton } from "@aspire/ui/button";
 import { Campo, Tarjeta } from "@/componentes/campos";
 import { FormularioAccion } from "@/componentes/formulario-accion";
 import { formatoSoles } from "@/componentes/formatos";
@@ -36,10 +37,18 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
 
 // Detalle de un pedido por mensaje (docs/modulos/pedidos-mensaje.md, sección 12; entrega C1a).
 // Los botones dependen del estado y del permiso, pero `core` vuelve a verificar cada acción.
-export default async function PaginaPedido({ params }: { params: Promise<{ id: string }> }) {
+export default async function PaginaPedido({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { actor } = await requerirSesion();
   if (!puedeEnAlgunLocal(actor, "pedidos.ver")) return <SinPermiso />;
   const { id } = await params;
+  const crudo = await searchParams;
+  const aviso = typeof crudo.aviso === "string" ? crudo.aviso.slice(0, 300) : null;
 
   let pedido;
   try {
@@ -78,15 +87,34 @@ export default async function PaginaPedido({ params }: { params: Promise<{ id: s
         </p>
       </div>
 
+      {aviso && (
+        <p
+          className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+          role="status"
+          data-testid="aviso-pedido"
+        >
+          {aviso}
+        </p>
+      )}
+
       {pedido.estado === "nuevo" && puedeEnviar && (
         <Tarjeta titulo="Enviar a pago">
           <p className="mb-3 max-w-xl text-sm text-muted-foreground">
             Reserva el stock 3 horas y te da el mensaje para copiar en el chat. Después ya no se
             edita: para cambiar algo se cancela y se crea otro pedido.
           </p>
-          <BotonAccion accion={accionEnviarAPago.bind(null, pedido.id)} variante="default">
-            Reservar y enviar a pago
-          </BotonAccion>
+          <div className="flex flex-wrap items-start gap-3">
+            <BotonAccion accion={accionEnviarAPago.bind(null, pedido.id)} variante="default">
+              Reservar y enviar a pago
+            </BotonAccion>
+            <Link
+              href={`/ventas/pedidos/${pedido.id}/editar`}
+              className={variantesBoton({ variant: "outline" })}
+              data-testid="editar-pedido"
+            >
+              Editar
+            </Link>
+          </div>
         </Tarjeta>
       )}
 

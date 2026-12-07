@@ -111,6 +111,35 @@ export async function registrarClienteRapido(
   return insertarCliente(actor, esquemaClienteRapido.parse(datos), ahora);
 }
 
+/** Lo que el formulario del pedido necesita de la cliente: lo del comprobante y su teléfono. */
+export interface ClienteParaPedido extends ClienteEnCaja {
+  telefono: string | null;
+}
+
+/**
+ * Las clientes activas con ese número de documento exacto, para el formulario de pedido (sin
+ * caja). Trae el teléfono para precargar la entrega (dato personal: Ley 29733; solo lo ve quien
+ * arma pedidos, `pedidos.crear`). VARIOS no sale.
+ */
+export async function buscarClientesParaPedido(
+  actor: Actor,
+  numero: string,
+): Promise<ClienteParaPedido[]> {
+  const locales = localesPermitidos(actor, "pedidos.crear");
+  if (locales !== "todos" && locales.length === 0) {
+    throw new ErrorNoAutorizado("pedidos.crear", "rol");
+  }
+  const n = esquemaNumero.parse(numero);
+  return obtenerDb()
+    .select({ ...columnas, telefono: cliente.telefono })
+    .from(cliente)
+    .where(
+      and(eq(cliente.numeroDocumento, n), ne(cliente.tipoDocumento, "0"), eq(cliente.activo, true)),
+    )
+    .orderBy(asc(cliente.tipoDocumento))
+    .limit(5);
+}
+
 /**
  * Registro de la cliente de un pedido por chat, sin caja (pedidos-mensaje.md, sección 12): la
  * vendedora online no tiene `clientes.gestionar` (es por tienda), así que lo autoriza
