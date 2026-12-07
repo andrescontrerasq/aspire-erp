@@ -12,6 +12,7 @@ export {
 export {
   buscarClientesPorDocumento,
   leerClienteEnCaja,
+  registrarClienteParaPedido,
   registrarClienteRapido,
   type ClienteEnCaja,
 } from "./servicio-clientes";

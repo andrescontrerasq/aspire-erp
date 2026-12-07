@@ -41,10 +41,12 @@ beforeAll(async () => {
   vendedora = await actorDemo("demo.vendedora");
   encargada = await actorDemo("demo.encargada");
   const db = obtenerDb();
-  const [tienda] = await db.select({ id: local.id }).from(local).where(eq(local.codigo, "TDA1"));
-  if (!tienda) throw new Error("Falta TDA1: corre pnpm db:seed:demo.");
+  // Cada corrida deja cajas y series nuevas: van a TDA2 (la tienda de las pruebas de integración) y
+  // no a TDA1, cuya pantalla de Locales usan las e2e y se vuelve lenta con miles de cajas.
+  const [tienda] = await db.select({ id: local.id }).from(local).where(eq(local.codigo, "TDA2"));
+  if (!tienda) throw new Error("Falta TDA2: corre pnpm db:seed:demo.");
   localId = tienda.id;
-  almacenId = await almacenDeLocal("TDA1");
+  almacenId = await almacenDeLocal("TDA2");
   const [varios] = await db
     .select({ id: cliente.id })
     .from(cliente)
@@ -82,7 +84,7 @@ async function rechazo(promesa: Promise<unknown>): Promise<string | undefined> {
 
 const sufijo = () => randomBytes(3).toString("hex").toUpperCase();
 
-/** Una caja nueva en TDA1 (los datos de prueba se acumulan; así no choca con la Caja 1). */
+/** Una caja nueva en TDA2 (los datos de prueba se acumulan; así no choca con la Caja 1). */
 async function crearCaja(): Promise<string> {
   const [fila] = await obtenerDb()
     .insert(caja)

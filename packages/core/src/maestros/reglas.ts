@@ -23,6 +23,24 @@ export const esquemaEmpresa = z.object({
 });
 export type DatosEmpresa = z.infer<typeof esquemaEmpresa>;
 
+const numeroDePago = z
+  .string()
+  .trim()
+  .transform((v) => (v === "" ? null : v))
+  .pipe(
+    z
+      .string()
+      .regex(/^9\d{8}$/, "Escribe 9 dígitos que empiecen en 9.")
+      .nullable(),
+  );
+
+/** Las cuentas de la empresa donde pagan los pedidos por chat (pedidos-mensaje.md, sección 6). */
+export const esquemaCuentasDePago = z.object({
+  yape: numeroDePago,
+  plin: numeroDePago,
+});
+export type CuentasDePago = z.infer<typeof esquemaCuentasDePago>;
+
 export const esquemaDatosLocal = z.object({
   nombre: textoObligatorio("Escribe el nombre del local."),
   direccion: textoObligatorio("Escribe la dirección."),
