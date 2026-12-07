@@ -6,6 +6,12 @@ packages:
 allowBuilds:
   esbuild: true
 
+# Parches de seguridad de dependencias de las que dependen otras (pnpm audit en la CI).
+# cross-spawn 7.0.x (usado por eslint) tiene tres avisos de inyección de comandos en Windows
+# (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f), corregidos en 7.1.1 y 7.1.2.
+overrides:
+  cross-spawn: ">=7.1.2 <8"
+
 # Versiones compartidas: cada paquete usa "catalog:" para no desalinearse.
 catalog:
   "@eslint/js": ^9.39.5

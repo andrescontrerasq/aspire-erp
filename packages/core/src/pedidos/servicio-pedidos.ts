@@ -396,7 +396,11 @@ export async function enviarAPago(
   actor: Actor,
   pedidoId: string,
   ip: string | null,
-  opciones: { ahora?: Date } = {},
+  opciones: {
+    ahora?: Date;
+    /** Solo pruebas: las cuentas de pago en vez de las de Empresa (sin tocar el dato compartido). */
+    cuentasDePago?: { yape: string | null; plin: string | null };
+  } = {},
 ): Promise<PedidoEnviadoAPago> {
   const ahora = opciones.ahora ?? new Date();
   return obtenerDb().transaction(async (tx) => {
@@ -419,9 +423,10 @@ export async function enviarAPago(
     const totales = totalesGuardados(lineas, p.costoEnvio);
 
     // Antes de apartar nada: la cuenta donde pagará la cliente.
-    const [cuentas] = await tx
+    const [cuentasEmpresa] = await tx
       .select({ yape: empresa.yapeNumero, plin: empresa.plinNumero })
       .from(empresa);
+    const cuentas = opciones.cuentasDePago ?? cuentasEmpresa;
     const venceEn = venceEnReserva(ahora);
     const texto = textoMensajePago({
       numero: p.numero,

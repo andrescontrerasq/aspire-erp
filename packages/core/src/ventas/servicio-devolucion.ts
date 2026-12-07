@@ -9,6 +9,7 @@ import {
   comprobanteLinea,
   devolucion,
   devolucionLinea,
+  pedidoMensaje,
   producto,
   sku,
   venta,
@@ -18,13 +19,14 @@ import {
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { autorizar, ErrorNoAutorizado, type Actor } from "../acceso/permisos";
+import { autorizar, ErrorNoAutorizado, localesPermitidos, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
 import { obtenerActor } from "../acceso/servicio";
 import { verificarPinAprobador } from "../acceso/servicio-pin";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { exigirTurnoParaVender } from "../caja/servicio-turnos";
+import { aTexto, monto, sumar } from "../dinero";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
 import { necesitaAprobadorParaDevolver, validarAprobadorDeDevolucion } from "./anulacion";
@@ -50,6 +52,11 @@ const esquemaDevolucion = z.object({
     .max(100),
   motivo: z.enum(["cambio", "falla"]),
   condicionesConfirmadas: z.boolean(),
+  /**
+   * Solo en una venta por chat y solo por falla de la empresa: la nota también devuelve el envío
+   * (pedidos-mensaje.md, punto 19).
+   */
+  incluirEnvio: z.boolean().optional(),
   /** Solo por falla: el dinero vuelve en efectivo o por un medio con que se pagó la venta. */
   reembolso: z
     .object({
@@ -87,6 +94,8 @@ export interface VentaParaDevolver {
   total: string;
   clienteNombre: string;
   lineas: LineaParaDevolver[];
+  /** La línea del envío de una venta por chat, si todavía no se devolvió (solo por falla). */
+  envio: { ventaLineaId: string; total: string } | null;
 }
 
 /** Lo que haría la devolución pedida, sin registrarla ni mostrar costos. */
@@ -204,6 +213,69 @@ function autorizarConsulta(actor: Actor, localId: string, ahora: Date): void {
   }
 }
 
+/**
+ * Una venta por chat es del local virtual: la consulta la puede hacer quien devuelve o vende en
+ * alguna tienda (la devolución se hace en la caja de su tienda; pedidos-mensaje.md, sección 14).
+ */
+function autorizarConsultaDeChat(actor: Actor, ahora: Date): void {
+  const puede = (accion: "ventas.devolver" | "ventas.vender") => {
+    const locales = localesPermitidos(actor, accion, ahora);
+    return locales === "todos" || locales.length > 0;
+  };
+  if (!puede("ventas.devolver") && !puede("ventas.vender")) {
+    throw new ErrorNoAutorizado("ventas.devolver", "rol");
+  }
+}
+
+/** El pedido por chat de una venta, con lo que la devolución necesita de él. */
+async function pedidoDeLaVenta(db: Ejecutor, ventaId: string) {
+  const [p] = await db
+    .select({ estado: pedidoMensaje.estado, despachadoEn: pedidoMensaje.despachadoEn })
+    .from(pedidoMensaje)
+    .where(eq(pedidoMensaje.ventaId, ventaId));
+  return p ?? null;
+}
+
+/**
+ * Desde cuándo corre el plazo: en una venta por chat, desde el despacho o la entrega del recojo
+ * (antes la cliente no tiene la prenda). Un pedido que no salió se cancela, no se devuelve.
+ */
+async function fechaParaElPlazo(
+  db: Ejecutor,
+  v: { id: string; canal: string; fecha: Date },
+): Promise<Date> {
+  if (v.canal === "tienda") return v.fecha;
+  const pedido = await pedidoDeLaVenta(db, v.id);
+  if (pedido?.estado !== "despachado" || pedido.despachadoEn === null) {
+    throw new ErrorDeNegocio(
+      "PEDIDO_NO_DESPACHADO",
+      "El pedido todavía no salió: se cancela con reembolso, no se devuelve en tienda.",
+    );
+  }
+  return pedido.despachadoEn;
+}
+
+/** La línea de envío de una venta por chat (servicio, sin SKU) y si ya se devolvió. */
+async function lineaDeEnvio(db: Ejecutor, ventaId: string) {
+  const [l] = await db
+    .select({
+      ventaLineaId: ventaLinea.id,
+      total: ventaLinea.total,
+      baseImponible: ventaLinea.baseImponible,
+      igv: ventaLinea.igv,
+      costoUnitario: ventaLinea.costoUnitario,
+    })
+    .from(ventaLinea)
+    .where(and(eq(ventaLinea.ventaId, ventaId), eq(ventaLinea.tipo, "servicio")));
+  if (!l) return null;
+  const [devuelta] = await db
+    .select({ id: devolucionLinea.id })
+    .from(devolucionLinea)
+    .where(eq(devolucionLinea.ventaLineaId, l.ventaLineaId))
+    .limit(1);
+  return devuelta ? null : l;
+}
+
 /** Lo que `calcularDevolucion` necesita de cada línea vendida. */
 function aLineaVendida(l: Awaited<ReturnType<typeof leerLineasVendidas>>[number]): LineaVendida {
   return {
@@ -271,6 +343,7 @@ export async function buscarVentaParaDevolver(
     .select({
       ventaId: venta.id,
       localId: venta.localId,
+      canal: venta.canal,
       estado: venta.estado,
       fecha: venta.fecha,
       total: venta.total,
@@ -286,8 +359,10 @@ export async function buscarVentaParaDevolver(
   if (!fila) {
     throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No hay una venta con ese comprobante.");
   }
-  autorizarConsulta(actor, fila.localId, ahora);
+  if (fila.canal === "tienda") autorizarConsulta(actor, fila.localId, ahora);
+  else autorizarConsultaDeChat(actor, ahora);
   const lineas = await leerLineasVendidas(db, fila.ventaId, fila.comprobanteId);
+  const envio = fila.canal === "tienda" ? null : await lineaDeEnvio(db, fila.ventaId);
   const pagos = await db
     .selectDistinct({ medio: ventaPago.medioPago })
     .from(ventaPago)
@@ -313,10 +388,43 @@ export async function buscarVentaParaDevolver(
       admiteCambio: l.admiteCambio,
       enLiquidacion: l.descuentoMotivo === "liquidacion",
     })),
+    envio: envio ? { ventaLineaId: envio.ventaLineaId, total: envio.total } : null,
   };
 }
 
-const esquemaCotizacion = esquemaDevolucion.pick({ ventaId: true, lineas: true, motivo: true });
+/**
+ * Ajusta la nota por el envío de una venta por chat: sin devolverlo, la devolución nunca es total
+ * (el envío sigue sin devolverse); devolviéndolo (falla de la empresa), se suman sus montos.
+ */
+function conEnvio(
+  c: ReturnType<typeof calcularDevolucion>,
+  envio: { total: string; baseImponible: string; igv: string } | null,
+  incluir: boolean,
+) {
+  const base = {
+    tipo: c.tipo,
+    motivoNota: c.motivoNota,
+    total: c.total,
+    baseImponible: c.baseImponible,
+    igv: c.igv,
+  };
+  if (!envio) return base;
+  if (!incluir) return { ...base, tipo: "parcial" as const, motivoNota: "07" as const };
+  const suma = (a: string, b: string) => aTexto(sumar(monto(a), monto(b)));
+  return {
+    ...base,
+    total: suma(c.total, envio.total),
+    baseImponible: suma(c.baseImponible, envio.baseImponible),
+    igv: suma(c.igv, envio.igv),
+  };
+}
+
+const esquemaCotizacion = esquemaDevolucion.pick({
+  ventaId: true,
+  lineas: true,
+  motivo: true,
+  incluirEnvio: true,
+});
 
 /**
  * Lo que haría la devolución (monto de la nota, tipo y vencimiento del saldo) antes de
@@ -332,27 +440,42 @@ export async function cotizarDevolucion(
   const ahora = new Date();
   const db = obtenerDb();
   const [vendida] = await db
-    .select({ id: venta.id, localId: venta.localId, estado: venta.estado, fecha: venta.fecha })
+    .select({
+      id: venta.id,
+      localId: venta.localId,
+      canal: venta.canal,
+      estado: venta.estado,
+      fecha: venta.fecha,
+    })
     .from(venta)
     .where(eq(venta.id, entrada.ventaId));
   if (!vendida) throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No se encontró la venta.");
-  autorizarConsulta(actor, vendida.localId, ahora);
+  if (vendida.canal === "tienda") autorizarConsulta(actor, vendida.localId, ahora);
+  else autorizarConsultaDeChat(actor, ahora);
+  if (entrada.incluirEnvio && entrada.motivo !== "falla") {
+    throw new ErrorDeNegocio(
+      "ENVIO_SOLO_POR_FALLA",
+      "El envío solo se devuelve si el producto tiene una falla de la empresa.",
+    );
+  }
   if (vendida.estado === "anulada") {
     throw new ErrorDeNegocio("VENTA_ANULADA", "Esta venta está anulada: no tiene devolución.");
   }
   const original = await comprobanteDeVenta(db, vendida.id);
   const lineasVendidas = await leerLineasVendidas(db, vendida.id, original.id);
   const calculada = calcularDevolucion({
-    fechaVenta: vendida.fecha,
+    fechaVenta: await fechaParaElPlazo(db, vendida),
     lineasVendidas: lineasVendidas.map(aLineaVendida),
     pedido: entrada.lineas,
     motivo: entrada.motivo,
     condicionesConfirmadas: true,
     ahora,
   });
+  const envio = vendida.canal === "tienda" ? null : await lineaDeEnvio(db, vendida.id);
+  const montos = conEnvio(calculada, envio, entrada.incluirEnvio === true);
   return {
-    tipo: calculada.tipo,
-    total: calculada.total,
+    tipo: montos.tipo,
+    total: montos.total,
     lineas: calculada.lineas.map(({ ventaLineaId, cantidad, total }) => ({
       ventaLineaId,
       cantidad,
@@ -377,6 +500,12 @@ export async function registrarDevolucion(
   ip: string | null,
 ): Promise<DevolucionRegistrada> {
   const entrada = esquemaDevolucion.parse(datos);
+  if (entrada.incluirEnvio && entrada.motivo !== "falla") {
+    throw new ErrorDeNegocio(
+      "ENVIO_SOLO_POR_FALLA",
+      "El envío solo se devuelve si el producto tiene una falla de la empresa.",
+    );
+  }
   const ahora = new Date();
   const db = obtenerDb();
   const equipo = await exigirCajaDelEquipo(db, tokenEquipo);
@@ -393,6 +522,7 @@ export async function registrarDevolucion(
       .select({
         id: venta.id,
         localId: venta.localId,
+        canal: venta.canal,
         almacenId: venta.almacenId,
         estado: venta.estado,
         fecha: venta.fecha,
@@ -403,7 +533,8 @@ export async function registrarDevolucion(
     if (!vendida) {
       throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No se encontró la venta.");
     }
-    if (vendida.localId !== equipo.localId) {
+    // Una venta por chat (del local virtual) se devuelve en la tienda de la caja (sección 14).
+    if (vendida.canal === "tienda" && vendida.localId !== equipo.localId) {
       throw new ErrorDeNegocio(
         "DEVOLUCION_OTRA_TIENDA",
         "La devolución se hace en la tienda donde se compró.",
@@ -415,8 +546,15 @@ export async function registrarDevolucion(
 
     const original = await comprobanteDeVenta(tx, vendida.id);
     const lineasVendidas = await leerLineasVendidas(tx, vendida.id, original.id);
+    const fechaPlazo = await fechaParaElPlazo(tx, vendida);
+    const envio = vendida.canal === "tienda" ? null : await lineaDeEnvio(tx, vendida.id);
+    if (entrada.incluirEnvio && !envio) {
+      throw new ErrorDeNegocio("ENVIO_NO_DISPONIBLE", "Esta venta no tiene un envío por devolver.");
+    }
+    // La mercadería vuelve al almacén de la tienda donde se devuelve (en una venta por chat).
+    const almacenReingreso = vendida.canal === "tienda" ? vendida.almacenId : equipo.almacenId;
     const calculada = calcularDevolucion({
-      fechaVenta: vendida.fecha,
+      fechaVenta: fechaPlazo,
       lineasVendidas: lineasVendidas.map(aLineaVendida),
       pedido: entrada.lineas,
       motivo: entrada.motivo,
@@ -436,13 +574,22 @@ export async function registrarDevolucion(
         mediosDeLaVenta: pagos.map((p) => p.medio),
         numeroOperacion: reembolso.numeroOperacion ?? null,
       });
+      // El dinero de una venta por chat nunca pasó por esta caja: solo vuelve por el medio con
+      // que se pagó (Yape o Plin), no en efectivo del turno.
+      if (vendida.canal !== "tienda" && !pagos.some((p) => p.medio === reembolso.medio)) {
+        throw new ErrorDeNegocio(
+          "MEDIO_REEMBOLSO_INVALIDO",
+          "Una venta por chat se reembolsa por el mismo medio con que se pagó.",
+        );
+      }
     }
 
+    const montos = conEnvio(calculada, envio, entrada.incluirEnvio === true);
     const porId = new Map(lineasVendidas.map((l) => [l.ventaLineaId, l]));
     const existencias = await bloquearExistencias(
       tx,
       calculada.lineas.map((l) => ({
-        almacenId: vendida.almacenId,
+        almacenId: almacenReingreso,
         skuId: exigir(porId.get(l.ventaLineaId)?.skuId, "Una línea devuelta no es de esta venta."),
       })),
     );
@@ -460,20 +607,21 @@ export async function registrarDevolucion(
       .values({
         id: devolucionId,
         ventaId: vendida.id,
-        almacenId: vendida.almacenId,
+        almacenId: almacenReingreso,
         fecha: ahora,
         motivo: entrada.motivo,
-        tipo: calculada.tipo,
+        tipo: montos.tipo,
         condicionesConfirmadas: entrada.condicionesConfirmadas,
         saldoVenceEn: reembolso ? null : calculada.saldoVenceEn,
         reembolsoMedioPago: reembolsoMedio,
-        reembolsoMonto: reembolso ? calculada.total : null,
+        reembolsoMonto: reembolso ? montos.total : null,
         reembolsoNumeroOperacion:
           reembolso && reembolsoMedio !== "efectivo" ? (reembolso.numeroOperacion ?? null) : null,
-        turnoCajaId: reembolso ? turno.id : null,
-        baseImponible: calculada.baseImponible,
-        igv: calculada.igv,
-        total: calculada.total,
+        // El reembolso de una venta por chat no pasó por esta caja: no entra a su arqueo.
+        turnoCajaId: reembolso && vendida.canal === "tienda" ? turno.id : null,
+        baseImponible: montos.baseImponible,
+        igv: montos.igv,
+        total: montos.total,
         createdBy: actor.id,
       })
       .returning({ numero: devolucion.numero });
@@ -501,8 +649,8 @@ export async function registrarDevolucion(
     }
 
     const lineaIds = calculada.lineas.map(() => randomUUID());
-    await tx.insert(devolucionLinea).values(
-      calculada.lineas.map((l, i) => ({
+    await tx.insert(devolucionLinea).values([
+      ...calculada.lineas.map((l, i) => ({
         id: lineaIds[i],
         devolucionId,
         ventaLineaId: l.ventaLineaId,
@@ -513,7 +661,21 @@ export async function registrarDevolucion(
         total: l.total,
         createdAt: ahora,
       })),
-    );
+      ...(entrada.incluirEnvio && envio
+        ? [
+            {
+              devolucionId,
+              ventaLineaId: envio.ventaLineaId,
+              cantidad: 1,
+              costoUnitario: envio.costoUnitario,
+              baseImponible: envio.baseImponible,
+              igv: envio.igv,
+              total: envio.total,
+              createdAt: ahora,
+            },
+          ]
+        : []),
+    ]);
 
     const notaCreditoId = randomUUID();
     await tx.insert(comprobante).values({
@@ -525,18 +687,32 @@ export async function registrarDevolucion(
       fechaEmision: diaEnLima(ahora),
       devolucionId,
       comprobanteReferenciaId: original.id,
-      motivoNota: calculada.motivoNota,
+      motivoNota: montos.motivoNota,
       clienteTipoDocumento: original.clienteTipoDocumento,
       clienteNumeroDocumento: original.clienteNumeroDocumento,
       clienteNombre: original.clienteNombre,
       clienteDireccion: original.clienteDireccion,
-      baseImponible: calculada.baseImponible,
-      igv: calculada.igv,
-      total: calculada.total,
+      baseImponible: montos.baseImponible,
+      igv: montos.igv,
+      total: montos.total,
       createdBy: actor.id,
     });
-    await tx.insert(comprobanteLinea).values(
-      calculada.lineas.map((l) => {
+    const lineaDeEnvioOriginal =
+      entrada.incluirEnvio && envio
+        ? (
+            await tx
+              .select()
+              .from(comprobanteLinea)
+              .where(
+                and(
+                  eq(comprobanteLinea.comprobanteId, original.id),
+                  isNull(comprobanteLinea.skuId),
+                ),
+              )
+          )[0]
+        : undefined;
+    await tx.insert(comprobanteLinea).values([
+      ...calculada.lineas.map((l) => {
         const vendidaLinea = porId.get(l.ventaLineaId);
         if (!vendidaLinea) throw new Error("Línea devuelta sin línea de venta.");
         return {
@@ -554,7 +730,25 @@ export async function registrarDevolucion(
           createdAt: ahora,
         };
       }),
-    );
+      ...(lineaDeEnvioOriginal
+        ? [
+            {
+              comprobanteId: notaCreditoId,
+              skuId: null,
+              descripcion: lineaDeEnvioOriginal.descripcion,
+              unidadMedida: lineaDeEnvioOriginal.unidadMedida,
+              cantidad: lineaDeEnvioOriginal.cantidad,
+              valorUnitario: lineaDeEnvioOriginal.valorUnitario,
+              precioUnitario: lineaDeEnvioOriginal.precioUnitario,
+              afectacionIgv: lineaDeEnvioOriginal.afectacionIgv,
+              baseImponible: lineaDeEnvioOriginal.baseImponible,
+              igv: lineaDeEnvioOriginal.igv,
+              total: lineaDeEnvioOriginal.total,
+              createdAt: ahora,
+            },
+          ]
+        : []),
+    ]);
 
     // Reingresa al costo de la venta, no al promedio de hoy (pos.md, sección 9).
     await registrarMovimientos(tx, {
@@ -562,7 +756,7 @@ export async function registrarDevolucion(
       existencias,
       fecha: ahora,
       movimientos: calculada.lineas.map((l, i) => ({
-        almacenId: vendida.almacenId,
+        almacenId: almacenReingreso,
         skuId: exigir(porId.get(l.ventaLineaId)?.skuId, "Una línea devuelta no es de esta venta."),
         pedido: {
           tipo: "ingreso_devolucion",
@@ -584,8 +778,8 @@ export async function registrarDevolucion(
         venta: `${original.serie}-${String(original.correlativo)}`,
         notaCredito: `${numero.serie}-${String(numero.correlativo)}`,
         motivo: entrada.motivo,
-        tipo: calculada.tipo,
-        total: calculada.total,
+        tipo: montos.tipo,
+        total: montos.total,
         reembolso: reembolsoMedio,
         ...(aprobador ? { solicitadoPor: actor.id, aprobacionId } : {}),
         lineas: calculada.lineas.map((l) => ({
@@ -602,8 +796,8 @@ export async function registrarDevolucion(
       notaCreditoId,
       serie: numero.serie,
       correlativo: numero.correlativo,
-      tipo: calculada.tipo,
-      total: calculada.total,
+      tipo: montos.tipo,
+      total: montos.total,
       saldoVenceEn: reembolso ? null : calculada.saldoVenceEn,
     };
   });

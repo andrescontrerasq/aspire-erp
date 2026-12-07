@@ -394,18 +394,13 @@ describe("enviar a pago: reserva de stock (sección 5)", () => {
   });
 
   it("sin números de Yape ni Plin en Empresa no se envía a pago", async () => {
-    const db = obtenerDb();
-    await db.update(empresa).set({ yapeNumero: null, plinNumero: null });
-    try {
-      const skuId = await skuConStock(10);
-      const id = await crearPedido(online, pedidoBase([[skuId, 1]]), null);
-      await expect(enviarAPago(online, id, null)).rejects.toMatchObject({
-        codigo: "SIN_CUENTA_DE_PAGO",
-      });
-      expect(await reservasDe(id)).toHaveLength(0);
-    } finally {
-      await db.update(empresa).set({ yapeNumero: "987654321", plinNumero: "912345678" });
-    }
+    const skuId = await skuConStock(10);
+    const id = await crearPedido(online, pedidoBase([[skuId, 1]]), null);
+    // Se simula una Empresa sin cuentas sin tocar el dato compartido entre archivos de prueba.
+    await expect(
+      enviarAPago(online, id, null, { cuentasDePago: { yape: null, plin: null } }),
+    ).rejects.toMatchObject({ codigo: "SIN_CUENTA_DE_PAGO" });
+    expect(await reservasDe(id)).toHaveLength(0);
   });
 });
 
