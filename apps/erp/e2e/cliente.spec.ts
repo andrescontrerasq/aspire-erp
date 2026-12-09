@@ -343,6 +343,8 @@ test("correo del cobro: se guarda en la ficha solo si se marca la casilla y la f
     const dialogo = page.getByTestId("dialogo-cliente");
     await dialogo.getByTestId("cliente-numero").fill(documento);
     await dialogo.getByTestId("cliente-numero").press("Enter");
+    // El primer resultado queda enfocado cuando llega la búsqueda; Enter lo usa.
+    await expect(dialogo.getByTestId("cliente-encontrado")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(dialogo).toBeHidden();
     await abrirCobro(page, "S/ 45.00");
