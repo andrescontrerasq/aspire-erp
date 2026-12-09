@@ -1,4 +1,4 @@
-import { cerrarConexion, crearCliente } from "@aspire/core";
+import { cerrarConexion, crearCliente, crearLista } from "@aspire/core";
 import { expect, test } from "@playwright/test";
 import { actorDe, ingresarComo, menu, sufijo } from "./ayudas";
 
@@ -106,6 +106,43 @@ test("gerente: ve la lista y la ficha sin contacto, y no crea ni edita", async (
   await page.getByTestId("tabla-clientes").getByRole("link").first().click();
   await expect(page.getByTestId("sin-contacto")).toBeVisible();
   await expect(page.getByTestId("historial-contacto")).toHaveCount(0);
+});
+
+test("admin asigna y quita la lista de precios de un cliente; la encargada no ve el control", async ({
+  page,
+}) => {
+  const nombreLista = `Club E2E ${sufijo(4)}`;
+  await crearLista(await actorDe("admin"), { nombre: nombreLista }, null);
+  const dni = dniAlAzar();
+
+  await ingresarComo(page, "admin");
+  await page.goto("/clientes/nuevo");
+  await page.getByLabel("Número").fill(dni);
+  await page.getByLabel("Nombre o razón social").fill(`Cliente de club E2E ${sufijo(5)}`);
+  await page.getByRole("button", { name: "Crear cliente" }).click();
+  await expect(page.getByText("Cliente registrado.")).toBeVisible();
+  const urlFicha = page.url().split("?")[0] ?? "";
+
+  await page.getByLabel("Lista", { exact: true }).selectOption({ label: nombreLista });
+  await page.getByRole("button", { name: "Guardar lista" }).click();
+  await expect(page.getByText("Lista de precios guardada.")).toBeVisible();
+  await expect(page.getByText(`Lista de precios: ${nombreLista}`)).toBeVisible();
+
+  // El filtro por lista lo encuentra.
+  await page.goto("/clientes");
+  await page.getByLabel("Lista de precios").selectOption({ label: nombreLista });
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await expect(page.getByTestId(`fila-${dni}`)).toBeVisible();
+
+  // Quitar la lista vuelve al precio normal.
+  await page.goto(urlFicha);
+  await page.getByLabel("Lista", { exact: true }).selectOption({ value: "" });
+  await page.getByRole("button", { name: "Guardar lista" }).click();
+  await expect(page.getByText("Lista de precios: Base")).toBeVisible();
+
+  await ingresarComo(page, "encargada");
+  await page.goto(urlFicha);
+  await expect(page.getByRole("button", { name: "Guardar lista" })).toHaveCount(0);
 });
 
 for (const quien of ["ventas_online", "encargada"] as const) {

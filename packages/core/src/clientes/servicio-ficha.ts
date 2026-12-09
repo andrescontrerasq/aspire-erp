@@ -713,6 +713,25 @@ export async function asignarListaPrecio(
   });
 }
 
+export interface ListaParaCliente {
+  id: string;
+  nombre: string;
+  activo: boolean;
+}
+
+/**
+ * Las listas de precios de clientes (clubes, colegios), solo con su nombre, para el filtro de la
+ * lista de clientes y para asignarlas (`clientes.ver`). No trae precios ni la lista base.
+ */
+export async function listarListasDeClientes(actor: Actor): Promise<ListaParaCliente[]> {
+  autorizar(actor, "clientes.ver");
+  return obtenerDb()
+    .select({ id: listaPrecio.id, nombre: listaPrecio.nombre, activo: listaPrecio.activo })
+    .from(listaPrecio)
+    .where(eq(listaPrecio.tipo, "cliente"))
+    .orderBy(asc(listaPrecio.nombre));
+}
+
 // --- Consentimientos --------------------------------------------------------------------------
 
 export type CambioConsentimiento =

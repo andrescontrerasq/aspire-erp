@@ -1,6 +1,7 @@
 import {
   esErrorDeNegocio,
   listarClientes,
+  listarListasDeClientes,
   puedeEnAlgunLocal,
   type ListaClientes,
 } from "@aspire/core";
@@ -20,6 +21,7 @@ const esquemaFiltros = z.object({
   documento: z.string().trim().max(15).optional().catch(undefined),
   nombre: z.string().trim().max(100).optional().catch(undefined),
   telefono: z.string().trim().max(30).optional().catch(undefined),
+  lista: z.uuid().optional().catch(undefined),
   estado: z.enum(["activos", "inactivos", "todos"]).optional().catch(undefined),
   canal: z.enum(["caja", "pedido", "erp", "web", "sin_dato"]).optional().catch(undefined),
   pagina: z.coerce.number().int().min(1).max(10_000).optional().catch(undefined),
@@ -37,6 +39,7 @@ export default async function PaginaClientes({
   const veContacto = puedeEnAlgunLocal(actor, "clientes.ver_contacto");
   const puedeCrear = puedeEnAlgunLocal(actor, "clientes.editar");
 
+  const listasDePrecio = await listarListasDeClientes(actor);
   let lista: ListaClientes | null = null;
   let aviso: string | null = null;
   try {
@@ -45,6 +48,7 @@ export default async function PaginaClientes({
       nombre: f.nombre,
       telefono: veContacto ? f.telefono : undefined,
       estado: f.estado ?? "activos",
+      listaPrecioId: f.lista,
       canalOrigen: f.canal,
       pagina: f.pagina ?? 1,
     });
@@ -108,6 +112,18 @@ export default async function PaginaClientes({
             <option value="activos">Activos</option>
             <option value="inactivos">Desactivados</option>
             <option value="todos">Todos</option>
+          </Selector>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-semibold">Lista de precios</span>
+          <Selector name="lista" defaultValue={f.lista ?? ""} className="w-48">
+            <option value="">Todas</option>
+            {listasDePrecio.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.nombre}
+                {l.activo ? "" : " (desactivada)"}
+              </option>
+            ))}
           </Selector>
         </label>
         <label className="flex flex-col gap-1 text-sm">
