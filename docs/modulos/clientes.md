@@ -1,6 +1,6 @@
 # Módulo: clientes
 
-**Estado:** borrador para aprobación de Andrés (2026-12-08). No se programa nada hasta que la apruebe y responda la sección 11.
+**Estado:** borrador (2026-12-08). Andrés decidió las 6 preguntas de la sección 11 el 2026-12-09 (sección 12). Falta que apruebe los casos de prueba de la sección 10; hasta entonces no se programa nada.
 **Roadmap:** etapa E5 de `docs/roadmap-tienda.md` (ver la nota de identificadores en la sección 12). **Tablas:** `docs/modelo-datos.md`, sección 6 (`cliente`), y los cambios de la sección 7 de esta spec. **Migración reservada:** 0032.
 
 ## 1. Objetivo
@@ -268,7 +268,7 @@ Con SKU de lista base S/ 100.00 desde 1 unidad y S/ 90.00 desde 6; lista del clu
 62. En pedidos, buscar por nombre o teléfono funciona para `ventas_online` y no para `operaciones`.
 
 ## 11. Preguntas para Andrés
-Las respuestas se anotan en la sección 12. Cada una trae un ejemplo en soles y una recomendación; nada de esto está decidido.
+**Las 6 quedaron decididas el 2026-12-09 («sí, todas recomendadas»); las decisiones están en la sección 12.** Cada una trae su ejemplo en soles y la recomendación que se aprobó.
 
 **1. La lista del cliente, ¿reemplaza a la base o gana el menor de los dos?**
 *Ejemplo:* una polera cuesta **S/ 100.00** en la lista base. El Club Los Halcones tiene su lista y ahí la misma polera está en **S/ 120.00** (se cargó mal o se subió por un cambio de proveedor). Un hermano del club compra una.
@@ -301,7 +301,17 @@ Las respuestas se anotan en la sección 12. Cada una trae un ejemplo en soles y 
 **Recomendación:** esa matriz. Además, **editar el documento** de una ficha sin ventas ni pedidos solo para `admin` (regla 19).
 
 ## 12. Revisión
-**Revisión del 2026-12-08.** Aún sin respuestas de Andrés (las preguntas están en la sección 11); aquí se anotan sus decisiones con fecha cuando las dé.
+**Revisión del 2026-12-08.** 
+**Decisiones de Andrés, 2026-12-09** («sí, todas recomendadas» a las 6 preguntas de la sección 11):
+1. **Lista de precios:** gana el menor de los dos (lista base con su escala frente a la lista del cliente); si empatan, cuenta como de la lista del cliente. Es lo que ya hace `elegirPrecio`. Se corrigió `docs/modelo-datos.md`.
+2. **Quién asigna la lista:** solo `admin`. La encargada la pide. Cuando exista el rol `comercial`, se le agrega la acción por migración.
+3. **Duplicados:** solo detectar y avisar (reglas 15 a 18). No se fusionan fichas ni se crea `clientes.fusionar`; la ficha sobrante se desactiva.
+4. **Contacto:** `clientes.ver_contacto` para `admin`, `encargada` y `ventas_online`, con la tabla de datos de la sección 5.
+5. **Correo del comprobante:** se guarda en la ficha solo con una segunda casilla opcional en el cobro («Guardar este correo en la ficha del cliente»); nunca con VARIOS. Deja fila en el historial de contacto (entrega 3c).
+6. **Matriz `clientes.*`:** la de la sección 5: `gestionar` sin cambio, nuevas `ver`, `ver_contacto` y `editar`; `asignar_lista` y `exportar` solo `admin`; editar el documento de una ficha sin ventas ni pedidos, solo `admin`. `pedidos.crear` sigue autorizando el alta mínima del pedido.
+
+Con esto la spec queda lista para que Andrés apruebe los casos de prueba (sección 10) y empiece la entrega 1.
+
 
 **Pendientes para la coordinadora** (viven fuera de `clientes.md`; esta entrega no los edita):
 1. **Contradicción de la lista de precios:** `docs/modelo-datos.md` (sección `precio`, «Cómo se elige el precio») dice que la lista del cliente reemplaza a la base; `pos.md`, `catalogo.md` y el código dicen «el menor de los dos». Corregir `modelo-datos.md` cuando Andrés responda la pregunta 1.
