@@ -201,8 +201,10 @@ export async function buscarClientesParaPedidoPorTexto(
 
 /**
  * Guarda en la ficha el correo que la cliente dio en el cobro, solo si marcó «guardar en mi
- * ficha» (clientes.md, decisión 5): `clientes.gestionar` en la tienda de la caja. Deja el cambio
- * en el historial de contacto y la auditoría. Nunca con VARIOS. Devuelve si hubo cambio.
+ * ficha» (clientes.md, decisión 5): `clientes.gestionar` en la tienda de la caja. **Solo llena un
+ * correo vacío**: si la ficha ya tiene uno (igual o distinto) no lo cambia y devuelve `false`, sin
+ * error ni auditoría; cambiar un correo existente se hace en la ficha (`clientes.editar`). Deja
+ * el cambio en el historial de contacto y la auditoría. Nunca con VARIOS. Devuelve si lo guardó.
  */
 export async function guardarCorreoEnFichaDesdeCaja(
   actor: Actor,
@@ -223,7 +225,8 @@ export async function guardarCorreoEnFichaDesdeCaja(
     if (!actual) throw new ErrorDeNegocio("CLIENTE_NO_EXISTE", "Ese cliente no existe.");
     if (!actual.activo)
       throw new ErrorDeNegocio("CLIENTE_INACTIVO", "Ese cliente está desactivado.");
-    if (actual.email === correo) return false;
+    // La caja no pisa un correo que ya está: eso se corrige en la ficha, con su historial.
+    if (actual.email !== null) return false;
     const ahora = new Date();
     await tx
       .update(cliente)

@@ -531,7 +531,9 @@ export function Cobro({
                   className="mt-0.5 size-4 accent-aspire-azul"
                   data-testid="guardar-correo-ficha"
                 />
-                <span>Guardar este correo en la ficha del cliente (opcional).</span>
+                <span>
+                  Guardar este correo en la ficha del cliente, si todavía no tiene uno (opcional).
+                </span>
               </label>
             )}
             {problemaCorreo && (

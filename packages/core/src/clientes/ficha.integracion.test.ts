@@ -736,12 +736,37 @@ describe("caja y pedidos (entrega 3c, casos 58 a 62)", () => {
     ).not.toContain(creado.id);
   });
 
+  it("5. la caja no pisa un correo que la ficha ya tiene: igual o distinto, devuelve false sin dejar rastro", async () => {
+    const creado = await crearCliente(admin, nuevo({ email: "titular@example.com" }));
+    const antes = (await auditoriaDe(creado.id)).length;
+    // Otro correo distinto: no se cambia.
+    expect(
+      await guardarCorreoEnFichaDesdeCaja(vendedora, token, creado.id, "otro@example.com"),
+    ).toBe(false);
+    // El mismo correo: tampoco hay cambio.
+    expect(
+      await guardarCorreoEnFichaDesdeCaja(vendedora, token, creado.id, "titular@example.com"),
+    ).toBe(false);
+    expect((await fila(creado.id)).email).toBe("titular@example.com");
+    expect(
+      await obtenerDb()
+        .select()
+        .from(clienteContactoHistorial)
+        .where(eq(clienteContactoHistorial.clienteId, creado.id)),
+    ).toEqual([]);
+    expect((await auditoriaDe(creado.id)).length).toBe(antes);
+    // Quien lo cambia es la ficha (clientes.editar), con su historial.
+    await editarCliente(admin, creado.id, { email: "otro@example.com" });
+    expect((await fila(creado.id)).email).toBe("otro@example.com");
+  });
+
   it("5. el correo del cobro se guarda en la ficha con su historial, y VARIOS no", async () => {
     const creado = await crearCliente(admin, nuevo());
     expect(
       await guardarCorreoEnFichaDesdeCaja(vendedora, token, creado.id, " Rosa@Example.com "),
     ).toBe(true);
     expect((await fila(creado.id)).email).toBe("Rosa@Example.com");
+    // Una segunda vez ya no hace nada: la ficha tiene correo.
     expect(
       await guardarCorreoEnFichaDesdeCaja(vendedora, token, creado.id, "Rosa@Example.com"),
     ).toBe(false);

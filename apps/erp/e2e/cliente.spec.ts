@@ -1,14 +1,24 @@
 // Cliente, factura, boleta identificada y pago con nota de crédito en la caja
 // (docs/modulos/pos.md, secciones 5, 6 y 9; entrega C2c).
-import { cerrarConexion } from "@aspire/core";
+import {
+  asignarListaPrecio,
+  cambiarEstadoCliente,
+  cerrarConexion,
+  crearCliente,
+  crearLista,
+  guardarEscalas,
+  leerFichaCliente,
+} from "@aspire/core";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  actorDe,
   cajaConTurno,
   cajaConTurnoYToken,
   ingresarComo,
   notaDeCreditoDePrueba,
   productoParaVender,
   rucAlAzar,
+  sufijo,
 } from "./ayudas";
 
 test.afterAll(async () => {
@@ -222,4 +232,153 @@ test("pago con nota de crédito: se usa entera, se completa el saldo y la difere
   await cobro.getByTestId("numero-nota").fill(nota.numero);
   await cobro.getByTestId("numero-nota").press("Enter");
   await expect(cobro.getByTestId("cobro-problema")).toHaveText("Esta nota de crédito ya se usó.");
+});
+
+// Clientes (docs/modulos/clientes.md, entrega 3c): la lista de precios del cliente en la caja, el
+// documento desactivado y el correo que se guarda en la ficha.
+
+test("cliente con lista del club: la caja muestra el nombre de la lista y cotiza el precio menor", async ({
+  page,
+}) => {
+  const { skus } = await productoParaVender({ tallas: ["M"], precio: "100.00", stock: 3 });
+  const m = skus.M;
+  if (!m) throw new Error("Falta el SKU M.");
+  const admin = await actorDe("admin");
+  const nombreLista = `Club E2E ${sufijo(4)}`;
+  const listaId = await crearLista(admin, { nombre: nombreLista }, null);
+  await guardarEscalas(admin, listaId, m.skuId, [{ cantidadMinima: 1, precio: "95.00" }], null);
+  const dni = dniAlAzar();
+  const cliente = await crearCliente(admin, {
+    tipoDocumento: "1",
+    numeroDocumento: dni,
+    nombre: "Cliente del club E2E",
+  });
+  await asignarListaPrecio(admin, cliente.id, listaId, null);
+
+  await cajaConTurno(page);
+  await ingresarComo(page, "vendedora");
+  await page.goto("/caja/vender");
+  await escanear(page, m.codigoBarras);
+  await expect(page.getByTestId("total-venta")).toHaveText("S/ 100.00");
+
+  await page.keyboard.press("F2");
+  const dialogo = page.getByTestId("dialogo-cliente");
+  await dialogo.getByTestId("cliente-numero").fill(dni);
+  await dialogo.getByTestId("cliente-numero").press("Enter");
+  await expect(dialogo.getByTestId("cliente-encontrado-lista")).toContainText(nombreLista);
+  await page.keyboard.press("Enter");
+  await expect(dialogo).toBeHidden();
+  await expect(page.getByTestId("cliente-lista")).toContainText(nombreLista);
+  // Gana el menor: S/ 95 de la lista del club frente a S/ 100 de la base.
+  await expect(page.getByTestId("total-venta")).toHaveText("S/ 95.00");
+
+  // Quitar al cliente vuelve al precio normal y deja de mostrar la lista.
+  await page.keyboard.press("F2");
+  await dialogo.getByTestId("cliente-varios").click();
+  await expect(page.getByTestId("cliente-lista")).toHaveCount(0);
+  await expect(page.getByTestId("total-venta")).toHaveText("S/ 100.00");
+});
+
+test("un documento desactivado no se ofrece en la caja: el aviso dice que lo reactiven, no «búscalo»", async ({
+  page,
+}) => {
+  const { skus } = await productoParaVender({ tallas: ["M"], precio: "29.90", stock: 2 });
+  const m = skus.M;
+  if (!m) throw new Error("Falta el SKU M.");
+  const admin = await actorDe("admin");
+  const dni = dniAlAzar();
+  const cliente = await crearCliente(admin, {
+    tipoDocumento: "1",
+    numeroDocumento: dni,
+    nombre: "Cliente desactivado E2E",
+  });
+  await cambiarEstadoCliente(admin, cliente.id, false, null);
+
+  await cajaConTurno(page);
+  await ingresarComo(page, "vendedora");
+  await page.goto("/caja/vender");
+  await escanear(page, m.codigoBarras);
+  await page.keyboard.press("F2");
+  const dialogo = page.getByTestId("dialogo-cliente");
+  await dialogo.getByTestId("cliente-numero").fill(dni);
+  await dialogo.getByTestId("cliente-numero").press("Enter");
+  // La búsqueda no lo encuentra (está desactivado): ofrece registrarlo, y registrarlo avisa.
+  const registro = dialogo.getByTestId("registro-cliente");
+  await registro.getByTestId("registro-nombre").fill("Cliente desactivado E2E");
+  await registro.getByTestId("registro-nombre").press("Enter");
+  await expect(registro.getByTestId("registro-error")).toContainText("desactivado");
+  await expect(registro.getByTestId("registro-error")).toContainText("reactiven");
+  await expect(registro.getByTestId("registro-error")).not.toContainText("búscalo");
+});
+
+test("correo del cobro: se guarda en la ficha solo si se marca la casilla y la ficha no tiene uno", async ({
+  page,
+}) => {
+  const { skus } = await productoParaVender({ tallas: ["M"], precio: "45.00", stock: 6 });
+  const m = skus.M;
+  if (!m) throw new Error("Falta el SKU M.");
+  const admin = await actorDe("admin");
+  const sinCorreo = await crearCliente(admin, {
+    tipoDocumento: "1",
+    numeroDocumento: dniAlAzar(),
+    nombre: "Cliente sin correo E2E",
+  });
+  const conCorreo = await crearCliente(admin, {
+    tipoDocumento: "1",
+    numeroDocumento: dniAlAzar(),
+    nombre: "Cliente con correo E2E",
+    email: "titular@correo.pe",
+  });
+  const fichaDe = async (id: string) => (await leerFichaCliente(admin, id)).contacto?.email ?? null;
+
+  await cajaConTurno(page);
+  await sinImprimir(page);
+  await ingresarComo(page, "vendedora");
+
+  /** Vende 1 unidad al cliente con ese correo; `guardar` marca la casilla de la ficha. */
+  async function venderConCorreo(documento: string, correo: string, guardar: boolean) {
+    await page.goto("/caja/vender");
+    await escanear(page, m!.codigoBarras);
+    await page.keyboard.press("F2");
+    const dialogo = page.getByTestId("dialogo-cliente");
+    await dialogo.getByTestId("cliente-numero").fill(documento);
+    await dialogo.getByTestId("cliente-numero").press("Enter");
+    await page.keyboard.press("Enter");
+    await expect(dialogo).toBeHidden();
+    await abrirCobro(page, "S/ 45.00");
+    const cobro = page.getByTestId("cobro");
+    await cobro.getByRole("button", { name: "Enviar al correo" }).click();
+    const bloque = cobro.getByTestId("cobro-correo");
+    await bloque.getByLabel("Correo de la cliente").fill(correo);
+    await bloque.getByLabel("La cliente acepta recibir su comprobante en este correo.").check();
+    if (guardar) await bloque.getByTestId("guardar-correo-ficha").check();
+    await cobrarExacto(page);
+  }
+
+  // Sin marcar la casilla: el correo viaja con el comprobante y la ficha sigue sin correo.
+  await venderConCorreo(sinCorreo.numeroDocumento, "uno@correo.pe", false);
+  expect(await fichaDe(sinCorreo.id)).toBeNull();
+
+  // Marcada y la ficha sin correo: se guarda.
+  await venderConCorreo(sinCorreo.numeroDocumento, "uno@correo.pe", true);
+  expect(await fichaDe(sinCorreo.id)).toBe("uno@correo.pe");
+
+  // Marcada pero la ficha ya tiene otro correo: no se pisa.
+  await venderConCorreo(conCorreo.numeroDocumento, "otro@correo.pe", true);
+  expect(await fichaDe(conCorreo.id)).toBe("titular@correo.pe");
+});
+
+test("con VARIOS el cobro no ofrece guardar el correo en una ficha", async ({ page }) => {
+  const { skus } = await productoParaVender({ tallas: ["M"], precio: "45.00", stock: 2 });
+  const m = skus.M;
+  if (!m) throw new Error("Falta el SKU M.");
+  await cajaConTurno(page);
+  await ingresarComo(page, "vendedora");
+  await page.goto("/caja/vender");
+  await escanear(page, m.codigoBarras);
+  await abrirCobro(page, "S/ 45.00");
+  const cobro = page.getByTestId("cobro");
+  await cobro.getByRole("button", { name: "Enviar al correo" }).click();
+  await expect(cobro.getByTestId("cobro-correo")).toBeVisible();
+  await expect(cobro.getByTestId("guardar-correo-ficha")).toHaveCount(0);
 });
