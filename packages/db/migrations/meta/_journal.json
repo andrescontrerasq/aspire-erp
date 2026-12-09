@@ -218,6 +218,13 @@
       "when": 1796018990453,
       "tag": "0030_cancelar_pedido_pagado",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796780605029,
+      "tag": "0031_pedidos_aprobaciones",
+      "breakpoints": true
     }
   ]
 }

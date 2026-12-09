@@ -7,3 +7,4 @@ export * from "./servicio-despacho";
 export * from "./servicio-cancelar-pagado";
 export * from "./lecturas-formulario";
 export * from "./aprobaciones";
+export * from "./servicio-aprobaciones-pedido";

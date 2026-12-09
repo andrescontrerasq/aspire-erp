@@ -408,7 +408,14 @@ export const aprobacion = erp.table(
     tipo: text("tipo", { enum: TIPOS_APROBACION }).notNull(),
     estado: text("estado", { enum: ESTADOS_APROBACION }).notNull(),
     canal: text("canal", { enum: CANALES_APROBACION }).notNull(),
+    /** Nulo en la aprobación de un pedido por mensaje, que no pasa por una caja. */
     cajaId: uuid("caja_id").references(() => caja.id),
+    /**
+     * La aprobación de descuento o bajo costo de un pedido por mensaje (pedidos-mensaje.md,
+     * sección 15). Su clave foránea a `pedido_mensaje` está en la migración 0031 y no aquí:
+     * `pedidos.ts` ya importa este archivo y un ciclo rompería sus constantes.
+     */
+    pedidoId: uuid("pedido_id"),
     solicitadoPor: uuid("solicitado_por")
       .notNull()
       .references(() => usuario.id),
@@ -437,6 +444,17 @@ export const aprobacion = erp.table(
       sql`(${t.estado} IN ('aprobada', 'rechazada')) = (${t.aprobadoPor} IS NOT NULL)
         AND (${t.estado} IN ('aprobada', 'rechazada')) = (${t.respondidaEn} IS NOT NULL)`,
     ),
+    // Una aprobación es de de una caja o de un pedido por mensaje, nunca de las dos (sección 15).
+    check(
+      "aprobacion_caja_o_pedido",
+      sql`NOT (${t.cajaId} IS NOT NULL AND ${t.pedidoId} IS NOT NULL)`,
+    ),
+    // El pedido no tiene PIN: se aprueba de forma remota y solo por línea (descuento o bajo costo).
+    check(
+      "aprobacion_pedido_remota",
+      sql`${t.pedidoId} IS NULL OR (${t.canal} = 'remota'
+        AND ${t.tipo} IN ('descuento_sobre_tope', 'venta_bajo_costo'))`,
+    ),
     check("aprobacion_pin_inmediata", sql`${t.canal} = 'remota' OR ${t.estado} = 'aprobada'`),
     check("aprobacion_remota_vence", sql`${t.canal} = 'pin' OR ${t.venceEn} IS NOT NULL`),
     check(
@@ -452,6 +470,7 @@ export const aprobacion = erp.table(
     index("aprobacion_pendiente_caja")
       .on(t.cajaId, t.fecha)
       .where(sql`${t.estado} = 'pendiente'`),
+    index("aprobacion_pedido_idx").on(t.pedidoId),
     index("aprobacion_venta").on(t.ventaId),
     index("aprobacion_sku_idx").on(t.skuId),
     index("aprobacion_cliente_idx").on(t.clienteId),
