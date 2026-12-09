@@ -96,7 +96,6 @@ Previstos pero **no se crean en V1**: `comercial` (jefe comercial, que cambia pr
 
 **Pendientes que no se olvidan**
 - Todo lo que falta está en `docs/roadmap-maestro.md` (olas, carril local y lo que hace Andrés). Si aparece algo nuevo, se agrega ahí con fecha, no aquí.
-- Pruebas de integración contra PostgreSQL en la CI: entrega 1.1 del roadmap maestro.
 
 ## Comandos
 - Primera vez: copiar `.env.example` a `.env` (raíz), generar `BETTER_AUTH_SECRET` (comando en `.env.example`) y `pnpm install`.
@@ -106,7 +105,7 @@ Previstos pero **no se crean en V1**: `comercial` (jefe comercial, que cambia pr
 - `pnpm dev` — levantar todo en local (ERP en http://localhost:3000 y worker)
 - `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm test:e2e` · `pnpm format`
 - `pnpm test:e2e` corre contra el build de producción (Turbo lo reutiliza si el código no cambió) en el puerto 3100 (`310<n>` en un worktree): un `pnpm dev` encendido no estorba (ADR 0014)
-- `pnpm test:integracion` — pruebas contra el PostgreSQL local (`*.integracion.test.ts`; no corren en `pnpm test` ni en la CI; ver ADR 0010). Corren como `aspire_app` y una (triggers con el dueño) usa `MIGRATION_DATABASE_URL`: el `.env` debe tener las dos URL (ADR 0017)
+- `pnpm test:integracion` — pruebas contra el PostgreSQL local (`*.integracion.test.ts`; no corren en `pnpm test`; la CI las corre en el job «Migraciones e integración» sobre una base vacía con los seeds de desarrollo, ADR 0020). Corren como `aspire_app` y una (triggers con el dueño) usa `MIGRATION_DATABASE_URL`: el `.env` debe tener las dos URL (ADR 0017)
 - Probar la cámara en un celular (ADR 0011): necesita HTTPS. Opciones: `next dev --experimental-https -H 0.0.0.0` en `apps/erp` y abrir la IP de la laptop aceptando el certificado de desarrollo, o un túnel. Aún no se probó en un equipo real; anotar aquí lo que funcione.
 - `pnpm db:roles` — crea o actualiza los roles `aspire_migrator`, `aspire_app`, `aspire_analytics` y `aspire_api` en la base de `ADMIN_DATABASE_URL` (idempotente; en un worktree lo hace `worktree:preparar`)
 - `pnpm db:generate` · `pnpm db:migrate` — migraciones Drizzle (corren como `aspire_migrator`)
