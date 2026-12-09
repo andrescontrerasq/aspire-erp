@@ -7,16 +7,21 @@ import {
   almacen,
   aprobacion,
   existencia,
+  local,
   pedidoMensaje,
   pedidoMensajeLinea,
+  producto,
+  sku,
   usuario,
 } from "@aspire/db/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import type { Actor } from "../acceso/permisos";
+import { ErrorNoAutorizado, localesPermitidos, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
-import { aTexto, monto, sumar } from "../dinero";
+import { aTexto, monto, multiplicar, restar, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
+import { porcentajeDescuento } from "../ventas/descuentos";
+import { desglosarTotal } from "../ventas/montos";
 import { leerPoliticaDescuento, requisitosDeLinea } from "../ventas/servicio-lineas";
 import type { RequisitosLinea } from "../ventas/servicio-lineas";
 import {
@@ -49,6 +54,23 @@ function requisitosGuardados(
     },
     // La aprobación del pedido es remota: la da una encargada (o el admin si es más alto).
     { politica, hayOtraEncargada: true, costoPromedio },
+  );
+}
+
+/** Quién debe aprobar la fila: la venta bajo costo, el admin; el descuento, según su tamaño. */
+function aprobadorDeLaFila(
+  f: FilaAprobacionPedido,
+  linea: LineaGuardada,
+  politica: Awaited<ReturnType<typeof leerPoliticaDescuento>>,
+): "encargada" | "admin" {
+  return (
+    aprobadorRequerido({
+      descuento:
+        f.tipo === "descuento_sobre_tope"
+          ? requisitosGuardados(linea, politica, null).descuento
+          : "ninguna",
+      bajoCosto: f.tipo === "venta_bajo_costo",
+    }) ?? "encargada"
   );
 }
 
@@ -176,11 +198,16 @@ export async function pedirAprobacionesPedido(
 }
 
 const esquemaIds = z.array(z.uuid()).min(1).max(100);
-const esquemaRespuesta = z.object({
-  aprobar: z.boolean(),
-  /** Al rechazar, lo que lee quien armó el pedido. */
-  motivo: z.string().trim().max(200).nullish(),
-});
+const esquemaRespuesta = z
+  .object({
+    aprobar: z.boolean(),
+    /** Al rechazar, lo que lee quien armó el pedido. */
+    motivo: z.string().trim().max(200).nullish(),
+  })
+  .refine((r) => r.aprobar || !!r.motivo, {
+    message: "Escribe el motivo del rechazo.",
+    path: ["motivo"],
+  });
 
 /**
  * Aprueba o rechaza solicitudes de un mismo pedido, todo o nada. Aprueba el admin (venta bajo
@@ -239,15 +266,7 @@ export async function responderAprobacionPedido(
           "La solicitud venció o el pedido cambió: pídela de nuevo.",
         );
       }
-      // Quién debe aprobarla: la venta bajo costo, el admin; el descuento, según su tamaño.
-      const requerido =
-        aprobadorRequerido({
-          descuento:
-            f.tipo === "descuento_sobre_tope"
-              ? requisitosGuardados(linea, politica, null).descuento
-              : "ninguna",
-          bajoCosto: f.tipo === "venta_bajo_costo",
-        }) ?? "encargada";
+      const requerido = aprobadorDeLaFila(f, linea, politica);
       validarAprobadorDePedido({
         requerido,
         aprobador: actor,
@@ -376,4 +395,265 @@ export async function listarAprobacionesPedido(
       },
     ];
   });
+}
+
+/** Una línea de una solicitud de pedido en «Por aprobar». Los costos solo los ve quien tiene `costos.ver`. */
+export interface LineaPorAprobarPedido {
+  skuId: string;
+  codigoSku: string;
+  producto: string;
+  cantidad: number;
+  /** Por unidad, antes del descuento, con IGV. */
+  precioUnitario: string;
+  /** Lo que vale la línea con descuento e IGV. */
+  totalLinea: string;
+  descuento: string;
+  /** Porcentaje real del descuento sobre el bruto, con 2 decimales. */
+  porcentajeDescuento: string;
+  tipos: TipoAprobacionPedido[];
+  motivo: string | null;
+  /** Sin IGV; `null` si no ve costos o el SKU no tiene costo. */
+  costoUnitario: string | null;
+  /** Base de la línea − costo total; `null` si no ve costos o no hay costo. */
+  margen: string | null;
+}
+
+/** Las solicitudes pendientes de un pedido, que se responden juntas. */
+export interface SolicitudPedidoPorAprobar {
+  /** Todas las filas de `aprobacion` de la solicitud. */
+  ids: string[];
+  pedidoId: string;
+  numero: string;
+  canal: "whatsapp" | "instagram" | "telefono";
+  /** Quien recibe el pedido; sin teléfono ni dirección (solo lo necesario para decidir). */
+  clienta: string;
+  /** Tienda del almacén de salida del pedido. */
+  local: string;
+  solicitante: string;
+  fecha: Date;
+  venceEn: Date;
+  lineas: LineaPorAprobarPedido[];
+  total: string;
+}
+
+/**
+ * «Por aprobar» para los pedidos por mensaje: lo que `actor` puede aprobar ahora. El admin ve
+ * todo; la encargada, lo de su tienda que no pasa de su tope y que no pidió ella. Si una fila de
+ * un pedido no le toca, no ve el pedido (se responde todo o nada). Los costos y márgenes solo
+ * llegan a quien tiene `costos.ver`.
+ */
+export async function listarPorAprobarPedidos(actor: Actor): Promise<SolicitudPedidoPorAprobar[]> {
+  const ahora = new Date();
+  const alcance = localesPermitidos(actor, "ventas.aprobar", ahora);
+  if (alcance !== "todos" && alcance.length === 0) {
+    throw new ErrorNoAutorizado("ventas.aprobar", "rol");
+  }
+  const verCostos = (() => {
+    const l = localesPermitidos(actor, "costos.ver", ahora);
+    return l === "todos" || l.length > 0;
+  })();
+  const db = obtenerDb();
+  const filas = await db
+    .select({
+      fila: aprobacion,
+      numero: pedidoMensaje.numero,
+      canal: pedidoMensaje.canal,
+      clienta: pedidoMensaje.nombre,
+      clienteId: pedidoMensaje.clienteId,
+      estadoPedido: pedidoMensaje.estado,
+      almacenId: pedidoMensaje.almacenOrigenId,
+      localId: almacen.localId,
+      local: local.nombre,
+      solicitante: usuario.name,
+    })
+    .from(aprobacion)
+    .innerJoin(pedidoMensaje, eq(pedidoMensaje.id, aprobacion.pedidoId))
+    .innerJoin(almacen, eq(almacen.id, pedidoMensaje.almacenOrigenId))
+    .innerJoin(local, eq(local.id, almacen.localId))
+    .innerJoin(usuario, eq(usuario.id, aprobacion.solicitadoPor))
+    .where(
+      and(
+        eq(aprobacion.estado, "pendiente"),
+        eq(aprobacion.canal, "remota"),
+        eq(pedidoMensaje.estado, "nuevo"),
+      ),
+    )
+    .orderBy(asc(aprobacion.fecha), asc(aprobacion.id));
+  const vigentes = filas.filter((f) => estadoDeLaFila(f.fila, ahora) === "pendiente");
+  if (vigentes.length === 0) return [];
+
+  const pedidoIds = [
+    ...new Set(vigentes.flatMap((f) => (f.fila.pedidoId ? [f.fila.pedidoId] : []))),
+  ];
+  const lineas = await db
+    .select({
+      linea: pedidoMensajeLinea,
+      codigoSku: sku.codigoSku,
+      producto: producto.nombre,
+    })
+    .from(pedidoMensajeLinea)
+    .innerJoin(sku, eq(sku.id, pedidoMensajeLinea.skuId))
+    .innerJoin(producto, eq(producto.id, sku.productoId))
+    .where(inArray(pedidoMensajeLinea.pedidoId, pedidoIds));
+  const costos = verCostos
+    ? await db
+        .select({
+          almacenId: existencia.almacenId,
+          skuId: existencia.skuId,
+          costoPromedio: existencia.costoPromedio,
+        })
+        .from(existencia)
+        .where(
+          and(
+            inArray(existencia.skuId, [...new Set(lineas.map((l) => l.linea.skuId))]),
+            inArray(existencia.almacenId, [...new Set(vigentes.map((f) => f.almacenId))]),
+          ),
+        )
+    : [];
+  const costoDe = new Map(costos.map((c) => [`${c.almacenId}|${c.skuId}`, c.costoPromedio]));
+  const politica = await leerPoliticaDescuento(db);
+
+  const solicitudes = new Map<string, SolicitudPedidoPorAprobar>();
+  const excluidos = new Set<string>();
+  for (const f of vigentes) {
+    const pedidoId = f.fila.pedidoId;
+    if (!pedidoId || excluidos.has(pedidoId)) continue;
+    const delPedido = lineas.filter((l) => l.linea.pedidoId === pedidoId);
+    const dato = delPedido.find((l) => coincideConLinea(f.fila, l.linea, f.clienteId, ahora));
+    // Una solicitud de lo que ya no es el pedido no se muestra (editar la vence al guardar).
+    if (!dato || !f.fila.venceEn) continue;
+    try {
+      validarAprobadorDePedido({
+        requerido: aprobadorDeLaFila(f.fila, dato.linea, politica),
+        aprobador: actor,
+        solicitanteId: f.fila.solicitadoPor,
+        localId: f.localId,
+        ahora,
+      });
+    } catch {
+      // Una fila que no le toca esconde el pedido entero: se responde todo o nada.
+      excluidos.add(pedidoId);
+      solicitudes.delete(pedidoId);
+      continue;
+    }
+    let s = solicitudes.get(pedidoId);
+    if (!s) {
+      s = {
+        ids: [],
+        pedidoId,
+        numero: f.numero,
+        canal: f.canal,
+        clienta: f.clienta,
+        local: f.local,
+        solicitante: f.solicitante,
+        fecha: f.fila.fecha,
+        venceEn: f.fila.venceEn,
+        lineas: [],
+        total: "0.00",
+      };
+      solicitudes.set(pedidoId, s);
+    }
+    s.ids.push(f.fila.id);
+    const tipo = f.fila.tipo as TipoAprobacionPedido;
+    const existente = s.lineas.find((l) => l.skuId === dato.linea.skuId);
+    if (existente) {
+      if (!existente.tipos.includes(tipo)) existente.tipos.push(tipo);
+      continue;
+    }
+    const l = dato.linea;
+    const cantidad = monto(String(l.cantidad));
+    const costoUnitario = costoDe.get(`${f.almacenId}|${l.skuId}`) ?? null;
+    const { base } = desglosarTotal(monto(l.total), l.afectacionIgv);
+    s.lineas.push({
+      skuId: l.skuId,
+      codigoSku: dato.codigoSku,
+      producto: dato.producto,
+      cantidad: l.cantidad,
+      precioUnitario: l.precioUnitario,
+      totalLinea: l.total,
+      descuento: l.descuento,
+      porcentajeDescuento: porcentajeDescuento(
+        aTexto(sumar(monto(l.total), monto(l.descuento))),
+        l.descuento,
+      ),
+      tipos: [tipo],
+      motivo: f.fila.motivo,
+      costoUnitario,
+      margen:
+        costoUnitario === null
+          ? null
+          : aTexto(restar(base, multiplicar(monto(costoUnitario), cantidad))),
+    });
+    s.total = aTexto(sumar(monto(s.total), monto(l.total)));
+  }
+  return [...solicitudes.values()].filter((s) => s.ids.length > 0);
+}
+
+export interface AprobacionFaltante {
+  skuId: string;
+  tipo: TipoAprobacionPedido;
+  /** `sin_pedir`: nadie la pidió para la línea como está; `pendiente`: ya se pidió y espera. */
+  estado: "sin_pedir" | "pendiente";
+}
+
+/**
+ * Lo que le falta al pedido para poder enviarse a pago: cada descuento sobre el tope o venta
+ * bajo costo de sus líneas que no tiene una aprobación vigente (sección 15). Para el detalle.
+ */
+export async function aprobacionesFaltantes(
+  actor: Actor,
+  pedidoId: string,
+): Promise<AprobacionFaltante[]> {
+  const ahora = new Date();
+  const db = obtenerDb();
+  const [p] = await db
+    .select({
+      atendidoPor: pedidoMensaje.atendidoPor,
+      clienteId: pedidoMensaje.clienteId,
+      almacenId: pedidoMensaje.almacenOrigenId,
+      localRecojoId: pedidoMensaje.localRecojoId,
+      localOrigenId: almacen.localId,
+    })
+    .from(pedidoMensaje)
+    .innerJoin(almacen, eq(almacen.id, pedidoMensaje.almacenOrigenId))
+    .where(eq(pedidoMensaje.id, pedidoId));
+  if (!p) throw new ErrorDeNegocio("PEDIDO_NO_ENCONTRADO", "No se encontró el pedido.");
+  autorizarSobrePedido(actor, "pedidos.ver", p, ahora);
+  const lineas = await db
+    .select()
+    .from(pedidoMensajeLinea)
+    .where(eq(pedidoMensajeLinea.pedidoId, pedidoId));
+  if (lineas.length === 0) return [];
+  const costos = await db
+    .select({ skuId: existencia.skuId, costoPromedio: existencia.costoPromedio })
+    .from(existencia)
+    .where(
+      and(
+        eq(existencia.almacenId, p.almacenId),
+        inArray(
+          existencia.skuId,
+          lineas.map((l) => l.skuId),
+        ),
+      ),
+    );
+  const costoDe = new Map(costos.map((c) => [c.skuId, c.costoPromedio]));
+  const politica = await leerPoliticaDescuento(db);
+  const filas = await db.select().from(aprobacion).where(eq(aprobacion.pedidoId, pedidoId));
+  const faltan: AprobacionFaltante[] = [];
+  for (const l of lineas) {
+    for (const tipo of tiposDe(requisitosGuardados(l, politica, costoDe.get(l.skuId) ?? null))) {
+      const delTipo = filas.filter(
+        (f) => f.tipo === tipo && coincideConLinea(f, l, p.clienteId, ahora),
+      );
+      if (delTipo.some((f) => estadoDeLaFila(f, ahora) === "aprobada")) continue;
+      faltan.push({
+        skuId: l.skuId,
+        tipo,
+        estado: delTipo.some((f) => estadoDeLaFila(f, ahora) === "pendiente")
+          ? "pendiente"
+          : "sin_pedir",
+      });
+    }
+  }
+  return faltan;
 }

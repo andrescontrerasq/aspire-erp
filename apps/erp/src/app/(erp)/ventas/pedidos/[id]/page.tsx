@@ -1,5 +1,7 @@
 import {
+  aprobacionesFaltantes,
   esErrorDeNegocio,
+  listarAprobacionesPedido,
   MOTIVO_PAGO_TARDIO_SIN_STOCK,
   obtenerPedido,
   puedeEnAlgunLocal,
@@ -10,7 +12,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BotonAccion } from "@/componentes/boton-accion";
-import { variantesBoton } from "@aspire/ui/button";
+import { Refrescar } from "../../por-aprobar/refrescar";
+import { Button, variantesBoton } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { Campo, Selector, Tarjeta } from "@/componentes/campos";
 import { EstadoComprobante } from "@/componentes/estado-comprobante";
@@ -30,6 +33,7 @@ import {
   accionDespacharPedido,
   accionEntregarRecojo,
   accionEnviarAPago,
+  accionPedirAprobacion,
   accionReabrirYConfirmar,
 } from "../acciones";
 import { EstadoPedidoEtiqueta } from "../estado-pedido";
@@ -71,6 +75,12 @@ export default async function PaginaPedido({
     throw error;
   }
   const mensaje = await textoDePagoDelPedido(actor, id);
+  // Las aprobaciones de descuento y bajo costo solo importan mientras el pedido es nuevo.
+  const [solicitudes, faltantes] =
+    pedido.estado === "nuevo"
+      ? await Promise.all([listarAprobacionesPedido(actor, id), aprobacionesFaltantes(actor, id)])
+      : [[], []];
+  const faltaPedir = faltantes.some((f) => f.estado === "sin_pedir");
 
   const esPropio = pedido.atendidoPor === actor.id;
   const puedeCrear = puedeEnAlgunLocal(actor, "pedidos.crear");
@@ -140,6 +150,71 @@ export default async function PaginaPedido({
         </p>
       )}
 
+      {pedido.estado === "nuevo" && (solicitudes.length > 0 || faltantes.length > 0) && (
+        <Tarjeta titulo="Aprobaciones">
+          {faltantes.some((f) => f.estado === "pendiente") && <Refrescar cadaMs={10_000} />}
+          <p className="mb-3 max-w-xl text-sm text-muted-foreground">
+            Un descuento sobre el tope o una venta bajo costo necesita que lo apruebe una encargada
+            o el admin antes de reservar. Vale mientras no cambies la línea.
+          </p>
+          <ul className="mb-3 space-y-2 text-sm" data-testid="aprobaciones-pedido">
+            {solicitudes.map((a) => {
+              const linea = pedido.lineas.find((l) => l.skuId === a.skuId);
+              return (
+                <li
+                  key={a.id}
+                  className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border p-2"
+                  data-testid={`aprobacion-${a.estado}`}
+                >
+                  <span>
+                    <span className="font-semibold">{linea?.descripcion ?? "Producto"}</span>{" "}
+                    <span className="text-muted-foreground">
+                      {a.tipo === "venta_bajo_costo" ? "Bajo costo" : "Descuento sobre el tope"}
+                    </span>
+                  </span>
+                  <span className="text-right">
+                    {a.estado === "aprobada" && !a.vale && (
+                      <span className="font-semibold text-amber-800">
+                        Ya no vale: se editó la línea
+                      </span>
+                    )}
+                    {a.estado === "aprobada" && a.vale && (
+                      <span className="font-semibold text-emerald-700">
+                        Aprobada por {a.aprobadoPorNombre}
+                      </span>
+                    )}
+                    {a.estado === "pendiente" && (
+                      <span className="font-semibold text-amber-800">Esperando respuesta</span>
+                    )}
+                    {a.estado === "rechazada" && (
+                      <span className="font-semibold text-destructive">
+                        Rechazada por {a.aprobadoPorNombre}
+                        {a.motivo ? `: ${a.motivo}` : ""}
+                      </span>
+                    )}
+                    {a.estado === "vencida" && (
+                      <span className="font-semibold text-muted-foreground">Venció</span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {puedeEnviar && faltaPedir && (
+            <div data-testid="pedir-aprobacion">
+              <BotonAccion accion={accionPedirAprobacion.bind(null, pedido.id)} variante="outline">
+                Pedir aprobación
+              </BotonAccion>
+            </div>
+          )}
+          {puedeEnviar && !faltaPedir && faltantes.length > 0 && (
+            <p className="text-sm font-semibold text-amber-800" data-testid="esperando-aprobacion">
+              Esperando que respondan. La página se actualiza sola.
+            </p>
+          )}
+        </Tarjeta>
+      )}
+
       {pedido.estado === "nuevo" && puedeEnviar && (
         <Tarjeta titulo="Enviar a pago">
           <p className="mb-3 max-w-xl text-sm text-muted-foreground">
@@ -147,9 +222,15 @@ export default async function PaginaPedido({
             edita: para cambiar algo se cancela y se crea otro pedido.
           </p>
           <div className="flex flex-wrap items-start gap-3">
-            <BotonAccion accion={accionEnviarAPago.bind(null, pedido.id)} variante="default">
-              Reservar y enviar a pago
-            </BotonAccion>
+            {faltantes.length > 0 ? (
+              <Button type="button" disabled data-testid="enviar-bloqueado">
+                Reservar y enviar a pago
+              </Button>
+            ) : (
+              <BotonAccion accion={accionEnviarAPago.bind(null, pedido.id)} variante="default">
+                Reservar y enviar a pago
+              </BotonAccion>
+            )}
             <Link
               href={`/ventas/pedidos/${pedido.id}/editar`}
               className={variantesBoton({ variant: "outline" })}
@@ -158,6 +239,11 @@ export default async function PaginaPedido({
               Editar
             </Link>
           </div>
+          {faltantes.length > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Primero hace falta la aprobación de lo que está arriba.
+            </p>
+          )}
         </Tarjeta>
       )}
 

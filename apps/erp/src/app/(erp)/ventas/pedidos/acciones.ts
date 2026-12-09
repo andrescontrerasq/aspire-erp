@@ -16,6 +16,7 @@ import {
   esErrorDeNegocio,
   esquemaPedido,
   MOTIVO_PAGO_TARDIO_SIN_STOCK,
+  pedirAprobacionesPedido,
   puedeEnAlgunLocal,
   reabrirYConfirmar,
   registrarClienteParaPedido,
@@ -54,6 +55,22 @@ export async function accionEnviarAPago(
     () => enviarAPago(actor, id.parse(pedidoId), ip),
     "Stock reservado por 3 horas. Copia el mensaje y envíalo a la cliente.",
   );
+  refrescar(pedidoId);
+  return resultado;
+}
+
+/** Pide a una encargada o al admin que apruebe lo que el pedido necesita (sección 15 de la spec). */
+export async function accionPedirAprobacion(
+  pedidoId: string,
+  _previo: ResultadoAccion,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(async () => {
+    const { aprobacionIds } = await pedirAprobacionesPedido(actor, id.parse(pedidoId), ip);
+    if (aprobacionIds.length === 0) {
+      throw new Error("Ya se pidió todo lo que hace falta: espera la respuesta.");
+    }
+  }, "Aprobación pedida. Te avisamos aquí cuando respondan.");
   refrescar(pedidoId);
   return resultado;
 }
