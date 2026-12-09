@@ -1,0 +1,312 @@
+# Módulo: clientes
+
+**Estado:** borrador para aprobación de Andrés (2026-12-08). No se programa nada hasta que la apruebe y responda la sección 11.
+**Roadmap:** etapa E5 de `docs/roadmap-tienda.md` (ver la nota de identificadores en la sección 12). **Tablas:** `docs/modelo-datos.md`, sección 6 (`cliente`), y los cambios de la sección 7 de esta spec. **Migración reservada:** 0032.
+
+## 1. Objetivo
+Que cada cliente tenga **una sola ficha**, con su documento, su contacto, su lista de precios y lo que aceptó recibir de la empresa, y que esa ficha sea la misma venga de la caja, de un pedido por chat o, más adelante, de la tienda web. Hoy el cliente solo se crea al vender (caja o pedido) y nadie puede verlo, corregirlo, desactivarlo ni asignarle una lista de precios.
+
+**Qué registra:** quién es el cliente (documento y nombre), cómo contactarlo, por qué canal llegó, qué lista de precios le toca, si aceptó marketing y si dio su fecha de nacimiento (con la fecha del consentimiento), y cada cambio de su teléfono, correo o dirección con quién lo hizo.
+
+**Qué decisión ayuda a tomar (ADR 0018):** a qué clubes y colegios conviene darles lista propia y si la lista realmente se está usando; por qué canal (tienda, chat, web) llegan los clientes nuevos; a cuántos se puede contactar legalmente para una campaña; y cuántas fichas duplicadas parten en dos el historial de un mismo comprador. La lectura de historial de compras y segmentos queda para el CRM (sección 2, «No entra»).
+
+## 2. Alcance
+
+**Entra**
+- **Lista y búsqueda** de clientes por documento, nombre o teléfono, con datos mínimos según el rol (sección 5).
+- **Ficha única** del cliente (detalle) y su **alta y edición completas**.
+- **Desactivar y reactivar** (nunca se borra).
+- **Asignar la lista de precios** del cliente y la regla de cómo se aplica al vender (sección 4, reglas 11 a 14).
+- **Consentimiento** de marketing y de fecha de nacimiento, y su retiro (que borra el dato).
+- **Historial de cambios de contacto** (`cliente_contacto_historial`) con origen `erp` o `web`.
+- **Detección de duplicados** (solo avisa; sección 4, reglas 15 a 18).
+- **Canal de origen** del cliente (roadmap E5).
+- Permisos por rol y tienda, y qué ve la caja (secciones 4 y 5).
+- Que la caja y los pedidos por mensaje usen los mismos servicios de `core` para buscar y crear.
+
+**No entra (solo se menciona como futuro)**
+- **Puntos de fidelidad:** E7.
+- **Campañas, notas de contacto y recordatorios:** E8. La exportación de listas (`clientes.exportar`) se queda sin pantalla hasta entonces.
+- **Crédito y cuentas por cobrar** de clientes.
+- **Historial de compras, frecuencia, ticket promedio y segmentos** (nuevo, frecuente, dormido): E5c, con su propia spec `docs/modulos/crm.md`.
+- **Consulta automática a RENIEC o SUNAT:** hoy el documento y el nombre se escriben a mano; el RUC solo se valida por su dígito.
+- **Fusionar fichas duplicadas:** solo se detectan (pregunta 3).
+- **Clientes de la tienda web (W4 y W8):** la ficha se actualizará desde la web con historial y reversión; la API y los eventos **no** llevan datos de clientes (`docs/modulos/tienda.md`). Esta spec solo deja el campo `origen` del historial listo.
+- **Borrado o anonimización a pedido del titular** (Ley 29733): no está en esta entrega; se decide con el CRM (sección 4, regla 10).
+
+## 3. Entregas
+Cada una con su rama y su PR, en este orden (los PR se apilan si hace falta):
+- **0 (esta):** la spec.
+- **1:** reglas puras en `packages/core/src/clientes/` con TDD (sección 10, entrega 1).
+- **2:** migración 0032, permisos nuevos y servicios con sus pruebas de integración.
+- **3a:** pantallas de lista y ficha (ver, crear, editar, desactivar, consentimientos, historial).
+- **3b:** asignar la lista de precios (pantalla y filtro por lista).
+- **3c:** la caja y los pedidos por mensaje usan lo nuevo.
+
+Qué toca cada una está en la sección 9.
+
+## 4. Reglas
+Numeradas para citarlas en las pruebas. «Ficha» = una fila de `cliente`.
+
+**Documento y datos de la ficha**
+1. **Un documento, una ficha.** La clave es (tipo de documento, número). Tipos: `1` DNI (8 dígitos), `4` carné de extranjería y `7` pasaporte (4 a 12 letras o números), `6` RUC (11 dígitos con dígito verificador). El número se guarda en mayúsculas y sin espacios. Es el mismo formato que ya valida `problemaDocumento` en `packages/core/src/clientes/cliente-rapido.ts`; la ficha completa reutiliza esa función.
+2. **Nombre o razón social:** obligatorio, de 2 a 200 caracteres, con los espacios repetidos juntados.
+3. **Con RUC la dirección fiscal es obligatoria** (va en la factura). Con los demás documentos, la dirección es opcional.
+4. **Teléfono** (6 a 30 caracteres: números, espacios y `+ ( ) -`) y **correo** (formato válido) son opcionales. Se pide solo lo necesario (Ley 29733).
+5. **VARIOS** (tipo `0`, número `00000000`) es un cliente fijo del sistema: no sale en listas ni búsquedas, no se edita ni se desactiva.
+6. **Canal de origen:** cómo llegó la ficha (`caja`, `pedido`, `erp`, `web`; las anteriores a esta spec quedan en `sin_dato`) y el local donde se registró, si lo hubo. Se guarda al crear y no cambia.
+
+**Consentimiento (Ley 29733)**
+7. **Marketing:** `acepta_marketing` solo pasa a verdadero junto con su fecha de consentimiento (la base ya lo exige). Se activa únicamente porque el cliente lo pidió; nunca por defecto.
+8. **Retirar el consentimiento de marketing** vuelve `acepta_marketing` a falso y borra la fecha de consentimiento. El retiro queda en la auditoría (quién y cuándo).
+9. **Fecha de nacimiento:** solo se guarda con el consentimiento propio de ese dato (`consiente_fecha_nacimiento` y su fecha). **Retirar ese consentimiento borra la fecha de nacimiento** en la misma operación. No se puede escribir una fecha de nacimiento sin consentimiento, ni dejar un consentimiento sin fecha de consentimiento. La fecha no puede ser futura ni anterior a 1900.
+10. **No se pide borrar la ficha:** se desactiva. Atender el derecho de cancelación del titular (anonimizar) queda para cuando se defina el CRM y se anota como pendiente; mientras tanto, retirar los consentimientos y desactivar son lo que existe.
+
+**Lista de precios del cliente**
+11. **Una lista como máximo.** `lista_precio_id` nulo = lista base. Solo se puede asignar una lista de tipo `cliente` y activa; la base no se asigna (se quita la lista y listo).
+12. **Cómo se aplica al vender** (pregunta 1 de la sección 11; hoy en el código): por cada línea se toma la escala de la lista base y, si la lista del cliente tiene precio para ese SKU y cantidad, **gana el menor de los dos**; si empatan, el precio cuenta como de la lista del cliente. Es lo que hace `elegirPrecio` en `packages/core/src/catalogo/precios.ts`. Esta spec no lo cambia salvo que Andrés responda otra cosa.
+13. **Cambiar o quitar la lista no reescribe nada:** las ventas ya hechas guardan su precio, `precio_lista` y `origen_precio`. En una caja o pedido abiertos, cambiar el cliente recotiza (`pos.md`, sección 5).
+14. **Cada cambio de lista queda en la auditoría** con la lista anterior, la nueva y quién lo hizo. Quién puede asignarla: pregunta 2.
+
+**Duplicados**
+15. **Mismo documento = no se crea otra ficha.** Si la ficha existe pero está **desactivada**, el mensaje dice «Ese documento ya está registrado y desactivado: pide que lo reactiven» (hoy la caja diría «búscalo», y la búsqueda no lo encuentra porque excluye a los desactivados).
+16. **Aviso, no bloqueo:** al crear o editar se avisa si hay otra ficha con (a) el mismo teléfono normalizado, (b) un RUC de persona natural (empieza con `10`) cuyo DNI —los 8 dígitos siguientes— ya tiene ficha, o al revés, o (c) el mismo nombre normalizado (sin tildes, mayúsculas, espacios juntados) con otro documento. Quien registra puede continuar y queda anotado «posible duplicado de» en la auditoría.
+17. **Teléfono normalizado:** solo dígitos; si tiene 11 dígitos y empieza con `51`, se le quita el `51`. Se usa solo para buscar y detectar duplicados; lo que se muestra es lo que se escribió.
+18. **Fusionar no entra** (pregunta 3). Mientras tanto, la forma de corregir un duplicado es desactivar la ficha sobrante; los comprobantes emitidos no se tocan (regla de oro 4).
+
+**Edición, desactivación y búsqueda**
+19. **El documento de una ficha con ventas o pedidos no se edita:** el comprobante emitido ya lo lleva y no se puede corregir. Si se registró mal, se desactiva y se crea la correcta. Editarlo en una ficha sin movimientos la hace solo `admin` (propuesta, pregunta 6) y queda en auditoría.
+20. **Un cliente desactivado no aparece** en la búsqueda de la caja ni de pedidos y no se puede elegir (`CLIENTE_INACTIVO`, como hoy en `leerClienteParaVenta`). Sus ventas y pedidos anteriores no cambian. Reactivar lo devuelve a las búsquedas.
+21. **Búsqueda:** por documento (exacto o por prefijo, mínimo 3 caracteres), por nombre (contiene, sin tildes ni mayúsculas, mínimo 3 letras) y por teléfono (normalizado, mínimo 6 dígitos; solo con permiso de ver contacto). Resultados de 25 en 25, por nombre. La caja **sigue buscando solo por documento exacto** (la vendedora no navega la lista).
+22. **Historial de contacto:** cada cambio de teléfono, correo o dirección guarda una fila con el valor anterior, el nuevo, el origen (`erp` o `web`), quién y cuándo. La fila se escribe en la misma transacción que el cambio y **no se edita ni se borra**. Un cambio que deja el mismo valor no genera fila. Dejar un dato vacío también es un cambio (nuevo valor nulo).
+23. **Los valores personales no van a la auditoría general ni a los logs:** la auditoría de la ficha guarda qué campos cambiaron, pero no el teléfono, el correo ni la dirección; esos valores viven solo en el historial de contacto, que se lee con el permiso de contacto. (La auditoría del ERP ya limpia datos sensibles con `limpiarDatosSensibles`; esta regla fija que no dependa solo de eso.)
+24. **Auditoría** (`auditoria.registro`) de: crear, editar, desactivar, reactivar, asignar lista, dar y retirar consentimientos, y cambiar documento. Con el usuario, la fecha y los campos.
+
+**Qué ve cada pantalla** (resumen; la matriz está en la sección 5)
+25. **La caja** recibe solo lo que va en el comprobante (documento, nombre, dirección) más el **nombre de la lista de precios** si la tiene, para que la vendedora sepa por qué el precio cambió. Nunca teléfono, correo, marketing ni fecha de nacimiento.
+26. **La lista general de clientes** muestra documento, nombre, estado, lista y canal. El contacto solo se ve en la ficha, con el permiso correspondiente.
+
+## 5. Permisos
+**Cómo se lee «tienda» aquí:** la ficha del cliente es **de la empresa**, no de una tienda (un mismo cliente compra en cualquiera). Por eso lo que se *ve* de una ficha no se filtra por tienda; **L** significa que la acción solo se puede hacer desde una tienda donde el usuario tiene acceso (la caja de su local, por ejemplo).
+
+Leyenda: **✔** todos los locales · **L** solo sus locales · **—** no. Propuesta; las filas nuevas se aprueban con las preguntas 2, 4 y 6.
+
+| Acción | admin | operaciones | encargada | vendedora | contador | compras | gerente | ventas_online |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `clientes.gestionar` (hoy: alta rápida al vender; **sin cambio**) | ✔ | — | L | L | — | — | — | ✔ |
+| `clientes.ver` (lista y ficha con datos mínimos) **nueva** | ✔ | — | ✔ | — | — | — | ✔ | ✔ |
+| `clientes.ver_contacto` (teléfono, correo, dirección, fecha de nacimiento, marketing e historial de contacto) **nueva** | ✔ | — | ✔ | — | — | — | — | ✔ |
+| `clientes.editar` (editar la ficha, desactivar, reactivar, consentimientos) **nueva** | ✔ | — | ✔ | — | — | — | — | ✔ |
+| `clientes.asignar_lista` (existe; pregunta 2) | ✔ | — | — | — | — | — | — | — |
+| `clientes.exportar` (existe; sin pantalla hasta E8) | ✔ | — | — | — | — | — | — | — |
+| `clientes.fusionar` **no se crea** (pregunta 3) | — | — | — | — | — | — | — | — |
+| `pedidos.crear` (alta mínima al armar un pedido; **sin cambio**) | ✔ | ✔ | L | — | — | — | — | ✔ |
+
+- Hoy `clientes.gestionar` es `admin` T, `encargada` L, `vendedora` L y `ventas_online` T (`packages/core/src/acceso/permisos.ts`). La matriz de `docs/modulos/acceso.md` aún no tiene la columna de `ventas_online` ni las filas nuevas: se actualiza en la entrega 2.
+- `contador` y `compras` no ven clientes: el contador ya ve documento, nombre y dirección fiscal en los comprobantes (`comprobantes.ver`); no necesita la ficha.
+- `vendedora` solo registra y busca por documento exacto desde la caja, como hoy (pos.md, sección 5).
+- `operaciones` arma pedidos (`pedidos.crear`), pero no tiene la ficha: su alta es la mínima del formulario del pedido.
+- Toda acción se verifica en el servidor (`autorizar`); ocultar un botón no es control de acceso (`seguridad.md`).
+
+**Quién ve qué dato (propuesta, pregunta 4):**
+
+| Dato | Caja (vendedora, encargada) | Lista de clientes | Ficha con `ver` | Ficha con `ver_contacto` | Formulario de pedido (`pedidos.crear`) |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Tipo y número de documento, nombre | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Dirección | ✔ (la del comprobante) | — | — | ✔ | ✔ |
+| Teléfono | — | — | — | ✔ | ✔ (para precargar la entrega, como hoy) |
+| Correo | — | — | — | ✔ | — |
+| Fecha de nacimiento | — | — | — | ✔ | — |
+| Acepta marketing | — | — | — | ✔ | — |
+| Lista de precios (nombre) | ✔ | ✔ | ✔ | ✔ | — |
+| Canal de origen, estado (activo) | — | ✔ | ✔ | ✔ | — |
+| Historial de contacto | — | — | — | ✔ | — |
+
+## 6. Pantallas
+Rutas nuevas bajo el grupo «Ventas y caja» del menú (`apps/erp/src/app/(erp)/layout.tsx`), con el ítem «Clientes» (acción `clientes.ver`). Los análisis sobre clientes irán a «Análisis» con el CRM, no aquí.
+
+- **`/clientes`** — lista con buscador (documento, nombre, teléfono si tiene permiso), filtros por estado, lista de precios y canal, y paginación. Botón «Nuevo cliente» (con `clientes.gestionar` o `clientes.editar`).
+- **`/clientes/nuevo`** — alta completa. Muestra los avisos de posible duplicado antes de guardar (regla 16).
+- **`/clientes/[id]`** — la ficha: datos, lista de precios, consentimientos y, con permiso de contacto, el historial de cambios. Acciones: editar, desactivar o reactivar, asignar lista (con su permiso), dar o retirar consentimientos (retirar pide confirmar: «Se borrará la fecha de nacimiento»).
+- **Caja** (`apps/erp/src/app/caja/vender/cliente.tsx`): sin pantalla nueva; muestra el nombre de la lista del cliente y el mensaje de la regla 15.
+- **Pedidos por mensaje** (`apps/erp/src/app/(erp)/ventas/pedidos/seccion-cliente.tsx`): busca también por nombre o teléfono y puede abrir la ficha.
+
+Detalles de diseño (colores, textos y tono) según `docs/marca/marca.md`. Los mensajes de error son claros y en español.
+
+## 7. Cambios al modelo de datos
+**Propuesta para la migración 0032, que la crea la entrega 2 (esta spec no la escribe).** Sin cambios destructivos: solo columnas nuevas con valor por defecto y una tabla nueva.
+
+**`cliente`** (existente, `packages/db/src/schema/clientes.ts`; no se cambia nada de lo que ya tiene):
+- `canal_origen` — `caja` | `pedido` | `erp` | `web` | `sin_dato`, por defecto `sin_dato`, con `CHECK`.
+- `local_origen_id` — nulo; el local donde se registró, si lo hubo.
+- `telefono_normalizado` — solo dígitos, mantenido por `core` (no por la base), con índice para buscar y detectar duplicados.
+- `nombre_busqueda` — nombre sin tildes y en minúsculas, mantenido por `core`, con índice para buscar.
+- `actualizado_por` — quién hizo el último cambio (`updated_at` ya existe en `tiempos()`).
+
+**`cliente_contacto_historial`** (nueva):
+- `id` (UUID), `cliente_id` (FK a `cliente`), `campo` (`telefono` | `email` | `direccion`), `valor_anterior` y `valor_nuevo` (texto, nulos si estaba vacío), `origen` (`erp` | `web`, con `CHECK`), `cambiado_por` (FK a `usuario`, nulo si lo hizo la propia cliente desde la web), `cambiado_en` (`timestamptz`).
+- Un trigger impide `UPDATE` y `DELETE` (como en `precio` y los comprobantes). Índice por (`cliente_id`, `cambiado_en`).
+- La reversión de un cambio hecho desde la web (W8) **no** se diseña aquí: se hará con una fila nueva, nunca editando la anterior.
+- Los valores son datos personales: solo los lee quien tiene `clientes.ver_contacto`; el rol de la API de la tienda no tiene acceso a esta tabla (ADR 0017: privilegios mínimos por rol de base de datos; se revisa en la entrega 2).
+
+**Lo que ya existe y se aprovecha:** `lista_precio_id`, `acepta_marketing` + `consentimiento_en`, `fecha_nacimiento` + `consiente_fecha_nacimiento` + `consentimiento_fecha_nacimiento_en`, `activo`, las restricciones de documento, de consentimiento y de fecha de nacimiento, y `created_by`.
+
+**Por verificar en la entrega 2:** qué hace hoy la cotización si la lista asignada a un cliente está desactivada (si no la ignora, hay que agregarlo y probarlo; sección 10).
+
+## 8. Reglas que viven en `core` y cómo se prueban
+Todo en `packages/core/src/clientes/`, funciones puras salvo los servicios (`servicio-clientes.ts`, que ya existe, y los nuevos). Nada de esta lógica se repite en las pantallas. Errores de negocio con `ErrorDeNegocio` y códigos propios (`CLIENTE_YA_EXISTE`, `CLIENTE_INACTIVO`, `CLIENTE_NO_EXISTE`, y los nuevos que defina la entrega 1). El TDD aplica donde hay dinero: aquí, la elección de lista (ya probada en `elegirPrecio`) y los consentimientos; en lo demás se prueba igual por ser datos personales.
+
+## 9. Qué toca cada entrega
+| Entrega | Toca | No toca |
+|---|---|---|
+| **1. Reglas puras** | `packages/core/src/clientes/` (normalización, duplicados, consentimientos, diferencia de contacto, lista asignable, documento editable, esquemas Zod de la ficha) y sus pruebas | Base, permisos, pantallas |
+| **2. Migración y servicios** | `packages/db` (migración 0032, esquema), `packages/core/src/acceso/permisos.ts` (acciones nuevas), servicios de lista, ficha, crear, editar, desactivar, reactivar, asignar lista, consentimientos e historial; pruebas de integración; `docs/modulos/acceso.md` (matriz) | Pantallas |
+| **3a. Lista y ficha** | `apps/erp/src/app/(erp)/clientes/` y el ítem del menú | Caja, pedidos, asignar lista |
+| **3b. Asignar lista** | La acción en la ficha, el filtro por lista, la lista de clientes de una lista | Caja y pedidos |
+| **3c. Caja y pedidos** | `apps/erp/src/app/caja/vender/cliente.tsx` (nombre de la lista, mensaje de desactivado), `seccion-cliente.tsx` (búsqueda por nombre o teléfono, guardar el correo si se decide la pregunta 5), `registrarClienteRapido` y `registrarClienteParaPedido` pasan por el servicio común | Reglas puras |
+
+Cada entrega cierra con `pnpm format:check`, `pnpm lint`, `pnpm typecheck` y `pnpm test` en verde; las que tocan pantallas, también `pnpm test:e2e` dos veces seguidas (ADR 0009) y revisión a ojo con un usuario demo. Las entregas 1 y 2 siguen el TDD: Andrés aprueba las pruebas antes del código. La entrega 2 es la única con migración.
+
+## 10. Casos de prueba
+Esta lista es la especificación que se aprueba antes del TDD. Cada caso cita la regla que prueba.
+
+### Entrega 1 — reglas puras
+**Documento y formatos (reglas 1 a 4)**
+1. DNI `12345678` válido; `1234567` y `123456789` no; `1234567A` no.
+2. RUC con dígito verificador correcto válido; RUC con el último dígito cambiado, no. RUC sin dirección: error «dirección fiscal».
+3. Carné y pasaporte: `ab12` válido (4 caracteres, queda `AB12`); `ab1` no (3); 13 caracteres no; con espacios en medio no.
+4. El número se guarda recortado y en mayúsculas: ` ab12cd ` → `AB12CD`.
+5. Nombre de 1 letra falla; `"  Rosa   Pérez "` queda `Rosa Pérez`.
+6. Teléfono `987 654 321` y `+51 987654321` válidos; `98a` no. Correo `a@b` no válido; `a@b.pe` sí; vacío o espacios → nulo.
+
+**Normalización (reglas 17 y 21)**
+7. `+51 987-654-321` → `987654321`; `51987654321` → `987654321`; `987654321` no cambia; `5198765432` (10 dígitos, empieza con 51) no pierde el `51`.
+8. `"José  Núñez"` → `jose nunez`; dos nombres que difieren solo en tildes o mayúsculas dan el mismo resultado.
+
+**Consentimiento y su retiro (reglas 7 a 9)**
+9. Activar marketing produce `acepta_marketing = true` con la fecha de consentimiento igual al instante dado.
+10. Retirar marketing produce `false` y fecha nula.
+11. Fecha de nacimiento con su consentimiento: se guarda. Sin consentimiento: error (`CONSENTIMIENTO_REQUERIDO`).
+12. Retirar el consentimiento de la fecha de nacimiento **borra la fecha** y la fecha del consentimiento en el mismo resultado.
+13. Retirar un consentimiento que no estaba dado no cambia nada y no es error.
+14. Fecha de nacimiento futura, `1899-12-31` y `2020-02-30` fallan; `1900-01-01` y la fecha de hoy pasan (en el límite).
+15. Retirar marketing no toca la fecha de nacimiento, y viceversa.
+
+**Duplicados (reglas 15 a 17)**
+16. Mismo teléfono normalizado en otra ficha con otro documento → aviso `TELEFONO_REPETIDO`; en la misma ficha → no hay aviso.
+17. DNI `12345678` frente a un RUC que es `10` + ese DNI + un dígito verificador: aviso `DNI_Y_RUC_PERSONA`; RUC `20…` no avisa.
+18. Mismo nombre normalizado con otro documento → aviso; nombres distintos → nada.
+19. Una ficha desactivada también cuenta para avisos y para «documento ya existe».
+20. Sin teléfono (nulo) nunca avisa.
+
+**Lista asignable (reglas 11 y 12)**
+21. Lista tipo `cliente` y activa → permitida; lista base → rechazada; lista inactiva → rechazada; `null` (quitar lista) → permitido.
+
+**Diferencia de contacto (regla 22)**
+22. Cambiar teléfono genera una entrada con anterior y nuevo; dejar igual no genera nada.
+23. `null` → valor y valor → `null` generan entrada (dejar un dato vacío también es un cambio).
+24. Cambiar tres campos a la vez genera tres entradas.
+
+**Documento editable (regla 19)**
+25. Ficha sin ventas ni pedidos → se puede editar el documento; con una venta o un pedido → `DOCUMENTO_NO_EDITABLE`.
+
+### Entrega 2 — migración y servicios (integración, PostgreSQL local)
+**Permisos y tienda (sección 5)**
+26. Una prueba por rol y acción nueva: `admin`, `encargada`, `gerente` y `ventas_online` ven la lista; `vendedora`, `contador`, `compras` y `operaciones` reciben `ErrorNoAutorizado`.
+27. Sin `ver_contacto`, la ficha **no trae** teléfono, correo, fecha de nacimiento, marketing ni historial; con `ver_contacto` sí (se verifica el objeto devuelto, no la pantalla).
+28. La encargada con `clientes.gestionar` registra desde la caja de **su** local y es rechazada en la caja de otro local; la ficha creada es visible para todos los que tienen `clientes.ver`.
+29. Un usuario sin `clientes.asignar_lista` no puede asignar lista, aunque tenga `clientes.editar`.
+30. La búsqueda por teléfono sin `ver_contacto` es rechazada (no devuelve resultados por exclusión).
+
+**Altas, ediciones y duplicados**
+31. Crear con un documento nuevo guarda `canal_origen` y `created_by`. Crear con uno existente → `CLIENTE_YA_EXISTE`; si está desactivado, el mensaje es el de «pide que lo reactiven» (regla 15).
+32. Dos altas simultáneas con el mismo documento: una gana, la otra recibe `CLIENTE_YA_EXISTE`, sin error crudo de la base.
+33. `VARIOS` no aparece en listas ni búsquedas y no se puede editar ni desactivar.
+34. Editar nombre y dirección guarda `updated_at` y `actualizado_por`.
+
+**Desactivado no aparece en caja (regla 20)**
+35. Desactivar un cliente: `buscarClientesPorDocumento` y `buscarClientesParaPedido` ya no lo devuelven; `leerClienteEnCaja` y `leerClienteParaVenta` lanzan `CLIENTE_INACTIVO`.
+36. Una venta anterior de ese cliente sigue intacta y legible. Reactivar lo devuelve a las búsquedas.
+37. Un pedido en curso con un cliente que se desactiva después no se cancela solo.
+
+**Historial de contacto (reglas 22 a 24)**
+38. Cambiar teléfono y correo en una edición deja dos filas con valor anterior, nuevo, `origen = 'erp'`, quién y cuándo, en la misma transacción; si la edición falla a la mitad, no queda ninguna fila.
+39. Intentar `UPDATE` o `DELETE` sobre `cliente_contacto_historial` falla por el trigger.
+40. Guardar sin cambios no crea filas.
+41. La auditoría de la edición lista los campos cambiados **sin** teléfono, correo ni dirección (regla 23); el historial sí los tiene.
+42. El rol de base de datos de la API de la tienda no puede leer `cliente_contacto_historial` ni `cliente` (se prueba con su URL).
+
+**Consentimientos (reglas 7 a 9)**
+43. Retirar el consentimiento de la fecha de nacimiento borra la fecha en la base y deja auditoría; la restricción `cliente_fecha_nacimiento_con_consentimiento` nunca se viola.
+44. Dar marketing guarda `consentimiento_en`; retirarlo lo borra.
+
+**Lista de precios en el límite (reglas 11 a 14)**
+Con SKU de lista base S/ 100.00 desde 1 unidad y S/ 90.00 desde 6; lista del club S/ 120.00 desde 1 unidad:
+45. 1 unidad: base S/ 100.00 y club S/ 120.00 → se cobra **S/ 100.00**, origen `base` (gana el menor; el club nunca paga más que el público).
+46. Lista del club S/ 95.00 desde 1: con 1 unidad se cobra **S/ 95.00**, origen `lista_cliente`.
+47. Con 6 unidades, base S/ 90.00 (escala) y club S/ 95.00 → **S/ 90.00**, origen `escala`.
+48. Empate: club S/ 100.00 y base S/ 100.00 con 1 unidad → S/ 100.00 con origen `lista_cliente` (el empate cuenta como del cliente).
+49. Cliente sin lista → base; lista sin precio para ese SKU → base; con lista asignada **inactiva** → se verifica qué pasa hoy y se fija con una prueba (sección 7).
+50. Asignar lista base, o lista inactiva, o inexistente → error; quitar la lista deja `null`.
+51. Cambiar la lista no modifica `precio_unitario` ni `origen_precio` de ventas anteriores; una venta nueva ya usa la nueva lista.
+52. La asignación deja auditoría con lista anterior, nueva y usuario.
+
+### Entrega 3a — lista y ficha (e2e y revisión a ojo)
+53. Buscar por documento, por nombre con tilde (`jose` encuentra `José`) y por teléfono; una vendedora no ve el ítem «Clientes» ni entra por la URL.
+54. Crear, editar, desactivar y reactivar desde la ficha; el aviso de posible duplicado aparece y permite continuar.
+55. Retirar el consentimiento de la fecha de nacimiento pide confirmar y la fecha desaparece de la ficha.
+56. Un usuario sin `ver_contacto` ve la ficha sin contacto ni historial.
+
+### Entrega 3b — asignar lista
+57. Solo quien tiene `clientes.asignar_lista` ve el control; asignar y quitar actualizan la ficha y el filtro por lista.
+
+### Entrega 3c — caja y pedidos
+58. En la caja, un cliente con lista del club muestra su nombre y cotiza con ella; cambiar a otro cliente recotiza (como ya hace).
+59. En la caja, un documento que existe desactivado muestra el mensaje de reactivación y no «búscalo».
+60. Un cliente nuevo desde un pedido se crea con `canal_origen = 'pedido'`; desde la caja, `'caja'`.
+61. La caja nunca recibe teléfono, correo, marketing ni fecha de nacimiento (se prueba el objeto devuelto por el servicio).
+62. En pedidos, buscar por nombre o teléfono funciona para `ventas_online` y no para `operaciones`.
+
+## 11. Preguntas para Andrés
+Las respuestas se anotan en la sección 12. Cada una trae un ejemplo en soles y una recomendación; nada de esto está decidido.
+
+**1. La lista del cliente, ¿reemplaza a la base o gana el menor de los dos?**
+*Ejemplo:* una polera cuesta **S/ 100.00** en la lista base. El Club Los Halcones tiene su lista y ahí la misma polera está en **S/ 120.00** (se cargó mal o se subió por un cambio de proveedor). Un hermano del club compra una.
+- **Si la lista reemplaza:** paga **S/ 120.00**, más que cualquier cliente de la calle.
+- **Si gana el menor:** paga **S/ 100.00**.
+*Qué dice el repo:* `docs/modelo-datos.md` («si el cliente tiene lista especial… se usa esa lista») dice que reemplaza. Pero `docs/modulos/pos.md`, `docs/modulos/catalogo.md` (sección 4: «se cobra el menor») y el código (`elegirPrecio`, `packages/core/src/catalogo/precios.ts`) dicen **«el menor de los dos»**, y así funciona hoy la caja.
+**Recomendación:** el menor de los dos. Un cliente con lista nunca paga más que el público, y ya es lo que está programado y probado. Solo habría que corregir la frase de `modelo-datos.md`.
+
+**2. ¿Quién asigna la lista de precios a un cliente?**
+*Ejemplo:* la encargada de San Miguel cierra con el Colegio San José una compra de **S/ 4,800** al mes y quiere que sus compras salgan con la lista del colegio. ¿Puede ponerla ella, o tiene que pedirlo?
+*Qué dice el repo:* `docs/modulos/acceso.md` y `permisos.ts`: solo `admin`. `docs/organizacion.md` pone «clientes y listas» en el área Comercial, con el rol `comercial` (previsto y todavía no creado, ADR 0016).
+**Recomendación:** solo `admin` por ahora (es lo vigente) y, cuando exista `comercial`, se le agrega la acción por migración. La encargada **pide** la lista y no la asigna: una lista mal puesta cambia precios en toda la tienda.
+
+**3. Duplicados: ¿solo avisar o también fusionar fichas?**
+*Ejemplo:* Rosa compró hace un mes con su DNI (**S/ 250.00**) y hoy compra con su RUC (**S/ 180.00**); el teléfono es el mismo. Hay dos fichas y cada una ve solo una compra. «Fusionar» juntaría ambas en una sola.
+**Recomendación:** en esta entrega **solo detectar y avisar** (reglas 15 a 18) y desactivar la sobrante. Fusionar mueve ventas, pedidos y comprobantes de una ficha a otra y esos documentos no se editan (regla de oro 4); se diseña con el CRM (E5c) cuando haya datos reales para ver cuántos duplicados existen. No se crea `clientes.fusionar` ahora.
+
+**4. ¿Quién ve el teléfono, el correo, la dirección y la fecha de nacimiento?**
+*Ejemplo:* la vendedora de caja cobra una boleta de **S/ 89.90** a Rosa. Hoy ve su documento y nombre, nada más. La vendedora online, al armar un pedido de **S/ 180.00**, sí ve su teléfono (para la entrega). ¿Debería la encargada de una tienda ver el teléfono de **todos** los clientes de la empresa en la ficha?
+*Propuesta:* la tabla de la sección 5. `clientes.ver_contacto` para `admin`, `encargada` y `ventas_online`; la vendedora, el contador, compras, operaciones y el gerente ven solo lo mínimo.
+**Recomendación:** esa tabla. La alternativa más estricta es que la encargada vea el contacto solo al abrir la ficha por documento exacto, sin lista; es más trabajo y no la veo necesaria con 2 tiendas. El gerente ve la lista sin contacto: para decidir le basta saber qué clientes tienen lista y de qué canal vienen.
+
+**5. El correo del comprobante, ¿se guarda en la ficha?**
+*Ejemplo:* Rosa compra una polera de **S/ 89.90** y pide la boleta a `rosa@correo.pe`. `docs/modulos/facturacion.md` lo dejó «para el módulo de clientes»: hoy el correo viaja con el comprobante y no queda en su ficha, así que la próxima vez hay que escribirlo otra vez.
+**Recomendación:** no guardarlo solo. En el diálogo de cobro, con un cliente que tiene ficha, una **segunda casilla opcional**: «Guardar este correo en la ficha del cliente». Solo así se guarda (y deja fila en el historial de contacto). Con VARIOS nunca. Es lo mínimo que pide la Ley 29733 y evita llenar fichas con correos que la cliente solo dio para ese ticket.
+
+**6. Cómo queda la matriz final de `clientes.*`.**
+*Ejemplo:* la vendedora online (`ventas_online`) arma un pedido de **S/ 180.00** y se da cuenta de que el teléfono estaba mal escrito. Hoy puede crear la ficha por `pedidos.crear` o `clientes.gestionar`, pero no hay forma de corregirla. ¿Debe poder editarla? ¿Y la vendedora de caja?
+*Propuesta (sección 5):* mantener `clientes.gestionar` (alta rápida, como hoy), sumar `clientes.ver`, `clientes.ver_contacto` y `clientes.editar` (editar, desactivar, reactivar, consentimientos) para `admin`, `encargada` y `ventas_online`; `clientes.asignar_lista` y `clientes.exportar` se quedan en `admin`; no se crea `clientes.fusionar`; `pedidos.crear` sigue autorizando el alta mínima del pedido (no necesita estar en la matriz de clientes). La vendedora de caja **no** edita: pide a la encargada.
+**Recomendación:** esa matriz. Además, **editar el documento** de una ficha sin ventas ni pedidos solo para `admin` (regla 19).
+
+## 12. Revisión
+**Revisión del 2026-12-08.** Aún sin respuestas de Andrés (las preguntas están en la sección 11); aquí se anotan sus decisiones con fecha cuando las dé.
+
+**Pendientes para la coordinadora** (viven fuera de `clientes.md`; esta entrega no los edita):
+1. **Contradicción de la lista de precios:** `docs/modelo-datos.md` (sección `precio`, «Cómo se elige el precio») dice que la lista del cliente reemplaza a la base; `pos.md`, `catalogo.md` y el código dicen «el menor de los dos». Corregir `modelo-datos.md` cuando Andrés responda la pregunta 1.
+2. **Identificadores de etapa:** `docs/roadmap-tienda.md` llama E5 al módulo de clientes y E5c al CRM; `docs/roadmap-maestro.md` (borrador **sin fusionar**: existe solo como archivo sin seguimiento en la carpeta principal del repo, no en `main`) usa D1 (esta spec y `crm.md`), D2 (clientes, migración 0032) y D3 (CRM mínimo). Esta spec usa **E5**; cuando el borrador se apruebe, hay que decidir qué nomenclatura queda.
+3. **Pausa del CRM:** `docs/roadmap-tienda.md` pone E5c «con datos reales del piloto (6 a 8 semanas)» y `docs/ESTADO.md` mantiene en pausa `analisis.md` por esa misma razón (decisión de Andrés del 2026-11-27; ESTADO no nombra E5c). El borrador de `roadmap-maestro.md` (línea 8) levanta la pausa de `analisis.md` y de E5c y las programa sobre datos de demo. No lo decido: se señala. Esta spec solo cubre E5 y no depende de esa decisión.
+4. **`docs/modulos/acceso.md`:** su matriz tiene `clientes.gestionar` como «registrar y editar al vender» y no tiene columna `ventas_online` (el rol se creó el 2026-11-28). La entrega 2 la actualiza con las acciones nuevas que Andrés apruebe.
+5. **`docs/negocio.md`** (sección «Precios y descuentos») describe «listas de precio por cliente» en presente, y hoy no hay forma de asignarlas: se cumplirá con la entrega 3b. **`docs/ESTADO.md`** lo lista como pendiente («Asignar una lista de precios a un cliente») y debe actualizarse al fusionar esta spec y sus entregas.
+6. **Mensaje de la caja:** `registrarClienteRapido` dice «búscalo por su número» incluso si la ficha está desactivada, y la búsqueda no la encuentra. Se corrige en la entrega 3c (regla 15); no se toca antes.
