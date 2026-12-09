@@ -245,6 +245,7 @@ describe("buscar a la cliente por documento", () => {
         nombre: "Rosa Quispe",
         direccion: "Av. Arequipa 1234",
         telefono: "999111222",
+        listaNombre: null,
       },
     ]);
     expect(await buscarClientesParaPedido(ctx.online, dniAlAzar())).toEqual([]);

@@ -135,6 +135,14 @@ export function DialogoCliente({
               >
                 <span className="block font-semibold">{c.nombre}</span>
                 <span className="block text-sm text-muted-foreground">{documentoDe(c)}</span>
+                {c.listaNombre && (
+                  <span
+                    className="block text-sm font-semibold text-aspire-indigo"
+                    data-testid="cliente-encontrado-lista"
+                  >
+                    Lista de precios: {c.listaNombre}
+                  </span>
+                )}
                 {c.direccion && (
                   <span className="block text-sm text-muted-foreground">{c.direccion}</span>
                 )}

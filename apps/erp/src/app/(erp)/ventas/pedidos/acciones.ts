@@ -2,6 +2,7 @@
 
 import {
   buscarClientesParaPedido,
+  buscarClientesParaPedidoPorTexto,
   buscarSkus,
   cancelarPedido,
   cancelarPedidoPagado,
@@ -126,6 +127,37 @@ export async function accionBuscarClientePedido(numero: string): Promise<Cliente
     return await buscarClientesParaPedido(actor, numero);
   } catch (error) {
     if (esErrorDeNegocio(error) || error instanceof z.ZodError) return [];
+    throw error;
+  }
+}
+
+export interface ResultadoBusquedaPorTexto {
+  clientes: ClienteParaPedido[];
+  error?: string;
+}
+
+/**
+ * La cliente por nombre o teléfono (cuando no se sabe el documento). Si lo escrito son solo
+ * números, espacios y signos de teléfono, se busca por teléfono; si no, por nombre.
+ */
+export async function accionBuscarClientePedidoPorTexto(
+  texto: string,
+): Promise<ResultadoBusquedaPorTexto> {
+  const { actor } = await requerirSesion();
+  const t = typeof texto === "string" ? texto.trim() : "";
+  const busqueda = /^[+\d\s()-]+$/.test(t) ? { telefono: t } : { nombre: t };
+  try {
+    return { clientes: await buscarClientesParaPedidoPorTexto(actor, busqueda) };
+  } catch (error) {
+    if (esErrorDeNegocio(error)) {
+      const sinPermiso = error.codigo === "NO_AUTORIZADO";
+      return {
+        clientes: [],
+        error: sinPermiso
+          ? "Tu rol no puede buscar clientes por nombre o teléfono."
+          : error.message,
+      };
+    }
     throw error;
   }
 }

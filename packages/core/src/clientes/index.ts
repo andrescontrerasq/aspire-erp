@@ -38,6 +38,8 @@ export {
   buscarClientesPorDocumento,
   leerClienteEnCaja,
   buscarClientesParaPedido,
+  buscarClientesParaPedidoPorTexto,
+  guardarCorreoEnFichaDesdeCaja,
   registrarClienteParaPedido,
   registrarClienteRapido,
   type ClienteEnCaja,

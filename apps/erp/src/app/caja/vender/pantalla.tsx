@@ -41,6 +41,7 @@ import {
   accionConsultarSolicitudes,
   accionCotizar,
   accionConsultarNota,
+  accionGuardarCorreoEnFicha,
   accionLeerCliente,
 } from "./acciones";
 import { leerNumeroComprobante } from "../numero";
@@ -789,6 +790,7 @@ function Carrito({
   async function cobrar(
     pagos: PagoDigitado[],
     correo: CorreoEnCobro | null,
+    guardarCorreoEnFicha: boolean,
   ): Promise<string | null> {
     const r = await accionCobrar({
       clienteId,
@@ -820,6 +822,11 @@ function Carrito({
       // Algo cambió desde la cotización (otra caja vendió el último, por ejemplo): se recotiza.
       setLineas((actuales) => [...actuales]);
       return r.error;
+    }
+    // La venta ya vale: si la cliente pidió guardar su correo en la ficha y no se pudo, no se
+    // deshace nada (el correo del comprobante ya viajó con la venta).
+    if (guardarCorreoEnFicha && correo && clienteId !== null) {
+      await accionGuardarCorreoEnFicha(clienteId, correo.email);
     }
     guardar(clave, null);
     // Carga completa, no navegación del cliente: los estilos del ticket van en un <style> con el
@@ -1110,6 +1117,14 @@ function Carrito({
                 <>
                   <p className="font-semibold">{datosCliente.nombre}</p>
                   <p className="text-xs text-muted-foreground">{documentoDe(datosCliente)}</p>
+                  {datosCliente.listaNombre && (
+                    <p
+                      className="text-xs font-semibold text-aspire-indigo"
+                      data-testid="cliente-lista"
+                    >
+                      Lista de precios: {datosCliente.listaNombre}
+                    </p>
+                  )}
                 </>
               ) : (
                 <p className="text-muted-foreground">Cargando el cliente…</p>
@@ -1292,6 +1307,7 @@ function Carrito({
           revisar={revisar}
           onNota={setNotaCredito}
           onCobrar={cobrar}
+          clienteConFicha={clienteId !== null}
           onCerrar={cerrarDialogo}
         />
       )}

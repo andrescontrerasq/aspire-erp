@@ -1,4 +1,4 @@
-import { cerrarConexion, crearLista } from "@aspire/core";
+import { cerrarConexion, crearCliente, crearLista } from "@aspire/core";
 import { expect, test } from "@playwright/test";
 import { actorDe, ingresarComo, menu, sufijo } from "./ayudas";
 
@@ -128,4 +128,35 @@ test("admin asigna y quita la lista de precios de un cliente; la encargada no ve
   await ingresarComo(page, "encargada");
   await page.goto(urlFicha);
   await expect(page.getByRole("button", { name: "Guardar lista" })).toHaveCount(0);
+});
+
+test("pedidos: ventas_online busca a la cliente por nombre y teléfono; operaciones no", async ({
+  page,
+}) => {
+  const telefono = telefonoAlAzar();
+  const apellido = `Quispe${sufijo(5).toLowerCase()}`;
+  await crearCliente(await actorDe("admin"), {
+    tipoDocumento: "1",
+    numeroDocumento: dniAlAzar(),
+    nombre: `Marisol ${apellido}`,
+    telefono,
+  });
+
+  await ingresarComo(page, "ventas_online");
+  await page.goto("/ventas/pedidos/nuevo");
+  await page.getByTestId("buscar-texto").fill(`marisol ${apellido}`);
+  await page.getByTestId("buscar-texto").press("Enter");
+  await expect(page.getByTestId("clientes-por-texto")).toContainText(`Marisol ${apellido}`);
+
+  await page.getByTestId("buscar-texto").fill(telefono);
+  await page.getByTestId("buscar-texto").press("Enter");
+  await expect(page.getByTestId("clientes-por-texto")).toContainText(telefono);
+  await page.getByRole("button", { name: "Elegir" }).click();
+  await expect(page.getByTestId("cliente-elegida")).toContainText(`Marisol ${apellido}`);
+
+  await ingresarComo(page, "operaciones");
+  await page.goto("/ventas/pedidos/nuevo");
+  await page.getByTestId("buscar-texto").fill(`marisol ${apellido}`);
+  await page.getByTestId("buscar-texto").press("Enter");
+  await expect(page.getByTestId("aviso-texto")).toContainText("Tu rol no puede buscar");
 });

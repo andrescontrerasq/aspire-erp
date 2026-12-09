@@ -11,7 +11,11 @@ import { Input } from "@aspire/ui/input";
 import { useState, useTransition } from "react";
 import { Selector } from "@/componentes/campos";
 import { NOMBRE_TIPO_DOCUMENTO_IDENTIDAD } from "@/componentes/nombres";
-import { accionBuscarClientePedido, accionRegistrarClientePedido } from "./acciones";
+import {
+  accionBuscarClientePedido,
+  accionBuscarClientePedidoPorTexto,
+  accionRegistrarClientePedido,
+} from "./acciones";
 
 /** Lo que el formulario guarda de la cliente elegida. */
 export interface ClienteDelPedido {
@@ -39,6 +43,11 @@ export function SeccionCliente({
   const [buscando, buscar] = useTransition();
   const [registrando, registrar] = useTransition();
   const [aviso, setAviso] = useState<string | null>(null);
+  // Búsqueda por nombre o teléfono, cuando no se sabe el documento.
+  const [texto, setTexto] = useState("");
+  const [porTexto, setPorTexto] = useState<ClienteDelPedido[] | null>(null);
+  const [errorTexto, setErrorTexto] = useState<string | null>(null);
+  const [buscandoTexto, buscarTexto] = useTransition();
 
   // Registro de una cliente nueva.
   const [tipo, setTipo] = useState<TipoDocumentoCliente>("1");
@@ -55,6 +64,16 @@ export function SeccionCliente({
       setEncontrados(lista);
       const probable = tipoDocumentoProbable(n);
       if (probable) setTipo(probable);
+    });
+  }
+
+  function buscarPorTexto() {
+    if (texto.trim() === "") return;
+    setErrorTexto(null);
+    buscarTexto(async () => {
+      const r = await accionBuscarClientePedidoPorTexto(texto);
+      setPorTexto(r.error ? null : r.clientes);
+      setErrorTexto(r.error ?? null);
     });
   }
 
@@ -145,6 +164,74 @@ export function SeccionCliente({
           {buscando ? "Buscando…" : "Buscar"}
         </Button>
       </div>
+
+      <div className="flex max-w-xl flex-wrap items-end gap-3">
+        <label className="flex flex-1 flex-col gap-1 text-sm">
+          <span className="font-semibold">O busca por nombre o teléfono</span>
+          <Input
+            value={texto}
+            onChange={(e) => {
+              setTexto(e.currentTarget.value);
+              setPorTexto(null);
+              setErrorTexto(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                buscarPorTexto();
+              }
+            }}
+            maxLength={60}
+            placeholder="Desde 3 letras o 6 dígitos"
+            autoComplete="off"
+            data-testid="buscar-texto"
+          />
+        </label>
+        <Button type="button" variant="outline" onClick={buscarPorTexto} disabled={buscandoTexto}>
+          {buscandoTexto ? "Buscando…" : "Buscar"}
+        </Button>
+      </div>
+      {errorTexto && (
+        <p
+          className="text-sm font-semibold text-destructive"
+          role="alert"
+          data-testid="aviso-texto"
+        >
+          {errorTexto}
+        </p>
+      )}
+      {porTexto && porTexto.length > 0 && (
+        <ul className="divide-y text-sm" data-testid="clientes-por-texto">
+          {porTexto.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-3 py-2">
+              <span>
+                <span className="font-medium">{c.nombre}</span>{" "}
+                <span className="text-muted-foreground">
+                  {c.numeroDocumento}
+                  {c.telefono ? ` · ${c.telefono}` : ""}
+                </span>
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  alElegir(c);
+                  setPorTexto(null);
+                  setTexto("");
+                }}
+              >
+                Elegir
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {porTexto && porTexto.length === 0 && (
+        <p className="text-sm text-muted-foreground" data-testid="sin-clientes-por-texto">
+          No hay clientes con eso. Si es nueva, búscala por su documento para registrarla.
+        </p>
+      )}
 
       {encontrados && encontrados.length > 0 && (
         <ul className="divide-y text-sm" data-testid="clientes-encontradas">

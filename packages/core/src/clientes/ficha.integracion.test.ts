@@ -22,6 +22,8 @@ import { leerClienteParaVenta, leerPreciosVigentes } from "../ventas/servicio-li
 import {
   asignarListaPrecio,
   buscarClientesParaPedido,
+  buscarClientesParaPedidoPorTexto,
+  guardarCorreoEnFichaDesdeCaja,
   buscarClientesPorDocumento,
   buscarDuplicados,
   cambiarConsentimiento,
@@ -634,5 +636,120 @@ describe("búsqueda (regla 21)", () => {
     });
     expect(inactivos.filas.map((f) => f.id)).toEqual([creado.id]);
     expect(JSON.stringify(inactivos)).not.toContain("987654321");
+  });
+});
+
+describe("caja y pedidos (entrega 3c, casos 58 a 62)", () => {
+  it("58. la caja ve el nombre de la lista activa del cliente, y solo eso de más", async () => {
+    const datos = nuevo();
+    const creado = await crearCliente(admin, datos);
+    const [club] = await obtenerDb()
+      .insert(listaPrecio)
+      .values({
+        nombre: `Club Caja ${randomBytes(4).toString("hex")}`,
+        tipo: "cliente",
+        createdBy: admin.id,
+      })
+      .returning({ id: listaPrecio.id, nombre: listaPrecio.nombre });
+    await asignarListaPrecio(admin, creado.id, club?.id ?? null);
+
+    const [enCaja] = await buscarClientesPorDocumento(vendedora, token, datos.numeroDocumento);
+    expect(enCaja?.listaNombre).toBe(club?.nombre);
+    expect((await leerClienteEnCaja(vendedora, token, creado.id)).listaNombre).toBe(club?.nombre);
+    expect(Object.keys(enCaja ?? {}).sort()).toEqual([
+      "direccion",
+      "id",
+      "listaNombre",
+      "nombre",
+      "numeroDocumento",
+      "tipoDocumento",
+    ]);
+
+    // Una lista desactivada no se aplica y por eso no se muestra.
+    await obtenerDb()
+      .update(listaPrecio)
+      .set({ activo: false })
+      .where(eq(listaPrecio.id, club?.id ?? ""));
+    const [sinLista] = await buscarClientesPorDocumento(vendedora, token, datos.numeroDocumento);
+    expect(sinLista?.listaNombre).toBeNull();
+  });
+
+  it("60. el cliente nuevo desde la caja nace con canal caja", async () => {
+    const creado = await registrarClienteRapido(vendedora, token, nuevo());
+    expect((await fila(creado.id)).canalOrigen).toBe("caja");
+    expect(creado.listaNombre).toBeNull();
+  });
+
+  it("62. en pedidos se busca por nombre o teléfono: ventas_online, encargada y admin; operaciones no", async () => {
+    const tel = telefonoAlAzar();
+    const creado = await crearCliente(
+      admin,
+      nuevo({ nombre: "Marisol Quispe Huamán", telefono: tel }),
+    );
+    for (const a of [ventasOnline, encargada, admin]) {
+      const porNombre = await buscarClientesParaPedidoPorTexto(a, { nombre: "marisol quispe" });
+      expect(porNombre.map((c) => c.id)).toContain(creado.id);
+      const porTelefono = await buscarClientesParaPedidoPorTexto(a, { telefono: `+51 ${tel}` });
+      expect(porTelefono.find((c) => c.id === creado.id)?.telefono).toBe(tel);
+    }
+    for (const a of [operaciones, gerente, vendedora, contador, compras]) {
+      expect(
+        await codigoDe(buscarClientesParaPedidoPorTexto(a, { nombre: "marisol quispe" })),
+      ).toBe("NO_AUTORIZADO");
+    }
+    expect(await codigoDe(buscarClientesParaPedidoPorTexto(ventasOnline, { nombre: "ma" }))).toBe(
+      "BUSQUEDA_MUY_CORTA",
+    );
+    expect(
+      await codigoDe(buscarClientesParaPedidoPorTexto(ventasOnline, { telefono: "98765" })),
+    ).toBe("BUSQUEDA_MUY_CORTA");
+    expect(await codigoDe(buscarClientesParaPedidoPorTexto(ventasOnline, {}))).toBe(
+      "BUSQUEDA_VACIA",
+    );
+
+    await cambiarEstadoCliente(admin, creado.id, false);
+    expect(
+      (await buscarClientesParaPedidoPorTexto(ventasOnline, { nombre: "marisol quispe" })).map(
+        (c) => c.id,
+      ),
+    ).not.toContain(creado.id);
+  });
+
+  it("5. el correo del cobro se guarda en la ficha con su historial, y VARIOS no", async () => {
+    const creado = await crearCliente(admin, nuevo());
+    expect(
+      await guardarCorreoEnFichaDesdeCaja(vendedora, token, creado.id, " Rosa@Example.com "),
+    ).toBe(true);
+    expect((await fila(creado.id)).email).toBe("Rosa@Example.com");
+    expect(
+      await guardarCorreoEnFichaDesdeCaja(vendedora, token, creado.id, "Rosa@Example.com"),
+    ).toBe(false);
+    const [h] = await obtenerDb()
+      .select()
+      .from(clienteContactoHistorial)
+      .where(eq(clienteContactoHistorial.clienteId, creado.id));
+    expect(h).toMatchObject({
+      campo: "email",
+      valorAnterior: null,
+      valorNuevo: "Rosa@Example.com",
+      origen: "erp",
+      cambiadoPor: vendedora.id,
+    });
+    expect(JSON.stringify(await auditoriaDe(creado.id))).not.toContain("example.com");
+
+    expect(
+      await codigoDe(guardarCorreoEnFichaDesdeCaja(vendedora, token, creado.id, "no-es-correo")),
+    ).not.toBeUndefined();
+    const [varios] = await obtenerDb().select().from(cliente).where(eq(cliente.tipoDocumento, "0"));
+    expect(
+      await codigoDe(guardarCorreoEnFichaDesdeCaja(vendedora, token, varios?.id ?? "", "a@b.pe")),
+    ).toBe("CLIENTE_NO_EXISTE");
+    const deOtraTienda = await actorDemo("demo.vendedora");
+    expect(
+      await codigoDe(guardarCorreoEnFichaDesdeCaja(deOtraTienda, token, creado.id, "a@b.pe")),
+    ).toBe("NO_AUTORIZADO");
+    expect(
+      await codigoDe(guardarCorreoEnFichaDesdeCaja(contador, token, creado.id, "a@b.pe")),
+    ).toBe("NO_AUTORIZADO");
   });
 });
