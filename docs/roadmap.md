@@ -1,5 +1,7 @@
 # Hoja de ruta
 
+> **Desde el 2026-12-09, el orden de trabajo lo da [`roadmap-maestro.md`](roadmap-maestro.md)** (aprobado por Andrés): ERP hasta la Fase 2 y lo que la tienda necesita, en olas. Este documento sigue valiendo para las fases y el alcance.
+
 Capacidad: ~16 horas por semana (fines de semana). Avance módulo por módulo: cada uno se termina y se puede usar antes de empezar el siguiente.
 
 ## V1 — Piloto en 1 tienda (mes 1–3)

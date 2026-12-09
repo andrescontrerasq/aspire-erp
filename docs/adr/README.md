@@ -16,7 +16,7 @@ Una ADR por decisión técnica que no se deduce del código y que costaría reha
 | [0006](0006-codigo-interno-ean13-29.md) | Código de barras interno EAN-13 con prefijo 29 | Aceptada |
 | [0007](0007-csp-con-nonce.md) | CSP con nonce por solicitud en `proxy.ts` | Aceptada |
 | [0008](0008-fronteras-entre-paquetes.md) | Fronteras entre paquetes: las apps no tocan `@aspire/db`; el navegador usa `@aspire/core/cliente` | Aceptada |
-| [0009](0009-pruebas-e2e.md) | Pruebas e2e con Playwright: 2 workers, tiempos y datos propios | Aceptada |
+| [0009](0009-pruebas-e2e.md) | Pruebas e2e con Playwright: 2 workers, tiempos y datos propios | Aceptada; las dos corridas, reemplazadas por 0020 |
 | [0010](0010-bloqueo-de-stock.md) | Bloqueo del stock con candados consultivos y pruebas de integración locales | Aceptada |
 | [0011](0011-escaneo-con-camara.md) | Escaneo con la cámara del celular: `barcode-detector`, `.wasm` servido por el ERP, `wasm-unsafe-eval` y `camera=(self)` | Aceptada |
 | [0012](0012-worktrees-en-paralelo.md) | Sesiones en paralelo: un worktree, una base `aspire_wt<n>` y un puerto `300<n>` por sesión | Aceptada |
@@ -27,3 +27,4 @@ Una ADR por decisión técnica que no se deduce del código y que costaría reha
 | [0017](0017-roles-de-base-de-datos.md) | Roles de base de datos con mínimo privilegio: migrador, app y analytics | Aceptada |
 | [0018](0018-menu-por-modulos-y-erp-para-decidir.md) | Menú por módulos y un ERP que sirve para operar y para decidir con datos | Aceptada |
 | [0019](0019-tienda-virtual-independiente.md) | Tienda virtual independiente: repo y base propios, conectada al ERP por API y eventos | Aceptada |
+| [0020](0020-orquestacion-de-agentes-y-ci-con-postgresql.md) | Orquestación de agentes por modelo (Opus coordina, Sonnet y Haiku por dificultad), aprobación una vez por módulo, una corrida de e2e por PR y CI con PostgreSQL | Aceptada |

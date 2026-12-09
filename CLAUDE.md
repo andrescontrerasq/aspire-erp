@@ -11,6 +11,7 @@ El ERP tiene dos fines con el mismo peso: **operar** (registrar bien cada venta,
 Lee solo lo que la tarea necesite:
 - `docs/ESTADO.md` — qué se hizo en la última sesión y cuál es el siguiente paso. **Léelo al iniciar cada sesión.**
 - `docs/negocio.md` — contexto del negocio, roles y flujos de tienda.
+- `docs/roadmap-maestro.md` — **orden de trabajo aprobado** (2026-12-09): olas, fila de migraciones, carril local y un brief por entrega con sus subtareas y modelo. **Léelo antes de abrir o repartir una entrega.**
 - `docs/roadmap.md` — fases y alcance.
 - `docs/roadmap-tienda.md` — etapas de la tienda virtual (pista ERP y pista web), puertas de control y decisiones pendientes. Léelo antes de trabajar en la tienda, la API o los eventos.
 - `docs/organizacion.md` — áreas de la empresa y qué rol del ERP cubre cada una. Léelo antes de diseñar permisos o roles.
@@ -77,23 +78,25 @@ Previstos pero **no se crean en V1**: `comercial` (jefe comercial, que cambia pr
 - Cambiar algo aprobado (un número de la spec, una regla) se pide primero y se registra con fecha.
 
 **Antes de dar por terminada una entrega**
-- `pnpm format:check`, `pnpm lint`, `pnpm typecheck` y `pnpm test` en verde; `pnpm test:e2e` en verde **dos veces seguidas** (ver ADR 0009).
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck` y `pnpm test` en verde, y la CI en verde (con integración y migraciones sobre PostgreSQL cuando exista el job, ADR 0020).
+- `pnpm test:e2e` en verde **una vez por PR**; **dos veces seguidas** al cerrar un módulo o si el PR toca dinero, permisos o comprobantes (ADR 0020, que reemplaza esa regla de la ADR 0009).
 - Las pantallas nuevas se revisan a ojo en el navegador (con un usuario demo) y se corrigen los detalles de diseño.
 - Lo que no se pudo probar se dice explícitamente.
 
 **Trabajo en paralelo (ADR 0012)**
 - La sesión principal coordina: escribe specs, decide, revisa y reparte. Cada tarea delegada es una sesión aparte con su **worktree, su rama y su PR**, y su brief dice qué archivos toca y cuándo está terminada.
-- Modelo por tipo de tarea: **Opus** para specs, reglas de dinero, stock, caja o contabilidad en `core`, migraciones y todo lo de permisos; **Sonnet** para pantallas con spec aprobada, bugs acotados, e2e y documentación; **Haiku** para búsquedas y lecturas (subagentes).
-- Las reglas no cambian por delegar: el TDD con aprobación de Andrés, la sección «Revisión manual» del PR y las pruebas en verde valen igual en cada sesión.
+- **Orquestación (ADR 0020):** un **coordinador Opus** divide cada entrega del roadmap maestro en subtareas y asigna el modelo, en este orden: (1) dinero, stock, caja, permisos, datos personales, comprobantes, migraciones o contrato con la tienda → **Opus**, aunque sea chico; (2) código que sigue un patrón existente con spec aprobada (pantallas, servicios calcados, e2e, CI, seeds, docs técnicas) → **Sonnet**; (3) solo leer, buscar o cambios mecánicos → **Haiku**, que nunca escribe código en `core`; (4) con duda, el de arriba.
+- **Escalamiento:** Sonnet o Haiku paran y devuelven la tarea si algo es ambiguo o delicado; dos intentos con pruebas en rojo suben la tarea a Opus. Todo PR de Sonnet con «Revisión manual» lo revisa Opus antes de Andrés.
+- Las reglas no cambian por delegar: el TDD sobre los casos aprobados de la spec (aprobación una vez por módulo, `.claude/rules/pruebas.md`), la sección «Revisión manual» del PR y las pruebas en verde valen igual en cada sesión.
+- Los agentes en la nube no tienen la base local ni el `.env`: escriben specs, reglas con TDD, pantallas y migraciones; la CI aplica las migraciones y corre la integración; las e2e y lo real (SUNAT, VPS, R2, Izipay, equipos) se hacen en local.
 - No se lanzan en paralelo dos tareas que toquen los mismos archivos, ni dos con migraciones nuevas (el número de migración chocaría). `docs/ESTADO.md` lo actualiza solo la sesión coordinadora.
 - Primeros pasos en un worktree que corra integración o e2e: `pnpm install`, `pnpm worktree:preparar <n>` (el `n` del 1 al 9 lo asigna el coordinador, sin repetir entre sesiones activas; crea la base y sus roles con `ADMIN_DATABASE_URL`), `pnpm db:migrate`, `pnpm db:seed:demo`, `pnpm db:seed:usuarios`. Las e2e construyen el ERP y lo levantan en `http://localhost:310<n>` solas (ADR 0014); para verlo en el navegador, `.claude/launch.json` con `runtimeArgs: ["--filter", "@aspire/erp", "dev", "--port", "300<n>"]` y `port: 300<n>`. Al terminar: `pnpm worktree:borrar-base <n>`.
 - **Las e2e corren de una sesión a la vez** (ADR 0013): el coordinador da el turno. Mientras esperan, las sesiones corren lint, typecheck, test e integración y pueden abrir su PR con las e2e pendientes. Una corrida con `--workers=1` o que coincidió con la de otra sesión no cuenta.
 - Máximo 3 sesiones a la vez al empezar: cada una puede pedir aprobaciones.
 
 **Pendientes que no se olvidan**
-- Asignar una lista de precios a un cliente: con el módulo de clientes.
-- Pedidos por mensaje (WhatsApp, Instagram): etapa E5b de `docs/roadmap-tienda.md`, con su spec antes de programar. No pasan por la tienda web.
-- Pruebas de integración contra PostgreSQL en la CI (hoy solo e2e local).
+- Todo lo que falta está en `docs/roadmap-maestro.md` (olas, carril local y lo que hace Andrés). Si aparece algo nuevo, se agrega ahí con fecha, no aquí.
+- Pruebas de integración contra PostgreSQL en la CI: entrega 1.1 del roadmap maestro.
 
 ## Comandos
 - Primera vez: copiar `.env.example` a `.env` (raíz), generar `BETTER_AUTH_SECRET` (comando en `.env.example`) y `pnpm install`.
@@ -114,5 +117,7 @@ Versiones fijadas a propósito: TypeScript 6.0 (typescript-eslint aún no soport
 
 ## Fase actual
 **V1 — piloto en 1 tienda.** Maestros, catálogo con variantes, inventario y transferencias, compras locales, POS con caja por turno, facturación SUNAT vía PSE/OSE, dashboard básico, auditoría y backups. No construyas nada de Fase 2 o 3 sin que se pida. El alcance completo está en `docs/roadmap.md`.
+
+**Desde el 2026-12-09 manda `docs/roadmap-maestro.md`:** completar el ERP hasta la Fase 2 y todo lo que la tienda web necesita del ERP, en olas, con el piloto en un carril local en paralelo. Lo que no esté en ese roadmap no se construye sin que se pida.
 
 **Frente activo desde 2026-11-28: la tienda virtual** (decisión de Andrés; adelanta esa parte de la Fase 2). Se programa en local siguiendo `docs/roadmap-tienda.md`. Lo que sigue bloqueando la salida a producción: paso 8 F (espera el RUC), cierre de V1 y ERP estable en el VPS. En cuanto salga el RUC, el paso 8 F tiene prioridad. **La web no se publica ni cobra dinero real hasta que el ERP esté en el VPS con comprobantes reales y una semana estable.** Del resto de la Fase 2 no se construye nada sin que se pida.
