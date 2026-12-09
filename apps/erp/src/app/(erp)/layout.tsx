@@ -63,6 +63,7 @@ const MODULOS: ModuloMenu[] = [
         accion: ["ventas.aprobar_bajo_costo", "ventas.aprobar"],
       },
       { href: "/ventas/pedidos", etiqueta: "Pedidos por mensaje", accion: "pedidos.ver" },
+      { href: "/clientes", etiqueta: "Clientes", accion: "clientes.ver" },
       { href: "/ventas/devoluciones", etiqueta: "Devoluciones", accion: "reportes.ventas" },
       {
         href: "/ventas/comprobantes",

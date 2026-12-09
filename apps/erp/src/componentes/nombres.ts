@@ -189,3 +189,12 @@ export const NOMBRE_CANAL_PEDIDO = {
   instagram: "Instagram",
   telefono: "Teléfono",
 } as const;
+
+/** Cómo llegó la ficha del cliente (docs/modulos/clientes.md, regla 6). */
+export const NOMBRE_CANAL_CLIENTE = {
+  caja: "Caja",
+  pedido: "Pedido por mensaje",
+  erp: "ERP",
+  web: "Tienda web",
+  sin_dato: "Sin dato",
+} as const;

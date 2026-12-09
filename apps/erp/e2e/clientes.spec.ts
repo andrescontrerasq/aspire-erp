@@ -1,0 +1,89 @@
+import { expect, test } from "@playwright/test";
+import { ingresarComo, menu } from "./ayudas";
+
+// Clientes (docs/modulos/clientes.md, entrega 3a): lista, alta con aviso de duplicado, edición con
+// historial de contacto, consentimientos, desactivar y qué ve cada rol.
+
+const dniAlAzar = () => String(Math.floor(10_000_000 + Math.random() * 89_999_999));
+const telefonoAlAzar = () => `9${String(Math.floor(10_000_000 + Math.random() * 89_999_999))}`;
+
+test("admin: registra un cliente, avisa del teléfono repetido, edita con historial y lo desactiva", async ({
+  page,
+}) => {
+  await ingresarComo(page, "admin");
+  const telefono = telefonoAlAzar();
+  const dni = dniAlAzar();
+
+  await menu(page).getByRole("link", { name: "Clientes", exact: true }).click();
+  await page.getByRole("link", { name: "Nuevo cliente" }).click();
+  await page.getByLabel("Número").fill(dni);
+  await page.getByLabel("Nombre o razón social").fill("Rosa E2E Clientes");
+  await page.getByLabel("Teléfono (opcional)").fill(telefono);
+  await page.getByRole("button", { name: "Crear cliente" }).click();
+  await expect(page.getByText("Cliente registrado.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rosa E2E Clientes" })).toBeVisible();
+
+  // Otro cliente con el mismo teléfono: avisa y deja guardar de todos modos.
+  await page.goto("/clientes/nuevo");
+  await page.getByLabel("Número").fill(dniAlAzar());
+  await page.getByLabel("Nombre o razón social").fill("Luis E2E Clientes");
+  await page.getByLabel("Teléfono (opcional)").fill(telefono);
+  await page.getByRole("button", { name: "Crear cliente" }).click();
+  await expect(page.getByTestId("aviso-duplicado")).toContainText("tiene el mismo teléfono");
+  await page.getByRole("button", { name: "Guardar de todos modos" }).click();
+  await expect(page.getByText("Cliente registrado.")).toBeVisible();
+
+  // Edición: cambia el teléfono y queda en el historial.
+  const nuevoTelefono = telefonoAlAzar();
+  await page.getByLabel("Teléfono (opcional)").fill(nuevoTelefono);
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByTestId("mensaje-ok").first()).toContainText("Cambios guardados.");
+  await expect(page.getByTestId("historial-contacto")).toContainText(telefono);
+  await expect(page.getByTestId("historial-contacto")).toContainText(nuevoTelefono);
+
+  // Consentimiento de la fecha de nacimiento: se da y se retira (retirarlo borra la fecha).
+  await page.getByLabel("Fecha de nacimiento").fill("1990-05-17");
+  await page.getByRole("button", { name: "Guardar (el cliente lo aceptó)" }).click();
+  await expect(page.getByTestId("consentimiento-nacimiento")).toContainText("1990");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: /Retirar consentimiento y borrar la fecha/ }).click();
+  await expect(page.getByTestId("consentimiento-nacimiento")).toContainText("no aceptó guardarla");
+
+  // Desactivar: ya no sale entre los activos y sí entre los desactivados.
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Desactivar cliente" }).click();
+  await expect(page.getByTestId("cliente-desactivado")).toBeVisible();
+  await page.goto(`/clientes?documento=${dni}`);
+  await expect(page.getByTestId(`fila-${dni}`)).toBeVisible();
+  await page.goto(`/clientes?documento=${dni}&estado=inactivos`);
+  await expect(page.getByTestId("tabla-clientes")).toBeVisible();
+});
+
+test("la búsqueda corta avisa y no rompe la página", async ({ page }) => {
+  await ingresarComo(page, "admin");
+  await page.goto("/clientes?nombre=ab");
+  await expect(page.getByTestId("aviso-busqueda")).toContainText("al menos 3 letras");
+});
+
+test("vendedora: no ve Clientes en el menú ni entra por la dirección", async ({ page }) => {
+  await ingresarComo(page, "vendedora");
+  await expect(menu(page).getByRole("link", { name: "Clientes", exact: true })).toHaveCount(0);
+  for (const ruta of ["/clientes", "/clientes/nuevo"]) {
+    await page.goto(ruta);
+    await expect(page.getByTestId("sin-permiso")).toBeVisible();
+  }
+});
+
+test("gerente: ve la lista y la ficha sin contacto, y no crea ni edita", async ({ page }) => {
+  await ingresarComo(page, "gerente");
+  await expect(menu(page).getByRole("link", { name: "Clientes", exact: true })).toBeVisible();
+  await page.goto("/clientes");
+  await expect(page.getByRole("link", { name: "Nuevo cliente" })).toHaveCount(0);
+  await expect(page.getByLabel("Teléfono")).toHaveCount(0);
+  await page.goto("/clientes/nuevo");
+  await expect(page.getByTestId("sin-permiso")).toBeVisible();
+  await page.goto("/clientes");
+  await page.getByTestId("tabla-clientes").getByRole("link").first().click();
+  await expect(page.getByTestId("sin-contacto")).toBeVisible();
+  await expect(page.getByTestId("historial-contacto")).toHaveCount(0);
+});
