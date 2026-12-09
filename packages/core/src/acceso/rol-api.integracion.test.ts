@@ -132,6 +132,24 @@ describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => 
     expect(demas.map((c) => `${c.tabla}.${c.columna}`)).toEqual([]);
   });
 
+  it("42. no puede leer a los clientes ni su historial de contacto (datos personales, Ley 29733)", async () => {
+    for (const consulta of [
+      "select 1 from erp.cliente limit 1",
+      "select telefono from erp.cliente limit 1",
+      "select email from erp.cliente limit 1",
+      "select 1 from erp.cliente_contacto_historial limit 1",
+      "select valor_nuevo from erp.cliente_contacto_historial limit 1",
+    ]) {
+      expect(await codigoDeRechazo(consulta), consulta).toBe(SIN_PERMISO);
+    }
+    for (const escritura of [
+      "update erp.cliente set activo = false where false",
+      "insert into erp.cliente_contacto_historial (cliente_id, campo, origen) select id, 'email', 'erp' from erp.cliente where false",
+    ]) {
+      expect(await codigoDeRechazo(escritura), escritura).toBe(SIN_PERMISO);
+    }
+  });
+
   it("ninguna columna de costo, margen, proveedor, clave, teléfono, correo, documento o dirección se puede leer", async () => {
     const sensibles =
       /costo|margen|valor_unitario|proveedor|clave|password|pin_|telefono|correo|email|documento|direccion/;

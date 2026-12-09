@@ -115,6 +115,40 @@ describe("elegirPrecio · lista del cliente frente a la escala: gana el menor", 
   });
 });
 
+// docs/modulos/clientes.md, sección 10, casos 45, 47 y 48 (la lista del cliente no reemplaza a la
+// base: gana el menor; decidido el 2026-12-09).
+describe("elegirPrecio · casos de la spec de clientes", () => {
+  // Polera: S/ 100.00 desde 1 unidad y S/ 90.00 desde 6 en la lista base.
+  const base = [precio(BASE, 1, "100.00"), precio(BASE, 6, "90.00")];
+
+  it("45. base S/ 100 y club S/ 120 con 1 unidad: se cobra S/ 100, origen base", () => {
+    const conClub = [...base, precio(CLUB, 1, "120.00")];
+    expect(elegir(1, CLUB, conClub)).toEqual({
+      precioUnitario: "100.00",
+      origen: "base",
+      precioLista: "100.00",
+    });
+  });
+
+  it("47. 6 unidades, escala base S/ 90 y club S/ 95: se cobra S/ 90, origen escala", () => {
+    const conClub = [...base, precio(CLUB, 1, "95.00")];
+    expect(elegir(6, CLUB, conClub)).toEqual({
+      precioUnitario: "90.00",
+      origen: "escala",
+      precioLista: "100.00",
+    });
+  });
+
+  it("48. empate en S/ 100 con 1 unidad: cuenta como precio de la lista del cliente", () => {
+    const conClub = [...base, precio(CLUB, 1, "100.00")];
+    expect(elegir(1, CLUB, conClub)).toEqual({
+      precioUnitario: "100.00",
+      origen: "lista_cliente",
+      precioLista: "100.00",
+    });
+  });
+});
+
 describe("elegirPrecio · historial", () => {
   const CAMBIO = new Date("2026-06-01T05:00:00Z");
   const historial = [
