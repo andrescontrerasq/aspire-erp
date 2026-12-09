@@ -99,6 +99,7 @@ export function Cobro({
   revisar,
   onNota,
   onCobrar,
+  clienteConFicha,
   onCerrar,
 }: {
   total: string;
@@ -107,7 +108,13 @@ export function Cobro({
   revisar: Revisar;
   onNota: (nota: NotaEnCobro | null) => void;
   /** Devuelve el error del servidor, o `null` si se cobró. */
-  onCobrar: (pagos: PagoDigitado[], correo: CorreoEnCobro | null) => Promise<string | null>;
+  onCobrar: (
+    pagos: PagoDigitado[],
+    correo: CorreoEnCobro | null,
+    guardarCorreoEnFicha: boolean,
+  ) => Promise<string | null>;
+  /** Hay un cliente con ficha (no VARIOS): se puede ofrecer guardar su correo. */
+  clienteConFicha: boolean;
   onCerrar: () => void;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -130,6 +137,8 @@ export function Cobro({
   const [conCorreo, setConCorreo] = useState(false);
   const [correo, setCorreo] = useState("");
   const [aceptaCorreo, setAceptaCorreo] = useState(false);
+  /** Segunda casilla, opcional: guardar este correo en la ficha (nunca con VARIOS). */
+  const [guardarEnFicha, setGuardarEnFicha] = useState(false);
 
   useEffect(() => {
     const d = dialogo.current;
@@ -265,7 +274,11 @@ export function Cobro({
     e.preventDefault();
     if (problema !== null || problemaCorreo !== null || enviando) return;
     setEnviando(true);
-    const error = await onCobrar([...pagoNota, ...conMonto], correoAceptado);
+    const error = await onCobrar(
+      [...pagoNota, ...conMonto],
+      correoAceptado,
+      clienteConFicha && guardarEnFicha && correoAceptado !== null,
+    );
     setEnviando(false);
     if (error) setErrorServidor(error);
   }
@@ -508,6 +521,21 @@ export function Cobro({
               />
               <span>La cliente acepta recibir su comprobante en este correo.</span>
             </label>
+            {clienteConFicha && (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={guardarEnFicha}
+                  onChange={(e) => setGuardarEnFicha(e.target.checked)}
+                  disabled={enviando}
+                  className="mt-0.5 size-4 accent-aspire-azul"
+                  data-testid="guardar-correo-ficha"
+                />
+                <span>
+                  Guardar este correo en la ficha del cliente, si todavía no tiene uno (opcional).
+                </span>
+              </label>
+            )}
             {problemaCorreo && (
               <p className="text-sm font-semibold text-destructive" data-testid="correo-problema">
                 {problemaCorreo}

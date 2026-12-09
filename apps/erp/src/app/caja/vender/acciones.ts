@@ -7,6 +7,7 @@
 import {
   aprobarConPin,
   buscarClientesPorDocumento,
+  guardarCorreoEnFichaDesdeCaja,
   buscarParaVender,
   cancelarSolicitudes,
   consultarNotaCredito,
@@ -101,6 +102,16 @@ export async function accionBuscarClientes(numero: string): Promise<Respuesta<Cl
 /** El cliente del carrito guardado en la pestaña (que solo guarda su id). */
 export async function accionLeerCliente(id: string): Promise<Respuesta<ClienteEnCaja>> {
   return responder(async (actor) => leerClienteEnCaja(actor, await tokenEquipo(), id));
+}
+
+/** El correo que la cliente pidió guardar en su ficha al cobrar (clientes.md, decisión 5). */
+export async function accionGuardarCorreoEnFicha(
+  clienteId: string,
+  email: string,
+): Promise<Respuesta<boolean>> {
+  return responder(async (actor) =>
+    guardarCorreoEnFichaDesdeCaja(actor, await tokenEquipo(), clienteId, email),
+  );
 }
 
 export async function accionRegistrarCliente(

@@ -145,6 +145,37 @@ test("admin asigna y quita la lista de precios de un cliente; la encargada no ve
   await expect(page.getByRole("button", { name: "Guardar lista" })).toHaveCount(0);
 });
 
+test("pedidos: ventas_online busca a la cliente por nombre y teléfono; operaciones no", async ({
+  page,
+}) => {
+  const telefono = telefonoAlAzar();
+  const apellido = `Quispe${sufijo(5).toLowerCase()}`;
+  await crearCliente(await actorDe("admin"), {
+    tipoDocumento: "1",
+    numeroDocumento: dniAlAzar(),
+    nombre: `Marisol ${apellido}`,
+    telefono,
+  });
+
+  await ingresarComo(page, "ventas_online");
+  await page.goto("/ventas/pedidos/nuevo");
+  await page.getByTestId("buscar-texto").fill(`marisol ${apellido}`);
+  await page.getByTestId("buscar-texto").press("Enter");
+  await expect(page.getByTestId("clientes-por-texto")).toContainText(`Marisol ${apellido}`);
+
+  await page.getByTestId("buscar-texto").fill(telefono);
+  await page.getByTestId("buscar-texto").press("Enter");
+  await expect(page.getByTestId("clientes-por-texto")).toContainText(telefono);
+  await page.getByRole("button", { name: "Elegir" }).click();
+  await expect(page.getByTestId("cliente-elegida")).toContainText(`Marisol ${apellido}`);
+
+  await ingresarComo(page, "operaciones");
+  await page.goto("/ventas/pedidos/nuevo");
+  await page.getByTestId("buscar-texto").fill(`marisol ${apellido}`);
+  await page.getByTestId("buscar-texto").press("Enter");
+  await expect(page.getByTestId("aviso-texto")).toContainText("Tu rol no puede buscar");
+});
+
 for (const quien of ["ventas_online", "encargada"] as const) {
   test(`${quien}: edita la ficha, cambia el teléfono y ve el historial`, async ({ page }) => {
     const telefono = telefonoAlAzar();

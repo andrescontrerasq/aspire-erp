@@ -50,6 +50,7 @@ describe("registro rápido", () => {
       numeroDocumento: dni,
       nombre: "Rosa Quispe",
       direccion: null,
+      listaNombre: null,
     });
     const [fila] = await obtenerDb().select().from(cliente).where(eq(cliente.id, creado.id));
     expect(fila).toMatchObject({
