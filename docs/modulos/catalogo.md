@@ -1,6 +1,6 @@
 # Módulo: catálogo (productos, SKUs, códigos de barras y precios)
 
-**Estado:** aprobado por Andrés el 2026-11-12.
+**Estado:** aprobado por Andrés el 2026-11-12. Sección 13 (fotos): por aprobar (2026-12-09).
 **Roadmap:** V1, paso 4. **Tablas:** `docs/modelo-datos.md`, sección 5.
 
 ## 1. Objetivo
@@ -19,7 +19,7 @@ Tener el catálogo bien cargado desde el día 1: cada artículo que se vende es 
 - Aritmética decimal para dinero (sección 10).
 
 **No entra**
-- Fotos y catálogo web (Fase 2). Cambio del 2026-11-28: la **foto principal por producto y color** y la casilla «Publicar en la web» entran con la tienda virtual (`tienda.md`, secciones 4.1 y 4.7; punto 15 de la revisión).
+- Fotos y catálogo web (Fase 2). Cambio del 2026-11-28: la **foto principal por producto y color** y la casilla «Publicar en la web» entran con la tienda virtual (`tienda.md`, secciones 4.1 y 4.7; punto 15 de la revisión). La foto se especifica en la sección 13.
 - Número de serie y garantía (Fase 2; el campo `controla_serie` existe y queda en `false`).
 - Costos: los da inventario y compras (pasos 5 y 6). Aquí no se ve ni se edita costo.
 - Topes de descuento por rol: van con el POS (paso 7).
@@ -218,3 +218,109 @@ Cambio aprobado por Andrés (2026-11-15), al revisar la spec del POS (`pos.md`, 
 
 Cambio aprobado por Andrés (2026-11-28), al revisar la spec de la tienda (`tienda.md`, revisión, puntos 2 y 7), sección 2:
 15. **Foto principal y publicación en la web:** el producto tiene `publicado_web` (desmarcado por defecto) y una foto principal por color, guardada en almacenamiento de archivos (no en la base). Las fotos extra viven en la tienda. Se construye con la W1 de la tienda, no antes.
+
+## 13. Fotos de producto
+
+**Estado: por aprobar** (escrita el 2026-12-09; entrega 1.5 de `roadmap-maestro.md`). Parte de lo ya decidido en `tienda.md`, sección 4.7, y en la decisión 1 del roadmap maestro. Lo que esta sección propone y aún no estaba decidido va marcado en la sección 13.9 para que Andrés lo apruebe.
+
+### 13.1 Qué registra y qué decisión ayuda a tomar (ADR 0018)
+- **Registra** la foto principal de cada producto y color, con su historial (quién la subió, cuándo y cuál reemplazó).
+- **Ayuda a decidir** qué está listo para publicar: un producto publicado sin foto en alguno de sus colores se ve mal en la web. La lista de productos muestra cuáles no tienen foto (filtro «sin foto»), para que operaciones sepa qué fotografiar primero.
+- Más adelante la misma foto sirve en la búsqueda del POS, la hoja de despacho y el chat de la vendedora online; esos usos se construyen con su entrega.
+
+### 13.2 Qué se guarda
+- **Una foto principal por producto y color.** La zapatilla roja y la azul tienen cada una la suya; todas las tallas de un color comparten la foto.
+- **Producto sin color** (un balón, cuyos SKUs no tienen color): tiene **una sola foto**, la del producto. En la base se guarda con `color_id` nulo.
+- Solo se puede poner foto a un color que el producto usa en al menos un SKU (activo o no).
+- Las **fotos extra** (otros ángulos, modelo puesto) y los textos de la web viven solo en `Aspire-Shop`.
+- La foto es **opcional**: un producto sin foto se vende igual en tienda y se puede publicar (la web decide cómo mostrarlo).
+
+### 13.3 Al subir una foto (reglas puras en `core/catalogo`, con TDD)
+1. **Tamaño del archivo:** hasta **5 MB** (5 × 1024 × 1024 = 5 242 880 bytes). Uno más se rechaza: «La foto pesa más de 5 MB».
+2. **Formato por el contenido, no por la extensión:** se leen los primeros bytes del archivo. Se aceptan **JPG, PNG y WebP**. Un archivo que se llama `.jpg` pero es un PDF se rechaza: «El archivo no es una foto JPG, PNG o WebP». Un PNG llamado `.jpg` se acepta como PNG. HEIC (foto de iPhone sin convertir) se rechaza con la pista «Guárdala como JPG y vuelve a subirla».
+3. **Medidas:** el lado menor debe medir **al menos 800 px** («La foto es muy chica: mínimo 800 px por lado»). Para no colgar el servidor con un archivo trucado, se rechaza antes de procesar si pasa de **40 millones de píxeles** o de **10 000 px** en un lado.
+4. **Se endereza:** si el celular marcó la foto como girada (orientación EXIF), se gira de verdad antes de borrar los metadatos; el ancho y el alto guardados son los de la foto ya derecha.
+5. **Se borran todos los metadatos** (EXIF, GPS, modelo del celular, perfil ICC se convierte a sRGB): pueden traer la ubicación de quien tomó la foto (Ley 29733).
+6. **Se guarda una versión reducida, no el original:** JPG de calidad 85, con el lado mayor en **2000 px como máximo** (una foto más chica no se agranda). Un PNG o WebP con transparencia se pone sobre **fondo blanco**. El original no se guarda: es más pesado y es el que trae los metadatos.
+7. **Miniatura:** se guarda también una copia de **240 px** de lado mayor, solo para las listas del ERP (no viaja a la tienda).
+8. **Hash:** SHA-256 de la versión reducida, en hexadecimal (64 caracteres). Es lo que viaja a la tienda: si cambia, la tienda la vuelve a descargar.
+9. **Misma foto otra vez:** si la versión reducida da el mismo hash que la vigente de ese color, no se crea nada ni se emite evento; se avisa «Es la misma foto que ya está».
+
+Errores de negocio con tipo propio (`FotoInvalida` con código `archivo_muy_grande`, `formato_no_admitido`, `foto_muy_chica`, `foto_demasiado_grande`, `color_no_pertenece`), como el resto de `core`.
+
+### 13.4 Dónde y cómo se guarda el archivo (decisión 1)
+- **Interfaz de almacenamiento** en `core` con tres operaciones: guardar, leer y borrar por clave. Dos implementaciones: **carpeta en local** (desarrollo y pruebas) y **Cloudflare R2** en producción (bucket `aspire-fotos`, privado, aparte del de backups, con su propia llave solo para el ERP). La llave vive en variables de entorno.
+- **Clave del archivo:** `productos/<producto_id>/<color_id o sin-color>/<hash>.jpg` y `…/<hash>-min.jpg` para la miniatura. En la base va la clave, **nunca una URL**.
+- **Archivos inmutables:** un archivo no se sobrescribe; una foto nueva es un archivo nuevo, con su hash en el nombre.
+- **Orden al subir:** primero se guarda el archivo y después, en una sola transacción, el registro, el evento y la auditoría. Si la base falla, queda un archivo sin registro; es inofensivo (nadie lo referencia) y se acepta.
+- **Limpieza de reemplazadas a los 90 días:** ver 13.9, punto 4 (cambio propuesto a la decisión 1).
+
+### 13.5 Tabla `producto_foto` (migración 0033)
+`id` (UUID), `producto_id`, `color_id` (nulo = producto sin color), `clave`, `clave_miniatura`, `hash`, `ancho`, `alto`, `bytes`, `created_at`, `created_by`, `reemplazada_en` (nulo = vigente), `reemplazada_por`, `archivo_borrado_en`.
+- **Una vigente por producto y color**, garantizado en la base con un índice único parcial sobre `producto_id, color_id` donde `reemplazada_en` es nulo, con `NULLS NOT DISTINCT` (así tampoco hay dos vigentes «sin color»). Dos subidas simultáneas del mismo color: una gana y la otra reintenta sobre la nueva vigente.
+- Las filas no se borran: reemplazar o quitar llena `reemplazada_en` y `reemplazada_por`. Es el historial.
+- Subir, reemplazar y quitar quedan en la **auditoría** (quién, cuándo, producto, color, hash anterior y nuevo).
+
+### 13.6 Evento a la tienda (`tienda.md`, 4.1 y 4.7)
+- Subir, reemplazar o quitar la foto de un producto **publicado** emite el evento `producto` con su estado completo; `fotos_principales` lleva `{ color_id, id, hash, ancho, alto }` de cada foto vigente. Un producto no publicado no emite nada (al publicarlo, el evento ya lleva sus fotos).
+- Solo viajan las fotos de colores con al menos un SKU activo.
+- El esquema de `packages/contratos` ya existe; cambia en un punto: `color_id` admite `null` para el producto sin color (13.9, punto 1). Es un cambio del contrato con la tienda y se avisa en `Aspire-Shop`.
+
+### 13.7 `GET /v1/fotos/{id}` (`apps/api`)
+- Con el **token de servicio** de la tienda, como el resto de la API. Sin token o con uno desactivado: `401 no_autorizado`. Un `id` que no es UUID: `400 solicitud_invalida`.
+- Responde los bytes de la versión reducida con `Content-Type: image/jpeg`, `ETag` igual al hash y `Cache-Control: private, max-age=31536000, immutable` (el archivo nunca cambia).
+- Sirve una foto **solo si su producto está publicado** y el archivo aún existe (vigente, o reemplazada hace menos de 90 días: así la tienda no falla si procesa un evento atrasado). Si no: `404 no_encontrado`, sin decir por qué.
+- **Límite:** 120 descargas por minuto por token (la carga inicial de unas 500 fotos tarda unos 5 minutos). La miniatura no se sirve por la API.
+
+### 13.8 Pantallas y permisos
+- **Subir, reemplazar y quitar:** `catalogo.gestionar` (admin y operaciones), verificado en el servidor. **Ver:** `catalogo.ver`. No hay permisos nuevos.
+- **Ficha del producto:** una tarjeta por color con su foto, o un espacio vacío con «Subir foto». Reemplazar pide confirmación. Quitar deja el color sin foto.
+- **Lista de productos:** miniatura del primer color con foto y filtro «sin foto».
+- El ERP muestra las fotos a través de una ruta propia que pide sesión con `catalogo.ver`: el bucket nunca queda abierto.
+- La subida va por una acción del servidor con un tope de cuerpo de 6 MB (el de Next.js por defecto es 1 MB).
+
+### 13.9 Revisión (por aprobar)
+Propuestas de esta sección que no estaban decididas en `tienda.md` 4.7 ni en la decisión 1:
+1. **Producto sin color, una foto con `color_id` nulo.** El contrato actual exige un color; un balón no lo tiene. Recomendado: permitir nulo. Alternativa descartada: no dejar poner foto a productos sin color.
+2. **Formatos JPG, PNG y WebP** (como dice `tienda.md` 4.7; el brief del roadmap decía solo JPG o PNG). Se aceptan los tres al subir; todo se guarda como JPG.
+3. **Medidas:** mínimo 800 px en el lado menor; se reduce a 2000 px en el lado mayor; miniatura de 240 px; tope de 40 millones de píxeles.
+4. **Limpieza de reemplazadas: una tarea diaria del worker, no una regla del bucket.** Las reglas de ciclo de vida de R2 filtran por prefijo y antigüedad del archivo ([documentación de R2](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)): una regla de 90 días también borraría las fotos vigentes con más de 90 días. La tarea borra los archivos de las fotos con `reemplazada_en` de hace más de 90 días, llena `archivo_borrado_en` y funciona igual con la carpeta local, así que se prueba sin R2.
+5. **Dependencia nueva `sharp`** (servidor; leer, enderezar, reducir, quitar metadatos y volver a codificar). Por qué: rápida (libvips), mantenida, con tipos y binarios para Linux y Windows. Descartadas: **jimp** (JavaScript puro, lenta y no lee WebP sin extras) y **procesar en el navegador con canvas** (el servidor no puede confiar en lo que manda el navegador). El cliente de R2 se elige y se justifica en la tanda B.
+6. **Quitar la foto** está permitido (deja el color sin foto y emite el evento si el producto está publicado).
+
+### 13.10 Casos de prueba (se aprueban con esta sección)
+**Reglas puras (`core/catalogo`, TDD; las imágenes de prueba se generan en la propia prueba):**
+1. JPG real de 1600 × 1600 px y 3 MB → aceptado; se guarda JPG de 1600 × 1600.
+2. Archivo `foto.jpg` que en realidad es un PDF → `formato_no_admitido`.
+3. PNG llamado `foto.jpg` → aceptado como PNG, guardado como JPG.
+4. HEIC → `formato_no_admitido` con la pista de guardarlo como JPG.
+5. 5 242 880 bytes exactos → aceptado; 5 242 881 bytes → `archivo_muy_grande`.
+6. 800 × 800 px → aceptado; 799 × 1200 px → `foto_muy_chica`.
+7. 10 001 × 900 px, y 8000 × 6000 px (48 millones de píxeles) → `foto_demasiado_grande`, sin llegar a procesarla.
+8. JPG con GPS y modelo de cámara en el EXIF → el archivo guardado no tiene ningún metadato.
+9. JPG de 3000 × 2000 con orientación EXIF 6 (girada 90°) → se guarda derecha, 1333 × 2000.
+10. 4000 × 3000 → 2000 × 1500; 1200 × 900 → queda 1200 × 900 (no se agranda).
+11. PNG con transparencia → los píxeles transparentes quedan blancos.
+12. Miniatura de una foto de 2000 × 1500 → 240 × 180.
+13. El hash es el SHA-256 de los bytes guardados; la misma foto procesada dos veces da el mismo hash.
+14. Clave con color y sin color: `productos/<p>/<c>/<hash>.jpg` y `productos/<p>/sin-color/<hash>.jpg`.
+
+**Servicio (integración, con el almacenamiento en carpeta):**
+15. Primera foto de un color → una fila vigente, el archivo y su miniatura existen, queda en la auditoría.
+16. Reemplazo → la anterior queda con `reemplazada_en` y `reemplazada_por`; hay una sola vigente.
+17. Dos subidas simultáneas al mismo color → una sola vigente al final.
+18. La misma foto otra vez → no hay fila nueva ni evento.
+19. Color que el producto no usa → `color_no_pertenece`.
+20. Producto publicado: subir, reemplazar y quitar emiten cada uno un evento `producto` con las fotos vigentes; no publicado: ningún evento.
+21. Foto de un color cuyos SKUs están todos inactivos → no viaja en el evento.
+22. Producto sin color → foto con `color_id` nulo; viaja con `color_id: null`.
+23. Vendedora o encargada intentan subir llamando directo a la acción → rechazado; operaciones → aceptado.
+24. Limpieza: reemplazada hace 89 días queda; hace 91 días se borra su archivo y su miniatura y se llena `archivo_borrado_en`; una vigente de hace un año nunca se borra.
+
+**Contrato y API:**
+25. El esquema `producto` acepta `color_id: null` y sigue rechazando un campo de más.
+26. `GET /v1/fotos/{id}`: sin token → 401; id que no es UUID → 400; foto vigente de producto publicado → 200, `image/jpeg`, `ETag` = hash y los mismos bytes guardados; producto no publicado → 404; reemplazada hace 10 días → 200; archivo ya borrado → 404; id inexistente → 404; la llamada 121 del minuto → 429.
+
+**Extremo a extremo (tanda B, Sonnet):**
+27. Operaciones sube la foto de un color en la ficha, la ve en la ficha y su miniatura en la lista; la reemplaza y ve la nueva.
+28. Una vendedora ve la foto pero no el botón de subir, ni puede subir por la URL.
