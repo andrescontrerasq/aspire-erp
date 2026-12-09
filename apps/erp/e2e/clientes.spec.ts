@@ -19,20 +19,24 @@ test("admin: registra un cliente, avisa del teléfono repetido, edita con histor
   const telefono = telefonoAlAzar();
   const dni = dniAlAzar();
   const dniLuis = dniAlAzar();
+  // Nombres propios de la corrida: las corridas se acumulan en la base y un nombre repetido
+  // dispara el aviso de posible duplicado.
+  const nombreRosa = `Rosa E2E ${sufijo(5)}`;
+  const nombreLuis = `Luis E2E ${sufijo(5)}`;
 
   await menu(page).getByRole("link", { name: "Clientes", exact: true }).click();
   await page.getByRole("link", { name: "Nuevo cliente" }).click();
   await page.getByLabel("Número").fill(dni);
-  await page.getByLabel("Nombre o razón social").fill("Rosa E2E Clientes");
+  await page.getByLabel("Nombre o razón social").fill(nombreRosa);
   await page.getByLabel("Teléfono (opcional)").fill(telefono);
   await page.getByRole("button", { name: "Crear cliente" }).click();
   await expect(page.getByText("Cliente registrado.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Rosa E2E Clientes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: nombreRosa })).toBeVisible();
 
   // Otro cliente con el mismo teléfono: avisa y deja guardar de todos modos.
   await page.goto("/clientes/nuevo");
   await page.getByLabel("Número").fill(dniLuis);
-  await page.getByLabel("Nombre o razón social").fill("Luis E2E Clientes");
+  await page.getByLabel("Nombre o razón social").fill(nombreLuis);
   await page.getByLabel("Teléfono (opcional)").fill(telefono);
   await page.getByRole("button", { name: "Crear cliente" }).click();
   await expect(page.getByTestId("aviso-duplicado")).toContainText("tiene el mismo teléfono");
