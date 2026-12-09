@@ -473,6 +473,8 @@ export async function pedidoPorCore(
     stock?: number;
     /** Un producto que ya existe (para que dos pedidos compitan por el mismo stock). */
     skuId?: string;
+    /** Un descuento por porcentaje en la línea (por ejemplo "10"), con motivo de liquidación. */
+    descuentoPorcentaje?: string;
   } = {},
 ): Promise<{ id: string; numero: string; arma: ActorConDatos; skuId: string; total: string }> {
   const arma = await actorDe(opciones.quien ?? "ventas_online");
@@ -509,7 +511,18 @@ export async function pedidoPorCore(
       direccion: recojo ? null : "Av. Arequipa 1234",
       distrito: recojo ? null : "Lince",
       costoEnvio: recojo ? "0" : "11.80",
-      lineas: [{ skuId, cantidad: opciones.cantidad ?? 1 }],
+      lineas: [
+        {
+          skuId,
+          cantidad: opciones.cantidad ?? 1,
+          ...(opciones.descuentoPorcentaje
+            ? {
+                descuento: { tipo: "porcentaje" as const, valor: opciones.descuentoPorcentaje },
+                motivo: "liquidacion" as const,
+              }
+            : {}),
+        },
+      ],
     },
     null,
   );

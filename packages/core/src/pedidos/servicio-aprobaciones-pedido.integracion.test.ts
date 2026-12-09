@@ -12,6 +12,7 @@ import {
   crearPedido,
   editarPedido,
   enviarAPago,
+  aprobacionesFaltantes,
   listarAprobacionesPedido,
   pedirAprobacionesPedido,
   responderAprobacionPedido,
@@ -285,7 +286,7 @@ describe("responder y enviar a pago", () => {
     const { aprobacionIds } = await pedirAprobacionesPedido(ctx.online, id, null);
     await responderAprobacionPedido(ctx.encargada, aprobacionIds, { aprobar: true }, null);
     await expect(
-      responderAprobacionPedido(ctx.admin, aprobacionIds, { aprobar: false }, null),
+      responderAprobacionPedido(ctx.admin, aprobacionIds, { aprobar: false, motivo: "No." }, null),
     ).rejects.toMatchObject({ codigo: "SOLICITUD_RESPONDIDA" });
   });
 
@@ -295,7 +296,7 @@ describe("responder y enviar a pago", () => {
     const { aprobacionIds } = await pedirAprobacionesPedido(ctx.online, id, null);
     const resultados = await Promise.allSettled([
       responderAprobacionPedido(ctx.encargada, aprobacionIds, { aprobar: true }, null),
-      responderAprobacionPedido(ctx.admin, aprobacionIds, { aprobar: false }, null),
+      responderAprobacionPedido(ctx.admin, aprobacionIds, { aprobar: false, motivo: "No." }, null),
     ]);
     expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(resultados.filter((r) => r.status === "rejected")).toHaveLength(1);
@@ -406,6 +407,35 @@ describe("listarAprobacionesPedido", () => {
     await expect(
       listarAprobacionesPedido({ ...ctx.online, id: ctx.gerente.id }, id),
     ).rejects.toBeInstanceOf(ErrorNoAutorizado);
+  });
+});
+
+describe("aprobacionesFaltantes", () => {
+  it("dice qué falta: sin pedir, pendiente y, ya aprobado, nada", async () => {
+    const skuId = await skuDeTienda("50.000000");
+    const id = await crearPedido(ctx.online, pedidoConDescuento(skuId, "10"), null);
+    const sinPedir = await aprobacionesFaltantes(ctx.online, id);
+    expect(sinPedir.map((f) => `${f.tipo}:${f.estado}`).sort()).toEqual([
+      "descuento_sobre_tope:sin_pedir",
+      "venta_bajo_costo:sin_pedir",
+    ]);
+    const { aprobacionIds } = await pedirAprobacionesPedido(ctx.online, id, null);
+    expect(
+      (await aprobacionesFaltantes(ctx.online, id)).every((f) => f.estado === "pendiente"),
+    ).toBe(true);
+    await responderAprobacionPedido(ctx.admin, aprobacionIds, { aprobar: true }, null);
+    expect(await aprobacionesFaltantes(ctx.online, id)).toEqual([]);
+    // Editar la línea la deja otra vez sin aprobar.
+    await editarPedido(ctx.online, id, pedidoConDescuento(skuId, "12"), null);
+    expect(
+      (await aprobacionesFaltantes(ctx.online, id)).every((f) => f.estado === "sin_pedir"),
+    ).toBe(true);
+  });
+
+  it("un pedido sin descuento no le falta nada", async () => {
+    const skuId = await skuDeTienda();
+    const id = await crearPedido(ctx.online, pedidoConDescuento(skuId, "5"), null);
+    expect(await aprobacionesFaltantes(ctx.online, id)).toEqual([]);
   });
 });
 

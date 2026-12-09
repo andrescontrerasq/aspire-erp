@@ -531,7 +531,8 @@ export function FormularioPedido({
                         data-testid={`aprobacion-${l.codigoSku}`}
                       >
                         Este descuento requiere aprobación: no se puede enviar a pago todavía.
-                        Puedes guardar el pedido y aprobarlo después.
+                        Guarda el pedido y pide la aprobación a una encargada o al admin desde el
+                        detalle.
                       </p>
                     )}
                     {filas.length > 0 && (

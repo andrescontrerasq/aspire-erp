@@ -247,3 +247,12 @@ Registra quién pidió y quién aprobó cada descuento sobre el tope o venta baj
 
 ### 15.4 Reglas puras (entrega 1)
 `packages/core/src/pedidos/aprobaciones.ts`: `venceEnSolicitudPedido`, `estadoSolicitudPedido`, `aprobacionDePedidoVale`, `aprobadorRequerido` y `validarAprobadorDePedido`. Sus pruebas son `aprobaciones.test.ts`.
+
+### 15.5 Entregas hechas (2026-12-08)
+- **Entrega 1 (#133):** reglas puras en `core/pedidos/aprobaciones.ts`.
+- **Entrega 2 (#134, migración 0031):** `aprobacion.pedido_id` y los servicios `pedirAprobacionesPedido`, `responderAprobacionPedido` y `listarAprobacionesPedido`. Aprobar o rechazar varias filas de un pedido es todo o nada; rechazar exige motivo.
+- **Entrega 3 (pantallas, sin migración):**
+  - «Por aprobar» entra con `ventas.aprobar` o `ventas.aprobar_bajo_costo`. El admin ve las solicitudes de caja y de pedidos; la encargada, solo las de pedidos de su tienda que ella puede aprobar y que no pidió ella (`listarPorAprobarPedidos`). Lo que pide al admin no le aparece. Costos y márgenes solo para quien tiene `costos.ver`; no se muestran teléfono ni dirección de la clienta.
+  - El detalle del pedido nuevo tiene la sección «Aprobaciones» (estado de cada solicitud, «Ya no vale: se editó la línea», motivo del rechazo), el botón «Pedir aprobación» y «Reservar y enviar a pago» bloqueado mientras falte algo (`aprobacionesFaltantes`). La página se refresca sola mientras espera.
+  - El formulario ya no promete aprobar «después» sin decir cómo: remite al detalle.
+- **Sigue pendiente:** el aviso a quien armó el pedido fuera de la página (hoy se ve al abrir el detalle), la columna `pedido_mensaje_linea.aprobacion_id` sin uso (retirarla pide plan de migración) y la pregunta abierta de si una encargada de cualquier tienda debe aprobar los pedidos que salen del central (hoy solo el admin).
