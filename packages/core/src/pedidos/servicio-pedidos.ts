@@ -5,7 +5,6 @@
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
-  aprobacion,
   cliente,
   comprobante,
   empresa,
@@ -56,6 +55,13 @@ import {
   totalesPedido,
   type EstadoPedido,
 } from "./reglas";
+import {
+  aprobacionesDelPedido,
+  coincideConLinea,
+  estadoDeLaFila,
+  vencerSolicitudesObsoletas,
+  vencerSolicitudesPendientes,
+} from "./aprobaciones-db";
 import { reservasActivasPorAlmacenSku } from "./reservas";
 import { textoMensajePago } from "./texto-pago";
 
@@ -91,7 +97,7 @@ export type DatosPedido = z.input<typeof esquemaPedido>;
 
 // --- Permisos ----------------------------------------------------------------------------
 
-interface DatosDeAcceso {
+export interface DatosDeAcceso {
   atendidoPor: string;
   /** Local del almacén de origen. */
   localOrigenId: string | null;
@@ -102,7 +108,12 @@ interface DatosDeAcceso {
  * Autoriza una acción sobre un pedido. La `ventas_online` solo toca los suyos; la encargada, los
  * de su tienda (origen o recojo). Lanza `ErrorNoAutorizado`.
  */
-function autorizarSobrePedido(actor: Actor, accion: Accion, p: DatosDeAcceso, ahora: Date): void {
+export function autorizarSobrePedido(
+  actor: Actor,
+  accion: Accion,
+  p: DatosDeAcceso,
+  ahora: Date,
+): void {
   if (actor.rol === "ventas_online" && p.atendidoPor !== actor.id) {
     throw new ErrorNoAutorizado(accion, "rol");
   }
@@ -371,6 +382,8 @@ export async function editarPedido(
     await tx
       .insert(pedidoMensajeLinea)
       .values(filasDeLineas(pedidoId, lineas, aprobaciones, ahora));
+    // Las solicitudes de lo que ya no existe en el pedido no se pueden aprobar (sección 15).
+    await vencerSolicitudesObsoletas(tx, pedidoId, lineas, entrada.clienteId, ahora);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",
@@ -470,7 +483,7 @@ export async function enviarAPago(
       throw new StockInsuficiente(p.almacenOrigenId, faltantes);
     }
 
-    await exigirAprobaciones(tx, lineas, p.almacenOrigenId, existencias);
+    await exigirAprobaciones(tx, p, lineas, existencias, ahora);
 
     await tx.insert(reservaStock).values(
       lineas.map((l) => ({
@@ -503,30 +516,29 @@ export async function enviarAPago(
 
 /**
  * Un descuento sobre el tope o una venta bajo costo necesitan su aprobación antes de enviar a
- * pago (sección 9). La línea guarda una sola `aprobacion_id`: sirve para una de las dos.
+ * pago (sección 9). Se buscan las aprobadas del pedido que valen para la línea tal como está
+ * (mismo SKU, cantidad, total y clienta): editar la línea invalida su aprobación (sección 15).
  */
 async function exigirAprobaciones(
   tx: Tx,
+  p: Awaited<ReturnType<typeof bloquearPedido>>,
   lineas: readonly (typeof pedidoMensajeLinea.$inferSelect)[],
-  almacenId: string,
   existencias: Awaited<ReturnType<typeof bloquearExistencias>>,
+  ahora: Date,
 ): Promise<void> {
   const politica = await leerPoliticaDescuento(tx);
-  const ids = lineas.flatMap((l) => (l.aprobacionId ? [l.aprobacionId] : []));
-  const aprobadas = new Map(
-    ids.length === 0
-      ? []
-      : (
-          await tx
-            .select({ id: aprobacion.id, tipo: aprobacion.tipo, estado: aprobacion.estado })
-            .from(aprobacion)
-            .where(inArray(aprobacion.id, ids))
-        ).map((a) => [a.id, a]),
-  );
-  const tiene = (l: (typeof lineas)[number], tipo: "descuento_sobre_tope" | "venta_bajo_costo") => {
-    const a = l.aprobacionId ? aprobadas.get(l.aprobacionId) : undefined;
-    return a?.estado === "aprobada" && a.tipo === tipo;
-  };
+  const filas = await aprobacionesDelPedido(tx, p.id);
+  const hay = (
+    l: (typeof lineas)[number],
+    tipo: "descuento_sobre_tope" | "venta_bajo_costo",
+    estado: "aprobada" | "pendiente",
+  ) =>
+    filas.some(
+      (f) =>
+        f.tipo === tipo &&
+        estadoDeLaFila(f, ahora) === estado &&
+        coincideConLinea(f, l, p.clienteId, ahora),
+    );
   for (const l of lineas) {
     const bruto = aTexto(sumar(monto(l.total), monto(l.descuento)));
     const requisitos = requisitosDeLinea(
@@ -535,22 +547,26 @@ async function exigirAprobaciones(
         politica,
         // La aprobación del pedido es remota: la da una encargada (o el admin si es más alto).
         hayOtraEncargada: true,
-        costoPromedio: existencias.get(clave(almacenId, l.skuId))?.costoPromedio ?? null,
+        costoPromedio: existencias.get(clave(p.almacenOrigenId, l.skuId))?.costoPromedio ?? null,
       },
     );
-    if (requisitos.descuento !== "ninguna" && !tiene(l, "descuento_sobre_tope")) {
+    if (requisitos.descuento !== "ninguna" && !hay(l, "descuento_sobre_tope", "aprobada")) {
       throw new ErrorDeSkus(
         "REQUIERE_APROBACION_DESCUENTO",
-        requisitos.descuento === "admin"
-          ? "El descuento requiere aprobación del admin."
-          : "El descuento requiere aprobación de una encargada.",
+        hay(l, "descuento_sobre_tope", "pendiente")
+          ? "El descuento ya se pidió: falta que lo apruebe quien corresponde."
+          : requisitos.descuento === "admin"
+            ? "El descuento requiere aprobación del admin."
+            : "El descuento requiere aprobación de una encargada.",
         [l.skuId],
       );
     }
-    if (requisitos.bajoCosto && !tiene(l, "venta_bajo_costo")) {
+    if (requisitos.bajoCosto && !hay(l, "venta_bajo_costo", "aprobada")) {
       throw new ErrorDeSkus(
         "REQUIERE_APROBACION_BAJO_COSTO",
-        "Vender bajo el costo requiere aprobación del admin.",
+        hay(l, "venta_bajo_costo", "pendiente")
+          ? "La venta bajo costo ya se pidió: falta que la apruebe el admin."
+          : "Vender bajo el costo requiere aprobación del admin.",
         [l.skuId],
       );
     }
@@ -586,6 +602,7 @@ export async function cancelarPedido(
           eq(reservaStock.estado, "activa"),
         ),
       );
+    await vencerSolicitudesPendientes(tx, pedidoId, ahora);
     await tx
       .update(pedidoMensaje)
       .set({ estado: "cancelado", motivoCancelacion: texto, updatedAt: ahora })
