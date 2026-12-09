@@ -124,7 +124,7 @@ Un SKU puede tener varios (EAN de fábrica y código interno).
 Precio por lista, SKU y escala. **Nunca se edita**: un cambio cierra el precio vigente y crea uno nuevo, así queda la historia completa.
 - `lista_precio_id`, `sku_id`, `cantidad_minima` (1, 6, 12…), `precio` (incluye IGV), `vigente_desde`, `vigente_hasta` (nulo = vigente).
 - Las escalas son filas con distinta `cantidad_minima`. Ejemplo para un SKU en la lista base: 1 → S/ 59.90, 6 → S/ 52.00, 12 → S/ 47.00.
-- **Cómo se elige el precio** (función de `core`, con pruebas): si el cliente tiene lista especial y esa lista tiene precio para el SKU, se usa esa lista; si no, la base. Dentro de la lista se toma la escala con la mayor `cantidad_minima` que no supere la cantidad de esa línea.
+- **Cómo se elige el precio** (función de `core`, con pruebas): se toma la escala de la lista base con la mayor `cantidad_minima` que no supere la cantidad de esa línea y, si el cliente tiene lista especial con precio para ese SKU y cantidad, **gana el menor de los dos** (si empatan, cuenta como precio del cliente; decidido el 2026-12-09, `docs/modulos/clientes.md`).
 
 ### Agregado al implementar el paso 4 (migraciones 0002 a 0004)
 - `grupo_talla` (Ropa, Calzado, Pelota…): las tallas pertenecen a un grupo y el producto usa un grupo. `talla.codigo` va en el código del SKU.

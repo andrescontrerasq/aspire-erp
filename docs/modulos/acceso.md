@@ -72,7 +72,10 @@ Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la m
 | | `etiquetas.imprimir` | ✔ | ✔ | L | — | — | ✔ | — |
 | | `precios.gestionar` (lista base, escalas, listas por cliente) | ✔ | — | — | — | — | — | — |
 | | `costos.ver` (costo por SKU, margen, valorización) | ✔ | ✔ | — | — | — | ✔ | ✔ |
-| Clientes | `clientes.gestionar` (registrar y editar al vender) | ✔ | — | L | L | — | — | — |
+| Clientes | `clientes.gestionar` (registrar al vender) | ✔ | — | L | L | — | — | — |
+| | `clientes.ver` (lista y ficha, datos mínimos; `docs/modulos/clientes.md`, sección 5) | ✔ | — | ✔ | — | — | — | ✔ |
+| | `clientes.ver_contacto` (teléfono, correo, dirección, nacimiento, marketing) | ✔ | — | ✔ | — | — | — | — |
+| | `clientes.editar` (editar ficha, desactivar, consentimientos) | ✔ | — | ✔ | — | — | — | — |
 | | `clientes.asignar_lista` (lista de precio del cliente) | ✔ | — | — | — | — | — | — |
 | | `clientes.exportar` | ✔ | — | — | — | — | — | — |
 | Proveedores | `proveedores.gestionar` | ✔ | ✔ | — | — | — | ✔ | — |
@@ -218,3 +221,5 @@ Cambio pedido el 2026-11-12: **rol nuevo `gerente`** (el otro gerente), que da l
 Decisión del 2026-11-26 (ADR 0016, aceptada): los roles siguen las áreas de la empresa (`docs/organizacion.md`). Andrés sigue como `admin`. Los roles `comercial` y `producto` **no se crean en V1**; se agregan cuando haya quien los ocupe, con su columna en la matriz y una migración al `CHECK`. `comercial` podrá cambiar precios y escalas directamente mientras la empresa sea pequeña.
 
 Cambio pedido el 2026-11-28: **rol nuevo `ventas_online`** (la vendedora online, que atiende los pedidos por WhatsApp, Instagram y teléfono) y las acciones `pedidos.*`. Su columna y las de los demás roles están en `docs/modulos/pedidos-mensaje.md`, sección 10 (**aprobada el 2026-11-28**), y en `packages/core/src/acceso/permisos.test.ts`. Además de `pedidos.crear` y `pedidos.ver`, tiene `catalogo.ver`, `stock.ver` y `clientes.gestionar` (necesita registrar al cliente del pedido; no ve costos). `pedidos.confirmar_pago` tiene separación de funciones. Migración 0023.
+
+Decisión del 2026-12-09 (módulo de clientes, `docs/modulos/clientes.md`, secciones 5 y 12): nuevas acciones `clientes.ver`, `clientes.ver_contacto` y `clientes.editar`. `ventas_online` las tiene todas (✔); las filas de la matriz de arriba no tienen su columna. `clientes.asignar_lista` y `clientes.exportar` siguen solo en `admin`.
