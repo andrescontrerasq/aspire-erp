@@ -43,7 +43,8 @@ test("admin: registra un cliente, avisa del teléfono repetido, edita con histor
   const nuevoTelefono = telefonoAlAzar();
   await page.getByLabel("Teléfono (opcional)").fill(nuevoTelefono);
   await page.getByRole("button", { name: "Guardar cambios" }).click();
-  await expect(page.getByTestId("mensaje-ok").first()).toContainText("Cambios guardados.");
+  // Tras crear, la ficha aún muestra «Cliente registrado.»: se busca el aviso del guardado.
+  await expect(page.getByText("Cambios guardados.")).toBeVisible();
   await expect(page.getByTestId("historial-contacto")).toContainText(telefono);
   await expect(page.getByTestId("historial-contacto")).toContainText(nuevoTelefono);
 
