@@ -52,6 +52,7 @@ export {
   editarCliente,
   leerFichaCliente,
   listarClientes,
+  listarListasDeClientes,
   type CambioConsentimiento,
   type CambioHistorialContacto,
   type CambiosCliente,
@@ -62,5 +63,6 @@ export {
   type FilaClienteLista,
   type FiltrosClientes,
   type ListaClientes,
+  type ListaParaCliente,
   type ResultadoEdicion,
 } from "./servicio-ficha";

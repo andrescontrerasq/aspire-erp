@@ -31,6 +31,7 @@ import {
   leerClienteEnCaja,
   leerFichaCliente,
   listarClientes,
+  listarListasDeClientes,
   registrarClienteParaPedido,
   registrarClienteRapido,
 } from ".";
@@ -522,6 +523,23 @@ describe("lista de precios (casos 49 a 52)", () => {
     expect((await leerFichaCliente(gerente, creado.id)).listaPrecioId).toBe(club);
     expect(await asignarListaPrecio(admin, creado.id, null)).toBe(true);
     expect((await fila(creado.id)).listaPrecioId).toBeNull();
+  });
+
+  it("lista las listas de clientes (sin la base) para quien ve clientes, y filtra por ellas", async () => {
+    const club = await listaDeClub();
+    const creado = await crearCliente(admin, nuevo());
+    await asignarListaPrecio(admin, creado.id, club);
+    for (const a of [admin, encargada, gerente, ventasOnline]) {
+      const listas = await listarListasDeClientes(a);
+      expect(listas.map((l) => l.id)).toContain(club);
+      expect(Object.keys(listas[0] ?? {}).sort()).toEqual(["activo", "id", "nombre"]);
+    }
+    for (const a of [vendedora, contador, compras, operaciones]) {
+      expect(await codigoDe(listarListasDeClientes(a))).toBe("NO_AUTORIZADO");
+    }
+    const filtrada = await listarClientes(gerente, { listaPrecioId: club });
+    expect(filtrada.filas.map((f) => f.id)).toEqual([creado.id]);
+    expect(filtrada.filas[0]?.listaNombre).toMatch(/^Club IT /);
   });
 
   it("52. la asignación deja auditoría con la lista anterior, la nueva y quién", async () => {

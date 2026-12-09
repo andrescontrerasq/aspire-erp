@@ -1,11 +1,16 @@
-import { esErrorDeNegocio, leerFichaCliente, puedeEnAlgunLocal } from "@aspire/core";
+import {
+  esErrorDeNegocio,
+  leerFichaCliente,
+  listarListasDeClientes,
+  puedeEnAlgunLocal,
+} from "@aspire/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { BotonAccion } from "@/componentes/boton-accion";
 import { FormularioAccion } from "@/componentes/formulario-accion";
-import { Campo, Tarjeta } from "@/componentes/campos";
+import { Campo, Selector, Tarjeta } from "@/componentes/campos";
 import { Mensaje } from "@/componentes/mensaje";
 import {
   NOMBRE_CANAL_CLIENTE,
@@ -17,6 +22,7 @@ import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { Input } from "@aspire/ui/input";
 import {
+  accionAsignarLista,
   accionCambiarEstadoCliente,
   accionConsentimientoMarketing,
   accionEditarCliente,
@@ -48,6 +54,8 @@ export default async function PaginaCliente({
   const creado = (await searchParams).creado === "1";
   const edita = puedeEnAlgunLocal(actor, "clientes.editar");
   const contacto = c.contacto;
+  const asignaLista = puedeEnAlgunLocal(actor, "clientes.asignar_lista");
+  const listas = asignaLista ? await listarListasDeClientes(actor) : [];
 
   return (
     <div className="space-y-6">
@@ -102,6 +110,40 @@ export default async function PaginaCliente({
         <p className="text-sm text-muted-foreground" data-testid="sin-contacto">
           Tu rol ve solo los datos básicos del cliente.
         </p>
+      )}
+
+      {asignaLista && (
+        <Tarjeta titulo="Lista de precios">
+          <p className="mb-4 max-w-xl text-sm text-muted-foreground">
+            En la caja y en los pedidos se cobra el menor entre el precio normal (con sus escalas
+            por volumen) y el de esta lista, para cada producto que la lista tenga. Cambiarla no
+            modifica las ventas ya hechas.
+          </p>
+          <FormularioAccion
+            accion={accionAsignarLista.bind(null, c.id)}
+            boton="Guardar lista"
+            variante="outline"
+            className="grid max-w-sm gap-3"
+          >
+            <Campo id="listaPrecioId" etiqueta="Lista">
+              <Selector
+                id="listaPrecioId"
+                name="listaPrecioId"
+                defaultValue={c.listaPrecioId ?? ""}
+              >
+                <option value="">Sin lista (precio normal)</option>
+                {listas
+                  .filter((l) => l.activo || l.id === c.listaPrecioId)
+                  .map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.nombre}
+                      {l.activo ? "" : " (desactivada: no se aplica)"}
+                    </option>
+                  ))}
+              </Selector>
+            </Campo>
+          </FormularioAccion>
+        </Tarjeta>
       )}
 
       {contacto && (

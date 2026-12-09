@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  asignarListaPrecio,
   buscarDuplicados,
   cambiarConsentimiento,
   cambiarEstadoCliente,
@@ -218,4 +219,23 @@ export async function accionGuardarFechaNacimiento(
   );
   revalidatePath(`/clientes/${id}`);
   return resultado;
+}
+
+/** Asigna la lista de precios del cliente; «sin lista» (vacío) la quita y vuelve a la base. */
+export async function accionAsignarLista(
+  id: string,
+  _previo: ResultadoAccion,
+  formulario: FormData,
+): Promise<ResultadoAccion> {
+  const { actor } = await requerirSesion();
+  const ip = await obtenerIp();
+  const listaId = texto(formulario, "listaPrecioId");
+  let ok = "Lista de precios guardada.";
+  const resultado = await ejecutar(async () => {
+    const cambio = await asignarListaPrecio(actor, esquemaId.parse(id), listaId, ip);
+    if (!cambio) ok = "No hay cambios que guardar.";
+  });
+  revalidatePath("/clientes");
+  revalidatePath(`/clientes/${id}`);
+  return resultado.error ? resultado : { ok };
 }
