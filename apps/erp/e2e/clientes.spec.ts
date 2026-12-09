@@ -1,4 +1,4 @@
-import { cerrarConexion, crearLista } from "@aspire/core";
+import { cerrarConexion, crearCliente, crearLista } from "@aspire/core";
 import { expect, test } from "@playwright/test";
 import { actorDe, ingresarComo, menu, sufijo } from "./ayudas";
 
@@ -18,6 +18,7 @@ test("admin: registra un cliente, avisa del teléfono repetido, edita con histor
   await ingresarComo(page, "admin");
   const telefono = telefonoAlAzar();
   const dni = dniAlAzar();
+  const dniLuis = dniAlAzar();
 
   await menu(page).getByRole("link", { name: "Clientes", exact: true }).click();
   await page.getByRole("link", { name: "Nuevo cliente" }).click();
@@ -30,7 +31,7 @@ test("admin: registra un cliente, avisa del teléfono repetido, edita con histor
 
   // Otro cliente con el mismo teléfono: avisa y deja guardar de todos modos.
   await page.goto("/clientes/nuevo");
-  await page.getByLabel("Número").fill(dniAlAzar());
+  await page.getByLabel("Número").fill(dniLuis);
   await page.getByLabel("Nombre o razón social").fill("Luis E2E Clientes");
   await page.getByLabel("Teléfono (opcional)").fill(telefono);
   await page.getByRole("button", { name: "Crear cliente" }).click();
@@ -54,14 +55,23 @@ test("admin: registra un cliente, avisa del teléfono repetido, edita con histor
   await page.getByRole("button", { name: /Retirar consentimiento y borrar la fecha/ }).click();
   await expect(page.getByTestId("consentimiento-nacimiento")).toContainText("no aceptó guardarla");
 
-  // Desactivar: ya no sale entre los activos y sí entre los desactivados.
+  // Desactivar a Luis: con «activos» ya no sale y con «inactivos» sí; reactivarlo lo devuelve.
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Desactivar cliente" }).click();
   await expect(page.getByTestId("cliente-desactivado")).toBeVisible();
+  await page.goto(`/clientes?documento=${dniLuis}`);
+  await expect(page.getByTestId("tabla-clientes")).toBeVisible();
+  await expect(page.getByTestId(`fila-${dniLuis}`)).toHaveCount(0);
+  await page.goto(`/clientes?documento=${dniLuis}&estado=inactivos`);
+  await expect(page.getByTestId(`fila-${dniLuis}`)).toBeVisible();
+  await page.getByTestId(`fila-${dniLuis}`).getByRole("link").click();
+  await page.getByRole("button", { name: "Reactivar cliente" }).click();
+  await expect(page.getByText("Cliente reactivado.")).toBeVisible();
+  await page.goto(`/clientes?documento=${dniLuis}`);
+  await expect(page.getByTestId(`fila-${dniLuis}`)).toBeVisible();
+  // Rosa, que no se tocó, sigue activa.
   await page.goto(`/clientes?documento=${dni}`);
   await expect(page.getByTestId(`fila-${dni}`)).toBeVisible();
-  await page.goto(`/clientes?documento=${dni}&estado=inactivos`);
-  await expect(page.getByTestId("tabla-clientes")).toBeVisible();
 });
 
 test("la búsqueda corta avisa y no rompe la página", async ({ page }) => {
@@ -128,4 +138,41 @@ test("admin asigna y quita la lista de precios de un cliente; la encargada no ve
   await ingresarComo(page, "encargada");
   await page.goto(urlFicha);
   await expect(page.getByRole("button", { name: "Guardar lista" })).toHaveCount(0);
+});
+
+for (const quien of ["ventas_online", "encargada"] as const) {
+  test(`${quien}: edita la ficha, cambia el teléfono y ve el historial`, async ({ page }) => {
+    const telefono = telefonoAlAzar();
+    const nuevoTelefono = telefonoAlAzar();
+    const creado = await crearCliente(await actorDe("admin"), {
+      tipoDocumento: "1",
+      numeroDocumento: dniAlAzar(),
+      nombre: `Cliente ${quien} ${sufijo(4)}`,
+      telefono,
+    });
+
+    await ingresarComo(page, quien);
+    await page.goto(`/clientes/${creado.id}`);
+    await page.getByLabel("Teléfono (opcional)").fill(nuevoTelefono);
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByTestId("mensaje-ok").first()).toContainText("Cambios guardados.");
+    await expect(page.getByTestId("historial-contacto")).toContainText(telefono);
+    await expect(page.getByTestId("historial-contacto")).toContainText(nuevoTelefono);
+    await expect(page.getByTestId("historial-contacto")).toContainText(`E2E ${quien}`);
+  });
+}
+
+test("la búsqueda por nombre no distingue tildes: «jose» encuentra «José»", async ({ page }) => {
+  const apellido = `Nunez${sufijo(5).toLowerCase()}`;
+  const dni = dniAlAzar();
+  await crearCliente(await actorDe("admin"), {
+    tipoDocumento: "1",
+    numeroDocumento: dni,
+    nombre: `José ${apellido}`,
+  });
+  await ingresarComo(page, "admin");
+  await page.goto(`/clientes?nombre=${encodeURIComponent(`jose ${apellido}`)}`);
+  await expect(page.getByTestId(`fila-${dni}`)).toBeVisible();
+  await page.goto(`/clientes?nombre=${encodeURIComponent(`JOSÉ ${apellido}`)}`);
+  await expect(page.getByTestId(`fila-${dni}`)).toBeVisible();
 });

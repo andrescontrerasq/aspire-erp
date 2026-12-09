@@ -189,6 +189,27 @@ describe("altas, ediciones y duplicados (casos 31 a 34)", () => {
     expect((await fila(creado.id)).canalOrigen).toBe("pedido");
   });
 
+  it("59. un documento que existe desactivado no se ofrece en la caja y el aviso dice que lo reactiven", async () => {
+    const datos = nuevo();
+    const creado = await crearCliente(admin, datos);
+    await cambiarEstadoCliente(admin, creado.id, false);
+    // La búsqueda de la caja no lo encuentra...
+    expect(await buscarClientesPorDocumento(vendedora, token, datos.numeroDocumento)).toEqual([]);
+    // ...y registrarlo no dice «búscalo»: pide reactivarlo.
+    const error = await registrarClienteRapido(vendedora, token, datos).then(
+      () => null,
+      (e: unknown) => e as { codigo?: string; message: string },
+    );
+    expect(error?.codigo).toBe("CLIENTE_YA_EXISTE");
+    expect(error?.message).toMatch(/desactivado/);
+    expect(error?.message).not.toMatch(/búscalo/);
+    // Reactivado, ya se encuentra.
+    await cambiarEstadoCliente(admin, creado.id, true);
+    expect(await buscarClientesPorDocumento(vendedora, token, datos.numeroDocumento)).toHaveLength(
+      1,
+    );
+  });
+
   it("32. dos altas simultáneas con el mismo documento: una gana y la otra recibe CLIENTE_YA_EXISTE", async () => {
     const datos = nuevo();
     const r = await Promise.allSettled([
