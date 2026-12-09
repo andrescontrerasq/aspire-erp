@@ -43,6 +43,9 @@ const MATRIZ: Record<Accion, Fila> = {
   "costos.ver": ["todos", "todos", "no", "no", "no", "todos", "todos", "no"],
   // Clientes
   "clientes.gestionar": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "clientes.ver": ["todos", "no", "todos", "no", "no", "no", "todos", "todos"],
+  "clientes.ver_contacto": ["todos", "no", "todos", "no", "no", "no", "no", "todos"],
+  "clientes.editar": ["todos", "no", "todos", "no", "no", "no", "no", "todos"],
   "clientes.asignar_lista": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   "clientes.exportar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Proveedores
@@ -322,6 +325,9 @@ describe("rol ventas_online (la vendedora online)", () => {
       "catalogo.ver",
       "stock.ver",
       "clientes.gestionar",
+      "clientes.ver",
+      "clientes.ver_contacto",
+      "clientes.editar",
     ];
     for (const accion of permitidas) {
       expect(permitido(a, accion, { ahora: AHORA }), accion).toBe(true);

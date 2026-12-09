@@ -52,6 +52,12 @@ const PERMISOS = {
   "costos.ver": { admin: T, operaciones: T, compras: T, gerente: T },
   // Clientes
   "clientes.gestionar": { admin: T, encargada: L, vendedora: L, ventas_online: T },
+  /** Lista y ficha con datos mínimos. La ficha es de la empresa, no de una tienda (clientes.md, sección 5). */
+  "clientes.ver": { admin: T, encargada: T, gerente: T, ventas_online: T },
+  /** Teléfono, correo, dirección, fecha de nacimiento, marketing e historial de contacto. */
+  "clientes.ver_contacto": { admin: T, encargada: T, ventas_online: T },
+  /** Editar la ficha, desactivar, reactivar y los consentimientos. */
+  "clientes.editar": { admin: T, encargada: T, ventas_online: T },
   "clientes.asignar_lista": { admin: T },
   "clientes.exportar": { admin: T },
   // Proveedores

@@ -147,3 +147,4 @@ export {
   type ResumenSaldos,
   type SaldoNotaCredito,
 } from "./servicio-reportes-devoluciones";
+export { clienteTieneVentas } from "./cliente-ventas";

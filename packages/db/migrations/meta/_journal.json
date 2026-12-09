@@ -225,6 +225,13 @@
       "when": 1796780605029,
       "tag": "0031_pedidos_aprobaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796833360734,
+      "tag": "0032_clientes_ficha",
+      "breakpoints": true
     }
   ]
 }

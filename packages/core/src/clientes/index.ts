@@ -11,6 +11,7 @@ export {
 } from "./cliente-rapido";
 export {
   CAMPOS_CONTACTO,
+  columnasDeBusqueda,
   darConsentimientoFechaNacimiento,
   darConsentimientoMarketing,
   detectarDuplicados,
@@ -42,3 +43,24 @@ export {
   type ClienteEnCaja,
   type ClienteParaPedido,
 } from "./servicio-clientes";
+export {
+  asignarListaPrecio,
+  buscarDuplicados,
+  cambiarConsentimiento,
+  cambiarEstadoCliente,
+  crearCliente,
+  editarCliente,
+  leerFichaCliente,
+  listarClientes,
+  type CambioConsentimiento,
+  type CambioHistorialContacto,
+  type CambiosCliente,
+  type ClienteCreado,
+  type ContactoCliente,
+  type DatosClienteNuevo,
+  type FichaCliente,
+  type FilaClienteLista,
+  type FiltrosClientes,
+  type ListaClientes,
+  type ResultadoEdicion,
+} from "./servicio-ficha";
