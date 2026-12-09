@@ -1,11 +1,12 @@
 # Reglas de pruebas
 
 ## TDD donde hay dinero, stock o contabilidad
-En `packages/core`, para cálculo de IGV, escalas de precio, descuentos, kardex, costo promedio, arqueo de caja y asientos:
-1. Escribe primero las pruebas del escenario y muéstralas.
-2. Espera aprobación de las pruebas (son la especificación del negocio).
+En `packages/core`, para cálculo de IGV, escalas de precio, descuentos, cupones, puntos, kardex, costo promedio, arqueo de caja y asientos:
+1. **La aprobación es una vez por módulo** (ADR 0020): Andrés aprueba la spec del módulo con sus **casos de prueba escritos** (entradas y resultado esperado). Esos casos son la especificación del negocio.
+2. Escribe primero las pruebas, una por caso aprobado, y comprueba que fallan.
 3. Implementa el código mínimo que las pasa.
 4. Refactoriza con las pruebas en verde.
+5. Si al implementar aparece un caso de dinero, stock o contabilidad que la spec no cubre, **para**: agrégalo a la spec y pide la aprobación de ese caso antes de seguir.
 
 En pantallas no se exige TDD estricto.
 

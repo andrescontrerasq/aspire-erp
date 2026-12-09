@@ -1,6 +1,6 @@
 # 0009. Pruebas e2e con Playwright
 
-**Estado:** Aceptada (2026-11-12) · **Aplica a:** `apps/erp`
+**Estado:** Aceptada (2026-11-12) · **Aplica a:** `apps/erp` · **Reemplazada en parte por [0020](0020-orquestacion-de-agentes-y-ci-con-postgresql.md)** (2026-12-09): la regla de «dos veces seguidas» pasa a una corrida por PR, y dos al cerrar un módulo o si toca dinero, permisos o comprobantes.
 
 ## Contexto
 Las pruebas e2e corren contra el servidor de desarrollo de Next en Windows y la base local. Con muchas pruebas en paralelo el servidor se vuelve lento (compila cada ruta la primera vez) y fallaban por tiempo, no por errores.

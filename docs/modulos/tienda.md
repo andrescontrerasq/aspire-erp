@@ -129,6 +129,7 @@ Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas
 - Al subirla: JPG, PNG o WebP; máximo 5 MB; se valida el tipo por el contenido (no por la extensión); se **borran los metadatos** (EXIF, que pueden traer la ubicación del celular) y se guarda una versión reducida.
 - El evento `producto` lleva por color `foto_principal: { id, hash, ancho, alto }`. La tienda la descarga **una vez** con `GET /v1/fotos/{id}` (con su token) y la sirve desde su CDN: el ERP no queda abierto a internet. Si el hash cambia, la vuelve a descargar.
 - Cambia el alcance de `catalogo.md` («Fotos y catálogo web: Fase 2»): se registra ahí como cambio fechado.
+- **Dónde se guardan (decidido 2026-12-09):** bucket **aparte** del de los backups, en **Cloudflare R2** (`aspire-fotos`, privado, con su propia llave solo para el ERP). El código usa una **interfaz de almacenamiento**: carpeta en local, R2 en producción. En la base va la clave del archivo, nunca la URL; un archivo no se sobrescribe (una foto nueva es un archivo nuevo, con el hash en su nombre) y las reemplazadas se borran a los 90 días por una regla del bucket.
 
 ## 5. API tienda → ERP (`apps/api`)
 
@@ -387,5 +388,11 @@ Preguntas que había (2026-11-28); todas respondidas:
 30. ~~Puntos~~: respondida arriba.
 
 **Cambio 2026-11-29 (pedido de la tienda; aprobado por Andrés):** deportes, público, `publicado_desde` y `precio_anterior` (sección 4.1b). «Oferta» es un precio rebajado de lista. `publicado_desde` de lo ya publicado queda en `null`. Sin evento `deporte`.
+
+**Decisiones del 2026-12-09 (Andrés, al aprobar `docs/roadmap-maestro.md`):**
+- **Fotos:** bucket aparte en Cloudflare R2 (sección 4.7).
+- **Pasarela de pago:** **Izipay**, que ya cobra con terminal en la tienda física (un contrato, un abono y una sola conciliación). Va detrás de una interfaz con simulador, como `packages/sunat`. Andrés pide las credenciales de prueba y la cotización online (comisión con IGV, plazo de abono, Amex y Diners, cuotas) antes de la ola 5. Cierra la pregunta abierta de la sección 5.5 sobre la pasarela; cómo se verifica el pago se detalla en su entrega con la documentación de Izipay.
+- **Dominio y correo:** dominio **`.pe`** (nombre por confirmar; revisar la marca en INDECOPI) con DNS en **Cloudflare**. La raíz es la tienda; `erp.` restringido por IP o VPN; `api.` solo para la tienda; `notificaciones.` para el correo del sistema. Correo transaccional con **Resend**; Brevo se evalúa para campañas del CRM.
+- **Puntos (punto 30; E7):** 1 punto por cada S/ 1 pagado en dinero (sin céntimos), con IGV y después de descuentos y cupones; no suman el envío ni la parte pagada con puntos. **100 puntos = S/ 2**; mínimo 100 para canjear; con puntos se paga como máximo el 30% del pedido. Se pueden usar a los 7 días de la compra. Vencen si pasan 12 meses sin comprar. En una devolución se quitan en proporción a lo devuelto y los puntos usados vuelven; un saldo negativo se compensa con compras futuras, nunca con dinero. Un solo saldo por documento en tienda, chat y web. El canje pide un código enviado al correo o celular de la ficha. Solo DNI o carné de extranjería, con inscripción voluntaria y términos aceptados (Ley 29733). Todos los números son parámetros con historial. **Con el contador:** si el canje va como descuento en el comprobante y cómo se registra el pasivo.
 
 **Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** ninguna (2026-11-28). Spec completa: **aprobada** (2026-11-28).
