@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { listaPrecio } from "./catalogo";
 import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import { local } from "./organizacion";
 import { ROLES_USUARIO, usuario } from "./usuarios";
 
 // docs/modelo-datos.md, secciones 5 (`politica_descuento`) y 6 (`cliente`); docs/modulos/pos.md,
@@ -22,6 +23,15 @@ import { ROLES_USUARIO, usuario } from "./usuarios";
  * `7` pasaporte. Mismos valores que `TipoDocumentoIdentidad` en @aspire/core.
  */
 export const TIPOS_DOCUMENTO_IDENTIDAD = ["0", "1", "4", "6", "7"] as const;
+
+/** Cómo llegó la ficha (docs/modulos/clientes.md, regla 6). Las anteriores a la 0032: `sin_dato`. */
+export const CANALES_ORIGEN_CLIENTE = ["caja", "pedido", "erp", "web", "sin_dato"] as const;
+
+/** Datos de contacto con historial (regla 22). */
+export const CAMPOS_CONTACTO_HISTORIAL = ["telefono", "email", "direccion"] as const;
+
+/** Desde dónde se hizo el cambio de contacto. */
+export const ORIGENES_CONTACTO = ["erp", "web"] as const;
 
 /** Número del cliente fijo VARIOS (tipo `0`). */
 export const NUMERO_DOCUMENTO_VARIOS = "00000000";
@@ -51,9 +61,21 @@ export const cliente = erp.table(
     consienteFechaNacimiento: boolean("consiente_fecha_nacimiento").notNull().default(false),
     consentimientoFechaNacimientoEn: marcaTiempo("consentimiento_fecha_nacimiento_en"),
     activo: boolean("activo").notNull().default(true),
+    /** Cómo llegó la ficha; no cambia (regla 6). */
+    canalOrigen: text("canal_origen", { enum: CANALES_ORIGEN_CLIENTE })
+      .notNull()
+      .default("sin_dato"),
+    /** El local donde se registró, si lo hubo. */
+    localOrigenId: uuid("local_origen_id").references(() => local.id),
+    /** Solo dígitos, mantenido por core: sirve para buscar y detectar duplicados. */
+    telefonoNormalizado: text("telefono_normalizado"),
+    /** Sin tildes y en minúsculas, mantenido por core: sirve para buscar por nombre. */
+    nombreBusqueda: text("nombre_busqueda"),
     ...tiempos(),
     /** Nulo solo en VARIOS (seed). */
     createdBy: uuid("created_by").references(() => usuario.id),
+    /** Quién hizo el último cambio. */
+    actualizadoPor: uuid("actualizado_por").references(() => usuario.id),
   },
   (t) => [
     unique("cliente_documento").on(t.tipoDocumento, t.numeroDocumento),
@@ -78,7 +100,38 @@ export const cliente = erp.table(
       sql`${t.fechaNacimiento} IS NULL
         OR (${t.consienteFechaNacimiento} AND ${t.consentimientoFechaNacimientoEn} IS NOT NULL)`,
     ),
+    check("cliente_canal_origen_valido", enLista("canal_origen", CANALES_ORIGEN_CLIENTE)),
     index("cliente_lista_precio_idx").on(t.listaPrecioId),
+    index("cliente_telefono_normalizado_idx").on(t.telefonoNormalizado),
+    index("cliente_nombre_busqueda_idx").on(t.nombreBusqueda),
+  ],
+);
+
+/**
+ * Historial de cambios de teléfono, correo y dirección (regla 22): solo se inserta (un trigger
+ * rechaza UPDATE y DELETE). Los valores son datos personales (Ley 29733): solo los lee quien
+ * tiene `clientes.ver_contacto`; el rol de la API de la tienda no tiene acceso.
+ */
+export const clienteContactoHistorial = erp.table(
+  "cliente_contacto_historial",
+  {
+    id: idPrimario(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id),
+    campo: text("campo", { enum: CAMPOS_CONTACTO_HISTORIAL }).notNull(),
+    valorAnterior: text("valor_anterior"),
+    valorNuevo: text("valor_nuevo"),
+    origen: text("origen", { enum: ORIGENES_CONTACTO }).notNull(),
+    /** Nulo si lo cambió la propia cliente desde la web. */
+    cambiadoPor: uuid("cambiado_por").references(() => usuario.id),
+    cambiadoEn: marcaTiempo("cambiado_en").notNull().defaultNow(),
+  },
+  (t) => [
+    check("cliente_contacto_campo_valido", enLista("campo", CAMPOS_CONTACTO_HISTORIAL)),
+    check("cliente_contacto_origen_valido", enLista("origen", ORIGENES_CONTACTO)),
+    check("cliente_contacto_web_sin_usuario", sql`${t.origen} = 'erp' OR ${t.cambiadoPor} IS NULL`),
+    index("cliente_contacto_historial_cliente_idx").on(t.clienteId, t.cambiadoEn),
   ],
 );
 

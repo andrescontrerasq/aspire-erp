@@ -8,15 +8,9 @@ import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, localesPermitidos, type Actor } from "../acceso/permisos";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { ErrorDeNegocio } from "../errores";
-import { esUnicoDuplicado } from "../errores/bd";
 import type { TipoDocumentoIdentidad } from "../ventas/comprobante";
-import {
-  esquemaClienteRapido,
-  MAX_NUMERO_DOCUMENTO,
-  type DatosClienteRapido,
-} from "./cliente-rapido";
-
-type DatosClienteValidados = ReturnType<typeof esquemaClienteRapido.parse>;
+import { MAX_NUMERO_DOCUMENTO, type DatosClienteRapido } from "./cliente-rapido";
+import { insertarFichaCliente, type ClienteCreado } from "./servicio-ficha";
 
 /** Lo que la caja ve del cliente: lo mismo que se imprime en el comprobante. */
 export interface ClienteEnCaja {
@@ -108,7 +102,7 @@ export async function registrarClienteRapido(
   const ahora = new Date();
   const { localId } = await exigirCajaDelEquipo(db, tokenEquipo);
   autorizar(actor, "clientes.gestionar", { localId, ahora });
-  return insertarCliente(actor, esquemaClienteRapido.parse(datos), ahora);
+  return enCaja(await insertarFichaCliente(actor, datos, { canal: "caja", localId }, ahora));
 }
 
 /** Lo que el formulario del pedido necesita de la cliente: lo del comprobante y su teléfono. */
@@ -155,38 +149,16 @@ export async function registrarClienteParaPedido(
   if (locales !== "todos" && locales.length === 0) {
     throw new ErrorNoAutorizado("pedidos.crear", "rol");
   }
-  return insertarCliente(actor, esquemaClienteRapido.parse(datos), ahora);
+  return enCaja(await insertarFichaCliente(actor, datos, { canal: "pedido" }, ahora));
 }
 
-async function insertarCliente(
-  actor: Actor,
-  entrada: DatosClienteValidados,
-  ahora: Date,
-): Promise<ClienteEnCaja> {
-  try {
-    const [creado] = await obtenerDb()
-      .insert(cliente)
-      .values({
-        tipoDocumento: entrada.tipoDocumento,
-        numeroDocumento: entrada.numeroDocumento,
-        nombre: entrada.nombre,
-        direccion: entrada.direccion,
-        telefono: entrada.telefono,
-        email: entrada.email,
-        aceptaMarketing: entrada.aceptaMarketing,
-        consentimientoEn: entrada.aceptaMarketing ? ahora : null,
-        createdBy: actor.id,
-      })
-      .returning(columnas);
-    if (!creado) throw new Error("No se pudo registrar al cliente.");
-    return creado;
-  } catch (error) {
-    if (esUnicoDuplicado(error, "cliente_documento")) {
-      throw new ErrorDeNegocio(
-        "CLIENTE_YA_EXISTE",
-        "Ya hay un cliente con ese documento: búscalo por su número.",
-      );
-    }
-    throw error;
-  }
+/** Lo que ve la caja: sin los avisos de duplicado ni nada que no vaya en el comprobante. */
+function enCaja(creado: ClienteCreado): ClienteEnCaja {
+  return {
+    id: creado.id,
+    tipoDocumento: creado.tipoDocumento,
+    numeroDocumento: creado.numeroDocumento,
+    nombre: creado.nombre,
+    direccion: creado.direccion,
+  };
 }

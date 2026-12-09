@@ -151,7 +151,7 @@ Detalles de diseño (colores, textos y tono) según `docs/marca/marca.md`. Los m
 
 **Lo que ya existe y se aprovecha:** `lista_precio_id`, `acepta_marketing` + `consentimiento_en`, `fecha_nacimiento` + `consiente_fecha_nacimiento` + `consentimiento_fecha_nacimiento_en`, `activo`, las restricciones de documento, de consentimiento y de fecha de nacimiento, y `created_by`.
 
-**Por verificar en la entrega 2:** qué hace hoy la cotización si la lista asignada a un cliente está desactivada (si no la ignora, hay que agregarlo y probarlo; sección 10).
+**Verificado en la entrega 2:** una lista asignada que se desactiva no se aplica: `leerPreciosVigentes` (`packages/core/src/ventas/servicio-lineas.ts`) solo lee listas activas, así que el cliente cotiza con la base. Lo cubre una prueba de integración.
 
 ## 8. Reglas que viven en `core` y cómo se prueban
 Todo en `packages/core/src/clientes/`, funciones puras salvo los servicios (`servicio-clientes.ts`, que ya existe, y los nuevos). Nada de esta lógica se repite en las pantallas. Errores de negocio con `ErrorDeNegocio` y códigos propios (`CLIENTE_YA_EXISTE`, `CLIENTE_INACTIVO`, `CLIENTE_NO_EXISTE`, y los nuevos que defina la entrega 1). El TDD aplica donde hay dinero: aquí, la elección de lista (ya probada en `elegirPrecio`) y los consentimientos; en lo demás se prueba igual por ser datos personales.
@@ -246,7 +246,7 @@ Con SKU de lista base S/ 100.00 desde 1 unidad y S/ 90.00 desde 6; lista del clu
 46. Lista del club S/ 95.00 desde 1: con 1 unidad se cobra **S/ 95.00**, origen `lista_cliente`.
 47. Con 6 unidades, base S/ 90.00 (escala) y club S/ 95.00 → **S/ 90.00**, origen `escala`.
 48. Empate: club S/ 100.00 y base S/ 100.00 con 1 unidad → S/ 100.00 con origen `lista_cliente` (el empate cuenta como del cliente).
-49. Cliente sin lista → base; lista sin precio para ese SKU → base; con lista asignada **inactiva** → se verifica qué pasa hoy y se fija con una prueba (sección 7).
+49. Cliente sin lista → base; lista sin precio para ese SKU → base; con lista asignada **inactiva** → base (verificado en el código; sección 7).
 50. Asignar lista base, o lista inactiva, o inexistente → error; quitar la lista deja `null`.
 51. Cambiar la lista no modifica `precio_unitario` ni `origen_precio` de ventas anteriores; una venta nueva ya usa la nueva lista.
 52. La asignación deja auditoría con lista anterior, nueva y usuario.

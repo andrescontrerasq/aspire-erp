@@ -8,3 +8,4 @@ export * from "./servicio-cancelar-pagado";
 export * from "./lecturas-formulario";
 export * from "./aprobaciones";
 export * from "./servicio-aprobaciones-pedido";
+export { clienteTienePedidos } from "./cliente-pedidos";

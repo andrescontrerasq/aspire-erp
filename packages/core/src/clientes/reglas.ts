@@ -24,6 +24,15 @@ export function normalizarNombre(nombre: string): string {
     .trim();
 }
 
+/** Las columnas `nombre_busqueda` y `telefono_normalizado` que core mantiene en la ficha. */
+export function columnasDeBusqueda(
+  nombre: string,
+  telefono: string | null,
+): { nombreBusqueda: string; telefonoNormalizado: string | null } {
+  const tel = telefono ? normalizarTelefono(telefono) : "";
+  return { nombreBusqueda: normalizarNombre(nombre), telefonoNormalizado: tel === "" ? null : tel };
+}
+
 // --- Consentimientos (reglas 7 a 9) -----------------------------------------------------------
 
 export interface EstadoConsentimientos {
