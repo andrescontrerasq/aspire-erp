@@ -129,12 +129,16 @@ describe("listar turnos", () => {
   it("filtra por la fecha de apertura en hora de Lima", async () => {
     const { token } = await cajaLista();
     const { turnoId } = await cerrarTurno(encargada1, token, { contado: contado("100") }, null);
-    const haceTresDias = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-    await db().update(turnoCaja).set({ abiertoEn: haceTresDias }).where(eq(turnoCaja.id, turnoId));
+    // Un día lejano y distinto en cada corrida: el listado corta en LIMITE_TURNOS filas, y si la prueba
+    // movía siempre el turno a «hace tres días», cada corrida sumaba un turno a ese mismo día en la
+    // base local hasta que el turno de la prueba quedaba fuera del tope.
+    const diasAtras = 10 + Math.floor(Math.random() * 3000);
+    const diaLejano = new Date(Date.now() - diasAtras * 24 * 60 * 60 * 1000);
+    await db().update(turnoCaja).set({ abiertoEn: diaLejano }).where(eq(turnoCaja.id, turnoId));
 
     const deHoy = await listarTurnos(admin, { localId: tienda2, desde: hoy(), hasta: hoy() });
     expect(buscar(deHoy, turnoId)).toBeUndefined();
-    const dia = fechaLima(haceTresDias);
+    const dia = fechaLima(diaLejano);
     const deEseDia = await listarTurnos(admin, { localId: tienda2, desde: dia, hasta: dia });
     expect(buscar(deEseDia, turnoId)).toBeDefined();
     expect(deEseDia.every((t) => fechaLima(t.abiertoEn) === dia)).toBe(true);
