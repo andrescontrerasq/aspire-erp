@@ -10,7 +10,7 @@ import {
   listaPrecio,
   usuario,
 } from "@aspire/db/schema";
-import { and, asc, desc, eq, like, ne, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, like, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, type Accion, type Actor } from "../acceso/permisos";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
@@ -274,8 +274,12 @@ async function candidatosDuplicados(
   c: CandidataDuplicados,
 ): Promise<ClienteParaDuplicados[]> {
   const columnas = columnasDeBusqueda(c.nombre, c.telefono);
+  const mismoDocumento = and(
+    eq(cliente.tipoDocumento, c.tipoDocumento),
+    eq(cliente.numeroDocumento, c.numeroDocumento),
+  );
   const posibles: (SQL | undefined)[] = [
-    and(eq(cliente.tipoDocumento, c.tipoDocumento), eq(cliente.numeroDocumento, c.numeroDocumento)),
+    mismoDocumento,
     columnas.nombreBusqueda === ""
       ? undefined
       : eq(cliente.nombreBusqueda, columnas.nombreBusqueda),
@@ -295,18 +299,23 @@ async function candidatosDuplicados(
       ),
     );
   }
-  return db
-    .select({
-      id: cliente.id,
-      tipoDocumento: cliente.tipoDocumento,
-      numeroDocumento: cliente.numeroDocumento,
-      nombre: cliente.nombre,
-      telefono: cliente.telefono,
-      activo: cliente.activo,
-    })
-    .from(cliente)
-    .where(and(ne(cliente.tipoDocumento, "0"), or(...posibles.filter((p) => p !== undefined))))
-    .limit(50);
+  return (
+    db
+      .select({
+        id: cliente.id,
+        tipoDocumento: cliente.tipoDocumento,
+        numeroDocumento: cliente.numeroDocumento,
+        nombre: cliente.nombre,
+        telefono: cliente.telefono,
+        activo: cliente.activo,
+      })
+      .from(cliente)
+      .where(and(ne(cliente.tipoDocumento, "0"), or(...posibles.filter((p) => p !== undefined))))
+      // La ficha con el mismo documento va primero: con muchos homónimos, el tope no la deja fuera
+      // y el mensaje de «desactivado» (regla 15) sigue saliendo.
+      .orderBy(sql`case when ${mismoDocumento} then 0 else 1 end`, asc(cliente.id))
+      .limit(50)
+  );
 }
 
 /**
@@ -366,6 +375,14 @@ const SIN_CONSENTIMIENTOS: EstadoConsentimientos = {
   consienteFechaNacimiento: false,
   consentimientoFechaNacimientoEn: null,
 };
+
+/** Qué consentimientos trae la ficha nueva, por su nombre en la auditoría (nunca sus datos). */
+function consentimientosDados(c: EstadoConsentimientos): string[] {
+  return [
+    ...(c.aceptaMarketing ? ["marketing_aceptado"] : []),
+    ...(c.consienteFechaNacimiento ? ["fecha_nacimiento_aceptada"] : []),
+  ];
+}
 
 export interface ClienteCreado {
   id: string;
@@ -443,15 +460,19 @@ export async function insertarFichaCliente(
         });
       if (!creado) throw new Error("No se pudo registrar al cliente.");
 
+      const dados = consentimientosDados(consentimientos);
       await registrarAuditoria(tx, {
         usuarioId: actor.id,
         accion: "crear",
         entidad: "cliente",
         entidadId: creado.id,
-        // Sin teléfono, correo ni dirección (regla 23).
+        // Sin teléfono, correo ni dirección (regla 23). Los consentimientos dados al registrarse
+        // quedan nombrados (regla 24), sin la fecha de nacimiento: si luego se retiran, la ficha
+        // borra su fecha y esta fila es la prueba de que se dieron.
         despues: {
           tipoDocumento: creado.tipoDocumento,
           canalOrigen: origen.canal,
+          ...(dados.length > 0 ? { consentimientos: dados } : {}),
           ...(dup.avisos.length > 0 ? { posibleDuplicadoDe: dup.avisos } : {}),
         },
         ip,

@@ -37,6 +37,7 @@ import {
   registrarClienteParaPedido,
   registrarClienteRapido,
 } from ".";
+import { normalizarNombre } from "./reglas";
 
 const dniAlAzar = () => String(randomInt(10_000_000, 99_999_999));
 const telefonoAlAzar = () => `9${String(randomInt(10_000_000, 99_999_999))}`;
@@ -184,6 +185,30 @@ describe("altas, ediciones y duplicados (casos 31 a 34)", () => {
     await expect(crearCliente(admin, datos)).rejects.toThrow(/desactivado/);
     // La caja da el mismo mensaje (ya no dice «búscalo»).
     await expect(registrarClienteRapido(admin, token, datos)).rejects.toThrow(/desactivado/);
+  });
+
+  it("15. con más de 50 homónimos, el documento desactivado igual se reconoce y lo dice", async () => {
+    // Revisión manual (entrega 1.2): la búsqueda de candidatos tiene un tope de 50 filas; la ficha
+    // con el mismo documento no puede quedar fuera por los homónimos.
+    const nombre = `Homónimo ${randomBytes(3).toString("hex")}`;
+    await obtenerDb()
+      .insert(cliente)
+      .values(
+        Array.from({ length: 55 }, () => ({
+          tipoDocumento: "1" as const,
+          numeroDocumento: dniAlAzar(),
+          nombre,
+          nombreBusqueda: normalizarNombre(nombre),
+        })),
+      );
+    const datos = nuevo({ nombre });
+    const creado = await crearCliente(admin, datos);
+    await cambiarEstadoCliente(admin, creado.id, false);
+    await expect(crearCliente(admin, datos)).rejects.toThrow(/desactivado/);
+    expect((await buscarDuplicados(admin, datos)).documentoExistente).toEqual({
+      id: creado.id,
+      activo: false,
+    });
   });
 
   it("31. un cliente de un pedido por chat nace con canal pedido", async () => {
@@ -487,6 +512,26 @@ describe("consentimientos (casos 43 y 44)", () => {
     const texto = JSON.stringify(await auditoriaDe(creado.id));
     expect(texto).toContain("fecha_nacimiento_retirada");
     expect(texto).not.toContain("1990-05-17");
+  });
+
+  it("24. los consentimientos dados al registrarse quedan en la auditoría del alta, sin la fecha", async () => {
+    const creado = await crearCliente(
+      admin,
+      nuevo({
+        aceptaMarketing: true,
+        consienteFechaNacimiento: true,
+        fechaNacimiento: "1985-03-09",
+      }),
+    );
+    const [alta] = (await auditoriaDe(creado.id)).filter((a) => a.accion === "crear");
+    expect(alta?.despues).toMatchObject({
+      consentimientos: ["marketing_aceptado", "fecha_nacimiento_aceptada"],
+    });
+    expect(JSON.stringify(alta)).not.toContain("1985-03-09");
+
+    const sinNada = await crearCliente(admin, nuevo());
+    const [altaSinNada] = (await auditoriaDe(sinNada.id)).filter((a) => a.accion === "crear");
+    expect(altaSinNada?.despues).not.toHaveProperty("consentimientos");
   });
 
   it("43. una fecha de nacimiento sin consentimiento no se guarda", async () => {

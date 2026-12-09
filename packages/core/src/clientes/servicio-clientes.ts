@@ -253,10 +253,10 @@ export async function guardarCorreoEnFichaDesdeCaja(
 }
 
 /**
- * Registro de la cliente de un pedido por chat, sin caja (pedidos-mensaje.md, sección 12): la
- * vendedora online no tiene `clientes.gestionar` (es por tienda), así que lo autoriza
- * `pedidos.crear`. Pide lo mismo que el registro rápido y no activa marketing sin consentimiento.
- * La ficha completa llega con el módulo de clientes (E5). Lanza `CLIENTE_YA_EXISTE`.
+ * Registro de la cliente de un pedido por chat, sin caja (pedidos-mensaje.md, sección 12). Lo
+ * autoriza `pedidos.crear`, no `clientes.gestionar`: `operaciones` arma pedidos sin tener la ficha
+ * (clientes.md, sección 5), y no hay caja de la que sacar la tienda. Pide lo mismo que el registro
+ * rápido y no activa marketing sin consentimiento. Lanza `CLIENTE_YA_EXISTE`.
  */
 export async function registrarClienteParaPedido(
   actor: Actor,
