@@ -227,3 +227,23 @@ La hoja de despacho A4 `/hojas/despacho/[id]` (o «Constancia de recojo»), con 
 
 ### 14.5 Revisión
 Respuestas de Andrés (2026-11-30): **de acuerdo con las recomendaciones de las preguntas 20 a 26**: dinero devuelto por Yape o Plin si el pedido no salió (20); cancela el pedido pagado `gerente` y `admin` (21); el cambio y la falla se devuelven solo en una tienda (22); plazo de 15 días desde `despachado_en` (23); saldo de la nota válido en cualquier tienda y no para pagar un pedido por chat (24); reembolso por falla por el mismo medio, sin pasar por el arqueo, autorizado por quien aprueba la devolución (25); el chat no acepta nota de crédito como medio de pago en la V1 (26).
+
+## 15. Aprobaciones en un pedido (descuento sobre el tope y venta bajo costo)
+Propuesta del 2026-12-08, **pendiente de aprobación de Andrés**. Completa la sección 9 («Descuentos»).
+
+### 15.1 Qué registra y qué decisión ayuda a tomar
+Registra quién pidió y quién aprobó cada descuento sobre el tope o venta bajo costo de un pedido por chat, con el motivo. Ayuda a ver cuánto margen se regala por canal y por vendedora online.
+
+### 15.2 Reglas (respuestas de Andrés, 2026-12-08)
+- **Quién aprueba, de forma remota** (la vendedora online no está en la tienda para teclear un PIN): una **encargada** el descuento hasta el tope de encargada; el **admin** el descuento mayor, y la venta bajo costo siempre. Nadie aprueba lo que pidió.
+- **Tienda de la encargada:** la del almacén de salida del pedido. Si el pedido sale del central (sin tienda), solo aprueba el admin. *(Propuesta mía; confirmar con Andrés: ¿una encargada de cualquier tienda podría aprobar un pedido del central?)*
+- **Vigencia:** la solicitud espera hasta **3 horas** (lo mismo que la reserva; no los 10 minutos del POS). Una vez aprobada, vale **mientras no cambie la línea** (SKU, cantidad, total y clienta); si se edita, se pide otra. La aprobada no vence por el tiempo.
+- El pedido con una línea sin aprobar sigue sin pasar a `esperando_pago` (ya lo exige `enviarAPago`).
+
+### 15.3 Efecto en el modelo y las pantallas (entregas 2 y 3)
+- Migración 0031: `aprobacion.caja_id` pasa a ser opcional y se agrega `pedido_id`; un check exige caja **o** pedido.
+- Permiso: «Por aprobar» deja de exigir `costos.ver` para el descuento de encargada; la encargada solo ve lo de su tienda y no ve costos.
+- «Por aprobar» lista también los pedidos; el detalle y el formulario del pedido ganan «Pedir aprobación» y el estado de cada línea.
+
+### 15.4 Reglas puras (entrega 1)
+`packages/core/src/pedidos/aprobaciones.ts`: `venceEnSolicitudPedido`, `estadoSolicitudPedido`, `aprobacionDePedidoVale`, `aprobadorRequerido` y `validarAprobadorDePedido`. Sus pruebas son `aprobaciones.test.ts`.

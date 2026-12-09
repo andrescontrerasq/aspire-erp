@@ -6,3 +6,4 @@ export * from "./servicio-pagos";
 export * from "./servicio-despacho";
 export * from "./servicio-cancelar-pagado";
 export * from "./lecturas-formulario";
+export * from "./aprobaciones";
