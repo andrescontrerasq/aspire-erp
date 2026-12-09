@@ -118,7 +118,7 @@ test("admin asigna y quita la lista de precios de un cliente; la encargada no ve
   await ingresarComo(page, "admin");
   await page.goto("/clientes/nuevo");
   await page.getByLabel("Número").fill(dni);
-  await page.getByLabel("Nombre o razón social").fill("Cliente de club E2E");
+  await page.getByLabel("Nombre o razón social").fill(`Cliente de club E2E ${sufijo(5)}`);
   await page.getByRole("button", { name: "Crear cliente" }).click();
   await expect(page.getByText("Cliente registrado.")).toBeVisible();
   const urlFicha = page.url().split("?")[0] ?? "";
