@@ -3,6 +3,7 @@
 // diferencias corrigió; al marcarlo como visto se van las diferencias, y con el informe del día se
 // va el resto. Sin la API: el informe se guarda con `core`, como lo haría `apps/api`.
 import {
+  avisoReconciliacion,
   cerrarConexion,
   crearTokenServicio,
   desactivarTokenServicio,
@@ -11,7 +12,7 @@ import {
 } from "@aspire/core";
 import { expect, test } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { ingresarComo } from "./ayudas";
+import { actorDe, ingresarComo } from "./ayudas";
 
 const nombre = `e2e-reconc-${randomBytes(4).toString("hex")}`;
 
@@ -30,6 +31,17 @@ test("operaciones ve la reconciliación que no corrió y la marca como vista", a
     corrioEn: hace(3),
     diferencias: { producto: 1, precio: 2, disponibilidad: 0, tarifa_envio: 0 },
   });
+
+  // El aviso del encabezado suma los informes de TODOS los tokens activos. Si la base local tiene
+  // otro (el de la tienda local) con un informe reciente o con diferencias sin ver, el escenario no
+  // se puede armar, y no se desactivan tokens ajenos: se salta y se dice por qué.
+  const operaciones = await actorDe("operaciones");
+  const global = await avisoReconciliacion(operaciones);
+  const propio = await avisoReconciliacion(operaciones, { tokens: [token] });
+  test.skip(
+    JSON.stringify(global) !== JSON.stringify(propio),
+    "Otro token de servicio activo tiene informes recientes o diferencias sin ver: el aviso no depende solo de esta prueba",
+  );
 
   // La encargada no lo ve.
   await ingresarComo(page, "encargada");

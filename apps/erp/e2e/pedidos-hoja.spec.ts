@@ -9,6 +9,7 @@ import {
   obtenerPedido,
 } from "@aspire/core";
 import { expect, test, type Page } from "@playwright/test";
+import { randomBytes } from "node:crypto";
 import { actorDe, cajaConTurnoYToken, ingresarComo, pedidoPorCore } from "./ayudas";
 
 test.beforeAll(async () => {
@@ -26,8 +27,6 @@ async function sinImprimir(page: Page) {
   });
 }
 
-let operacion = 0;
-
 /** Pedido por core, enviado a pago y pagado; con `despachar`, también despachado. */
 async function pedidoPagado(opciones: Parameters<typeof pedidoPorCore>[0] = {}, despachar = false) {
   const p = await pedidoPorCore(opciones);
@@ -38,7 +37,7 @@ async function pedidoPagado(opciones: Parameters<typeof pedidoPorCore>[0] = {}, 
     p.id,
     {
       medio: "yape",
-      numeroOperacion: `HOJA${String(Date.now())}${String(++operacion)}`,
+      numeroOperacion: `HOJA${randomBytes(6).toString("hex")}`,
       monto: p.total,
       pagadoEn: new Date(),
     },
@@ -48,7 +47,7 @@ async function pedidoPagado(opciones: Parameters<typeof pedidoPorCore>[0] = {}, 
     await despacharPedido(
       await actorDe("operaciones"),
       p.id,
-      { courier: "Olva", guia: `G${String(Date.now())}` },
+      { courier: "Olva", guia: `G${randomBytes(6).toString("hex")}` },
       null,
     );
   }
@@ -152,7 +151,7 @@ test.describe("devolución en caja de un pedido por mensaje", () => {
     await expect(page.getByTestId("vista-nota")).toContainText("No sale de la caja de este turno");
     const registrar = page.getByRole("button", { name: "Registrar devolución" });
     await expect(registrar).toBeDisabled();
-    await page.getByLabel("Número de operación").fill(`REEMB-${String(Date.now())}`);
+    await page.getByLabel("Número de operación").fill(`REEMB-${randomBytes(6).toString("hex")}`);
     await registrar.click();
 
     await expect(page).toHaveURL(/\/hojas\/nota-credito\/[0-9a-f-]+\?imprimir=1$/);
