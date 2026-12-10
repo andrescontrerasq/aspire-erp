@@ -34,7 +34,8 @@ export const datosMarca = z.strictObject({
 });
 
 const fotoPrincipal = z.strictObject({
-  color_id: Uuid,
+  // Nulo = la foto del producto sin color, como un balón (catalogo.md 13.9, punto 1).
+  color_id: Uuid.nullable(),
   id: Uuid,
   hash: z.string().regex(/^[0-9a-f]{64}$/i),
   ancho: z.number().int().positive(),

@@ -214,6 +214,58 @@ export const sku = erp.table(
   ],
 );
 
+/**
+ * Foto principal de un producto y color (docs/modulos/catalogo.md, sección 13.5). `color_id` nulo
+ * es la foto del producto sin color (un balón). Las filas no se borran: reemplazar o quitar llena
+ * `reemplazada_en` (y `reemplazada_por` al reemplazar); es el historial. En la base va la clave del
+ * archivo, nunca una URL.
+ */
+export const productoFoto = erp.table(
+  "producto_foto",
+  {
+    id: idPrimario(),
+    productoId: uuid("producto_id")
+      .notNull()
+      .references(() => producto.id),
+    colorId: uuid("color_id").references(() => color.id),
+    clave: text("clave").notNull(),
+    claveMiniatura: text("clave_miniatura").notNull(),
+    hash: char("hash", { length: 64 }).notNull(),
+    ancho: integer("ancho").notNull(),
+    alto: integer("alto").notNull(),
+    bytes: integer("bytes").notNull(),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+    createdBy: creadoPor(),
+    /** Nulo = vigente. */
+    reemplazadaEn: marcaTiempo("reemplazada_en"),
+    /** La foto que la reemplazó; nula si se quitó sin reemplazo. */
+    reemplazadaPor: uuid("reemplazada_por").references((): AnyPgColumn => productoFoto.id),
+    /** Cuándo la limpieza de los 90 días borró sus archivos (13.4). */
+    archivoBorradoEn: marcaTiempo("archivo_borrado_en"),
+  },
+  (t) => [
+    check("producto_foto_hash_formato", sql`${t.hash} ~ '^[0-9a-f]{64}$'`),
+    check("producto_foto_medidas", sql`${t.ancho} > 0 AND ${t.alto} > 0 AND ${t.bytes} > 0`),
+    check(
+      "producto_foto_reemplazo_ordenado",
+      sql`${t.reemplazadaPor} IS NULL OR ${t.reemplazadaEn} IS NOT NULL`,
+    ),
+    check(
+      "producto_foto_borrado_solo_no_vigente",
+      sql`${t.archivoBorradoEn} IS NULL OR ${t.reemplazadaEn} IS NOT NULL`,
+    ),
+    // Una vigente por producto y color, también «sin color». Drizzle no sabe escribir
+    // NULLS NOT DISTINCT en un índice: la migración 0033 lo agrega a mano.
+    uniqueIndex("producto_foto_vigente_unica")
+      .on(t.productoId, t.colorId)
+      .where(sql`${t.reemplazadaEn} IS NULL`),
+    index("producto_foto_color_idx").on(t.colorId),
+    index("producto_foto_limpieza_idx")
+      .on(t.reemplazadaEn)
+      .where(sql`${t.reemplazadaEn} IS NOT NULL AND ${t.archivoBorradoEn} IS NULL`),
+  ],
+);
+
 export const codigoBarras = erp.table(
   "codigo_barras",
   {
