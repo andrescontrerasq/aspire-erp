@@ -1,6 +1,8 @@
 import {
   depurar,
   leerEstadoCola,
+  limpiarFotosReemplazadas,
+  obtenerAlmacenFotos,
   listarPorConciliar,
   marcarEnviado,
   pausarCola,
@@ -20,6 +22,7 @@ import {
   type DatosEmitir,
   type DependenciasFacturacion,
 } from "./facturacion";
+import { COLAS_FOTOS, manejarLimpiarFotos } from "./fotos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
 import { iniciarDepuracion, iniciarPublicador, leerConfigTienda } from "./tienda";
 
@@ -46,6 +49,9 @@ const creadosDesde = leerFacturacionDesde(process.env);
 // en el `outbox`. Con URL pero sin un secreto válido, falla al arrancar (nunca envía sin firmar).
 const configTienda = leerConfigTienda(process.env);
 
+// Fotos de producto: falla al arrancar si falta su almacenamiento (en producción, R2).
+obtenerAlmacenFotos();
+
 await boss.start();
 
 async function asegurarCola(name: string, options: object): Promise<void> {
@@ -54,6 +60,7 @@ async function asegurarCola(name: string, options: object): Promise<void> {
 await asegurarCola(COLAS_FACTURACION.emitir.name, COLAS_FACTURACION.emitir.options);
 await asegurarCola(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.conciliar.options);
 await asegurarCola(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.vencer.options);
+await asegurarCola(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.limpiar.options);
 
 const deps: DependenciasFacturacion = {
   cola: boss,
@@ -98,6 +105,21 @@ await boss.work(COLAS_PEDIDOS.vencer.name, async () => {
   if (vencidos > 0) console.info(`[worker] ${String(vencidos)} pedido(s) por mensaje vencido(s).`);
 });
 await boss.schedule(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.cron);
+
+// Fotos de producto: cada día borra los archivos reemplazados o quitados hace más de 90 días.
+await boss.work(COLAS_FOTOS.limpiar.name, async () => {
+  const { archivosBorrados, filas } = await manejarLimpiarFotos({
+    limpiar: () => limpiarFotosReemplazadas(),
+  });
+  if (filas > 0) {
+    console.info(
+      `[worker] fotos: ${String(filas)} reemplazada(s) revisada(s), ${String(archivosBorrados)} borrada(s).`,
+    );
+  }
+});
+await boss.schedule(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.cron, undefined, {
+  tz: COLAS_FOTOS.zonaHoraria,
+});
 
 console.info(
   `[worker] listo. Facturación con Nubefact (${modo}), comprobantes desde ${creadosDesde.toISOString()}.`,

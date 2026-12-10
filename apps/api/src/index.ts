@@ -12,6 +12,9 @@ const { PORT_API: puerto } = z
   .parse(process.env);
 
 const { crearApp } = await import("./app");
+// GET /v1/fotos/{id} lee los archivos: falla al arrancar si falta su almacenamiento (R2).
+const { obtenerAlmacenFotos } = await import("@aspire/core");
+obtenerAlmacenFotos();
 const servidor = serve({ fetch: crearApp().fetch, port: puerto, hostname: "0.0.0.0" }, (info) => {
   console.log(`[api] escuchando en el puerto ${String(info.port)}`);
 });

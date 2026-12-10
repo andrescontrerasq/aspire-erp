@@ -21,6 +21,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "drizzle-orm": "catalog:",
+    "sharp": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -10,6 +10,7 @@ import {
   autenticarTokenServicio,
   consultarDisponibilidad,
   esErrorDeNegocio,
+  fotoParaTienda,
   LIMITE_INSTANTANEA,
   paginaInstantanea,
 } from "@aspire/core";
@@ -24,13 +25,15 @@ import { LimiteDeSolicitudes } from "./limite";
 export const LIMITES = {
   cuerpoMaximoBytes: 16 * 1024,
   tiempoMaximoMs: 10_000,
-  porMinuto: { disponibilidad: 60, instantanea: 10 },
+  // Fotos: la carga inicial de unas 500 tarda unos 5 minutos (catalogo.md 13.7).
+  porMinuto: { disponibilidad: 60, instantanea: 10, fotos: 120 },
 } as const;
 
 export interface Dependencias {
   autenticar: typeof autenticarTokenServicio;
   consultarDisponibilidad: typeof consultarDisponibilidad;
   paginaInstantanea: typeof paginaInstantanea;
+  fotoParaTienda: (id: string) => Promise<{ bytes: Uint8Array; hash: string } | null>;
   ping: () => Promise<void>;
   /** Para las pruebas: hora en milisegundos. */
   ahoraMs: () => number;
@@ -42,6 +45,7 @@ export const dependenciasReales: Dependencias = {
   autenticar: autenticarTokenServicio,
   consultarDisponibilidad,
   paginaInstantanea,
+  fotoParaTienda: (id) => fotoParaTienda(id),
   ping: pingBaseDatos,
   ahoraMs: () => Date.now(),
   registrar: (linea) => console.log(linea),
@@ -60,7 +64,7 @@ type CodigoError =
 type Entorno = { Variables: { idSolicitud: string; tokenId: string } };
 
 function fallo(
-  estado: 401 | 404 | 413 | 422 | 429 | 500 | 504,
+  estado: 400 | 401 | 404 | 413 | 422 | 429 | 500 | 504,
   error: CodigoError,
   mensaje: string,
   cabeceras: Record<string, string> = {},
@@ -94,7 +98,8 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     const inicio = dep.ahoraMs();
     c.set("idSolicitud", randomUUID());
     await siguiente();
-    c.header("Cache-Control", "no-store");
+    // Solo una foto se puede guardar en caché (la pone su ruta); todo lo demás, nunca.
+    if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
     c.header("X-Request-Id", c.get("idSolicitud"));
     dep.registrar(
       JSON.stringify({
@@ -186,6 +191,32 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     }
     const pagina = await conTiempo(dep.paginaInstantanea(consulta.data));
     return c.json(esquemaPagina.parse(pagina));
+  });
+
+  // La versión reducida de una foto (catalogo.md 13.7): solo de un producto publicado y mientras
+  // su archivo exista. Cualquier otro caso es 404, sin decir por qué. El archivo nunca cambia
+  // (su nombre lleva el hash), así que la tienda lo guarda en caché para siempre.
+  v1.get("/fotos/:id", ...protegida("fotos"), async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return fallo(400, "solicitud_invalida", "El id de la foto no es válido.");
+    const foto = await conTiempo(dep.fotoParaTienda(id.data));
+    if (!foto) return fallo(404, "no_encontrado", "No existe esa foto.");
+    const etiqueta = `"${foto.hash}"`;
+    const cabeceras = {
+      ETag: etiqueta,
+      "Cache-Control": "private, max-age=31536000, immutable",
+    };
+    if (c.req.header("if-none-match") === etiqueta) {
+      return new Response(null, { status: 304, headers: cabeceras });
+    }
+    return new Response(new Uint8Array(foto.bytes), {
+      status: 200,
+      headers: {
+        ...cabeceras,
+        "Content-Type": "image/jpeg",
+        "Content-Length": String(foto.bytes.length),
+      },
+    });
   });
 
   app.route("/v1", v1);

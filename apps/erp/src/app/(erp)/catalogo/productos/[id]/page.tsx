@@ -1,5 +1,6 @@
 import {
   esErrorDeNegocio,
+  fotosDeProducto,
   listarCategorias,
   listarColores,
   listarDeportes,
@@ -35,6 +36,7 @@ import { opcionesCategoria } from "../../opciones";
 import { CamposWeb } from "../campos-web";
 import { SelectorCategoria } from "../selector-categoria";
 import { Variantes } from "../variantes";
+import { FotosProducto } from "./fotos";
 
 export const metadata: Metadata = { title: "Producto" };
 
@@ -57,12 +59,13 @@ export default async function PaginaProducto({
     if (esErrorDeNegocio(error) && error.codigo === "PRODUCTO_NO_EXISTE") notFound();
     throw error;
   });
-  const [categorias, marcas, deportes, grupos, colores] = await Promise.all([
+  const [categorias, marcas, deportes, grupos, colores, fotos] = await Promise.all([
     listarCategorias(actor),
     listarMarcas(actor),
     listarDeportes(actor),
     listarGruposTalla(actor),
     listarColores(actor),
+    fotosDeProducto(actor, producto.id),
   ]);
   const creado = (await searchParams).creado === "1";
   const sinPrecio = producto.skus.filter((s) => s.activo && s.precioBase === null).length;
@@ -198,6 +201,13 @@ export default async function PaginaProducto({
           </table>
         </div>
       </Tarjeta>
+
+      <FotosProducto
+        productoId={producto.id}
+        colores={fotos}
+        gestiona={gestiona}
+        publicado={producto.publicadoWeb}
+      />
 
       <Tarjeta titulo="Tienda web">
         <p className="mb-4 text-sm text-muted-foreground" data-testid="estado-web">

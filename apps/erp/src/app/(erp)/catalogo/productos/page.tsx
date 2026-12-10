@@ -2,6 +2,7 @@ import {
   listarCategorias,
   listarMarcas,
   listarProductos,
+  miniaturasDeProductos,
   permisosCatalogo,
   puedeEnAlgunLocal,
 } from "@aspire/core";
@@ -21,6 +22,7 @@ const esquemaFiltros = z.object({
   categoriaId: z.uuid().nullable().catch(null),
   marcaId: z.uuid().nullable().catch(null),
   estado: z.enum(["activos", "inactivos"]).nullable().catch("activos"),
+  sinFoto: z.boolean().catch(false),
 });
 
 function valor(v: string | string[] | undefined): string | null {
@@ -42,6 +44,7 @@ export default async function PaginaProductos({
     categoriaId: valor(crudo.categoriaId),
     marcaId: valor(crudo.marcaId),
     estado: crudo.estado === undefined ? "activos" : valor(crudo.estado),
+    sinFoto: valor(crudo.foto) === "sin",
   });
   const [productos, categorias, marcas] = await Promise.all([
     listarProductos(actor, filtros),
@@ -49,6 +52,10 @@ export default async function PaginaProductos({
     listarMarcas(actor),
   ]);
   const { gestiona } = permisosCatalogo(actor);
+  const miniaturas = await miniaturasDeProductos(
+    actor,
+    productos.map((p) => p.id),
+  );
 
   return (
     <div className="space-y-6">
@@ -115,6 +122,13 @@ export default async function PaginaProductos({
             <option value="">Todos</option>
           </Selector>
         </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-semibold">Fotos</span>
+          <Selector name="foto" defaultValue={filtros.sinFoto ? "sin" : ""} className="w-36">
+            <option value="">Todas</option>
+            <option value="sin">Sin foto</option>
+          </Selector>
+        </label>
         <Button type="submit" variant="outline">
           Buscar
         </Button>
@@ -124,6 +138,9 @@ export default async function PaginaProductos({
         <table className="w-full text-sm">
           <thead className="border-b text-left text-muted-foreground">
             <tr>
+              <th className="w-14 px-4 py-3 font-semibold">
+                <span className="sr-only">Foto</span>
+              </th>
               <th className="px-4 py-3 font-semibold">Código</th>
               <th className="px-4 py-3 font-semibold">Nombre</th>
               <th className="px-4 py-3 font-semibold">Categoría</th>
@@ -139,6 +156,27 @@ export default async function PaginaProductos({
                 className="border-b last:border-0"
                 data-testid={`producto-${p.codigo}`}
               >
+                <td className="px-4 py-2">
+                  {miniaturas.has(p.id) ? (
+                    // `<img>` y no `next/image`: la ruta pide sesión (ver productos/[id]/fotos.tsx).
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={`/catalogo/fotos/${miniaturas.get(p.id) ?? ""}?miniatura=1`}
+                      alt={`Foto de ${p.nombre}`}
+                      width={40}
+                      height={40}
+                      loading="lazy"
+                      className="size-10 rounded bg-secondary object-contain"
+                    />
+                  ) : (
+                    <span
+                      className="flex size-10 items-center justify-center rounded border border-dashed text-[10px] text-muted-foreground"
+                      title="Sin foto"
+                    >
+                      —
+                    </span>
+                  )}
+                </td>
                 <td className="px-4 py-3 font-medium">
                   <Link
                     href={`/catalogo/productos/${p.id}`}
@@ -156,7 +194,7 @@ export default async function PaginaProductos({
             ))}
             {productos.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
                   No hay productos con esos filtros.
                 </td>
               </tr>

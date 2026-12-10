@@ -60,3 +60,6 @@ Thumbs.db
 
 # Lector de códigos de barras en WebAssembly: lo copia apps/erp/scripts/copiar-zxing.mjs (ADR 0011)
 apps/erp/public/zxing/
+
+# Fotos de producto en desarrollo (FOTOS_ALMACEN=carpeta)
+.fotos/

@@ -90,7 +90,11 @@ describe("almacenEnR2", () => {
 describe("almacenFotosDesdeEntorno", () => {
   it("fuera de producción, sin variables, usa la carpeta .fotos de la raíz", async () => {
     const raiz = await mkdtemp(path.join(tmpdir(), "repo-"));
-    const almacen = almacenFotosDesdeEntorno({}, path.join(raiz, "apps", "erp"));
+    // Vacías, como quedan al copiar .env.example.
+    const almacen = almacenFotosDesdeEntorno(
+      { FOTOS_ALMACEN: "", FOTOS_CARPETA: "" },
+      path.join(raiz, "apps", "erp"),
+    );
     await almacen.guardar(CLAVE, new Uint8Array([7]));
     expect((await readdir(path.join(raiz, ".fotos"))).length).toBe(1);
     await rm(raiz, { recursive: true, force: true });

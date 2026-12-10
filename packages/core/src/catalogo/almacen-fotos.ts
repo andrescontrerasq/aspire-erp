@@ -82,7 +82,9 @@ export function almacenEnR2(config: ConfigR2, hacerFetch: typeof fetch = fetch):
   const pedir = async (metodo: string, clave: string, cuerpo?: Uint8Array) => {
     const firmado = await cliente.sign(`${base}/${exigirClave(clave)}`, {
       method: metodo,
-      ...(cuerpo ? { body: cuerpo, headers: { "content-type": "image/jpeg" } } : {}),
+      ...(cuerpo
+        ? { body: new Uint8Array(cuerpo), headers: { "content-type": "image/jpeg" } }
+        : {}),
     });
     return hacerFetch(firmado);
   };
@@ -135,8 +137,10 @@ export function almacenFotosDesdeEntorno(
   env: NodeJS.ProcessEnv = process.env,
   directorio: string = process.cwd(),
 ): AlmacenFotos {
-  const tipo = env.FOTOS_ALMACEN ?? (env.NODE_ENV === "production" ? undefined : "carpeta");
-  const r = esquemaEntorno.safeParse({ ...env, FOTOS_ALMACEN: tipo });
+  // Una variable vacía (como quedan al copiar .env.example) cuenta como no puesta.
+  const v = Object.fromEntries(Object.entries(env).filter(([, x]) => x !== undefined && x !== ""));
+  const tipo = v.FOTOS_ALMACEN ?? (v.NODE_ENV === "production" ? undefined : "carpeta");
+  const r = esquemaEntorno.safeParse({ ...v, FOTOS_ALMACEN: tipo });
   if (!r.success) {
     const variables = [...new Set(r.error.issues.map((i) => String(i.path[0])))];
     throw new Error(
