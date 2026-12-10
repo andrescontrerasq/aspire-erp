@@ -2,8 +2,8 @@
 // Requieren `pnpm db:migrate`, `pnpm db:seed:demo` y `pnpm db:seed:usuarios`. No corren en la CI
 // (allí no hay base todavía) ni en `pnpm test`.
 import { obtenerDb } from "@aspire/db";
-import { almacen, categoria, local, producto, sku, usuario } from "@aspire/db/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { almacen, categoria, local, outbox, producto, sku, usuario } from "@aspire/db/schema";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { obtenerActor, type ActorConDatos } from "../acceso/servicio";
 
@@ -88,4 +88,39 @@ export async function codigoDe(promesa: Promise<unknown>): Promise<string | unde
 
 export function esperar(ms: number): Promise<void> {
   return new Promise((resolver) => setTimeout(resolver, ms));
+}
+
+/**
+ * Cierra los eventos que dejó una prueba en el `outbox` (es de toda la base): lo pendiente queda
+ * `enviado` para que ningún publicador real lo mande a la tienda, y cada fallido que siga siendo el
+ * último de su entidad recibe una copia ya `enviada`, para que no quede el aviso de eventos fallidos
+ * en el encabezado de la base local. Un fallido no se puede modificar ni borrar (migración 0025).
+ */
+export async function cerrarEventosDePrueba(entidades: readonly string[]): Promise<void> {
+  if (entidades.length === 0) return;
+  const db = obtenerDb();
+  await db
+    .update(outbox)
+    .set({ estado: "enviado", enviadoEn: new Date() })
+    .where(and(inArray(outbox.entidadId, [...entidades]), eq(outbox.estado, "pendiente")));
+  const fallidos = await db
+    .select({ tipo: outbox.tipo, entidadId: outbox.entidadId, datos: outbox.datos })
+    .from(outbox)
+    .where(
+      and(
+        inArray(outbox.entidadId, [...entidades]),
+        eq(outbox.estado, "fallido"),
+        sql`not exists (
+          select 1 from "erp"."outbox" "mas_nuevo"
+          where "mas_nuevo"."tipo" = ${outbox.tipo}
+            and "mas_nuevo"."entidad_id" = ${outbox.entidadId}
+            and "mas_nuevo"."version" > ${outbox.version}
+        )`,
+      ),
+    );
+  if (fallidos.length > 0) {
+    await db
+      .insert(outbox)
+      .values(fallidos.map((f) => ({ ...f, estado: "enviado" as const, enviadoEn: new Date() })));
+  }
 }
