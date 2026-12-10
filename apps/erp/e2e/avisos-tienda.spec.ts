@@ -31,7 +31,7 @@ test("operaciones ve el evento rechazado por la tienda y lo reintenta", async ({
   const aviso = page.getByTestId("aviso-eventos-tienda");
   await expect(aviso).toContainText(/no lleg(ó|aron) a la tienda web/);
   await expect(aviso).toContainText("productos");
-  await expect(aviso).toContainText("La tienda respondió 422.");
+  await expect(aviso).toContainText("«La tienda respondió 422»");
 
   await aviso.getByRole("button", { name: "Reintentar" }).click();
   await page.getByRole("button", { name: "Sí, reintentar" }).click();
