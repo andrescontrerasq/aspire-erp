@@ -31,6 +31,7 @@ import {
   type VistaImportacion,
 } from "./importacion";
 import { siguienteCodigoInterno, traducirDuplicados, type Tx } from "./productos";
+import { publicarEnWebEn } from "./publicacion-web";
 import { guardarEscalasEn } from "./servicio-precios";
 
 type Lector = Tx | ReturnType<typeof obtenerDb>;
@@ -303,6 +304,7 @@ export async function confirmarImportacion(
                   grupoTallaId: p.grupoTallaId,
                   publico: p.publico,
                   deporteIds: p.deporteIds,
+                  publicarWeb: p.publicar,
                 }
               : {}),
             skus: p.skus.map((s) => ({
@@ -313,6 +315,10 @@ export async function confirmarImportacion(
           },
           ip,
         });
+        // Con sus SKU y precios ya guardados, para que la tienda reciba el producto completo.
+        if (p.existenteId === null && p.publicar) {
+          await publicarEnWebEn(tx, actor, productoId, true, ip);
+        }
       }
 
       return { productosCreados, skusCreados, omitidos: vista.omitidos.length };

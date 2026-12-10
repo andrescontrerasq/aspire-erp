@@ -145,6 +145,54 @@ test("el admin publica un producto en la web y lo retira; sin precio no se publi
   await expect(page.getByTestId("estado-web")).toContainText("Se publicó por primera vez el");
 });
 
+test("el admin publica desde el alta y la lista lo muestra con la insignia Web", async ({
+  page,
+}) => {
+  await ingresarComo(page, "admin");
+
+  // Marcada y sin precio: no crea nada y lo dice.
+  await page.goto("/catalogo/productos/nuevo");
+  const sinPrecio = `E2E${sufijo(5)}`;
+  await page.getByLabel("Código", { exact: true }).fill(sinPrecio);
+  await page.getByLabel("Nombre", { exact: true }).fill(`Camiseta ${sinPrecio}`);
+  await page.getByLabel("Categoría").selectOption({ label: "Camisetas" });
+  await page.getByLabel("Grupo de tallas").selectOption({ label: "Ropa" });
+  await page.getByLabel("M", { exact: true }).check();
+  await page.getByLabel("Azul", { exact: true }).check();
+  await page.getByLabel(/Publicar en la web/).check();
+  await page.getByRole("button", { name: "Crear producto" }).click();
+  await expect(page.getByText("Para publicarlo en la web, ponle precio base")).toBeVisible();
+  await page.goto(`/catalogo/productos?texto=${sinPrecio}`);
+  await expect(page.getByTestId(`producto-${sinPrecio}`)).toHaveCount(0);
+
+  // Con precio: queda publicado desde el alta.
+  const codigo = await crearProductoPorPantalla(page, {
+    tallas: ["M"],
+    colores: ["Azul"],
+    precio: "59.90",
+    publicar: true,
+  });
+  await expect(page.getByTestId("estado-web")).toContainText("Publicado en la web");
+
+  // La lista distingue el publicado del que no lo está.
+  const otro = await crearProductoPorPantalla(page, {
+    tallas: ["M"],
+    colores: ["Azul"],
+    precio: "59.90",
+  });
+  await page.goto(`/catalogo/productos?texto=${codigo}`);
+  await expect(page.getByTestId(`producto-${codigo}`).getByTestId("insignia-web")).toBeVisible();
+  await page.goto(`/catalogo/productos?texto=${otro}`);
+  await expect(page.getByTestId(`producto-${otro}`)).toBeVisible();
+  await expect(page.getByTestId(`producto-${otro}`).getByTestId("insignia-web")).toHaveCount(0);
+});
+
+test("operaciones no ve la casilla «Publicar» del alta: necesita precio", async ({ page }) => {
+  await ingresarComo(page, "operaciones");
+  await page.goto("/catalogo/productos/nuevo");
+  await expect(page.getByLabel(/Publicar en la web/)).toHaveCount(0);
+});
+
 test("la vendedora ve el estado en la web pero no puede publicar", async ({ page }) => {
   await ingresarComo(page, "vendedora");
   await menu(page).getByRole("link", { name: "Productos" }).click();

@@ -31,6 +31,8 @@ import {
   listarColores,
   listarGruposTalla,
 } from "../catalogo/maestros";
+import { COLUMNAS_IMPORTACION, COLUMNAS_OPCIONALES_IMPORTACION } from "../catalogo/importacion";
+import { confirmarImportacion } from "../catalogo/importacion-servicio";
 import { emitirProductoWeb, publicarEnWeb } from "../catalogo/publicacion-web";
 import { guardarEscalas, guardarEscalasEn, obtenerListaBase } from "../catalogo/servicio-precios";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
@@ -114,8 +116,13 @@ interface ProductoWeb {
   colorId: string;
 }
 
-/** Un producto de verdad (por `crearProducto`) con 2 SKU, precio base 59.90 y sin publicar. */
-async function crearProductoNuevo(): Promise<ProductoWeb> {
+/**
+ * Un producto de verdad (por `crearProducto`) con 2 SKU, precio base 59.90 y sin publicar. Con
+ * `publicarWeb`, marca la casilla del alta (entrega 1.4).
+ */
+async function crearProductoNuevo(
+  opciones: { publicarWeb?: boolean; precioBase?: string | null; codigo?: string } = {},
+): Promise<ProductoWeb> {
   const grupos = await listarGruposTalla(admin);
   const grupo = grupos.find((g) => g.tallas.filter((t) => t.activo).length >= 3);
   const color = (await listarColores(admin)).find((c) => c.activo);
@@ -127,7 +134,7 @@ async function crearProductoNuevo(): Promise<ProductoWeb> {
   if (!grupo || !color || !categoria)
     throw new Error("Faltan datos base: corre pnpm db:seed:demo.");
   const tallas = grupo.tallas.filter((t) => t.activo);
-  const codigo = `IT${randomBytes(5).toString("hex").toUpperCase()}`;
+  const codigo = opciones.codigo ?? `IT${randomBytes(5).toString("hex").toUpperCase()}`;
 
   const id = await crearProducto(
     admin,
@@ -141,7 +148,8 @@ async function crearProductoNuevo(): Promise<ProductoWeb> {
       tallaIds: tallas.slice(0, 2).map((t) => t.id),
       colorIds: [color.id],
       generarCodigos: true,
-      precioBase: "59.90",
+      precioBase: opciones.precioBase === undefined ? "59.90" : opciones.precioBase,
+      publicarWeb: opciones.publicarWeb,
     },
     null,
   );
@@ -168,6 +176,109 @@ async function productoDe(skuId: string): Promise<string> {
   usar(skuId, fila.id);
   return fila.id;
 }
+
+// ── Casilla «Publicar» en el alta y en el Excel (entrega 1.4) ──────────────
+
+describe("casilla «Publicar» en el alta y en el Excel (entrega 1.4)", () => {
+  it("el alta con la casilla marcada publica y emite producto, precios y disponibilidad", async () => {
+    const p = await crearProductoNuevo({ publicarWeb: true });
+    const [fila] = await db()
+      .select({ publicado: producto.publicadoWeb, desde: producto.publicadoDesde })
+      .from(producto)
+      .where(eq(producto.id, p.id));
+    expect(fila?.publicado).toBe(true);
+    expect(fila?.desde).not.toBeNull();
+
+    const eventos = await eventosDe(p.id, ...p.skuIds);
+    const productos = deTipo(eventos, "producto");
+    expect(productos).toHaveLength(1);
+    const datos = productos[0]?.datos.datos as { publicado: boolean; skus: { id: string }[] };
+    expect(datos.publicado).toBe(true);
+    expect(datos.skus.map((s) => s.id).sort()).toEqual([...p.skuIds].sort());
+    expect(
+      deTipo(eventos, "precio")
+        .map((e) => e.entidadId)
+        .sort(),
+    ).toEqual([...p.skuIds].sort());
+    expect(
+      deTipo(eventos, "disponibilidad")
+        .map((e) => e.entidadId)
+        .sort(),
+    ).toEqual([...p.skuIds].sort());
+  });
+
+  it("el alta con la casilla marcada y sin precio no crea nada", async () => {
+    const codigo = `IT${randomBytes(5).toString("hex").toUpperCase()}`;
+    expect(
+      await codigoDe(crearProductoNuevo({ publicarWeb: true, precioBase: null, codigo })),
+    ).toBe("PUBLICAR_SIN_PRECIO");
+    const filas = await db()
+      .select({ id: producto.id })
+      .from(producto)
+      .where(eq(producto.codigo, codigo));
+    expect(filas).toHaveLength(0);
+  });
+
+  it("el Excel con «Publicar» = Sí carga el producto publicado y emite sus eventos", async () => {
+    const grupos = await listarGruposTalla(admin);
+    const grupo = grupos.find((g) => g.tallas.filter((t) => t.activo).length >= 2);
+    const color = (await listarColores(admin)).find((c) => c.activo);
+    const rutas = (await listarCategorias(admin))
+      .filter((c) => c.activo)
+      .flatMap((c) =>
+        c.hijas.length > 0
+          ? c.hijas.filter((h) => h.activo).map((h) => `${c.nombre} > ${h.nombre}`)
+          : [c.nombre],
+      );
+    if (!grupo || !color || !rutas[0])
+      throw new Error("Faltan datos base: corre pnpm db:seed:demo.");
+    const tallas = grupo.tallas.filter((t) => t.activo).slice(0, 2);
+    const codigo = `IT${randomBytes(5).toString("hex").toUpperCase()}`;
+    const encabezados = [
+      ...COLUMNAS_IMPORTACION.map((c) => c.encabezado),
+      ...COLUMNAS_OPCIONALES_IMPORTACION.map((c) => c.encabezado),
+    ];
+    const filaExcel = (tallaNombre: string) => {
+      const valores: Record<string, string | undefined> = {
+        "Código de producto": codigo,
+        Nombre: `Producto Excel ${codigo}`,
+        Categoría: rutas[0],
+        "Grupo de tallas": grupo.nombre,
+        Talla: tallaNombre,
+        Color: color.nombre,
+        Precio: "79.90",
+        Publicar: "Sí",
+      };
+      return encabezados.map((e) => valores[e] ?? null);
+    };
+
+    const resultado = await confirmarImportacion(
+      admin,
+      [encabezados, ...tallas.map((t) => filaExcel(t.nombre))],
+      null,
+    );
+    expect(resultado).toMatchObject({ productosCreados: 1, skusCreados: 2 });
+
+    const [fila] = await db()
+      .select({ id: producto.id, publicado: producto.publicadoWeb })
+      .from(producto)
+      .where(eq(producto.codigo, codigo));
+    if (!fila) throw new Error("No se creó el producto del Excel.");
+    expect(fila.publicado).toBe(true);
+    const skuIds = (
+      await db().select({ id: sku.id }).from(sku).where(eq(sku.productoId, fila.id))
+    ).map((s) => s.id);
+    usar(fila.id, ...skuIds);
+
+    const eventos = await eventosDe(fila.id, ...skuIds);
+    expect(deTipo(eventos, "producto")).toHaveLength(1);
+    for (const e of deTipo(eventos, "precio")) {
+      expect(e.datos.datos).toEqual({ precio: "79.90", precio_anterior: null });
+    }
+    expect(deTipo(eventos, "precio")).toHaveLength(2);
+    expect(deTipo(eventos, "disponibilidad")).toHaveLength(2);
+  });
+});
 
 // ── publicarEnWeb ───────────────────────────────────────────────────────────
 
