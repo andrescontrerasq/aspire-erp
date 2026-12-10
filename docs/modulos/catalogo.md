@@ -220,7 +220,7 @@ Cambio aprobado por Andrés (2026-11-15), al revisar la spec del POS (`pos.md`, 
 Cambio aprobado por Andrés (2026-11-28), al revisar la spec de la tienda (`tienda.md`, revisión, puntos 2 y 7), sección 2:
 15. **Foto principal y publicación en la web:** el producto tiene `publicado_web` (desmarcado por defecto) y una foto principal por color, guardada en almacenamiento de archivos (no en la base). Las fotos extra viven en la tienda. Se construye con la W1 de la tienda, no antes.
 
-Entrega 1.4 del roadmap maestro (2026-12-10), **por confirmar por Andrés en el PR**:
+Cambio aprobado por Andrés (2026-12-09), entrega 1.4 del roadmap maestro:
 16. **«Publicar» sin entrar a la ficha:** casilla en el alta (solo para quien pone precio base; marcada exige precio, si no no se crea nada), columna opcional «Publicar» en el Excel (sección 7; solo productos nuevos, cada fila con precio) e insignia «Web» en la lista. Publicar en el alta o en el Excel hace lo mismo que el botón de la ficha (eventos de producto, precio y disponibilidad, `publicado_desde` y auditoría), en la misma transacción que crea el producto.
 
 ## 13. Fotos de producto
