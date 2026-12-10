@@ -114,6 +114,48 @@ describe("listarPorAprobarPedidos", () => {
     expect(await de({ ...ctx.encargada, locales: [tda2] }, id)).toBeUndefined();
   });
 
+  // Decisión 9 del roadmap maestro (2026-12-09): el central no tiene encargada propia.
+  async function pedidoDelCentral(porcentaje: string, costo?: string) {
+    const skuId = await skuConStock(ctx, { centro: 10, ...(costo ? { costo } : {}) });
+    const id = await crearPedido(
+      ctx.online,
+      pedidoBase(ctx, [], {
+        lineas: [
+          {
+            skuId,
+            cantidad: 1,
+            descuento: { tipo: "porcentaje", valor: porcentaje },
+            motivo: "liquidacion",
+          },
+        ],
+      }),
+      null,
+    );
+    await pedirAprobacionesPedido(ctx.online, id, null);
+    return id;
+  }
+
+  it("una encargada de cualquier tienda ve los pedidos del central que puede aprobar, sin costos", async () => {
+    const id = await pedidoDelCentral("10");
+    for (const encargada of [ctx.encargada, { ...ctx.encargada, locales: [tda2] }]) {
+      const s = await de(encargada, id);
+      expect(s).toBeDefined();
+      expect(s?.lineas[0]).toMatchObject({ costoUnitario: null, margen: null });
+      expect(JSON.stringify(s)).not.toContain("999111222");
+      expect(JSON.stringify(s)).not.toContain("Arequipa");
+    }
+  });
+
+  it("del central, la encargada no ve lo que pide al admin (sobre el tope o bajo costo)", async () => {
+    const deTda2 = { ...ctx.encargada, locales: [tda2] };
+    const alto = await pedidoDelCentral("30");
+    const bajoCosto = await pedidoDelCentral("10", "50.000000");
+    expect(await de(deTda2, alto)).toBeUndefined();
+    expect(await de(deTda2, bajoCosto)).toBeUndefined();
+    expect(await de(ctx.admin, alto)).toBeDefined();
+    expect(await de(ctx.admin, bajoCosto)).toBeDefined();
+  });
+
   it("nadie ve lo que pidió él mismo", async () => {
     const skuId = await skuDeTienda();
     const id = await crearPedido(ctx.admin, pedidoTda1(skuId, "10"), null);

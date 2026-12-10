@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   aprobadorRequerido,
   aprobacionDePedidoVale,
+  localQueAprueba,
   estadoSolicitudPedido,
   validarAprobadorDePedido,
   venceEnSolicitudPedido,
   type SolicitudDePedido,
 } from "./aprobaciones";
 import { DURACION_RESERVA_MS } from "./reglas";
-import type { Actor } from "../acceso";
+import { ErrorNoAutorizado, type Actor } from "../acceso";
+import { aprobacionDescuento } from "../ventas";
 
 // docs/modulos/pedidos-mensaje.md, sección 9 («Descuentos») y 14.6 (aprobaciones en pedidos).
 const TIENDA = "local-tienda-1";
@@ -121,14 +123,98 @@ describe("validarAprobadorDePedido", () => {
     ).toThrow(/local/i);
   });
 
-  it("si el pedido sale del central (sin tienda), una encargada no aprueba; el admin sí", () => {
+  it("si el pedido sale del central (sin tienda), lo aprueba la encargada de cualquier tienda", () => {
     const base = { requerido: "encargada" as const, solicitanteId: "onl", localId: null, ahora };
     expect(() =>
       validarAprobadorDePedido({ ...base, aprobador: actor("enc", "encargada") }),
-    ).toThrow();
+    ).not.toThrow();
+    expect(() =>
+      validarAprobadorDePedido({ ...base, aprobador: actor("enc2", "encargada", [OTRA_TIENDA]) }),
+    ).not.toThrow();
     expect(() =>
       validarAprobadorDePedido({ ...base, aprobador: actor("adm", "admin", []) }),
     ).not.toThrow();
+  });
+
+  it("pedido del central: la encargada sin tienda, desactivada o vencida no aprueba", () => {
+    const base = { requerido: "encargada" as const, solicitanteId: "onl", localId: null, ahora };
+    expect(() =>
+      validarAprobadorDePedido({ ...base, aprobador: actor("enc", "encargada", []) }),
+    ).toThrow(ErrorNoAutorizado);
+    expect(() =>
+      validarAprobadorDePedido({
+        ...base,
+        aprobador: { ...actor("enc", "encargada"), activo: false },
+      }),
+    ).toThrow(ErrorNoAutorizado);
+    expect(() =>
+      validarAprobadorDePedido({
+        ...base,
+        aprobador: { ...actor("enc", "encargada"), vigenteHasta: "2026-12-01" },
+      }),
+    ).toThrow(ErrorNoAutorizado);
+  });
+
+  it("pedido del central: ni la vendedora ni ventas_online ni operaciones aprueban", () => {
+    const base = { requerido: "encargada" as const, solicitanteId: "otra", localId: null, ahora };
+    for (const rol of ["vendedora", "ventas_online", "operaciones", "gerente"] as const) {
+      expect(() => validarAprobadorDePedido({ ...base, aprobador: actor("x", rol) })).toThrow(
+        ErrorNoAutorizado,
+      );
+    }
+  });
+
+  it("pedido del central: la encargada aprueba en su tope exacto; un céntimo por encima, no", () => {
+    // Topes de la política: vendedora 5 %, encargada 15 %. Bruto S/ 100.00.
+    const politica = { topeVendedora: "5", topeEncargada: "15" };
+    const requeridoPara = (descuento: string) =>
+      aprobadorRequerido({
+        descuento: aprobacionDescuento({
+          bruto: "100.00",
+          descuento,
+          politica,
+          hayOtraEncargada: true,
+        }),
+        bajoCosto: false,
+      });
+    const deOtraTienda = actor("enc2", "encargada", [OTRA_TIENDA]);
+    const validar = (descuento: string) =>
+      validarAprobadorDePedido({
+        requerido: requeridoPara(descuento) ?? "encargada",
+        aprobador: deOtraTienda,
+        solicitanteId: "onl",
+        localId: null,
+        ahora,
+      });
+
+    expect(requeridoPara("15.00")).toBe("encargada");
+    expect(() => validar("15.00")).not.toThrow();
+    expect(requeridoPara("15.01")).toBe("admin");
+    expect(() => validar("15.01")).toThrow(ErrorNoAutorizado);
+  });
+
+  it("pedido del central: la venta bajo costo sigue siendo solo del admin", () => {
+    const requerido = aprobadorRequerido({ descuento: "encargada", bajoCosto: true });
+    expect(requerido).toBe("admin");
+    const base = { requerido: requerido ?? "admin", solicitanteId: "onl", localId: null, ahora };
+    expect(() =>
+      validarAprobadorDePedido({ ...base, aprobador: actor("enc2", "encargada", [OTRA_TIENDA]) }),
+    ).toThrow(ErrorNoAutorizado);
+    expect(() =>
+      validarAprobadorDePedido({ ...base, aprobador: actor("adm", "admin", []) }),
+    ).not.toThrow();
+  });
+
+  it("pedido del central: la encargada no aprueba lo que ella misma pidió", () => {
+    expect(() =>
+      validarAprobadorDePedido({
+        requerido: "encargada",
+        aprobador: actor("enc", "encargada"),
+        solicitanteId: "enc",
+        localId: null,
+        ahora,
+      }),
+    ).toThrow(/otra persona/i);
   });
 
   it("un descuento que pide al admin no lo aprueba una encargada", () => {
@@ -179,5 +265,19 @@ describe("validarAprobadorDePedido", () => {
         ahora,
       }),
     ).toThrow();
+  });
+});
+
+describe("localQueAprueba: de qué tienda es la encargada que aprueba", () => {
+  it("si sale de una tienda, la de esa tienda", () => {
+    expect(localQueAprueba({ localId: TIENDA, tipoLocal: "tienda" })).toBe(TIENDA);
+  });
+
+  it("si sale del central (local de tipo almacén), ninguna en particular: null", () => {
+    expect(localQueAprueba({ localId: "local-central", tipoLocal: "almacen" })).toBe(null);
+  });
+
+  it("si sale de la tienda virtual, se trata como su local (no como el central)", () => {
+    expect(localQueAprueba({ localId: "local-web", tipoLocal: "virtual" })).toBe("local-web");
   });
 });

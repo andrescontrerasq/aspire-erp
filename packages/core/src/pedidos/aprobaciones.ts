@@ -1,6 +1,6 @@
 // Aprobaciones de un pedido por mensaje (docs/modulos/pedidos-mensaje.md, sección 15).
 // Funciones puras.
-import { autorizar, ErrorNoAutorizado, type Actor } from "../acceso";
+import { autorizar, ErrorNoAutorizado, puedeEnAlgunLocal, type Actor } from "../acceso";
 import {
   aprobacionVale,
   estadoSolicitud,
@@ -51,9 +51,23 @@ export function aprobadorRequerido(datos: {
 }
 
 /**
+ * De qué tienda debe ser la encargada que aprueba: la del almacén de salida del pedido. Si sale
+ * del central (un local de tipo `almacen`), `null`: no hay encargada del central y lo aprueba la
+ * de cualquier tienda (decisión 9 del roadmap maestro, 2026-12-09).
+ */
+export function localQueAprueba(origen: {
+  localId: string;
+  tipoLocal: "tienda" | "almacen" | "virtual";
+}): string | null {
+  return origen.tipoLocal === "almacen" ? null : origen.localId;
+}
+
+/**
  * Verifica que `aprobador` pueda aprobar lo pedido. `localId` es la tienda del almacén de
- * salida del pedido (`null` si sale del central: solo aprueba el admin). Nadie se aprueba a sí
- * mismo. Lanza `ErrorDeNegocio` si no puede.
+ * salida del pedido (`localQueAprueba`; `null` si sale del central). Lo de encargada lo aprueba
+ * la encargada de esa tienda o, si sale del central, la de cualquier tienda; lo de admin (sobre
+ * el tope de encargada o bajo costo), solo el admin. Nadie se aprueba a sí mismo. Lanza
+ * `ErrorDeNegocio` si no puede.
  */
 export function validarAprobadorDePedido(datos: {
   requerido: "encargada" | "admin";
@@ -70,8 +84,11 @@ export function validarAprobadorDePedido(datos: {
     return;
   }
   if (localId === null) {
-    if (aprobador.rol !== "admin") throw new ErrorNoAutorizado("ventas.aprobar", "local");
-    return;
+    // Sale del central: basta con poder aprobar en alguna tienda (activa y vigente).
+    if (puedeEnAlgunLocal(aprobador, "ventas.aprobar", ahora)) return;
+    // Lanza con el motivo (inactivo, vencido, rol o local).
+    autorizar(aprobador, "ventas.aprobar", { ahora });
+    throw new ErrorNoAutorizado("ventas.aprobar", "local");
   }
   autorizar(aprobador, "ventas.aprobar", { localId, ahora });
 }

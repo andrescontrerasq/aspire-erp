@@ -26,6 +26,7 @@ import { leerPoliticaDescuento, requisitosDeLinea } from "../ventas/servicio-lin
 import type { RequisitosLinea } from "../ventas/servicio-lineas";
 import {
   aprobadorRequerido,
+  localQueAprueba,
   validarAprobadorDePedido,
   venceEnSolicitudPedido,
 } from "./aprobaciones";
@@ -38,6 +39,19 @@ import {
 import { autorizarSobrePedido, bloquearPedido } from "./servicio-pedidos";
 
 type TipoAprobacionPedido = "descuento_sobre_tope" | "venta_bajo_costo";
+
+/**
+ * La tienda cuya encargada aprueba (`localQueAprueba`): `null` si el pedido sale del central.
+ * Un origen sin local (no debería pasar) no lo aprueba ninguna encargada: `""`.
+ */
+async function localQueApruebaDe(
+  db: Pick<ReturnType<typeof obtenerDb>, "select">,
+  localOrigenId: string | null,
+): Promise<string | null> {
+  if (localOrigenId === null) return "";
+  const [l] = await db.select({ tipo: local.tipo }).from(local).where(eq(local.id, localOrigenId));
+  return l ? localQueAprueba({ localId: localOrigenId, tipoLocal: l.tipo }) : "";
+}
 
 type LineaGuardada = typeof pedidoMensajeLinea.$inferSelect;
 
@@ -212,7 +226,8 @@ const esquemaRespuesta = z
 /**
  * Aprueba o rechaza solicitudes de un mismo pedido, todo o nada. Aprueba el admin (venta bajo
  * costo, descuento sobre el tope de encargada) o la encargada de la tienda del almacén de
- * salida (descuento hasta su tope); nadie aprueba lo que pidió. Lanza `SOLICITUD_NO_EXISTE`,
+ * salida, o de cualquier tienda si sale del central (descuento hasta su tope); nadie aprueba lo
+ * que pidió. Lanza `SOLICITUD_NO_EXISTE`,
  * `SOLICITUD_VENCIDA`, `SOLICITUD_RESPONDIDA`, `AUTOAPROBACION` o `ErrorNoAutorizado`.
  */
 export async function responderAprobacionPedido(
@@ -248,6 +263,7 @@ export async function responderAprobacionPedido(
       .from(pedidoMensajeLinea)
       .where(eq(pedidoMensajeLinea.pedidoId, p.id));
     const politica = await leerPoliticaDescuento(tx);
+    const localAprobador = await localQueApruebaDe(tx, p.localOrigenId);
     for (const f of filas) {
       const estado = estadoDeLaFila(f, ahora);
       if (estado === "vencida") {
@@ -271,7 +287,7 @@ export async function responderAprobacionPedido(
         requerido,
         aprobador: actor,
         solicitanteId: f.solicitadoPor,
-        localId: p.localOrigenId,
+        localId: localAprobador,
         ahora,
       });
     }
@@ -438,7 +454,7 @@ export interface SolicitudPedidoPorAprobar {
 
 /**
  * «Por aprobar» para los pedidos por mensaje: lo que `actor` puede aprobar ahora. El admin ve
- * todo; la encargada, lo de su tienda que no pasa de su tope y que no pidió ella. Si una fila de
+ * todo; la encargada, lo de su tienda o del central que no pasa de su tope y que no pidió ella. Si una fila de
  * un pedido no le toca, no ve el pedido (se responde todo o nada). Los costos y márgenes solo
  * llegan a quien tiene `costos.ver`.
  */
@@ -463,6 +479,7 @@ export async function listarPorAprobarPedidos(actor: Actor): Promise<SolicitudPe
       estadoPedido: pedidoMensaje.estado,
       almacenId: pedidoMensaje.almacenOrigenId,
       localId: almacen.localId,
+      tipoLocal: local.tipo,
       local: local.nombre,
       solicitante: usuario.name,
     })
@@ -527,7 +544,8 @@ export async function listarPorAprobarPedidos(actor: Actor): Promise<SolicitudPe
         requerido: aprobadorDeLaFila(f.fila, dato.linea, politica),
         aprobador: actor,
         solicitanteId: f.fila.solicitadoPor,
-        localId: f.localId,
+        localId:
+          f.localId === null ? "" : localQueAprueba({ localId: f.localId, tipoLocal: f.tipoLocal }),
         ahora,
       });
     } catch {
