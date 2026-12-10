@@ -172,62 +172,75 @@ export async function publicarEnWeb(
   ip: string | null,
 ): Promise<void> {
   autorizar(actor, "catalogo.gestionar");
-  await obtenerDb().transaction(async (tx) => {
-    const [antes] = await tx
-      .select({
-        activo: producto.activo,
-        publicado: producto.publicadoWeb,
-        publicadoDesde: producto.publicadoDesde,
-      })
-      .from(producto)
-      .where(eq(producto.id, productoId))
-      .for("update");
-    if (!antes) throw new ErrorDeNegocio("PRODUCTO_NO_EXISTE", "Ese producto no existe.");
-    if (antes.publicado === publicado) return;
+  await obtenerDb().transaction((tx) => publicarEnWebEn(tx, actor, productoId, publicado, ip));
+}
 
-    const precios = publicado ? await preciosBaseDelProducto(tx, productoId) : [];
-    if (publicado) {
-      if (!antes.activo) {
-        throw new ErrorDeNegocio("PRODUCTO_INACTIVO", "Reactiva primero el producto.");
-      }
-      if (precios.length === 0) {
-        throw new ErrorDeNegocio(
-          "PUBLICAR_SIN_PRECIO",
-          "Ponle precio base al producto antes de publicarlo en la web.",
-        );
-      }
+/**
+ * `publicarEnWeb` dentro de una transacción ya abierta: la usan el alta y la carga por Excel
+ * para publicar el producto en la misma transacción que lo crea (entrega 1.4). Quien la llama
+ * ya autorizó `catalogo.gestionar`.
+ */
+export async function publicarEnWebEn(
+  tx: Tx,
+  actor: Actor,
+  productoId: string,
+  publicado: boolean,
+  ip: string | null,
+): Promise<void> {
+  const [antes] = await tx
+    .select({
+      activo: producto.activo,
+      publicado: producto.publicadoWeb,
+      publicadoDesde: producto.publicadoDesde,
+    })
+    .from(producto)
+    .where(eq(producto.id, productoId))
+    .for("update");
+  if (!antes) throw new ErrorDeNegocio("PRODUCTO_NO_EXISTE", "Ese producto no existe.");
+  if (antes.publicado === publicado) return;
+
+  const precios = publicado ? await preciosBaseDelProducto(tx, productoId) : [];
+  if (publicado) {
+    if (!antes.activo) {
+      throw new ErrorDeNegocio("PRODUCTO_INACTIVO", "Reactiva primero el producto.");
     }
+    if (precios.length === 0) {
+      throw new ErrorDeNegocio(
+        "PUBLICAR_SIN_PRECIO",
+        "Ponle precio base al producto antes de publicarlo en la web.",
+      );
+    }
+  }
 
-    // `publicado_desde` se fija la primera vez y no cambia al despublicar ni al republicar.
-    await tx
-      .update(producto)
-      .set({
-        publicadoWeb: publicado,
-        publicadoDesde: publicado
-          ? fijarPublicadoDesde(antes.publicadoDesde, new Date())
-          : antes.publicadoDesde,
-      })
-      .where(eq(producto.id, productoId));
-    await registrarAuditoria(tx, {
-      usuarioId: actor.id,
-      accion: "modificar",
-      entidad: "producto",
-      entidadId: productoId,
-      antes: { publicadoWeb: !publicado },
-      despues: { publicadoWeb: publicado },
-      ip,
-    });
-
-    await emitirProductoWeb(tx, productoId, { aunNoPublicado: true });
-    if (!publicado) return;
-    for (const p of precios) await emitirPrecioWeb(tx, p.skuId, p.precio);
-    const skus = await tx.select({ id: sku.id }).from(sku).where(eq(sku.productoId, productoId));
-    await actualizarDisponibilidadWeb(
-      tx,
-      skus.map((s) => s.id),
-      { forzar: true },
-    );
+  // `publicado_desde` se fija la primera vez y no cambia al despublicar ni al republicar.
+  await tx
+    .update(producto)
+    .set({
+      publicadoWeb: publicado,
+      publicadoDesde: publicado
+        ? fijarPublicadoDesde(antes.publicadoDesde, new Date())
+        : antes.publicadoDesde,
+    })
+    .where(eq(producto.id, productoId));
+  await registrarAuditoria(tx, {
+    usuarioId: actor.id,
+    accion: "modificar",
+    entidad: "producto",
+    entidadId: productoId,
+    antes: { publicadoWeb: !publicado },
+    despues: { publicadoWeb: publicado },
+    ip,
   });
+
+  await emitirProductoWeb(tx, productoId, { aunNoPublicado: true });
+  if (!publicado) return;
+  for (const p of precios) await emitirPrecioWeb(tx, p.skuId, p.precio);
+  const skus = await tx.select({ id: sku.id }).from(sku).where(eq(sku.productoId, productoId));
+  await actualizarDisponibilidadWeb(
+    tx,
+    skus.map((s) => s.id),
+    { forzar: true },
+  );
 }
 
 // ── Marca y categoría ───────────────────────────────────────────────────────

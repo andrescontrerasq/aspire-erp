@@ -130,6 +130,7 @@ Dos formas, con las mismas reglas:
   3. Solo con cero errores se confirma, y se carga **todo o nada** en una sola transacción. Cada producto y cada SKU agregado quedan en la auditoría.
   - Es para altas de productos y de SKUs nuevos. Un SKU que ya existe se **omite y se avisa** (no cambia su precio ni sus códigos). Si el producto existe y la fila trae una combinación nueva (un color nuevo del mismo modelo), se agrega ese SKU; si el nombre, la categoría, la marca o el grupo del archivo no coinciden con los del ERP, se avisa y se mantiene lo del ERP. Nunca modifica datos existentes: eso va por las pantallas.
   - Importan admin y operaciones. Solo quien puede cambiar precios puede subir filas con precio; sin precio, el SKU se crea sin precio (no se vende hasta tenerlo).
+  - Columna opcional **«Publicar»** (`Sí` o `No`; vacío = No; entrega 1.4, punto 16 de la revisión): `Sí` publica en la web el producto nuevo al cargarlo, en la misma transacción. Todas las filas del producto dicen lo mismo y cada una trae precio (sin precio no se publica, así que quien no puede poner precios no puede marcarla). En un producto que ya existe no cambia nada: se avisa y se publica o retira desde su ficha.
   - Nombres de categoría, marca, grupo, talla y color se reconocen sin importar mayúsculas ni tildes. El precio acepta coma o punto decimal y hasta 2 decimales.
   - Máximo 2 000 filas por archivo. Las filas en blanco se ignoran.
   - El recuento de inventario **no** va por aquí: el stock cambia solo por kardex (toma de inventario en el paso 5).
@@ -148,8 +149,8 @@ Dos formas, con las mismas reglas:
 - Más adelante, desde una recepción de compra: una etiqueta por unidad recibida (paso 6).
 
 ## 9. Pantallas
-1. **Productos:** lista con búsqueda y filtros (categoría, marca, activos), ficha con datos, SKUs, códigos de barras y precios.
-2. **Nuevo producto:** datos, tallas y colores (crea los SKUs), código de barras de cada SKU (escanear o generar) y precio base, todo en un flujo.
+1. **Productos:** lista con búsqueda y filtros (categoría, marca, activos), ficha con datos, SKUs, códigos de barras y precios. Los productos publicados en la web llevan la insignia «Web» (entrega 1.4).
+2. **Nuevo producto:** datos, tallas y colores (crea los SKUs), código de barras de cada SKU (escanear o generar) y precio base, todo en un flujo. Con la casilla **«Publicar en la web»** (desmarcada por defecto), visible solo para quien pone el precio base: marcada sin precio, no se crea nada y se pide el precio.
 3. **Precios:** por lista; edición de escalas por SKU; cambio masivo por porcentaje con vista previa.
 4. **Listas de precio:** crear, renombrar, desactivar.
 5. **Categorías, marcas, tallas y colores:** mantenimiento simple.
@@ -218,6 +219,9 @@ Cambio aprobado por Andrés (2026-11-15), al revisar la spec del POS (`pos.md`, 
 
 Cambio aprobado por Andrés (2026-11-28), al revisar la spec de la tienda (`tienda.md`, revisión, puntos 2 y 7), sección 2:
 15. **Foto principal y publicación en la web:** el producto tiene `publicado_web` (desmarcado por defecto) y una foto principal por color, guardada en almacenamiento de archivos (no en la base). Las fotos extra viven en la tienda. Se construye con la W1 de la tienda, no antes.
+
+Entrega 1.4 del roadmap maestro (2026-12-10), **por confirmar por Andrés en el PR**:
+16. **«Publicar» sin entrar a la ficha:** casilla en el alta (solo para quien pone precio base; marcada exige precio, si no no se crea nada), columna opcional «Publicar» en el Excel (sección 7; solo productos nuevos, cada fila con precio) e insignia «Web» en la lista. Publicar en el alta o en el Excel hace lo mismo que el botón de la ficha (eventos de producto, precio y disponibilidad, `publicado_desde` y auditoría), en la misma transacción que crea el producto.
 
 ## 13. Fotos de producto
 

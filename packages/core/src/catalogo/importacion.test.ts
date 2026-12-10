@@ -112,6 +112,7 @@ type Valores = Partial<Record<ColumnaImportacion | ColumnaOpcional, string | nul
 const VACIA: Record<ColumnaImportacion | ColumnaOpcional, string | null> = {
   deportes: null,
   publico: null,
+  publicar: null,
   codigoProducto: null,
   nombre: null,
   categoria: null,
@@ -207,6 +208,7 @@ describe("leerHoja", () => {
     expect(COLUMNAS_OPCIONALES_IMPORTACION.map((c) => c.encabezado)).toEqual([
       "Deportes",
       "Público",
+      "Publicar",
     ]);
   });
 
@@ -308,6 +310,7 @@ describe("validarImportacion: fila válida", () => {
           grupoTallaId: "g-ropa",
           publico: "unisex",
           deporteIds: [],
+          publicar: false,
           skus: [
             {
               fila: 2,
@@ -533,6 +536,77 @@ describe("validarImportacion: deportes y público (columnas opcionales, 2026-11-
     expect(v.avisos.map((a) => a.mensaje).join(" ")).toContain("público y sus deportes del ERP");
     expect(v.productos[0]?.publico).toBe("hombre");
     expect(v.productos[0]?.deporteIds).toEqual(["dep-futbol"]);
+  });
+});
+
+describe("validarImportacion: columna «Publicar» (entrega 1.4)", () => {
+  it("la columna puede faltar, y se lee si está", () => {
+    const con = leerHoja([
+      [...ENCABEZADOS, "Publicar"],
+      ["POL020", ...Array.from({ length: 12 }, () => null), "Sí"],
+    ]);
+    expect(con.errores).toEqual([]);
+    expect(con.filas[0]?.valores.publicar).toBe("Sí");
+    expect(leerHoja(hoja({ codigoProducto: "POL020" })).filas[0]?.valores.publicar).toBeNull();
+  });
+
+  it("vacío o No: el producto nuevo no se publica", () => {
+    expect(validar([fila(2)]).productos[0]?.publicar).toBe(false);
+    expect(validar([fila(2, { publicar: "NO" })]).productos[0]?.publicar).toBe(false);
+  });
+
+  it("Sí, sin importar mayúsculas ni tilde: el producto nuevo se publica", () => {
+    for (const texto of ["Sí", "si", "SI"]) {
+      const v = validar([fila(2, { publicar: texto })]);
+      expect(v.errores).toEqual([]);
+      expect(v.productos[0]?.publicar).toBe(true);
+    }
+  });
+
+  it("rechaza otro valor", () => {
+    expect(errores([fila(2, { publicar: "x" })])).toEqual([
+      { fila: 2, mensaje: "«Publicar» dice «x»: escribe Sí o No (vacío = No)." },
+    ]);
+  });
+
+  it("para publicar, cada fila del producto necesita precio", () => {
+    expect(
+      errores([fila(2, { publicar: "Sí" }), fila(3, { talla: "L", publicar: "Sí", precio: null })]),
+    ).toEqual([{ fila: 3, mensaje: "Para publicar el producto en la web, escribe su «Precio»." }]);
+  });
+
+  it("quien no puede poner precios no puede publicar desde el Excel", () => {
+    expect(
+      errores([fila(2, { publicar: "Sí", precio: null })], { puedeCambiarPrecios: false }),
+    ).toEqual([
+      {
+        fila: 2,
+        mensaje:
+          "No puedes publicar en la web desde el Excel: el producto necesita precio y no puedes ponerlo. Deja «Publicar» vacío.",
+      },
+    ]);
+    // Con «No» o vacío, sí carga.
+    const v = validar([fila(2, { publicar: "No", precio: null })], { puedeCambiarPrecios: false });
+    expect(v.errores).toEqual([]);
+  });
+
+  it("las filas de un mismo producto deben coincidir en «Publicar»", () => {
+    expect(errores([fila(2, { publicar: "Sí" }), fila(3, { talla: "L" })])).toEqual([
+      { fila: 3, mensaje: "El producto POL020 tiene otro valor en «Publicar» en la fila 2." },
+    ]);
+  });
+
+  it("en un producto que ya existe no cambia nada: se avisa y se publica desde su ficha", () => {
+    const v = validar([
+      fila(2, { codigoProducto: "CAM014", talla: "S", color: "Rojo", publicar: "Sí" }),
+    ]);
+    expect(v.errores).toEqual([]);
+    expect(v.productos[0]?.publicar).toBe(false);
+    expect(v.avisos).toContainEqual({
+      fila: 2,
+      mensaje:
+        "CAM014 ya existe y «Publicar» no lo cambia: publícalo o retíralo de la web desde el producto.",
+    });
   });
 });
 
@@ -788,6 +862,7 @@ describe("validarImportacion: productos que ya existen", () => {
         grupoTallaId: "g-ropa",
         publico: "hombre",
         deporteIds: ["dep-futbol"],
+        publicar: false,
         skus: [
           {
             fila: 3,

@@ -80,22 +80,39 @@ export default async function PaginaNuevoProducto() {
           <Variantes grupos={grupos} colores={colores.filter((c) => c.activo)} />
 
           {cambiaPrecios ? (
-            <Campo
-              id="precioBase"
-              etiqueta="Precio base con IGV (opcional)"
-              ayuda="Para todos los SKUs, desde 1 unidad. Las escalas se ponen después en Precios."
-            >
-              <Input
+            <>
+              <Campo
                 id="precioBase"
-                name="precioBase"
-                inputMode="decimal"
-                placeholder="59.90"
-                className="w-40"
-              />
-            </Campo>
+                etiqueta="Precio base con IGV (opcional)"
+                ayuda="Para todos los SKUs, desde 1 unidad. Las escalas se ponen después en Precios."
+              >
+                <Input
+                  id="precioBase"
+                  name="precioBase"
+                  inputMode="decimal"
+                  placeholder="59.90"
+                  className="w-40"
+                />
+              </Campo>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  id="publicarWeb"
+                  name="publicarWeb"
+                  className="mt-0.5 size-4 accent-aspire-azul"
+                />
+                <span>
+                  <span className="font-semibold">Publicar en la web</span>
+                  <span className="block text-muted-foreground">
+                    La tienda virtual lo muestra con su precio y su stock. Necesita precio base.
+                  </span>
+                </span>
+              </label>
+            </>
           ) : (
             <p className="text-sm text-muted-foreground">
-              El precio lo pone el admin en Precios. Sin precio base, el SKU no se puede vender.
+              El precio lo pone el admin en Precios. Sin precio base, el SKU no se puede vender ni
+              publicar en la web: se publica desde la ficha del producto cuando ya tenga precio.
             </p>
           )}
         </FormularioAccion>

@@ -67,6 +67,7 @@ export async function accionCrearProducto(
         precioBase: texto(f, "precioBase"),
         publico: publico(f),
         deporteIds: ids(f, "deporteIds"),
+        publicarWeb: f.get("publicarWeb") === "on",
       },
       ip,
     );

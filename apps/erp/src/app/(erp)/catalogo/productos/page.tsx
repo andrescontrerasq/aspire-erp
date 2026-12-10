@@ -151,7 +151,20 @@ export default async function PaginaProductos({
                 <td className="px-4 py-3">{p.categoria}</td>
                 <td className="px-4 py-3">{p.marca ?? "—"}</td>
                 <td className="px-4 py-3 text-right">{p.skus}</td>
-                <td className="px-4 py-3">{p.activo ? "Activo" : "Inactivo"}</td>
+                <td className="px-4 py-3">
+                  <span className="flex flex-wrap items-center gap-2">
+                    {p.activo ? "Activo" : "Inactivo"}
+                    {p.publicadoWeb && (
+                      <span
+                        className="rounded bg-aspire-lavanda px-1.5 py-0.5 text-xs font-semibold text-aspire-azul"
+                        title="Publicado en la tienda web"
+                        data-testid="insignia-web"
+                      >
+                        Web
+                      </span>
+                    )}
+                  </span>
+                </td>
               </tr>
             ))}
             {productos.length === 0 && (

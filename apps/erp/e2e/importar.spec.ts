@@ -23,18 +23,18 @@ const ENCABEZADOS = [
 
 type Fila = (string | number | null)[];
 
-async function excel(filas: Fila[]): Promise<Buffer> {
+async function excel(filas: Fila[], encabezados = ENCABEZADOS): Promise<Buffer> {
   return writeExcelFile(
-    [ENCABEZADOS, ...filas].map((f) => f.map((v) => (v === null ? null : { value: v }))),
+    [encabezados, ...filas].map((f) => f.map((v) => (v === null ? null : { value: v }))),
     { sheet: "Productos" },
   ).toBuffer();
 }
 
-async function subir(page: Page, filas: Fila[]) {
+async function subir(page: Page, filas: Fila[], encabezados = ENCABEZADOS) {
   await page.getByLabel("Archivo .xlsx").setInputFiles({
     name: "productos.xlsx",
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    buffer: await excel(filas),
+    buffer: await excel(filas, encabezados),
   });
   await page.getByRole("button", { name: "Ver vista previa" }).click();
 }
@@ -117,6 +117,31 @@ test("un Excel con un error no carga nada; corregido, carga todo", async ({ page
   );
 });
 
+test("con «Publicar» = Sí, el producto nuevo queda publicado en la web", async ({ page }) => {
+  await ingresarComo(page, "admin");
+  await page.goto("/catalogo/productos/importar");
+  const codigo = `E2E${sufijo(5)}`;
+
+  await subir(
+    page,
+    polera(codigo).map((f) => [...f, "Sí"]),
+    [...ENCABEZADOS, "Publicar"],
+  );
+  await expect(page.getByTestId("resumen-importacion")).toHaveText(
+    "1 producto nuevo · 1 se publica en la web · 3 SKUs por crear · 0 omitidos · 0 errores",
+  );
+  await expect(page.getByTestId(`importar-${codigo}-M-NEG`)).toContainText("se publica en la web");
+  await page.getByRole("button", { name: "Confirmar e importar 3 SKUs" }).click();
+  await expect(page.getByTestId("mensaje-ok")).toHaveText(
+    "Listo: 1 producto nuevo y 3 SKUs creados.",
+  );
+
+  await page.goto(`/catalogo/productos?texto=${codigo}`);
+  await expect(page.getByTestId(`producto-${codigo}`).getByTestId("insignia-web")).toBeVisible();
+  await page.getByTestId(`producto-${codigo}`).getByRole("link").first().click();
+  await expect(page.getByTestId("estado-web")).toContainText("Publicado en la web");
+});
+
 test("la plantilla se descarga con las hojas Productos y Ayuda", async ({ page }) => {
   await ingresarComo(page, "operaciones");
   await page.goto("/catalogo/productos/importar");
@@ -128,7 +153,7 @@ test("la plantilla se descarga con las hojas Productos y Ayuda", async ({ page }
   const hojas = await readXlsxFile(await archivo.path());
   expect(hojas.map((h) => h.sheet)).toEqual(["Productos", "Ayuda"]);
   // "Productos" solo tiene encabezados: un ejemplo olvidado no se importa.
-  expect(hojas[0]?.data).toEqual([[...ENCABEZADOS, "Deportes", "Público"]]);
+  expect(hojas[0]?.data).toEqual([[...ENCABEZADOS, "Deportes", "Público", "Publicar"]]);
   const ayuda = hojas[1]?.data.flat() ?? [];
   expect(ayuda).toContain("Fútbol > Camisetas");
   expect(ayuda).toContain("Negro (NEG)");
