@@ -184,7 +184,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
   1. Haiku: inventario de descuentos, topes, aprobaciones y bajo costo en `core/ventas` y `core/pedidos`.
   2. Opus: casos de prueba en la spec → **Andrés aprueba**.
   3. Opus: reglas puras (porcentaje, monto fijo, envío gratis; alcance por pedido, categoría o marca; nunca en liquidación; vigencia; usos totales y por documento; compra mínima; tope; canales; uno por pedido; redondeo por canal; bajo costo).
-  4. Opus: migración, servicios y permiso `cupones.gestionar` (`admin` y `gerente`).
+  4. Opus: migración, servicios y permiso `cupones.gestionar` (`admin` y `gerente`). La 0035 agrega además la casilla `producto.en_liquidacion` (decisión P1 de `cupones.md`, 2026-12-09): se marca en el alta, el Excel y la lista del catálogo, y viaja en el evento `producto` (contrato con la tienda).
   5. Sonnet: pantallas de alta, lista y usos; cupón en la caja y en el pedido por mensaje.
   6. Sonnet: e2e. 7. Opus: revisión del PR.
 - Pruebas: tope exacto y un céntimo por encima; compra mínima en el límite; usos por documento entre canales; cupón que deja la venta bajo costo.

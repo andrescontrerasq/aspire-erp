@@ -225,7 +225,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 ### 9.1 Qué es un cupón
 - **Quién los crea (punto 12):** `admin` y `gerente`, con la acción nueva `cupones.gestionar` (permiso nuevo, **revisión manual**). Cuando exista `comercial` o alguien de marketing, se le pasa la acción por migración.
 - **Tipos (punto 13):** **porcentaje** (VERANO10: 10 %), **monto fijo** (BIENVENIDA20: S/ 20) y **envío gratis** (ENVIOGRATIS).
-- **Alcance (punto 14):** el **pedido completo**, o solo una **categoría** o una **marca**. Nunca aplica a una línea en **liquidación**.
+- **Alcance (punto 14):** el **pedido completo**, o solo una **categoría** o una **marca**. Nunca aplica a una línea en **liquidación**: un producto con la casilla «En liquidación» o, en caja y chat, una línea con descuento manual de motivo `liquidacion` (decidido 2026-12-09, `cupones.md` P1).
 - **Límites (punto 15), todos opcionales:** fecha de inicio y fin; usos totales (los primeros 100); usos por cliente, contados **por documento** (uno por DNI); compra mínima (desde S/ 150, medida sobre lo que entra en el alcance); tope de descuento (máximo S/ 50).
 - **Dónde vale (punto 18):** se marca al crearlo: **web, caja, chat** o varios. Los usos se cuentan **juntos** para todos los canales.
 - **Un cupón por pedido (punto 16):** tampoco se junta envío gratis con uno de descuento.
