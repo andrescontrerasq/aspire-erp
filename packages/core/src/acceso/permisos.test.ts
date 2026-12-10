@@ -377,6 +377,28 @@ describe("rol ventas_online (la vendedora online)", () => {
   });
 });
 
+describe("clientes: datos personales (Ley 29733; clientes.md, sección 5)", () => {
+  // Revisión manual del 2026-12-09 (roadmap maestro, entrega 1.2). Quien edita la ficha escribe
+  // teléfono, correo y dirección, y el formulario se los muestra: no puede editar sin poder verlos.
+  // Si un rol futuro (`comercial`) recibe `clientes.editar`, esta prueba exige darle también los
+  // permisos de lectura, o separar la edición del contacto.
+  it("quien edita la ficha también la ve con su contacto, en el mismo alcance", () => {
+    for (const [i, rol] of ROLES.entries()) {
+      const editar = MATRIZ["clientes.editar"][i];
+      if (editar === "no") continue;
+      expect(MATRIZ["clientes.ver"][i], `${rol}: clientes.ver`).toBe(editar);
+      expect(MATRIZ["clientes.ver_contacto"][i], `${rol}: clientes.ver_contacto`).toBe(editar);
+    }
+  });
+
+  it("ver el contacto exige ver la ficha", () => {
+    for (const [i, rol] of ROLES.entries()) {
+      if (MATRIZ["clientes.ver_contacto"][i] === "no") continue;
+      expect(MATRIZ["clientes.ver"][i], rol).not.toBe("no");
+    }
+  });
+});
+
 describe("pedidos por mensaje: quién confirma el pago", () => {
   it("confirman admin y gerente, pero nunca el pedido que ellos mismos crearon", () => {
     for (const rol of ["admin", "gerente"] as const) {
