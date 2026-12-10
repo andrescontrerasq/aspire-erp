@@ -20,6 +20,7 @@ export const ENTIDADES_AUDITADAS = [
   "talla",
   "color",
   "producto",
+  "producto_foto",
   "sku",
   "codigo_barras",
   "lista_precio",

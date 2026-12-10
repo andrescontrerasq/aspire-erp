@@ -28,6 +28,7 @@ import {
   tipoCodigoBarras,
   type ProblemaCodigoBarras,
 } from "./codigos";
+import { condicionSinFoto } from "./fotos-servicio";
 import { guardarEscalasEn } from "./servicio-precios";
 
 export { PUBLICOS_PRODUCTO };
@@ -608,6 +609,8 @@ export interface FiltrosProductos {
   categoriaId?: string | null;
   marcaId?: string | null;
   estado?: "activos" | "inactivos" | null;
+  /** Solo los que tienen algún color con SKU activo y sin foto (catalogo.md 13.1). */
+  sinFoto?: boolean | null;
 }
 
 /** Escapa % y _ para usar el texto del usuario dentro de un LIKE. */
@@ -644,6 +647,7 @@ export async function listarProductos(
   if (filtros.categoriaId) condiciones.push(eq(producto.categoriaId, filtros.categoriaId));
   if (filtros.marcaId) condiciones.push(eq(producto.marcaId, filtros.marcaId));
   if (filtros.estado) condiciones.push(eq(producto.activo, filtros.estado === "activos"));
+  if (filtros.sinFoto) condiciones.push(condicionSinFoto());
 
   return db
     .select({

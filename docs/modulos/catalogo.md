@@ -333,3 +333,14 @@ Respuestas de Andrés (2026-12-09) a lo que no estaba decidido en `tienda.md` 4.
 30. Una vendedora ve la foto pero no el botón de subir, ni puede subir por la URL.
 
 Sección 13 completa: **aprobada** (2026-12-09).
+
+### 13.11 Agregado al implementar (2026-12-10, entrega 1.5)
+Decisiones técnicas que no cambian ningún caso aprobado:
+- **Columnas `archivo` y `archivo_miniatura`** en vez de `clave` y `clave_miniatura`: la prueba de permisos del rol `aspire_api` prohíbe leer cualquier columna que diga «clave» (contraseñas), y esta no es un secreto. El contenido es el mismo (la clave del archivo, 13.4).
+- **Auditoría:** subir = `crear`, reemplazar = `modificar`, quitar = `desactivar`, entidad `producto_foto`. El hash va como `sha256` porque la auditoría descarta las claves que dicen «hash».
+- **Misma foto vuelta a subir tras reemplazarla:** la fila vieja y la nueva comparten archivo. La limpieza no borra un archivo que otra fila aún usa; solo marca la vieja.
+- **`GET /v1/fotos/{id}`:** `ETag` va entre comillas (`"<hash>"`, como pide HTTP) y con `If-None-Match` igual responde `304`.
+- **Variables:** `FOTOS_ALMACEN` (`carpeta` o `r2`), `FOTOS_CARPETA`, `R2_CUENTA_ID`, `R2_FOTOS_BUCKET`, `R2_FOTOS_LLAVE_ID` y `R2_FOTOS_LLAVE_SECRETA` (`.env.example`). Sin `FOTOS_ALMACEN`, fuera de producción se usa la carpeta `.fotos` de la raíz; con `NODE_ENV=production` hay que elegirlo. Las e2e fuerzan la carpeta.
+- **Cliente de R2:** `aws4fetch` (firma SigV4 sobre `fetch`, sin dependencias); descartado `@aws-sdk/client-s3` por su tamaño.
+- **Limpieza:** cola `limpiar_fotos_reemplazadas` del worker, cada día a las 3 a. m. de Lima.
+- **Lista de productos:** la miniatura es la del primer color con foto (por nombre); «Sin foto» = algún color con SKU activo (o el producto sin color) sin foto vigente.

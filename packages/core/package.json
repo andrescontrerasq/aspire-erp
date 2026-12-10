@@ -19,9 +19,11 @@
   "dependencies": {
     "@aspire/contratos": "workspace:*",
     "@aspire/db": "workspace:*",
+    "aws4fetch": "catalog:",
     "better-auth": "catalog:",
     "decimal.js": "catalog:",
     "drizzle-orm": "catalog:",
+    "sharp": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

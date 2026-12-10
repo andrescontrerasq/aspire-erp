@@ -5,6 +5,9 @@ import { crearApp, LIMITES, type Dependencias } from "./app";
 
 const TOKEN = "asp_token_de_prueba";
 const SKU = "00000000-0000-4000-8000-0000000000a1";
+const FOTO = "00000000-0000-4000-8000-0000000000f1";
+const HASH = "c".repeat(64);
+const BYTES_FOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
 function dependencias(extra: Partial<Dependencias> = {}) {
   const registros: string[] = [];
@@ -19,6 +22,9 @@ function dependencias(extra: Partial<Dependencias> = {}) {
       }),
     ),
     paginaInstantanea: vi.fn(() => Promise.resolve({ items: [], siguiente: null })),
+    fotoParaTienda: vi.fn((id: string) =>
+      Promise.resolve(id === FOTO ? { bytes: BYTES_FOTO, hash: HASH } : null),
+    ),
     ping: () => Promise.resolve(),
     ahoraMs: () => 1_000,
     registrar: (l) => registros.push(l),
@@ -193,5 +199,66 @@ describe("registro y rutas", () => {
     const r = await dependencias().app.request("/nada");
     expect(r.status).toBe(404);
     expect(await r.json()).toMatchObject({ error: "no_encontrado" });
+  });
+});
+
+describe("GET /v1/fotos/{id} (catalogo.md 13.7; caso 28)", () => {
+  const conToken = { authorization: `Bearer ${TOKEN}` };
+
+  it("sin token es 401 y no llama al servicio", async () => {
+    const { app, dep } = dependencias();
+    expect((await app.request(`/v1/fotos/${FOTO}`)).status).toBe(401);
+    expect(dep.fotoParaTienda).not.toHaveBeenCalled();
+  });
+
+  it("un id que no es UUID es 400 solicitud_invalida", async () => {
+    const { app, dep } = dependencias();
+    for (const id of ["abc", "1;drop", "..%2F..%2Fetc"]) {
+      const r = await app.request(`/v1/fotos/${id}`, { headers: conToken });
+      expect(r.status).toBe(400);
+      expect(await r.json()).toMatchObject({ error: "solicitud_invalida" });
+    }
+    expect(dep.fotoParaTienda).not.toHaveBeenCalled();
+  });
+
+  it("una foto servible responde los bytes como image/jpeg, con ETag y caché inmutable", async () => {
+    const { app } = dependencias();
+    const r = await app.request(`/v1/fotos/${FOTO}`, { headers: conToken });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("image/jpeg");
+    expect(r.headers.get("etag")).toBe(`"${HASH}"`);
+    expect(r.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    expect(new Uint8Array(await r.arrayBuffer())).toEqual(BYTES_FOTO);
+  });
+
+  it("con el mismo ETag responde 304 sin cuerpo", async () => {
+    const { app } = dependencias();
+    const r = await app.request(`/v1/fotos/${FOTO}`, {
+      headers: { ...conToken, "if-none-match": `"${HASH}"` },
+    });
+    expect(r.status).toBe(304);
+    expect(await r.text()).toBe("");
+  });
+
+  it("lo que el servicio no sirve es 404 no_encontrado, sin caché", async () => {
+    const { app } = dependencias();
+    const r = await app.request("/v1/fotos/00000000-0000-4000-8000-000000000000", {
+      headers: conToken,
+    });
+    expect(r.status).toBe(404);
+    expect(await r.json()).toMatchObject({ error: "no_encontrado" });
+    expect(r.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("la descarga 121 del minuto es 429, y no gasta el límite de otra ruta", async () => {
+    const { app } = dependencias();
+    expect(LIMITES.porMinuto.fotos).toBe(120);
+    for (let i = 0; i < 120; i++) {
+      expect((await app.request(`/v1/fotos/${FOTO}`, { headers: conToken })).status).toBe(200);
+    }
+    const r = await app.request(`/v1/fotos/${FOTO}`, { headers: conToken });
+    expect(r.status).toBe(429);
+    expect(r.headers.get("retry-after")).toBeTruthy();
+    expect((await disponibilidad(app)).status).toBe(200);
   });
 });

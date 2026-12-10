@@ -20,8 +20,9 @@ const cabecerasSeguridad = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ["@aspire/core", "@aspire/db", "@aspire/sunat", "@aspire/ui"],
-  // El Excel de la carga del catálogo llega por Server Action (hasta 1 MB, ver servidor/excel.ts).
-  experimental: { serverActions: { bodySizeLimit: "2mb" } },
+  // Por Server Action llegan el Excel del catálogo (hasta 1 MB, ver servidor/excel.ts) y las fotos
+  // de producto (hasta 5 MB, revisado en core; catalogo.md 13.8).
+  experimental: { serverActions: { bodySizeLimit: "6mb" } },
   headers() {
     return Promise.resolve([{ source: "/:path*", headers: cabecerasSeguridad }]);
   },

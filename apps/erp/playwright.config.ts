@@ -44,6 +44,8 @@ export default defineConfig({
       NUBEFACT_MODO: "falso",
       ASPIRE_PERMITIR_FALSO: "1",
       FACTURACION_DESDE: "2026-01-01",
+      // Las fotos de prueba van a la carpeta local (`.fotos` o FOTOS_CARPETA), nunca a R2.
+      FOTOS_ALMACEN: "carpeta",
     },
     url,
     // Nunca uno ya encendido: sería otra rama, `next dev` o un límite por IP gastado.

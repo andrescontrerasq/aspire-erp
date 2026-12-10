@@ -232,6 +232,13 @@
       "when": 1796833360734,
       "tag": "0032_clientes_ficha",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796863474308,
+      "tag": "0033_productos_fotos",
+      "breakpoints": true
     }
   ]
 }

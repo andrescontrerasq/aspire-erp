@@ -119,3 +119,38 @@ export {
 } from "./etiquetas-servicio";
 
 export { emitirProductoWeb, publicarEnWeb } from "./publicacion-web";
+export {
+  claveFoto,
+  detectarFormato,
+  FotoInvalida,
+  LIMITES_FOTO,
+  procesarFoto,
+  type CodigoFotoInvalida,
+  type FormatoFoto,
+  type FotoProcesada,
+} from "./fotos";
+export {
+  almacenEnCarpeta,
+  almacenEnR2,
+  almacenFotosDesdeEntorno,
+  esClaveDeFoto,
+  obtenerAlmacenFotos,
+  type AlmacenFotos,
+  type ConfigR2,
+} from "./almacen-fotos";
+export {
+  condicionSinFoto,
+  DIAS_ARCHIVO_REEMPLAZADA,
+  fotoParaTienda,
+  fotosDeProducto,
+  leerFotoErp,
+  limpiarFotosReemplazadas,
+  MENSAJE_MISMA_FOTO,
+  miniaturasDeProductos,
+  quitarFoto,
+  subirFoto,
+  type DependenciasFotos,
+  type FotoDeColor,
+  type ResultadoQuitar,
+  type ResultadoSubida,
+} from "./fotos-servicio";

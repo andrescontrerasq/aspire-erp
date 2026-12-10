@@ -30,7 +30,7 @@ import { actualizarDisponibilidadWeb } from "../inventario/disponibilidad-web";
 import { encolarEvento } from "../tienda";
 import { calcularPrecioAnterior, fijarPublicadoDesde } from "./precio-anterior";
 import type { Tx } from "./productos";
-import { skusPublicadosEnWeb } from "./web-lectura";
+import { fotosPrincipalesWeb, skusPublicadosEnWeb } from "./web-lectura";
 
 // ── Producto ────────────────────────────────────────────────────────────────
 
@@ -109,8 +109,8 @@ export async function emitirProductoWeb(
             : { id: s.colorId, nombre: s.colorNombre, hex: s.colorHex },
         activo: s.activo,
       })),
-      // Las fotos llegan con su propia entrega (sección 4.7).
-      fotos_principales: [],
+      // Las fotos vigentes de los colores con algún SKU activo (catalogo.md 13.6).
+      fotos_principales: await fotosPrincipalesWeb(tx, productoId),
     },
   });
   return true;

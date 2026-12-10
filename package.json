@@ -13,7 +13,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
-    "test:integracion": "pnpm --workspace-concurrency=1 --filter @aspire/db --filter @aspire/core --filter @aspire/worker test:integracion",
+    "test:integracion": "pnpm --workspace-concurrency=1 --filter @aspire/db --filter @aspire/core --filter @aspire/worker --filter @aspire/api test:integracion",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose -f infra/docker-compose.dev.yml --env-file .env up -d --wait",

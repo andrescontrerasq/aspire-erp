@@ -163,6 +163,14 @@ describe("producto (sección 4.1)", () => {
     }
   });
 
+  it("27. la foto de un producto sin color va con color_id null y sigue sin aceptar campos de más", () => {
+    const foto = { ...datosProducto.fotos_principales[0]!, color_id: null };
+    const datos = { ...datosProducto, fotos_principales: [foto] };
+    expect(esquemaEvento.safeParse(sobre("producto", datos)).success).toBe(true);
+    const conDeMas = { ...datosProducto, fotos_principales: [{ ...foto, url: "https://x" }] };
+    expect(esquemaEvento.safeParse(sobre("producto", conDeMas)).success).toBe(false);
+  });
+
   it("un producto sin fotos es válido", () => {
     expect(
       esquemaEvento.safeParse(sobre("producto", { ...datosProducto, fotos_principales: [] }))
