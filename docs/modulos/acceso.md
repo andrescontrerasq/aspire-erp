@@ -98,6 +98,7 @@ Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la m
 | Comprobantes | `comprobantes.ver` | ✔ | — | L | L | ✔ | — | — |
 | | `comprobantes.reintentar` (reenvío al proveedor SUNAT) | ✔ | — | — | — | ✔ | — | — |
 | | `comprobantes.reanudar` (cola de envío a SUNAT pausada) | ✔ | — | — | — | — | — | — |
+| Tienda virtual | `tienda.eventos` (aviso de eventos fallidos y reenvío; `tienda.md` punto 29, 2026-12-10) | ✔ | ✔ | — | — | — | — | — |
 | Reportes | `reportes.ventas` (montos, sin costos) | ✔ | ✔ | L | — | ✔ | — | ✔ |
 | | `reportes.margen` (con costos) | ✔ | ✔ | — | — | — | — | ✔ |
 | | `reportes.stock` | ✔ | ✔ | L | — | — | ✔ | ✔ |

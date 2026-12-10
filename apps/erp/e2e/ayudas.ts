@@ -133,7 +133,7 @@ interface DatosProducto {
  * Lo que crea el formulario de producto nuevo: categoría Camisetas, grupo de tallas Ropa y un
  * código interno por SKU. Sin `precio`, los SKUs quedan sin precio base.
  */
-async function crearProductoConCore({ tallas, colores, precio, marca }: DatosProducto) {
+export async function crearProductoConCore({ tallas, colores, precio, marca }: DatosProducto) {
   const actor = await actorDe("admin");
   const [categorias, grupos, todosLosColores, marcas] = await Promise.all([
     listarCategorias(actor),

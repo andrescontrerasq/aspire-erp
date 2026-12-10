@@ -43,6 +43,17 @@ afterAll(async () => {
       .update(outbox)
       .set({ estado: "enviado", enviadoEn: new Date() })
       .where(and(inArray(outbox.entidadId, [...usadas]), eq(outbox.estado, "pendiente")));
+    // Un fallido no se modifica: una copia ya enviada lo deja atrás y apaga el aviso del
+    // encabezado en la base local (entrega 1.3).
+    const fallidos = await obtenerDb()
+      .select({ tipo: outbox.tipo, entidadId: outbox.entidadId, datos: outbox.datos })
+      .from(outbox)
+      .where(and(inArray(outbox.entidadId, [...usadas]), eq(outbox.estado, "fallido")));
+    if (fallidos.length > 0) {
+      await obtenerDb()
+        .insert(outbox)
+        .values(fallidos.map((f) => ({ ...f, estado: "enviado" as const, enviadoEn: new Date() })));
+    }
   }
   await cerrarDb();
 });

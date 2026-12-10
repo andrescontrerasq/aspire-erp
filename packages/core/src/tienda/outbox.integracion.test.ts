@@ -8,11 +8,11 @@
 import { cerrarDb, obtenerDb } from "@aspire/db";
 import { disponibilidadWebNivel, empresa, outbox, producto } from "@aspire/db/schema";
 import { esquemaEvento } from "@aspire/contratos";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
-import { actorDemo, crearSkuDePrueba } from "../pruebas/integracion";
+import { actorDemo, cerrarEventosDePrueba, crearSkuDePrueba } from "../pruebas/integracion";
 import {
   ARRENDAMIENTO_MS,
   depurar,
@@ -33,13 +33,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  // Nada de lo que crearon estas pruebas debe llegar a una tienda real.
-  if (usadas.size > 0) {
-    await obtenerDb()
-      .update(outbox)
-      .set({ estado: "enviado", enviadoEn: new Date() })
-      .where(and(inArray(outbox.entidadId, [...usadas]), eq(outbox.estado, "pendiente")));
-  }
+  // Nada de lo que crearon estas pruebas debe llegar a una tienda real ni dejar el aviso encendido.
+  await cerrarEventosDePrueba([...usadas]);
   await cerrarDb();
 });
 

@@ -73,6 +73,8 @@ const MATRIZ: Record<Accion, Fila> = {
   "comprobantes.ver": ["todos", "no", "local", "local", "todos", "no", "no", "no"],
   "comprobantes.reintentar": ["todos", "no", "no", "no", "todos", "no", "no", "no"],
   "comprobantes.reanudar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Tienda virtual
+  "tienda.eventos": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
   // Pedidos por mensaje
   "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
   "pedidos.ver": ["todos", "todos", "local", "no", "no", "no", "todos", "todos"],

@@ -32,3 +32,9 @@ export {
   type TokenServicioResumen,
 } from "./servicio-tokens";
 export { generarToken, hashearToken, tieneFormatoDeToken } from "./tokens";
+export {
+  avisosTienda,
+  reintentarEventosFallidos,
+  type AvisosTienda,
+  type ResultadoReintento,
+} from "./servicio-avisos";
