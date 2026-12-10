@@ -1,5 +1,6 @@
 import {
   avisosFacturacion,
+  avisoReconciliacion,
   avisosTienda,
   puedeEnAlgunLocal,
   puedeVerListaComprobantes,
@@ -15,7 +16,7 @@ import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
 import { cerrarSesion } from "../acciones-sesion";
 import { AvisoColaPausada, EnlacePorRevisar } from "./avisos-facturacion";
-import { AvisoEventosTienda } from "./avisos-tienda";
+import { AvisoEventosTienda, AvisoReconciliacionWeb } from "./avisos-tienda";
 import { Menu, type GrupoMenu, type ItemMenu } from "./menu";
 import { SelectorTienda } from "./selector-tienda";
 
@@ -151,10 +152,11 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
       )
       .map(({ href, etiqueta }) => ({ href, etiqueta })),
   })).filter((g) => g.items.length > 0);
-  const [{ tiendas, activa }, avisos, avisosWeb] = await Promise.all([
+  const [{ tiendas, activa }, avisos, avisosWeb, reconciliacion] = await Promise.all([
     tiendaActiva(actor),
     avisosFacturacion(actor),
     avisosTienda(actor),
+    avisoReconciliacion(actor),
   ]);
 
   return (
@@ -183,6 +185,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
         </div>
         <AvisoColaPausada avisos={avisos} />
         <AvisoEventosTienda avisos={avisosWeb} />
+        <AvisoReconciliacionWeb aviso={reconciliacion} />
         {/* En celular (contar, consultar stock) el menú va plegado. */}
         <details className="w-full md:hidden">
           <summary className="cursor-pointer rounded-md border px-3 py-2 text-sm font-semibold">

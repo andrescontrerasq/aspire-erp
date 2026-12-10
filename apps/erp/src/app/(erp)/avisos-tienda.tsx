@@ -1,8 +1,11 @@
-// Aviso de eventos a la tienda web que fallaron (docs/modulos/tienda.md, sección 8, punto 29;
-// entrega 1.3): cuántos y de qué tipo, el último motivo y «Reintentar». Lo ven `admin` y
-// `operaciones`; lo decide `core`.
-import type { AvisosTienda } from "@aspire/core";
-import { formatoFechaHora } from "@/componentes/nombres";
+// Avisos de la tienda web en el encabezado (docs/modulos/tienda.md, sección 8, punto 29). Lo ven
+// `admin` y `operaciones`; lo decide `core`.
+// - Eventos que fallaron (entrega 1.3): cuántos y de qué tipo, el último motivo y «Reintentar».
+// - Reconciliación nocturna (entrega 1.6, sección 8.1): si no corrió, y las diferencias que corrigió
+//   y nadie marcó como vistas.
+import type { AvisoReconciliacion, AvisosTienda } from "@aspire/core";
+import { formatoFecha, formatoFechaHora } from "@/componentes/nombres";
+import { MarcarReconciliacionVista } from "./marcar-reconciliacion-vista";
 import { ReintentarEventos } from "./reintentar-eventos";
 
 const NOMBRE_TIPO: Record<string, string> = {
@@ -45,6 +48,54 @@ export function AvisoEventosTienda({ avisos }: { avisos: AvisosTienda | null }) 
         ahora.
       </p>
       <ReintentarEventos />
+    </div>
+  );
+}
+
+function plural(n: number, uno: string, varios: string): string {
+  return `${String(n)} ${n === 1 ? uno : varios}`;
+}
+
+/** La reconciliación que no corrió y la que corrigió diferencias, en la misma franja ámbar. */
+export function AvisoReconciliacionWeb({ aviso }: { aviso: AvisoReconciliacion | null }) {
+  if (!aviso) return null;
+  const { atrasada, diferencias } = aviso;
+  return (
+    <div
+      role="alert"
+      className="flex w-full flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900"
+      data-testid="aviso-reconciliacion"
+    >
+      {atrasada && (
+        <p data-testid="reconciliacion-no-corrio">
+          <span className="font-semibold">La reconciliación de la web no corrió.</span> El último
+          informe es del {formatoFecha(atrasada.ultimaFecha)}. Revisa la tarea nocturna de la tienda
+          web.
+        </p>
+      )}
+      {diferencias && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3"
+          data-testid="reconciliacion-diferencias"
+        >
+          <p>
+            <span className="font-semibold">
+              La reconciliación de la web corrigió{" "}
+              {plural(diferencias.total, "diferencia", "diferencias")}
+            </span>{" "}
+            (
+            {diferencias.porTipo
+              .map((t) => `${NOMBRE_TIPO[t.tipo] ?? t.tipo}: ${String(t.cantidad)}`)
+              .join(" · ")}
+            )
+            {diferencias.informes > 1
+              ? ` en ${plural(diferencias.informes, "informe", "informes")}; el último, del ${formatoFecha(diferencias.ultimaFecha)}`
+              : `, el ${formatoFecha(diferencias.ultimaFecha)}`}
+            . Si pasa cada noche, se están perdiendo cambios y hay que revisarlo.
+          </p>
+          <MarcarReconciliacionVista />
+        </div>
+      )}
     </div>
   );
 }

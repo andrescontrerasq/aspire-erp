@@ -4,6 +4,7 @@ import {
   char,
   check,
   customType,
+  date,
   index,
   integer,
   jsonb,
@@ -60,6 +61,10 @@ export const outbox = erp.table(
       .on(t.proximoIntentoEn, t.id)
       .where(sql`${t.estado} = 'pendiente'`),
     index("outbox_entidad").on(t.tipo, t.entidadId),
+    // El aviso de eventos fallidos (entrega 1.3) los busca en cada página: índice solo de esos.
+    index("outbox_fallidos")
+      .on(t.tipo, t.entidadId)
+      .where(sql`${t.estado} = 'fallido'`),
   ],
 );
 
@@ -107,5 +112,47 @@ export const tokenServicio = erp.table(
       sql`(${t.activo} AND ${t.desactivadoEn} IS NULL) OR (NOT ${t.activo} AND ${t.desactivadoEn} IS NOT NULL)`,
     ),
     index("token_servicio_creado_por").on(t.createdBy),
+  ],
+);
+
+/**
+ * Informe de la reconciliación nocturna que manda la tienda (docs/modulos/tienda.md, sección 8.1;
+ * migración 0034). Solo conteos. No se edita ni se borra: solo se marca como visto (un trigger y
+ * los permisos por columna lo garantizan). La misma `fecha` y `corrio_en` es el mismo informe.
+ */
+export const reconciliacionWeb = erp.table(
+  "reconciliacion_web",
+  {
+    id: idPrimario(),
+    /** Día en Lima de la corrida. */
+    fecha: date("fecha", { mode: "string" }).notNull(),
+    corrioEn: marcaTiempo("corrio_en").notNull(),
+    difProducto: integer("dif_producto").notNull(),
+    difPrecio: integer("dif_precio").notNull(),
+    difDisponibilidad: integer("dif_disponibilidad").notNull(),
+    difTarifaEnvio: integer("dif_tarifa_envio").notNull(),
+    /** El token con que llegó: si se desactiva, sus informes ya no cuentan para el aviso. */
+    tokenId: uuid("token_id")
+      .notNull()
+      .references(() => tokenServicio.id),
+    vistoEn: marcaTiempo("visto_en"),
+    vistoPor: uuid("visto_por").references(() => usuario.id),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("reconciliacion_web_corrida_unica").on(t.fecha, t.corrioEn),
+    check(
+      "reconciliacion_web_conteos_no_negativos",
+      sql`${t.difProducto} >= 0 AND ${t.difPrecio} >= 0 AND ${t.difDisponibilidad} >= 0 AND ${t.difTarifaEnvio} >= 0`,
+    ),
+    check(
+      "reconciliacion_web_visto_coherente",
+      sql`(${t.vistoEn} IS NULL) = (${t.vistoPor} IS NULL)`,
+    ),
+    index("reconciliacion_web_token").on(t.tokenId),
+    index("reconciliacion_web_visto_por").on(t.vistoPor),
+    index("reconciliacion_web_sin_ver")
+      .on(t.fecha)
+      .where(sql`${t.vistoEn} IS NULL`),
   ],
 );

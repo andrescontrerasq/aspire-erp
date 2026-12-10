@@ -38,3 +38,12 @@ export {
   type AvisosTienda,
   type ResultadoReintento,
 } from "./servicio-avisos";
+export * from "./reglas-reconciliacion";
+export {
+  avisoReconciliacion,
+  marcarReconciliacionVista,
+  registrarReconciliacion,
+  type AvisoReconciliacion,
+  type InformeReconciliacion,
+  type ResultadoRegistroReconciliacion,
+} from "./servicio-reconciliacion";
