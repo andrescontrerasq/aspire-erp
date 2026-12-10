@@ -7,6 +7,7 @@ const TOKEN = "asp_token_de_prueba";
 const SKU = "00000000-0000-4000-8000-0000000000a1";
 const FOTO = "00000000-0000-4000-8000-0000000000f1";
 const HASH = "c".repeat(64);
+const RECONC = "00000000-0000-4000-8000-0000000000c1";
 const BYTES_FOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
 function dependencias(extra: Partial<Dependencias> = {}) {
@@ -24,6 +25,9 @@ function dependencias(extra: Partial<Dependencias> = {}) {
     paginaInstantanea: vi.fn(() => Promise.resolve({ items: [], siguiente: null })),
     fotoParaTienda: vi.fn((id: string) =>
       Promise.resolve(id === FOTO ? { bytes: BYTES_FOTO, hash: HASH } : null),
+    ),
+    registrarReconciliacion: vi.fn(() =>
+      Promise.resolve({ id: RECONC, estado: "registrado" as const }),
     ),
     ping: () => Promise.resolve(),
     ahoraMs: () => 1_000,
@@ -260,5 +264,95 @@ describe("GET /v1/fotos/{id} (catalogo.md 13.7; caso 28)", () => {
     expect(r.status).toBe(429);
     expect(r.headers.get("retry-after")).toBeTruthy();
     expect((await disponibilidad(app)).status).toBe(200);
+  });
+});
+
+describe("POST /v1/reconciliacion (sección 8.1)", () => {
+  const informe = {
+    fecha: "2026-12-09",
+    corrio_en: "2026-12-09T08:00:00.000Z",
+    diferencias: { producto: 1, precio: 2, disponibilidad: 0, tarifa_envio: 0 },
+  };
+  const enviar = (app: ReturnType<typeof dependencias>["app"], cuerpo: unknown, extra = {}) =>
+    app.request("/v1/reconciliacion", {
+      method: "POST",
+      headers: { ...cabeceras, ...extra },
+      body: typeof cuerpo === "string" ? cuerpo : JSON.stringify(cuerpo),
+    });
+
+  it("guarda el informe con el token que lo mandó y responde 201", async () => {
+    const { app, dep } = dependencias();
+    const r = await enviar(app, informe);
+    expect(r.status).toBe(201);
+    expect(await r.json()).toEqual({ id: RECONC, estado: "registrado" });
+    expect(dep.registrarReconciliacion).toHaveBeenCalledWith("tok-1", {
+      fecha: "2026-12-09",
+      corrioEn: new Date("2026-12-09T08:00:00.000Z"),
+      diferencias: informe.diferencias,
+    });
+  });
+
+  it("un reintento de la misma corrida responde 200 ya_registrado", async () => {
+    const { app } = dependencias({
+      registrarReconciliacion: vi.fn(() =>
+        Promise.resolve({ id: RECONC, estado: "ya_registrado" as const }),
+      ),
+    });
+    const r = await enviar(app, informe);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ id: RECONC, estado: "ya_registrado" });
+  });
+
+  it("caso 6: sin token o con token falso, 401 y no se guarda nada", async () => {
+    const { app, dep } = dependencias();
+    expect((await enviar(app, informe, { authorization: "Bearer otro" })).status).toBe(401);
+    const sinToken = await app.request("/v1/reconciliacion", {
+      method: "POST",
+      body: JSON.stringify(informe),
+    });
+    expect(sinToken.status).toBe(401);
+    expect(dep.registrarReconciliacion).not.toHaveBeenCalled();
+  });
+
+  it("un cuerpo fuera del contrato (campo de más, conteo negativo, no JSON) es 422", async () => {
+    const { app, dep } = dependencias();
+    for (const cuerpo of [
+      { ...informe, correo: "a@b.com" },
+      { ...informe, diferencias: { ...informe.diferencias, precio: -1 } },
+      "{no es json",
+    ]) {
+      const r = await enviar(app, cuerpo);
+      expect(r.status).toBe(422);
+      expect(await r.json()).toMatchObject({ error: "solicitud_invalida" });
+    }
+    expect(dep.registrarReconciliacion).not.toHaveBeenCalled();
+  });
+
+  it("la fecha futura (regla de core) es 422 y la misma corrida con otros conteos, 409", async () => {
+    const futura = dependencias({
+      registrarReconciliacion: vi.fn(() =>
+        Promise.reject(new ErrorDeNegocio("RECONCILIACION_INVALIDA", "Fecha futura.")),
+      ),
+    });
+    const r1 = await enviar(futura.app, informe);
+    expect(r1.status).toBe(422);
+    expect(await r1.json()).toEqual({ error: "solicitud_invalida", mensaje: "Fecha futura." });
+
+    const otra = dependencias({
+      registrarReconciliacion: vi.fn(() =>
+        Promise.reject(new ErrorDeNegocio("CLAVE_REUTILIZADA", "Otros conteos.")),
+      ),
+    });
+    const r2 = await enviar(otra.app, informe);
+    expect(r2.status).toBe(409);
+    expect(await r2.json()).toMatchObject({ error: "clave_reutilizada" });
+  });
+
+  it("limita a 10 por minuto por token", async () => {
+    const { app } = dependencias();
+    for (let i = 0; i < LIMITES.porMinuto.reconciliacion; i++) {
+      expect((await enviar(app, informe)).status).toBe(201);
+    }
+    expect((await enviar(app, informe)).status).toBe(429);
   });
 });

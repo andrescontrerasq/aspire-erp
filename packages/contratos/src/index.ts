@@ -4,6 +4,7 @@ import {
   respuestaCancelacion,
   respuestaDisponibilidad,
   respuestaPedidoCreado,
+  respuestaReconciliacion,
 } from "./api";
 import { solicitudEventos } from "./lote";
 import {
@@ -38,6 +39,7 @@ export const esquemasDeSalida = {
   errorApi,
   respuestaCancelacion,
   paginaInstantanea,
+  respuestaReconciliacion,
   solicitudEventos,
 };
 export * from "./firma";

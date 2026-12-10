@@ -198,6 +198,24 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
   - **Agregado al implementar (entrega 1.3, 2026-12-10):** el aviso de eventos `fallido` (incluye los rechazados con `422`) es una franja ámbar en el encabezado para `admin` y `operaciones` (permiso `tienda.eventos`): cuántos y de qué tipo, y el motivo del último. Un evento `fallido` no se modifica (trigger de la migración 0025), así que «Reintentar» encola una **copia** con `version` nueva; el aviso cuenta solo los fallidos que siguen siendo el último evento de su entidad, y se apaga con la copia o con cualquier cambio posterior de esa entidad. Si la copia vuelve a fallar, el aviso vuelve. Un fallido cuyos datos ya no pasan el contrato vigente no se copia: sigue avisando hasta que un cambio de la entidad o la reconciliación lo resuelvan. El reintento queda en la auditoría (entidad `outbox`).
 - Prueba de la W3: se borra un evento a propósito y la reconciliación lo detecta y lo corrige.
 
+### 8.1 Informe de la reconciliación en el ERP (agregado al implementar, entrega 1.6; **aprobado por Andrés el 2026-12-09** en el PR 153)
+- **Qué llega:** `POST /v1/reconciliacion` con el token de la tienda: `fecha` (el día en Lima de la corrida), `corrio_en` y cuántas diferencias corrigió por tipo (`producto`, `precio`, `disponibilidad`, `tarifa_envio`). Solo conteos: ni ids ni datos personales (esquema `solicitudReconciliacion` de `packages/contratos`).
+- **Se guarda** en `erp.reconciliacion_web` (migración 0034), con el token que lo mandó. Un informe no se edita ni se borra; solo se marca como visto (quién y cuándo).
+- **Reintento:** la misma `fecha` y `corrio_en` otra vez no duplica (`200`, `ya_registrado`); con otros conteos es `409 clave_reutilizada`. Otra corrida el mismo día (otro `corrio_en`) es otro informe.
+- **Se rechaza** (`422 solicitud_invalida`) una `fecha` posterior al día de hoy en Lima o un `corrio_en` más de 5 minutos en el futuro.
+- **«No corrió»:** desde las **06:00 de Lima** se espera el informe de ese día; antes de las 06:00, el del día anterior. Si el último informe es más viejo, el encabezado dice «La reconciliación de la web no corrió» y la fecha del último. Se apaga solo cuando llega el informe; no se marca como visto (es un estado, no un registro).
+- **Mientras la tienda nunca haya informado no se avisa**, para no tener el aviso encendido antes de que la web exista. Solo cuentan los informes de **tokens activos**: desactivar el token de la tienda (por ejemplo, si se apaga la web) apaga también este aviso. Al rotar el token, el informe de la noche siguiente llega con el nuevo.
+- **«Con diferencias»:** los informes con al menos una diferencia que nadie marcó como vistos: cuántos informes, cuántas diferencias por tipo y la fecha del último. «Marcar como visto» los marca todos a la vez y queda en la auditoría (entidad `reconciliacion_web`).
+- Lo ven y lo marcan `admin` y `operaciones`, con el mismo permiso del aviso de eventos (`tienda.eventos`); no hay permiso nuevo.
+- **Casos de prueba:**
+  1. Informe con 2 diferencias de precio y 1 de producto → se guarda; el aviso dice «3 diferencias» (precios: 2 · productos: 1); al marcarlo visto, el aviso se va y la auditoría lo registra.
+  2. Informe con 0 diferencias → no hay aviso de diferencias.
+  3. Último informe del 9 a las 03:00; a las 05:59 del 10 (Lima) no hay aviso; a las 06:00 del 10 dice «no corrió» y el último es del 9. Llega el del 10 → se apaga.
+  4. Sin ningún informe (o solo de tokens desactivados) → sin aviso a ninguna hora.
+  5. El mismo informe dos veces → una sola fila; misma clave con otros conteos → `409`.
+  6. `fecha` de mañana → `422`; sin token o con token falso → `401` y no se guarda nada.
+  7. La encargada no ve el aviso ni puede marcarlo (`NO_AUTORIZADO`).
+
 ## 9. Cupones y descuentos (decidido 2026-11-28, puntos 12 a 20)
 
 **Dónde viven:** en el **ERP**, porque el ERP decide el total. La tienda solo recibe el código que escribe la clienta y lo manda en `POST /v1/pedidos`; no hay eventos de cupones (un código no se publica antes de usarse).
@@ -305,7 +323,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 **`POST /v1/pedidos` (integración):** reintento con la misma clave no duplica; misma clave con otro cuerpo; precio cambiado entre carrito y pago; dos compras simultáneas del último SKU; pedido de tres líneas donde falla la última (no reserva ninguna); cliente existente por DNI reutilizado; cliente nuevo creado; factura sin RUC rechazada.
 **Cupones (TDD en `core`):** porcentaje y monto fijo repartido entre líneas (la suma cuadra al céntimo); tope exacto y un céntimo por encima; compra mínima justa y un céntimo por debajo; línea en liquidación excluida; alcance por categoría y por marca; mismo cupón con redondeo web (céntimo exacto) y de caja (sube a S/ 0.10); segundo cupón rechazado; uso por DNI repetido; último uso en dos pedidos simultáneos; cupón vencido entre carrito y pago; cupón de gerente bajo costo inactivo hasta aprobar; línea que cae bajo costo después de creado el cupón.
 **Envío (TDD en `core`):** distrito de Lima en su zona; departamento sin tarifa rechazado; envío gratis justo en el monto y un céntimo por debajo, medido después del cupón; cupón de envío gratis; recojo sin envío; tarifa vigente en la fecha del pedido; recojo al día 7 cancelado y al día 6 no.
-**Reconciliación (W3):** evento perdido a propósito se detecta y se corrige.
+**Reconciliación (W3):** evento perdido a propósito se detecta y se corrige. Del lado del ERP, los casos de la sección 8.1.
 
 ## 14. Revisión
 

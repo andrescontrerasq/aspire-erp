@@ -196,6 +196,13 @@ export const solicitudReconciliacion = z.strictObject({
   }),
 });
 
+/** `ya_registrado`: la misma corrida (`fecha` y `corrio_en`) ya había llegado; no se duplica. */
+export const respuestaReconciliacion = z.strictObject({
+  id: Uuid,
+  estado: z.enum(["registrado", "ya_registrado"]),
+});
+
+export type SolicitudReconciliacion = z.infer<typeof solicitudReconciliacion>;
 export type SolicitudPedido = z.infer<typeof solicitudPedido>;
 export type RespuestaPedidoCreado = z.infer<typeof respuestaPedidoCreado>;
 export type ErrorApi = z.infer<typeof errorApi>;

@@ -4,7 +4,9 @@
 import {
   paginaInstantanea as esquemaPagina,
   respuestaDisponibilidad,
+  respuestaReconciliacion,
   solicitudDisponibilidad,
+  solicitudReconciliacion,
 } from "@aspire/contratos";
 import {
   autenticarTokenServicio,
@@ -13,6 +15,7 @@ import {
   fotoParaTienda,
   LIMITE_INSTANTANEA,
   paginaInstantanea,
+  registrarReconciliacion,
 } from "@aspire/core";
 import { pingBaseDatos } from "@aspire/db";
 import { Hono, type Context, type Next } from "hono";
@@ -26,7 +29,8 @@ export const LIMITES = {
   cuerpoMaximoBytes: 16 * 1024,
   tiempoMaximoMs: 10_000,
   // Fotos: la carga inicial de unas 500 tarda unos 5 minutos (catalogo.md 13.7).
-  porMinuto: { disponibilidad: 60, instantanea: 10, fotos: 120 },
+  // Reconciliación: un informe por noche; el margen es para reintentos.
+  porMinuto: { disponibilidad: 60, instantanea: 10, fotos: 120, reconciliacion: 10 },
 } as const;
 
 export interface Dependencias {
@@ -34,6 +38,7 @@ export interface Dependencias {
   consultarDisponibilidad: typeof consultarDisponibilidad;
   paginaInstantanea: typeof paginaInstantanea;
   fotoParaTienda: (id: string) => Promise<{ bytes: Uint8Array; hash: string } | null>;
+  registrarReconciliacion: typeof registrarReconciliacion;
   ping: () => Promise<void>;
   /** Para las pruebas: hora en milisegundos. */
   ahoraMs: () => number;
@@ -46,6 +51,7 @@ export const dependenciasReales: Dependencias = {
   consultarDisponibilidad,
   paginaInstantanea,
   fotoParaTienda: (id) => fotoParaTienda(id),
+  registrarReconciliacion: (tokenId, informe) => registrarReconciliacion(tokenId, informe),
   ping: pingBaseDatos,
   ahoraMs: () => Date.now(),
   registrar: (linea) => console.log(linea),
@@ -56,6 +62,7 @@ type CodigoError =
   | "no_autorizado"
   | "limite_excedido"
   | "solicitud_invalida"
+  | "clave_reutilizada"
   | "cuerpo_muy_grande"
   | "tiempo_agotado"
   | "no_encontrado"
@@ -64,7 +71,7 @@ type CodigoError =
 type Entorno = { Variables: { idSolicitud: string; tokenId: string } };
 
 function fallo(
-  estado: 400 | 401 | 404 | 413 | 422 | 429 | 500 | 504,
+  estado: 400 | 401 | 404 | 409 | 413 | 422 | 429 | 500 | 504,
   error: CodigoError,
   mensaje: string,
   cabeceras: Record<string, string> = {},
@@ -219,6 +226,29 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     });
   });
 
+  // Informe de la reconciliación nocturna (sección 8.1): solo conteos. 201 la primera vez; 200 si
+  // es un reintento de la misma corrida; 409 si la misma corrida llega con otros conteos.
+  v1.post("/reconciliacion", ...protegida("reconciliacion"), async (c) => {
+    let cuerpo: unknown;
+    try {
+      cuerpo = await c.req.json();
+    } catch {
+      return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
+    }
+    const entrada = solicitudReconciliacion.safeParse(cuerpo);
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const r = await conTiempo(
+      dep.registrarReconciliacion(c.get("tokenId"), {
+        fecha: entrada.data.fecha,
+        corrioEn: new Date(entrada.data.corrio_en),
+        diferencias: entrada.data.diferencias,
+      }),
+    );
+    return c.json(respuestaReconciliacion.parse(r), r.estado === "registrado" ? 201 : 200);
+  });
+
   app.route("/v1", v1);
 
   app.notFound(() => fallo(404, "no_encontrado", "No existe esa ruta."));
@@ -229,6 +259,12 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     }
     if (esErrorDeNegocio(error) && error.codigo === "SKU_NO_DISPONIBLE") {
       return fallo(422, "sku_no_disponible", error.message);
+    }
+    if (esErrorDeNegocio(error) && error.codigo === "RECONCILIACION_INVALIDA") {
+      return fallo(422, "solicitud_invalida", error.message);
+    }
+    if (esErrorDeNegocio(error) && error.codigo === "CLAVE_REUTILIZADA") {
+      return fallo(409, "clave_reutilizada", error.message);
     }
     // Solo el tipo del error: el mensaje podría traer datos.
     dep.registrar(

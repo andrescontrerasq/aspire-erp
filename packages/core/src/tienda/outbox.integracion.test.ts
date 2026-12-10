@@ -223,9 +223,13 @@ describe("tomarLote (sección 4.5)", () => {
     const entidades = Array.from({ length: 20 }, entidadNueva);
     for (const e of entidades) await encolarPrecio(e);
 
+    // `proximo_intento_en` lo pone now() de PostgreSQL, con microsegundos; `ahora` de Node solo
+    // tiene milisegundos. Si el último evento se encoló en el mismo milisegundo, quedaba «en el
+    // futuro» y ningún worker lo tomaba (19 en vez de 20). Un segundo de margen lo evita.
+    const ahora = new Date(Date.now() + 1000);
     const [a, b] = await Promise.all([
-      tomarLote({ entidades, limite: 100 }),
-      tomarLote({ entidades, limite: 100 }),
+      tomarLote({ entidades, limite: 100, ahora }),
+      tomarLote({ entidades, limite: 100, ahora }),
     ]);
     const idsA = new Set(a.map((e) => e.id));
     expect(b.filter((e) => idsA.has(e.id))).toEqual([]);

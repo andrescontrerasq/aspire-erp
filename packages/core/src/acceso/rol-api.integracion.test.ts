@@ -58,6 +58,16 @@ const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
   "erp.local": ["id", "tipo"],
   "erp.reserva_stock": ["almacen_id", "sku_id", "cantidad", "estado", "vence_en"],
   "erp.empresa": ["unidades_guardadas_web"],
+  // POST /v1/reconciliacion (tienda.md 8.1): lo justo para reconocer un reintento; nunca quién lo vio.
+  "erp.reconciliacion_web": [
+    "id",
+    "fecha",
+    "corrio_en",
+    "dif_producto",
+    "dif_precio",
+    "dif_disponibilidad",
+    "dif_tarifa_envio",
+  ],
 };
 
 type ColumnaConPermiso = {
@@ -206,7 +216,7 @@ describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => 
   });
 });
 
-describe("no escribe nada, salvo anotar el último uso de un token", () => {
+describe("no escribe nada, salvo anotar el último uso de un token y el informe de la reconciliación", () => {
   it("no tiene INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES ni TRIGGER en ninguna tabla", async () => {
     const filas = await obtenerDb().execute<{ tabla: string; privilegio: string }>(sql`
       select n.nspname || '.' || c.relname as tabla, p.privilegio
@@ -224,6 +234,39 @@ describe("no escribe nada, salvo anotar el último uso de un token", () => {
     expect(escribibles.map((c) => `${c.tabla}.${c.columna}`)).toEqual([
       "erp.token_servicio.ultimo_uso_en",
     ]);
+  });
+
+  it("solo inserta el informe de la reconciliación, por columna y sin «visto»", async () => {
+    const filas = await obtenerDb().execute<{ columna: string }>(sql`
+      select n.nspname || '.' || c.relname || '.' || a.attname as columna
+      from pg_attribute a
+        join pg_class c on c.oid = a.attrelid
+        join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('erp', 'auditoria') and c.relkind = 'r' and a.attnum > 0
+        and not a.attisdropped and has_column_privilege(current_user, c.oid, a.attnum, 'INSERT')
+      order by 1`);
+    expect([...filas].map((f) => f.columna)).toEqual(
+      [
+        "corrio_en",
+        "dif_disponibilidad",
+        "dif_precio",
+        "dif_producto",
+        "dif_tarifa_envio",
+        "fecha",
+        "token_id",
+      ].map((c) => `erp.reconciliacion_web.${c}`),
+    );
+    expect(
+      await codigoDeRechazo("update erp.reconciliacion_web set dif_precio = 0 where false"),
+    ).toBe(SIN_PERMISO);
+    expect(await codigoDeRechazo("delete from erp.reconciliacion_web where false")).toBe(
+      SIN_PERMISO,
+    );
+    expect(
+      await codigoDeRechazo(
+        "insert into erp.reconciliacion_web (fecha, corrio_en, dif_producto, dif_precio, dif_disponibilidad, dif_tarifa_envio, token_id, visto_en) select current_date, now(), 0, 0, 0, 0, id, now() from erp.token_servicio where false",
+      ),
+    ).toBe(SIN_PERMISO);
   });
 
   it("no puede insertar, borrar ni tocar el contenido de un token", async () => {

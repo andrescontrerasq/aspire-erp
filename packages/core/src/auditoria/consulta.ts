@@ -45,6 +45,7 @@ export const ENTIDADES_AUDITADAS = [
   "comprobante",
   "cola_facturacion",
   "outbox",
+  "reconciliacion_web",
 ] as const;
 
 const LIMA_UTC_OFFSET_HORAS = 5; // Lima no tiene horario de verano.

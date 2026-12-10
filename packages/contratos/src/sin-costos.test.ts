@@ -36,6 +36,7 @@ describe("sin costos ni márgenes (sección 7)", () => {
         "errorApi",
         "respuestaCancelacion",
         "paginaInstantanea",
+        "respuestaReconciliacion",
       ]),
     );
   });
