@@ -54,11 +54,12 @@ export async function accionQuitarFoto(
   const ip = await obtenerIp();
   const quitada: { aviso: string | null } = { aviso: null };
   const resultado = await ejecutar(async () => {
-    ({ aviso: quitada.aviso } = await quitarFoto(
+    const r = await quitarFoto(
       actor,
       { productoId: id.parse(productoId), colorId: colorDe(colorId) },
       ip,
-    ));
+    );
+    quitada.aviso = r.aviso;
   });
   revalidatePath(`/catalogo/productos/${productoId}`);
   revalidatePath("/catalogo/productos");

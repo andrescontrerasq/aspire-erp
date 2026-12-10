@@ -116,7 +116,6 @@ const esquemaEntorno = z.discriminatedUnion("FOTOS_ALMACEN", [
   z.object({
     FOTOS_ALMACEN: z.literal("carpeta"),
     FOTOS_CARPETA: z.string().min(1).optional(),
-    NODE_ENV: z.string().optional(),
   }),
   z.object({
     FOTOS_ALMACEN: z.literal("r2"),
@@ -130,8 +129,8 @@ const esquemaEntorno = z.discriminatedUnion("FOTOS_ALMACEN", [
 /**
  * Lee `FOTOS_ALMACEN` (`carpeta` o `r2`) y lo que cada una necesita. Sin `FOTOS_ALMACEN`, fuera de
  * producción se usa la carpeta `.fotos` de la raíz del repo (las apps corren dos niveles abajo);
- * en producción falta la variable y falla: nunca se guardan fotos en el disco del servidor por
- * olvido. Los mensajes nombran las variables, nunca sus valores.
+ * con NODE_ENV=production hay que elegirlo a mano: nunca se guardan fotos en el disco del
+ * servidor por olvido (las e2e, que corren el build de producción, piden la carpeta). Los mensajes nombran las variables, nunca sus valores.
  */
 export function almacenFotosDesdeEntorno(
   env: NodeJS.ProcessEnv = process.env,
@@ -149,9 +148,6 @@ export function almacenFotosDesdeEntorno(
   }
   const datos = r.data;
   if (datos.FOTOS_ALMACEN === "carpeta") {
-    if (datos.NODE_ENV === "production") {
-      throw new Error("En producción las fotos van en R2: FOTOS_ALMACEN=r2.");
-    }
     return almacenEnCarpeta(path.resolve(directorio, datos.FOTOS_CARPETA ?? "../../.fotos"));
   }
   return almacenEnR2({

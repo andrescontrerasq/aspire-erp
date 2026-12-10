@@ -1,5 +1,5 @@
 {
-  "id": "dab674b9-903a-44a2-98e5-e04e720b2b22",
+  "id": "35061959-9633-4bc3-9cf5-b2f08f7168e5",
   "prevId": "917b5d58-defa-43c1-963b-d85b08fa0706",
   "version": "7",
   "dialect": "postgresql",
@@ -1419,14 +1419,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "clave": {
-          "name": "clave",
+        "archivo": {
+          "name": "archivo",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "clave_miniatura": {
-          "name": "clave_miniatura",
+        "archivo_miniatura": {
+          "name": "archivo_miniatura",
           "type": "text",
           "primaryKey": false,
           "notNull": true

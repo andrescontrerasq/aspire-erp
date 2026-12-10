@@ -218,7 +218,7 @@ export const sku = erp.table(
  * Foto principal de un producto y color (docs/modulos/catalogo.md, sección 13.5). `color_id` nulo
  * es la foto del producto sin color (un balón). Las filas no se borran: reemplazar o quitar llena
  * `reemplazada_en` (y `reemplazada_por` al reemplazar); es el historial. En la base va la clave del
- * archivo, nunca una URL.
+ * archivo (`archivo`), nunca una URL.
  */
 export const productoFoto = erp.table(
   "producto_foto",
@@ -228,8 +228,9 @@ export const productoFoto = erp.table(
       .notNull()
       .references(() => producto.id),
     colorId: uuid("color_id").references(() => color.id),
-    clave: text("clave").notNull(),
-    claveMiniatura: text("clave_miniatura").notNull(),
+    /** Clave del archivo en el almacenamiento (13.4). No se llama «clave»: no es un secreto. */
+    archivo: text("archivo").notNull(),
+    archivoMiniatura: text("archivo_miniatura").notNull(),
     hash: char("hash", { length: 64 }).notNull(),
     ancho: integer("ancho").notNull(),
     alto: integer("alto").notNull(),

@@ -184,9 +184,9 @@ describe("subirFoto", () => {
     const [f, ...resto] = await filas(p.id);
     expect(resto).toHaveLength(0);
     expect(f).toMatchObject({ id: r.fotoId, colorId: color, reemplazadaEn: null, ancho: 1200 });
-    expect(f?.clave).toBe(claveFoto(p.id, color, f?.hash ?? "").clave);
-    expect(await existe(f?.clave ?? "")).toBe(true);
-    expect(await existe(f?.claveMiniatura ?? "")).toBe(true);
+    expect(f?.archivo).toBe(claveFoto(p.id, color, f?.hash ?? "").clave);
+    expect(await existe(f?.archivo ?? "")).toBe(true);
+    expect(await existe(f?.archivoMiniatura ?? "")).toBe(true);
     const [aud] = await db()
       .select()
       .from(registroAuditoria)
@@ -359,7 +359,7 @@ describe("subirFoto", () => {
     );
     const [f] = await filas(p.id);
     expect(f?.colorId).toBeNull();
-    expect(f?.clave).toContain("/sin-color/");
+    expect(f?.archivo).toContain("/sin-color/");
     expect((await eventosProducto(p.id)).at(-1)).toEqual([
       expect.objectContaining({ id: r.fotoId, color_id: null }),
     ]);
@@ -541,13 +541,13 @@ describe("limpiarFotosReemplazadas (24)", () => {
     for (const id of [reemplazada91, quitada91]) {
       const f = porId.get(id);
       expect(f?.archivoBorradoEn).toBeInstanceOf(Date);
-      expect(await existe(f?.clave ?? "")).toBe(false);
-      expect(await existe(f?.claveMiniatura ?? "")).toBe(false);
+      expect(await existe(f?.archivo ?? "")).toBe(false);
+      expect(await existe(f?.archivoMiniatura ?? "")).toBe(false);
     }
     for (const id of [reemplazada89, vigenteVieja]) {
       const f = porId.get(id);
       expect(f?.archivoBorradoEn).toBeNull();
-      expect(await existe(f?.clave ?? "")).toBe(true);
+      expect(await existe(f?.archivo ?? "")).toBe(true);
     }
     expect(await existe(huerfano)).toBe(true);
 
@@ -590,7 +590,7 @@ describe("limpiarFotosReemplazadas (24)", () => {
     await limpiarFotosReemplazadas({}, { almacen });
     const vigente = (await filas(p.id)).find((f) => f.id === otraVez);
     expect(vigente?.reemplazadaEn).toBeNull();
-    expect(await existe(vigente?.clave ?? "")).toBe(true);
+    expect(await existe(vigente?.archivo ?? "")).toBe(true);
     expect((await filas(p.id)).find((f) => f.id === primera)?.archivoBorradoEn).toBeInstanceOf(
       Date,
     );
@@ -618,7 +618,7 @@ describe("fotoParaTienda", () => {
     expect(servida?.hash).toBe(f?.hash);
     expect(
       Buffer.from(servida?.bytes ?? []).equals(
-        Buffer.from((await almacen.leer(f?.clave ?? "")) ?? []),
+        Buffer.from((await almacen.leer(f?.archivo ?? "")) ?? []),
       ),
     ).toBe(true);
     expect(

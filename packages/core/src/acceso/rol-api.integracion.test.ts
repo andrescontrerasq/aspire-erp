@@ -42,6 +42,15 @@ const TABLAS_COMPLETAS = ["erp.outbox", "erp.token_servicio"];
 const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
   "erp.sku": ["id", "producto_id", "activo"],
   "erp.producto": ["id", "publicado_web", "activo"],
+  // GET /v1/fotos/{id} (catalogo.md 13.7): sin quién la subió.
+  "erp.producto_foto": [
+    "id",
+    "producto_id",
+    "archivo",
+    "hash",
+    "reemplazada_en",
+    "archivo_borrado_en",
+  ],
   "erp.precio": ["sku_id", "lista_precio_id", "cantidad_minima", "precio", "vigente_hasta"],
   "erp.lista_precio": ["id", "tipo", "activo"],
   "erp.existencia": ["almacen_id", "sku_id", "cantidad"],

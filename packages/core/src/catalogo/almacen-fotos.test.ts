@@ -100,11 +100,8 @@ describe("almacenFotosDesdeEntorno", () => {
     await rm(raiz, { recursive: true, force: true });
   });
 
-  it("en producción exige R2 y nombra las variables que faltan, sin sus valores", () => {
+  it("en producción exige elegirlo y nombra las variables que faltan, sin sus valores", () => {
     expect(() => almacenFotosDesdeEntorno({ NODE_ENV: "production" })).toThrow("FOTOS_ALMACEN");
-    expect(() =>
-      almacenFotosDesdeEntorno({ NODE_ENV: "production", FOTOS_ALMACEN: "carpeta" }),
-    ).toThrow("En producción las fotos van en R2");
     let mensaje = "";
     try {
       almacenFotosDesdeEntorno({ FOTOS_ALMACEN: "r2", R2_FOTOS_LLAVE_SECRETA: "secreto-corto" });

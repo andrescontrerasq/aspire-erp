@@ -5,8 +5,8 @@ CREATE TABLE "erp"."producto_foto" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
 	"producto_id" uuid NOT NULL,
 	"color_id" uuid,
-	"clave" text NOT NULL,
-	"clave_miniatura" text NOT NULL,
+	"archivo" text NOT NULL,
+	"archivo_miniatura" text NOT NULL,
 	"hash" char(64) NOT NULL,
 	"ancho" integer NOT NULL,
 	"alto" integer NOT NULL,
@@ -34,5 +34,5 @@ CREATE INDEX "producto_foto_limpieza_idx" ON "erp"."producto_foto" USING btree (
 -- la migración 0015; nunca DELETE: las filas son el historial.
 -- aspire_api (GET /v1/fotos/{id}, catalogo.md 13.7): solo lo que necesita para decidir si sirve la
 -- foto y leer su archivo. Nunca quién la subió.
-GRANT SELECT ("id", "producto_id", "clave", "hash", "reemplazada_en", "archivo_borrado_en")
+GRANT SELECT ("id", "producto_id", "archivo", "hash", "reemplazada_en", "archivo_borrado_en")
   ON "erp"."producto_foto" TO aspire_api;

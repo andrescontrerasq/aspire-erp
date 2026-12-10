@@ -113,7 +113,7 @@ beforeAll(async () => {
     .where(eq(productoFoto.id, ids.borrada));
 
   const [f] = await obtenerDb()
-    .select({ clave: productoFoto.clave, hash: productoFoto.hash })
+    .select({ clave: productoFoto.archivo, hash: productoFoto.hash })
     .from(productoFoto)
     .where(eq(productoFoto.id, ids.publicada));
   hashGuardado = f?.hash ?? "";

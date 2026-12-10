@@ -102,18 +102,20 @@ export function FotosProducto({
                     />
                   </FormularioAccion>
                   {c.foto && (
-                    <BotonAccion
-                      accion={accionQuitarFoto.bind(null, productoId, c.colorId ?? "")}
-                      variante="outline"
-                      tamano="sm"
-                      confirmar={
-                        publicado
-                          ? `En la web ${c.colorId ? "este color" : "el producto"} quedará sin foto. ¿Quitar la foto de ${nombre}?`
-                          : `¿Quitar la foto de ${nombre}?`
-                      }
-                    >
-                      Quitar foto
-                    </BotonAccion>
+                    <div>
+                      <BotonAccion
+                        accion={accionQuitarFoto.bind(null, productoId, c.colorId ?? "")}
+                        variante="outline"
+                        tamano="sm"
+                        confirmar={
+                          publicado
+                            ? `En la web ${c.colorId ? "este color" : "el producto"} quedará sin foto. ¿Quitar la foto de ${nombre}?`
+                            : `¿Quitar la foto de ${nombre}?`
+                        }
+                      >
+                        Quitar foto
+                      </BotonAccion>
+                    </div>
                   )}
                 </div>
               )}

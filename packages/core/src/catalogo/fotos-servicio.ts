@@ -144,8 +144,8 @@ export async function subirFoto(
       .values({
         productoId,
         colorId,
-        clave,
-        claveMiniatura,
+        archivo: clave,
+        archivoMiniatura: claveMiniatura,
         hash: foto.hash,
         ancho: foto.ancho,
         alto: foto.alto,
@@ -340,8 +340,8 @@ export async function leerFotoErp(
   autorizar(actor, "catalogo.ver");
   const [f] = await obtenerDb()
     .select({
-      clave: productoFoto.clave,
-      claveMiniatura: productoFoto.claveMiniatura,
+      clave: productoFoto.archivo,
+      claveMiniatura: productoFoto.archivoMiniatura,
       hash: productoFoto.hash,
     })
     .from(productoFoto)
@@ -367,7 +367,7 @@ export async function fotoParaTienda(
     (opciones.ahora ?? new Date()).getTime() - DIAS_ARCHIVO_REEMPLAZADA * MS_DIA,
   );
   const [f] = await obtenerDb()
-    .select({ clave: productoFoto.clave, hash: productoFoto.hash })
+    .select({ clave: productoFoto.archivo, hash: productoFoto.hash })
     .from(productoFoto)
     .innerJoin(producto, eq(producto.id, productoFoto.productoId))
     .where(
@@ -402,8 +402,8 @@ export async function limpiarFotosReemplazadas(
   const candidatas = await db
     .select({
       id: productoFoto.id,
-      clave: productoFoto.clave,
-      miniatura: productoFoto.claveMiniatura,
+      clave: productoFoto.archivo,
+      miniatura: productoFoto.archivoMiniatura,
     })
     .from(productoFoto)
     .where(and(lt(productoFoto.reemplazadaEn, limite), isNull(productoFoto.archivoBorradoEn)))
@@ -417,7 +417,7 @@ export async function limpiarFotosReemplazadas(
       .from(productoFoto)
       .where(
         and(
-          eq(productoFoto.clave, c.clave),
+          eq(productoFoto.archivo, c.clave),
           ne(productoFoto.id, c.id),
           isNull(productoFoto.archivoBorradoEn),
           or(isNull(productoFoto.reemplazadaEn), gte(productoFoto.reemplazadaEn, limite)),
