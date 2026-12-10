@@ -1,6 +1,6 @@
 # Módulo: catálogo (productos, SKUs, códigos de barras y precios)
 
-**Estado:** aprobado por Andrés el 2026-11-12. Sección 13 (fotos): decisiones aprobadas el 2026-12-09 (13.9); casos de prueba por aprobar.
+**Estado:** aprobado por Andrés el 2026-11-12. Sección 13 (fotos): aprobada el 2026-12-09.
 **Roadmap:** V1, paso 4. **Tablas:** `docs/modelo-datos.md`, sección 5.
 
 ## 1. Objetivo
@@ -221,7 +221,7 @@ Cambio aprobado por Andrés (2026-11-28), al revisar la spec de la tienda (`tien
 
 ## 13. Fotos de producto
 
-**Estado:** escrita el 2026-12-09 (entrega 1.5 de `roadmap-maestro.md`). Parte de lo decidido en `tienda.md`, sección 4.7, y en la decisión 1 del roadmap maestro. Las decisiones nuevas de la sección 13.9 las aprobó Andrés el 2026-12-09; los casos de prueba (13.10) están por aprobar.
+**Estado:** escrita el 2026-12-09 (entrega 1.5 de `roadmap-maestro.md`). Parte de lo decidido en `tienda.md`, sección 4.7, y en la decisión 1 del roadmap maestro. Andrés aprobó las decisiones nuevas (13.9) y los casos de prueba (13.10) el 2026-12-09.
 
 ### 13.1 Qué registra y qué decisión ayuda a tomar (ADR 0018)
 - **Registra** la foto principal de cada producto y color, con su historial (quién la subió, cuándo y cuál reemplazó).
@@ -289,7 +289,7 @@ Respuestas de Andrés (2026-12-09) a lo que no estaba decidido en `tienda.md` 4.
 5. **`sharp`** (leer, enderezar, reducir, quitar metadatos y volver a codificar): ya viene con Next.js, así que solo se declara en el paquete que lo usa. Descartadas: **jimp** (JavaScript puro, lenta) y **procesar en el navegador** (el servidor no puede confiar en lo que manda el navegador). El cliente de R2 se elige y se justifica en la tanda B.
 6. **Quitar la foto:** permitido. Si el producto está publicado, el ERP avisa que en la web el color quedará sin foto, pero no lo bloquea. Queda en la auditoría.
 
-### 13.10 Casos de prueba (se aprueban con esta sección)
+### 13.10 Casos de prueba (aprobados el 2026-12-09)
 **Reglas puras (`core/catalogo`, TDD; las imágenes de prueba se generan en la propia prueba):**
 1. JPG real de 1600 × 1600 px y 3 MB → aceptado; se guarda JPG de 1600 × 1600.
 2. Archivo `foto.jpg` que en realidad es un PDF → `formato_no_admitido`.
@@ -327,3 +327,5 @@ Respuestas de Andrés (2026-12-09) a lo que no estaba decidido en `tienda.md` 4.
 **Extremo a extremo (tanda B, Sonnet):**
 29. Operaciones sube la foto de un color en la ficha, la ve en la ficha y su miniatura en la lista; la reemplaza y ve la nueva.
 30. Una vendedora ve la foto pero no el botón de subir, ni puede subir por la URL.
+
+Sección 13 completa: **aprobada** (2026-12-09).
