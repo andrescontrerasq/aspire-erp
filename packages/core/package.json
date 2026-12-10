@@ -14,6 +14,7 @@
     "seed:usuarios": "tsx --env-file-if-exists=../../.env src/comandos/usuarios-demo.ts",
     "test:integracion": "vitest run integracion",
     "seed:stock": "tsx --env-file-if-exists=../../.env src/comandos/stock-demo.ts",
+    "seed:historial": "tsx --env-file-if-exists=../../.env src/comandos/historial-demo.ts",
     "token-tienda": "tsx --env-file-if-exists=../../.env src/comandos/token-tienda.ts"
   },
   "dependencies": {

@@ -45,6 +45,8 @@ export async function abrirTurno(
   tokenEquipo: string | null | undefined,
   datos: z.input<typeof esquemaAbrir>,
   ip: string | null,
+  /** Solo el seed de historial de demo pasa una fecha pasada. */
+  ahora: Date = new Date(),
 ): Promise<{ turnoId: string }> {
   const { fondoContado, observacion } = esquemaAbrir.parse(datos);
   try {
@@ -63,6 +65,7 @@ export async function abrirTurno(
           abiertoPor: actor.id,
           fondoInicial: aTexto(monto(fondoContado)),
           observacionApertura: observacion,
+          abiertoEn: ahora,
         })
         .returning({ id: turnoCaja.id });
       if (!turno) throw new Error("No se pudo abrir el turno.");

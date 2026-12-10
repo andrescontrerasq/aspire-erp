@@ -504,6 +504,8 @@ export async function registrarDevolucion(
   tokenEquipo: string | null | undefined,
   datos: DatosDevolucion,
   ip: string | null,
+  /** Solo el seed de historial de demo pasa una fecha pasada. */
+  ahora: Date = new Date(),
 ): Promise<DevolucionRegistrada> {
   const entrada = esquemaDevolucion.parse(datos);
   if (entrada.incluirEnvio && entrada.motivo !== "falla") {
@@ -512,7 +514,6 @@ export async function registrarDevolucion(
       "El envío solo se devuelve si el producto tiene una falla de la empresa.",
     );
   }
-  const ahora = new Date();
   const db = obtenerDb();
   const equipo = await exigirCajaDelEquipo(db, tokenEquipo);
   // El PIN se verifica en su propia transacción, antes de la devolución (como en la anulación).
