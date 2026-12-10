@@ -96,6 +96,7 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
       47,
       "Fútbol, Running",
       "Hombre",
+      "Sí",
     ],
     [
       "CAM014",
@@ -113,6 +114,7 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
       47,
       "Fútbol, Running",
       "Hombre",
+      "Sí",
     ],
     [
       "PEL005",
@@ -130,6 +132,7 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
       null,
       "Fútbol",
       "Unisex",
+      null,
     ],
   ];
 
@@ -144,6 +147,7 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
     ["Marcas", valores.marcas.filter((m) => m.activo).map((m) => m.nombre)],
     ["Deportes", (valores.deportes ?? []).filter((d) => d.activo).map((d) => d.nombre)],
     ["Público", ["Hombre", "Mujer", "Niño", "Niña", "Unisex"]],
+    ["Publicar", ["Sí", "No"]],
     [
       "Grupos de tallas: tallas",
       valores.grupos.map(
@@ -174,6 +178,9 @@ export async function generarPlantilla(valores: ValoresPlantilla): Promise<Buffe
     ["Si el producto ya existe, solo se agregan las combinaciones nuevas; lo demás se omite."],
     [
       "«Deportes» (varios separados por coma) y «Público» son opcionales. Vacío: sin deportes y Unisex. Solo valen en productos nuevos.",
+    ],
+    [
+      "«Publicar» (opcional): Sí publica el producto nuevo en la tienda web al cargarlo; vacío o No, no. Para publicar, cada fila del producto necesita precio. Un producto que ya existe se publica desde su ficha.",
     ],
     [null],
     [{ value: "Ejemplo", fontWeight: "bold" }],

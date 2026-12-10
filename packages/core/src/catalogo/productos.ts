@@ -19,7 +19,7 @@ import { z } from "zod";
 import { autorizar, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
-import { emitirProductoWeb } from "./publicacion-web";
+import { emitirProductoWeb, publicarEnWebEn } from "./publicacion-web";
 import { esUnicoDuplicado } from "../errores/bd";
 import {
   codigoInternoEan13,
@@ -61,6 +61,11 @@ export const esquemaNuevoProducto = esquemaDatosProducto.extend({
   generarCodigos: z.boolean(),
   /** Precio con IGV para la lista base, desde 1 unidad. Solo si el actor puede cambiar precios. */
   precioBase: z.string().trim().nullable(),
+  /**
+   * Casilla «Publicar en la web» del alta (entrega 1.4). Desmarcada por defecto; marcada exige
+   * precio base, porque un producto sin precio no se publica.
+   */
+  publicarWeb: z.boolean().optional(),
 });
 export type NuevoProducto = z.infer<typeof esquemaNuevoProducto>;
 
@@ -243,6 +248,12 @@ export async function crearProducto(
   if (datos.tallaIds.length > 0 && datos.grupoTallaId === null) {
     throw new ErrorDeNegocio("GRUPO_REQUERIDO", "Elige el grupo de tallas.");
   }
+  if (datos.publicarWeb === true && datos.precioBase === null) {
+    throw new ErrorDeNegocio(
+      "PUBLICAR_SIN_PRECIO",
+      "Para publicarlo en la web, ponle precio base o deja la casilla sin marcar.",
+    );
+  }
   try {
     return await obtenerDb().transaction(async (tx) => {
       await verificarCategoria(tx, datos.categoriaId);
@@ -298,6 +309,8 @@ export async function crearProducto(
         despues: { ...datos, skus: skus.map((s) => s.codigoSku) },
         ip,
       });
+      // Al final, con los SKU y sus precios ya guardados: emite el producto completo.
+      if (datos.publicarWeb === true) await publicarEnWebEn(tx, actor, prod.id, true, ip);
       return prod.id;
     });
   } catch (error) {
@@ -586,6 +599,8 @@ export interface ProductoListado {
   categoria: string;
   marca: string | null;
   activo: boolean;
+  /** Casilla «Publicar en la web»: la lista lo muestra con una insignia (entrega 1.4). */
+  publicadoWeb: boolean;
   skus: number;
 }
 
@@ -642,6 +657,7 @@ export async function listarProductos(
       categoria: categoria.nombre,
       marca: marca.nombre,
       activo: producto.activo,
+      publicadoWeb: producto.publicadoWeb,
       skus: count(sku.id),
     })
     .from(producto)

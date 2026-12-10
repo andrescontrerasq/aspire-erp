@@ -32,11 +32,13 @@ export type ColumnaImportacion = (typeof COLUMNAS_IMPORTACION)[number]["clave"];
 
 /**
  * Columnas que pueden faltar en el archivo (2026-11-29): «Deportes» (separados por coma) y
- * «Público». Si no están, se lee como vacío y no es un error. Solo cuentan en productos nuevos.
+ * «Público»; y «Publicar» (Sí o No, entrega 1.4). Si no están, se lee como vacío y no es un
+ * error. Solo cuentan en productos nuevos.
  */
 export const COLUMNAS_OPCIONALES_IMPORTACION = [
   { clave: "deportes", encabezado: "Deportes" },
   { clave: "publico", encabezado: "Público" },
+  { clave: "publicar", encabezado: "Publicar" },
 ] as const;
 
 export type ColumnaOpcional = (typeof COLUMNAS_OPCIONALES_IMPORTACION)[number]["clave"];
@@ -104,6 +106,8 @@ export interface ProductoAImportar {
   grupoTallaId: string | null;
   publico: string;
   deporteIds: string[];
+  /** Casilla «Publicar en la web» del producto nuevo. Un producto existente no cambia: `false`. */
+  publicar: boolean;
   skus: SkuAImportar[];
 }
 
@@ -256,6 +260,14 @@ function buscarPublico(texto: string): Busqueda<string> {
     : { error: `El público «${texto}» no es válido: usa Hombre, Mujer, Niño, Niña o Unisex.` };
 }
 
+/** «Publicar»: Sí o No, sin importar mayúsculas ni tildes. Vacío = No. */
+function buscarPublicar(texto: string): Busqueda<boolean> {
+  const n = normalizar(texto);
+  if (n === "si") return { ok: true };
+  if (n === "no") return { ok: false };
+  return { error: `«Publicar» dice «${texto}»: escribe Sí o No (vacío = No).` };
+}
+
 /** Deportes separados por coma. Cada uno debe existir y estar activo. */
 function buscarDeportes(contexto: ContextoImportacion, texto: string): Busqueda<string[]> {
   const nombres = texto
@@ -296,6 +308,7 @@ interface Agrupado {
     conColor: boolean;
     publico: string;
     deportes: string;
+    publicar: string;
   };
   producto: ProductoAImportar;
   combinaciones: Map<string, number>;
@@ -490,6 +503,7 @@ export function validarImportacion(
       grupo: Grupo | null;
       publico: string;
       deporteIds: string[];
+      publicar: boolean;
     } = {
       nombre: "",
       categoriaId: "",
@@ -497,6 +511,7 @@ export function validarImportacion(
       grupo: null,
       publico: "unisex",
       deporteIds: [],
+      publicar: false,
     };
     let claves: Agrupado["claves"] | null = null;
 
@@ -509,6 +524,7 @@ export function validarImportacion(
         grupo,
         publico: existente.publico,
         deporteIds: existente.deporteIds,
+        publicar: false,
       };
       if (grupo === null) {
         if (v.talla !== null) {
@@ -584,6 +600,27 @@ export function validarImportacion(
         else errs.push(d.error);
       }
 
+      let publicar = false;
+      let publicarOk = true;
+      if (v.publicar !== null) {
+        const p = buscarPublicar(v.publicar);
+        if ("ok" in p) publicar = p.ok;
+        else {
+          errs.push(p.error);
+          publicarOk = false;
+        }
+      }
+      // Un producto sin precio no se publica: cada fila de uno marcado trae su precio. Sin
+      // permiso de precios, la fila ya tiene su error (no puede poner precios).
+      if (publicar && v.precio === null && contexto.puedeCambiarPrecios) {
+        errs.push("Para publicar el producto en la web, escribe su «Precio».");
+      }
+      if (publicar && !contexto.puedeCambiarPrecios) {
+        errs.push(
+          "No puedes publicar en la web desde el Excel: el producto necesita precio y no puedes ponerlo. Deja «Publicar» vacío.",
+        );
+      }
+
       datos = {
         nombre: v.nombre ?? "",
         categoriaId: categoriaId ?? "",
@@ -591,6 +628,7 @@ export function validarImportacion(
         grupo,
         publico,
         deporteIds,
+        publicar,
       };
       claves = {
         nombre: normalizar(v.nombre ?? ""),
@@ -600,6 +638,7 @@ export function validarImportacion(
         conColor: v.color !== null,
         publico,
         deportes: [...deporteIds].sort().join(",") || `texto:${normalizar(v.deportes ?? "")}`,
+        publicar: publicarOk ? String(publicar) : `texto:${normalizar(v.publicar ?? "")}`,
       };
     }
 
@@ -627,6 +666,7 @@ export function validarImportacion(
             conColor: false,
             publico: "",
             deportes: "",
+            publicar: "",
           },
           producto: {
             existenteId: existente?.id ?? null,
@@ -637,6 +677,7 @@ export function validarImportacion(
             grupoTallaId: datos.grupo?.id ?? null,
             publico: datos.publico,
             deporteIds: datos.deporteIds,
+            publicar: datos.publicar,
             skus: [],
           },
           combinaciones: new Map(),
@@ -653,6 +694,7 @@ export function validarImportacion(
         if (claves.grupo !== a.grupo) errs.push(otro("otro grupo de tallas"));
         if (claves.publico !== a.publico) errs.push(otro("otro público"));
         if (claves.deportes !== a.deportes) errs.push(otro("otros deportes"));
+        if (claves.publicar !== a.publicar) errs.push(otro("otro valor en «Publicar»"));
         if (claves.conColor !== a.conColor) {
           errs.push(`El producto ${codigo} tiene color en unas filas y en otras no.`);
         }
@@ -691,6 +733,12 @@ export function validarImportacion(
         avisar(
           "web",
           "con su público y sus deportes del ERP: se mantienen. Cámbialos desde el producto.",
+        );
+      }
+      if (v.publicar !== null) {
+        avisar(
+          "publicar",
+          "y «Publicar» no lo cambia: publícalo o retíralo de la web desde el producto.",
         );
       }
       const grupo = v.grupoTallas === null ? null : buscarGrupo(contexto, v.grupoTallas);

@@ -125,13 +125,15 @@ interface DatosProducto {
   colores: string[];
   precio?: string;
   marca?: string;
+  /** Marca la casilla «Publicar en la web» del alta (entrega 1.4). */
+  publicar?: boolean;
 }
 
 /**
  * Lo que crea el formulario de producto nuevo: categoría Camisetas, grupo de tallas Ropa y un
  * código interno por SKU. Sin `precio`, los SKUs quedan sin precio base.
  */
-async function crearProductoConCore({ tallas, colores, precio, marca }: DatosProducto) {
+export async function crearProductoConCore({ tallas, colores, precio, marca }: DatosProducto) {
   const actor = await actorDe("admin");
   const [categorias, grupos, todosLosColores, marcas] = await Promise.all([
     listarCategorias(actor),
@@ -182,7 +184,7 @@ export async function crearProducto(page: Page, datos: DatosProducto): Promise<s
  */
 export async function crearProductoPorPantalla(
   page: Page,
-  { tallas, colores, precio, marca }: DatosProducto,
+  { tallas, colores, precio, marca, publicar }: DatosProducto,
 ): Promise<string> {
   const codigo = `E2E${sufijo(5)}`;
   await page.goto("/catalogo/productos/nuevo");
@@ -194,6 +196,7 @@ export async function crearProductoPorPantalla(
   for (const t of tallas) await page.getByLabel(t, { exact: true }).check();
   for (const c of colores) await page.getByLabel(c, { exact: true }).check();
   if (precio !== undefined) await page.getByLabel(/Precio base/).fill(precio);
+  if (publicar) await page.getByLabel(/Publicar en la web/).check();
   await page.getByRole("button", { name: "Crear producto" }).click();
   await expect(page.getByText("Producto creado con sus SKUs.")).toBeVisible();
   return codigo;

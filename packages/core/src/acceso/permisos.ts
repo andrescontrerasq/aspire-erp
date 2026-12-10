@@ -95,6 +95,9 @@ const PERMISOS = {
   "comprobantes.reintentar": { admin: T, contador: T },
   /** Reanudar la cola de envío a SUNAT pausada por la cuenta de Nubefact (facturacion.md, E2b). */
   "comprobantes.reanudar": { admin: T },
+  // Tienda virtual (docs/modulos/tienda.md, sección 8, punto 29)
+  /** Ver el aviso de eventos a la tienda que fallaron y volver a enviarlos. */
+  "tienda.eventos": { admin: T, operaciones: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   "pedidos.ver": { admin: T, operaciones: T, encargada: L, gerente: T, ventas_online: T },
