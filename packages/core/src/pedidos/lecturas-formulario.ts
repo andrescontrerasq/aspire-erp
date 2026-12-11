@@ -138,6 +138,8 @@ export interface PedidoCotizado {
   totales: {
     productos: string;
     envio: string;
+    /** El costo del envío antes del cupón. */
+    envioBruto: string;
     /** Descuento del envío por un cupón de envío gratis. */
     descuentoEnvio: string;
     baseImponible: string;
@@ -242,6 +244,7 @@ export async function cotizarPedido(
     totales: {
       productos: totales.productos.total,
       envio: totales.envio.total,
+      envioBruto: totales.envio.bruto,
       descuentoEnvio: totales.envio.descuento,
       baseImponible: totales.baseImponible,
       igv: totales.igv,
