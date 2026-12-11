@@ -36,9 +36,13 @@ afterAll(async () => {
 });
 
 async function tokenNuevo(): Promise<string> {
+  return (await tokenConNombre()).id;
+}
+
+async function tokenConNombre(): Promise<{ id: string; nombre: string }> {
   const nombre = `reconc-${randomBytes(4).toString("hex")}`;
   nombres.push(nombre);
-  return (await crearTokenServicio({ nombre })).id;
+  return { id: (await crearTokenServicio({ nombre })).id, nombre };
 }
 
 // Lima es UTC−5 todo el año.
@@ -73,7 +77,7 @@ describe("registrarReconciliacion", () => {
       ahora: lima("2026-12-09T09:00:00"),
     });
     expect(aviso).toEqual({
-      atrasada: null,
+      atrasados: [],
       diferencias: {
         informes: 1,
         total: 3,
@@ -164,7 +168,10 @@ describe("avisoReconciliacion: no corrió (caso 3 y 4)", () => {
     ).toBeNull();
     expect(
       await avisoReconciliacion(operaciones, { tokens, ahora: lima("2026-12-10T06:00:00") }),
-    ).toEqual({ atrasada: { ultimaFecha: "2026-12-09" }, diferencias: null });
+    ).toEqual({
+      atrasados: [{ nombre: nombres[nombres.length - 1], ultimaFecha: "2026-12-09" }],
+      diferencias: null,
+    });
 
     await registrarReconciliacion(
       token,
@@ -195,6 +202,56 @@ describe("avisoReconciliacion: no corrió (caso 3 y 4)", () => {
     const nombre = nombres[nombres.length - 1] ?? "";
     await desactivarTokenServicio(nombre);
     expect(await avisoReconciliacion(admin, { tokens, ahora })).toBeNull();
+  });
+});
+
+describe("avisoReconciliacion: cada token activo por separado (caso 8, 2026-12-11)", () => {
+  const informe = (fecha: string) => ({
+    fecha,
+    corrioEn: corrida(fecha),
+    diferencias: sinDiferencias,
+  });
+
+  it("uno al día no tapa al otro atrasado; con los dos al día, sin aviso", async () => {
+    const alDia = await tokenConNombre();
+    const atrasado = await tokenConNombre();
+    const tokens = [alDia.id, atrasado.id];
+    const ahora = lima("2026-12-10T12:00:00");
+    await registrarReconciliacion(alDia.id, informe("2026-12-10"), ahora);
+    await registrarReconciliacion(atrasado.id, informe("2026-12-07"), ahora);
+
+    expect(await avisoReconciliacion(operaciones, { tokens, ahora })).toEqual({
+      atrasados: [{ nombre: atrasado.nombre, ultimaFecha: "2026-12-07" }],
+      diferencias: null,
+    });
+
+    await registrarReconciliacion(atrasado.id, informe("2026-12-10"), ahora);
+    expect(await avisoReconciliacion(operaciones, { tokens, ahora })).toBeNull();
+  });
+
+  it("un token desactivado no cuenta, aunque esté atrasado", async () => {
+    const alDia = await tokenConNombre();
+    const atrasado = await tokenConNombre();
+    const tokens = [alDia.id, atrasado.id];
+    const ahora = lima("2026-12-10T12:00:00");
+    await registrarReconciliacion(alDia.id, informe("2026-12-10"), ahora);
+    await registrarReconciliacion(atrasado.id, informe("2026-12-05"), ahora);
+    expect((await avisoReconciliacion(admin, { tokens, ahora }))?.atrasados).toHaveLength(1);
+
+    await desactivarTokenServicio(atrasado.nombre);
+    expect(await avisoReconciliacion(admin, { tokens, ahora })).toBeNull();
+  });
+
+  it("un token activo que nunca informó avisa solo pasado un día de creado", async () => {
+    const nuevo = await tokenConNombre();
+    const tokens = [nuevo.id];
+    const dia = 86_400_000;
+    expect(
+      await avisoReconciliacion(admin, { tokens, ahora: new Date(Date.now() + dia - 60_000) }),
+    ).toBeNull();
+    expect(
+      await avisoReconciliacion(admin, { tokens, ahora: new Date(Date.now() + dia + 60_000) }),
+    ).toEqual({ atrasados: [{ nombre: nuevo.nombre, ultimaFecha: null }], diferencias: null });
   });
 });
 

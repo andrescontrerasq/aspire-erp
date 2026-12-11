@@ -4,17 +4,18 @@
 // - `registrarReconciliacion` lo llama `apps/api` (rol aspire_api: solo inserta y lee lo justo para
 //   reconocer un reintento). La misma `fecha` y `corrio_en` es el mismo informe.
 // - `avisoReconciliacion` y `marcarReconciliacionVista` son del ERP, con el permiso del aviso de
-//   eventos (`tienda.eventos`: admin y operaciones). Solo cuentan los informes de tokens activos.
+//   eventos (`tienda.eventos`: admin y operaciones). Solo cuentan los informes de tokens activos, y
+//   «no corrió» se mira por cada token activo (caso 8, 2026-12-11).
 // **Revisión manual** (API pública y escritura desde la tienda).
 import { obtenerDb } from "@aspire/db";
 import { reconciliacionWeb, tokenServicio } from "@aspire/db/schema";
-import { and, eq, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
 import { autorizar, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import {
-  reconciliacionAtrasada,
   TIPOS_DIFERENCIA,
+  tokenAtrasado,
   totalDiferencias,
   validarInformeReconciliacion,
   type Diferencias,
@@ -88,8 +89,11 @@ export async function registrarReconciliacion(
 }
 
 export interface AvisoReconciliacion {
-  /** La reconciliación no corrió: la fecha del último informe recibido. */
-  atrasada: { ultimaFecha: string } | null;
+  /**
+   * Tokens activos que no informan, cada uno por separado: la fecha de su último informe, o `null`
+   * si nunca informó (y se creó hace más de un día). Vacío si todos están al día.
+   */
+  atrasados: { nombre: string; ultimaFecha: string | null }[];
   /** Informes con diferencias que nadie marcó como vistos. */
   diferencias: {
     informes: number;
@@ -126,11 +130,24 @@ export async function avisoReconciliacion(
   if (!puedeEnAlgunLocal(actor, "tienda.eventos")) return null;
   const db = obtenerDb();
   const suma = (c: (typeof columnas)[TipoDiferencia]) => sql<number>`coalesce(sum(${c}), 0)::int`;
-  const [[ultimo], [sinVer]] = await Promise.all([
+  const ahora = opciones.ahora ?? new Date();
+  const [porToken, [sinVer]] = await Promise.all([
+    // Cada token activo con la fecha de su último informe (null si nunca informó).
     db
-      .select({ fecha: max(reconciliacionWeb.fecha) })
-      .from(reconciliacionWeb)
-      .where(deTokensActivos(opciones.tokens)),
+      .select({
+        nombre: tokenServicio.nombre,
+        creadoEn: tokenServicio.createdAt,
+        ultimaFecha: max(reconciliacionWeb.fecha),
+      })
+      .from(tokenServicio)
+      .leftJoin(reconciliacionWeb, eq(reconciliacionWeb.tokenId, tokenServicio.id))
+      .where(
+        opciones.tokens
+          ? and(eq(tokenServicio.activo, true), inArray(tokenServicio.id, [...opciones.tokens]))
+          : eq(tokenServicio.activo, true),
+      )
+      .groupBy(tokenServicio.id)
+      .orderBy(asc(tokenServicio.nombre)),
     db
       .select({
         informes: sql<number>`count(*)::int`,
@@ -144,11 +161,9 @@ export async function avisoReconciliacion(
       .where(sinVerConDiferencias(opciones.tokens)),
   ]);
 
-  const ultimaFecha = ultimo?.fecha ?? null;
-  const atrasada =
-    ultimaFecha && reconciliacionAtrasada(ultimaFecha, opciones.ahora ?? new Date())
-      ? { ultimaFecha }
-      : null;
+  const atrasados = porToken
+    .filter((t) => tokenAtrasado(t, ahora))
+    .map((t) => ({ nombre: t.nombre, ultimaFecha: t.ultimaFecha ?? null }));
   const diferencias =
     sinVer && sinVer.informes > 0 && sinVer.ultimaFecha
       ? {
@@ -160,7 +175,7 @@ export async function avisoReconciliacion(
           ultimaFecha: sinVer.ultimaFecha,
         }
       : null;
-  return atrasada || diferencias ? { atrasada, diferencias } : null;
+  return atrasados.length > 0 || diferencias ? { atrasados, diferencias } : null;
 }
 
 /**

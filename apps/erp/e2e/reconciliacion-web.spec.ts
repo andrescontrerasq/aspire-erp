@@ -1,13 +1,17 @@
 // Aviso de la reconciliación de la web en el encabezado (docs/modulos/tienda.md, sección 8.1;
-// entrega 1.6): un informe atrasado con diferencias avisa a operaciones que «no corrió» y cuántas
-// diferencias corrigió; al marcarlo como visto se van las diferencias, y con el informe del día se
-// va el resto. Sin la API: el informe se guarda con `core`, como lo haría `apps/api`.
+// entrega 1.6 y caso 8): un token atrasado con diferencias avisa a operaciones que «no corrió»,
+// nombrando ese token, y cuántas diferencias corrigió; al marcarlo como visto se van las
+// diferencias, y con el informe del día ese token sale del aviso. Sin la API: el informe se guarda
+// con `core`, como lo haría `apps/api`.
+//
+// «No corrió» se mira por token, así que otros tokens activos (el de la tienda local, al día o no)
+// no estorban: la prueba busca su propio token por nombre.
 import {
-  avisoReconciliacion,
   cerrarConexion,
   crearTokenServicio,
   desactivarTokenServicio,
   diaEnLima,
+  marcarReconciliacionVista,
   registrarReconciliacion,
 } from "@aspire/core";
 import { expect, test } from "@playwright/test";
@@ -23,6 +27,10 @@ test.afterAll(async () => {
 });
 
 test("operaciones ve la reconciliación que no corrió y la marca como vista", async ({ page }) => {
+  // Las diferencias se suman entre todos los tokens: se parte sin diferencias pendientes de otros
+  // (la base local puede traer las de la tienda), como lo haría operaciones con «Marcar como visto».
+  await marcarReconciliacionVista(await actorDe("operaciones"));
+
   const { id: token } = await crearTokenServicio({ nombre });
   const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000);
   // Un informe de hace tres días, con 2 diferencias de precio y 1 de producto.
@@ -31,17 +39,6 @@ test("operaciones ve la reconciliación que no corrió y la marca como vista", a
     corrioEn: hace(3),
     diferencias: { producto: 1, precio: 2, disponibilidad: 0, tarifa_envio: 0 },
   });
-
-  // El aviso del encabezado suma los informes de TODOS los tokens activos. Si la base local tiene
-  // otro (el de la tienda local) con un informe reciente o con diferencias sin ver, el escenario no
-  // se puede armar, y no se desactivan tokens ajenos: se salta y se dice por qué.
-  const operaciones = await actorDe("operaciones");
-  const global = await avisoReconciliacion(operaciones);
-  const propio = await avisoReconciliacion(operaciones, { tokens: [token] });
-  test.skip(
-    JSON.stringify(global) !== JSON.stringify(propio),
-    "Otro token de servicio activo tiene informes recientes o diferencias sin ver: el aviso no depende solo de esta prueba",
-  );
 
   // La encargada no lo ve.
   await ingresarComo(page, "encargada");
@@ -55,15 +52,19 @@ test("operaciones ve la reconciliación que no corrió y la marca como vista", a
   await expect(aviso.getByTestId("reconciliacion-no-corrio")).toContainText(
     "La reconciliación de la web no corrió",
   );
+  const propio = aviso.locator(
+    `[data-testid="reconciliacion-token-atrasado"][data-token="${nombre}"]`,
+  );
+  await expect(propio).toContainText(`El token ${nombre} no informa desde el`);
   const diferencias = aviso.getByTestId("reconciliacion-diferencias");
   await expect(diferencias).toContainText("corrigió 3 diferencias");
   await expect(diferencias).toContainText("precios: 2 · productos: 1");
 
   await diferencias.getByRole("button", { name: "Marcar como visto" }).click();
   await expect(page.getByTestId("reconciliacion-diferencias")).toHaveCount(0);
-  await expect(page.getByTestId("reconciliacion-no-corrio")).toBeVisible();
+  await expect(propio).toBeVisible();
 
-  // Llega el informe de hoy, sin diferencias: el aviso se va.
+  // Llega el informe de hoy, sin diferencias: su token sale del aviso.
   await registrarReconciliacion(token, {
     fecha: diaEnLima(new Date()),
     corrioEn: new Date(),
@@ -71,5 +72,5 @@ test("operaciones ve la reconciliación que no corrió y la marca como vista", a
   });
   await page.reload();
   await expect(page.getByTestId("usuario-actual")).toBeVisible();
-  await expect(page.getByTestId("aviso-reconciliacion")).toHaveCount(0);
+  await expect(propio).toHaveCount(0);
 });

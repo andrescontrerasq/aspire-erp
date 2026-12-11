@@ -59,19 +59,29 @@ function plural(n: number, uno: string, varios: string): string {
 /** La reconciliación que no corrió y la que corrigió diferencias, en la misma franja ámbar. */
 export function AvisoReconciliacionWeb({ aviso }: { aviso: AvisoReconciliacion | null }) {
   if (!aviso) return null;
-  const { atrasada, diferencias } = aviso;
+  const { atrasados, diferencias } = aviso;
   return (
     <div
       role="alert"
       className="flex w-full flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900"
       data-testid="aviso-reconciliacion"
     >
-      {atrasada && (
-        <p data-testid="reconciliacion-no-corrio">
-          <span className="font-semibold">La reconciliación de la web no corrió.</span> El último
-          informe es del {formatoFecha(atrasada.ultimaFecha)}. Revisa la tarea nocturna de la tienda
-          web.
-        </p>
+      {atrasados.length > 0 && (
+        <div data-testid="reconciliacion-no-corrio">
+          <p>
+            <span className="font-semibold">La reconciliación de la web no corrió.</span> Revisa la
+            tarea nocturna de la tienda web.
+          </p>
+          <ul className="list-disc pl-5">
+            {atrasados.map((t) => (
+              <li key={t.nombre} data-testid="reconciliacion-token-atrasado" data-token={t.nombre}>
+                {t.ultimaFecha
+                  ? `El token ${t.nombre} no informa desde el ${formatoFecha(t.ultimaFecha)}.`
+                  : `El token ${t.nombre} nunca informó.`}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {diferencias && (
         <div
