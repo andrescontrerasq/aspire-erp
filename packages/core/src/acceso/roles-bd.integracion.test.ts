@@ -74,7 +74,7 @@ async function tienePermisoDeColumna(tabla: string, columna: string): Promise<bo
   return filas[0]?.ok === true;
 }
 
-/** Lo único que core borra de verdad (migraciones 0015, 0024, 0025 y 0026; `outbox` solo lo viejo, lo acota su trigger). */
+/** Lo único que core borra de verdad (migraciones 0015, 0024, 0025, 0026 y 0038; `outbox` solo lo viejo, lo acota su trigger). */
 const CON_DELETE = [
   "erp.codigo_barras",
   "erp.orden_compra_linea",
@@ -85,6 +85,8 @@ const CON_DELETE = [
   "erp.toma_lectura",
   "erp.usuario_local",
   "erp.verificacion",
+  // Quitar un destino de su zona de envío (envios.md, sección 6; auditado en core).
+  "erp.zona_envio_destino",
 ];
 
 describe("el rol de la app (aspire_app)", () => {

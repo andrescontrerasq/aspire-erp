@@ -68,6 +68,19 @@ const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
     "dif_disponibilidad",
     "dif_tarifa_envio",
   ],
+  // POST /v1/envio/cotizacion (envios.md, sección 7): el tarifario, sin quién lo creó.
+  "erp.zona_envio": ["id", "nombre", "tipo", "activa"],
+  "erp.zona_envio_destino": ["codigo", "zona_id"],
+  "erp.tarifa_envio": [
+    "id",
+    "zona_id",
+    "tarifa",
+    "envio_gratis_desde",
+    "dias_min",
+    "dias_max",
+    "vigente_desde",
+    "vigente_hasta",
+  ],
 };
 
 type ColumnaConPermiso = {

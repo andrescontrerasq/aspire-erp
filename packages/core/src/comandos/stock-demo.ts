@@ -1,12 +1,14 @@
 /**
  * Solo desarrollo: tres productos demo con stock en el central y las dos tiendas, cargado como
- * inventario inicial que crea operaciones y aprueba el admin (igual que en la tienda real).
+ * inventario inicial que crea operaciones y aprueba el admin (igual que en la tienda real), y el
+ * tarifario de envío de demo (`envios-demo.ts`).
  * Es idempotente: no repite productos ni carga inventario inicial donde ya hay movimientos.
  * Requiere `pnpm db:seed:demo` y `pnpm db:seed:usuarios` antes.
  *
  *   pnpm db:seed:stock
  */
 import { cerrarDb, obtenerDb } from "@aspire/db";
+import { sembrarEnviosDemo } from "./envios-demo";
 import {
   almacen,
   categoria,
@@ -190,7 +192,10 @@ async function main(): Promise<void> {
       ajustes += 1;
     }
   }
-  console.log(`Stock demo listo: ${PRODUCTOS.length} productos, ${ajustes} inventarios iniciales.`);
+  const zonas = await sembrarEnviosDemo(admin);
+  console.log(
+    `Stock demo listo: ${PRODUCTOS.length} productos, ${ajustes} inventarios iniciales, ${zonas} zonas de envío nuevas.`,
+  );
 }
 
 try {

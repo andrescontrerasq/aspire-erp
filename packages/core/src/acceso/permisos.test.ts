@@ -77,6 +77,7 @@ const MATRIZ: Record<Accion, Fila> = {
   "tienda.eventos": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
   // Cupones (cupones.md, sección 5)
   "cupones.gestionar": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  "envios.gestionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Pedidos por mensaje
   "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
   "pedidos.ver": ["todos", "todos", "local", "no", "no", "no", "todos", "todos"],
@@ -351,6 +352,7 @@ describe("rol ventas_online (la vendedora online)", () => {
       "ventas.aprobar_bajo_costo",
       "ventas.devolver",
       "cupones.gestionar",
+      "envios.gestionar",
       "caja.abrir_cerrar",
       "inventario.ajustar",
       "transferencias.gestionar",

@@ -146,6 +146,8 @@ Claves UUID, dinero en `numeric(14,2)`, fechas `timestamptz`, `created_at`, `upd
 
 **Terminado cuando:** la web cotiza el envío de un carrito (roadmap 6.3).
 
+**Agregado al implementar la subtarea 3 (2026-12-11):** quitar un destino de su zona es un `DELETE` auditado (la app tiene ese permiso solo en `zona_envio_destino`); el evento `tarifa_envio` cambió de forma en `packages/contratos` (`tipo` `provincias`, `destinos` como códigos, tarifa y plazo nulos cuando la zona está desactivada o sin tarifa vigente; `Aspire-Shop` debe correr `pnpm contrato:sincronizar`); el tarifario de demo lo carga `pnpm db:seed:stock` (necesita un usuario que lo cree).
+
 ## 10. Revisión
 - 2026-12-11: borrador con casos, permiso, migración 0038 y preguntas E1 a E6.
 - 2026-12-11: **Andrés aprueba** los casos y todas las propuestas (E1 «Lima provincias», E2 el chat precarga la tarifa editable, E3 evento y ruta, E4 recojo de 7 días solo web, E5 la tarifa rige al guardar, E6 mínimo 1 día hábil).

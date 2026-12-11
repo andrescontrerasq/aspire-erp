@@ -56,8 +56,7 @@ export const datosDisponibilidad = { nivel: "ultimas" };
 export const datosTarifaEnvio = {
   nombre: "Lima centro",
   tipo: "lima_callao",
-  distritos: ["Miraflores", "San Isidro"],
-  departamento: null,
+  destinos: ["150122", "150131"],
   tarifa: "10.00",
   envio_gratis_desde: "199.00",
   plazo_dias_min: 1,
