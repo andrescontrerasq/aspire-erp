@@ -98,6 +98,9 @@ const PERMISOS = {
   // Tienda virtual (docs/modulos/tienda.md, sección 8, punto 29)
   /** Ver el aviso de eventos a la tienda que fallaron y volver a enviarlos. */
   "tienda.eventos": { admin: T, operaciones: T },
+  // Cupones (docs/modulos/cupones.md, sección 5; tienda.md 11b, punto 12)
+  /** Crear, editar, desactivar y ver los usos de los cupones. Usarlos no pide esta acción. */
+  "cupones.gestionar": { admin: T, gerente: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   "pedidos.ver": { admin: T, operaciones: T, encargada: L, gerente: T, ventas_online: T },

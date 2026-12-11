@@ -99,6 +99,7 @@ Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la m
 | | `comprobantes.reintentar` (reenvío al proveedor SUNAT) | ✔ | — | — | — | ✔ | — | — |
 | | `comprobantes.reanudar` (cola de envío a SUNAT pausada) | ✔ | — | — | — | — | — | — |
 | Tienda virtual | `tienda.eventos` (aviso de eventos fallidos y reenvío; `tienda.md` punto 29, 2026-12-10) | ✔ | ✔ | — | — | — | — | — |
+| Cupones | `cupones.gestionar` (crear, editar, desactivar y ver usos; `cupones.md` sección 5, 2026-12-09). Usar un cupón no pide esta acción; aprobar uno bajo costo usa `ventas.aprobar_bajo_costo` | ✔ | — | — | — | — | — | ✔ |
 | Reportes | `reportes.ventas` (montos, sin costos) | ✔ | ✔ | L | — | ✔ | — | ✔ |
 | | `reportes.margen` (con costos) | ✔ | ✔ | — | — | — | — | ✔ |
 | | `reportes.stock` | ✔ | ✔ | L | — | — | ✔ | ✔ |
@@ -224,3 +225,5 @@ Decisión del 2026-11-26 (ADR 0016, aceptada): los roles siguen las áreas de la
 Cambio pedido el 2026-11-28: **rol nuevo `ventas_online`** (la vendedora online, que atiende los pedidos por WhatsApp, Instagram y teléfono) y las acciones `pedidos.*`. Su columna y las de los demás roles están en `docs/modulos/pedidos-mensaje.md`, sección 10 (**aprobada el 2026-11-28**), y en `packages/core/src/acceso/permisos.test.ts`. Además de `pedidos.crear` y `pedidos.ver`, tiene `catalogo.ver`, `stock.ver` y `clientes.gestionar` (necesita registrar al cliente del pedido; no ve costos). `pedidos.confirmar_pago` tiene separación de funciones. Migración 0023.
 
 Decisión del 2026-12-09 (módulo de clientes, `docs/modulos/clientes.md`, secciones 5 y 12): nuevas acciones `clientes.ver`, `clientes.ver_contacto` y `clientes.editar`. `ventas_online` las tiene todas (✔); las filas de la matriz de arriba no tienen su columna. `clientes.asignar_lista` y `clientes.exportar` siguen solo en `admin`.
+
+Decisión del 2026-12-09 (cupones, `docs/modulos/cupones.md`, sección 5; ya aprobada en `tienda.md` 11b, punto 12): acción nueva `cupones.gestionar` para `admin` y `gerente`; `ventas_online` no la tiene. Vive solo en `permisos.ts` (sin migración de roles).

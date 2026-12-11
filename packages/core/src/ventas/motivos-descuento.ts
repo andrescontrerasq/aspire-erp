@@ -10,3 +10,6 @@ export const MOTIVOS_DESCUENTO = [
   "otro",
 ] as const;
 export type MotivoDescuento = (typeof MOTIVOS_DESCUENTO)[number];
+
+/** El motivo guardado en una línea: además de la lista, `cupon` (cupones.md, sección 6). */
+export type MotivoDescuentoLinea = MotivoDescuento | "cupon";

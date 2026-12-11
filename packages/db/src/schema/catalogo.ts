@@ -158,6 +158,8 @@ export const producto = erp.table(
     publico: text("publico", { enum: PUBLICOS_PRODUCTO }).notNull().default("unisex"),
     /** Primera vez que se marcó «Publicar en la web». La fija el ERP; nunca se edita a mano. */
     publicadoDesde: marcaTiempo("publicado_desde"),
+    /** Casilla «En liquidación»: ningún cupón le aplica (cupones.md P1). */
+    enLiquidacion: boolean("en_liquidacion").notNull().default(false),
     ...tiempos(),
     createdBy: creadoPor(),
   },

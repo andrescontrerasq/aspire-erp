@@ -41,6 +41,7 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   serie: "Serie",
   categoria: "Categoría",
   marca: "Marca",
+  cupon: "Cupón",
   deporte: "Deporte",
   token_servicio: "Token de la tienda",
   talla: "Talla",

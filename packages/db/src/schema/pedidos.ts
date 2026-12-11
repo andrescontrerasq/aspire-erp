@@ -1,7 +1,18 @@
 import { sql } from "drizzle-orm";
-import { char, check, index, integer, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  char,
+  check,
+  index,
+  integer,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
 import { AFECTACIONES_IGV, sku } from "./catalogo";
 import { cliente } from "./clientes";
+import { cupon } from "./cupones";
 import {
   costo,
   dinero,
@@ -80,6 +91,10 @@ export const pedidoMensaje = erp.table(
     distrito: text("distrito"),
     /** Con IGV incluido; 0 si es recojo. */
     costoEnvio: dinero("costo_envio").notNull().default("0"),
+    /** El cupón del pedido (uno por pedido, cupones.md CU-55). */
+    cuponId: uuid("cupon_id").references((): AnyPgColumn => cupon.id),
+    /** Descuento del envío por un cupón de envío gratis: todo el costo (cupones.md CU-11). */
+    descuentoEnvio: dinero("descuento_envio").notNull().default("0"),
     courier: text("courier"),
     guiaCourier: text("guia_courier"),
     atendidoPor: uuid("atendido_por")
@@ -101,6 +116,10 @@ export const pedidoMensaje = erp.table(
     check("pedido_tipo_comprobante_valido", enLista("tipo_comprobante", TIPOS_COMPROBANTE_VENTA)),
     check("pedido_datos_contacto", sql`btrim(${t.nombre}) <> '' AND btrim(${t.telefono}) <> ''`),
     check("pedido_envio_no_negativo", sql`${t.costoEnvio} >= 0`),
+    check(
+      "pedido_descuento_envio_por_cupon",
+      sql`${t.descuentoEnvio} = 0 OR (${t.cuponId} IS NOT NULL AND ${t.descuentoEnvio} = ${t.costoEnvio})`,
+    ),
     // Despacho: dirección y distrito, sin local. Recojo: local y sin envío.
     check(
       "pedido_entrega_segun_tipo",
@@ -166,6 +185,8 @@ export const pedidoMensajeLinea = erp.table(
     descuentoMotivo: text("descuento_motivo", { enum: MOTIVOS_DESCUENTO }),
     descuentoMotivoTexto: text("descuento_motivo_texto"),
     descuentoAutorizadoPor: refUsuario("descuento_autorizado_por"),
+    /** El cupón que dio el descuento (motivo `cupon`). */
+    cuponId: uuid("cupon_id").references((): AnyPgColumn => cupon.id),
     /** Aprobación de la encargada cuando el descuento pasa el tope; bloquea el envío a pago. */
     aprobacionId: uuid("aprobacion_id").references(() => aprobacion.id),
     afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV })
@@ -196,11 +217,16 @@ export const pedidoMensajeLinea = erp.table(
       "pedido_linea_motivo_otro_con_texto",
       sql`${t.descuentoMotivo} IS DISTINCT FROM 'otro' OR ${lleno("descuento_motivo_texto")}`,
     ),
+    check(
+      "pedido_linea_cupon_con_motivo",
+      sql`(${t.cuponId} IS NOT NULL) = (${t.descuentoMotivo} IS NOT DISTINCT FROM 'cupon')`,
+    ),
     check("pedido_linea_total_positivo", sql`${t.total} > 0`),
     check("pedido_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
     index("pedido_linea_sku").on(t.skuId),
     index("pedido_linea_descuento_autorizado_por").on(t.descuentoAutorizadoPor),
     index("pedido_linea_aprobacion").on(t.aprobacionId),
+    index("pedido_linea_cupon").on(t.cuponId),
   ],
 );
 

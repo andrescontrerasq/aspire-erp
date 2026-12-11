@@ -43,7 +43,7 @@ import {
   prepararLineas,
   requisitosDeLinea,
 } from "../ventas/servicio-lineas";
-import type { MotivoDescuento } from "../ventas/motivos-descuento";
+import type { MotivoDescuentoLinea } from "../ventas/motivos-descuento";
 import { desglosarTotal } from "../ventas/montos";
 import type { Tx } from "../catalogo/productos";
 import {
@@ -766,7 +766,7 @@ export interface DetallePedido {
     cantidad: number;
     precioUnitario: string;
     descuento: string;
-    descuentoMotivo: MotivoDescuento | null;
+    descuentoMotivo: MotivoDescuentoLinea | null;
     descuentoMotivoTexto: string | null;
     total: string;
   }[];

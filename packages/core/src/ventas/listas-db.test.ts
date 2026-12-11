@@ -30,7 +30,8 @@ describe("listas del POS en la base y en core", () => {
   it("medios de pago, medios del arqueo y motivos de descuento son los mismos", () => {
     expect([...MEDIOS_PAGO_DB]).toEqual([...MEDIOS_PAGO]);
     expect([...MEDIOS_ARQUEO_DB]).toEqual([...MEDIOS_ARQUEO]);
-    expect([...MOTIVOS_DESCUENTO_DB]).toEqual([...MOTIVOS_DESCUENTO]);
+    // La base admite además `cupon`, que la vendedora no elige de la lista (cupones.md, sección 6).
+    expect([...MOTIVOS_DESCUENTO_DB]).toEqual([...MOTIVOS_DESCUENTO, "cupon"]);
   });
 
   it("los tipos de core cubren exactamente los valores de la base", () => {
