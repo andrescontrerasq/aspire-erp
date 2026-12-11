@@ -44,3 +44,4 @@ export const esquemasDeSalida = {
 };
 export * from "./firma";
 export * from "./lote";
+export * from "./ubigeos";
