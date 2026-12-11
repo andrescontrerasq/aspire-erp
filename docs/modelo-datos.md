@@ -267,6 +267,7 @@ Una venta puede pagarse con varios medios.
 ### `aprobacion`
 Registro de cada excepción autorizada.
 - `tipo` (`descuento_sobre_tope` | `venta_bajo_costo` | `anulacion`), `solicitado_por`, `aprobado_por`, `fecha`, `motivo`, `venta_id`.
+- `vista_por_solicitante_en` (migración 0036): cuándo quien pidió la aprobación de un pedido por mensaje abrió el pedido ya respondida; nula = el encabezado aún se lo avisa (`docs/modulos/pedidos-mensaje.md`, sección 15.5).
 
 ### `devolucion`, `devolucion_linea`
 - Cabecera: `numero`, `venta_id`, `almacen_id`, `fecha`, `motivo`, `tipo` (`parcial` | `total`), `reembolso_medio_pago`, `reembolso_monto`, `registrada_por`.

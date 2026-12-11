@@ -16,6 +16,7 @@ import {
   enviarAPago,
   esErrorDeNegocio,
   esquemaPedido,
+  marcarAprobacionesPedidoVistas,
   MOTIVO_PAGO_TARDIO_SIN_STOCK,
   pedirAprobacionesPedido,
   puedeEnAlgunLocal,
@@ -387,4 +388,14 @@ export async function accionCancelarPedidoPagado(
   );
   refrescar(pedidoId);
   return resultado;
+}
+
+/**
+ * El detalle se abrió: las respuestas a lo que pidió quien lo abre dejan de avisarse en el
+ * encabezado (entrega 2.3). `core` solo marca las filas del propio usuario.
+ */
+export async function accionMarcarAprobacionesVistas(pedidoId: string): Promise<void> {
+  const { actor } = await requerirSesion();
+  const marcadas = await marcarAprobacionesPedidoVistas(actor, id.parse(pedidoId));
+  if (marcadas > 0) revalidatePath("/", "layout");
 }
