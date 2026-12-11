@@ -16,6 +16,9 @@ async function otraSesion(browser: Browser, quien: "admin"): Promise<Page> {
 }
 
 test("el admin crea, edita y desactiva un cupón", async ({ page }) => {
+  // Una camiseta a S/ 23.00 con costo S/ 20.00: con 10 % (20.70, valor 17.54) queda bajo costo, así
+  // que el guardado del admin siempre trae el aviso, haya o no otros productos en la base.
+  await productoParaVender({ tallas: ["M"], precio: "23.00", stock: 1 });
   const codigo = `E2E-${sufijo(5)}`;
   await ingresarComo(page, "admin");
   await menu(page).getByRole("link", { name: "Cupones" }).click();
@@ -35,6 +38,7 @@ test("el admin crea, edita y desactiva un cupón", async ({ page }) => {
   await page.getByRole("button", { name: "Crear cupón" }).click();
   await expect(page.getByRole("heading", { name: codigo })).toBeVisible();
   await expect(page.getByTestId("mensaje-ok")).toHaveText("Cupón guardado.");
+  await expect(page.getByTestId("aviso-bajo-costo")).toContainText("queda aprobado");
   await expect(page.getByTestId("estado-cupon")).toHaveText("Activo");
   await expect(page.getByTestId("tabla-usos")).toContainText("Este cupón todavía no se ha usado.");
 
@@ -93,6 +97,7 @@ test("el gerente crea un cupón bajo costo: queda por aprobar y el admin lo apru
   await page.getByLabel("Categoría", { exact: true }).selectOption(camisetas);
   await page.getByRole("button", { name: "Crear cupón" }).click();
 
+  await expect(page.getByTestId("mensaje-ok")).toHaveText("Cupón guardado.");
   await expect(page.getByTestId("aviso-por-aprobar")).toContainText("Deja productos bajo costo");
   await expect(page.getByTestId("estado-cupon")).toHaveText("Por aprobar");
 

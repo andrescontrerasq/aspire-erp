@@ -69,7 +69,10 @@ function aFormulario(c: CuponParaEditar): ValoresCupon {
   };
 }
 
-/** El aviso de lo que pasó al guardar (CU-57 a CU-59). */
+/**
+ * Lo que pasó al guardar (CU-57 a CU-59). La confirmación sale siempre; si el cupón deja productos
+ * bajo costo, se suma el aviso: por aprobar (lo guardó un gerente) o ya aprobado (un admin).
+ */
 function AvisoGuardado({
   estado,
   bajoCosto,
@@ -78,39 +81,36 @@ function AvisoGuardado({
   bajoCosto: number | undefined;
 }) {
   const productos = bajoCosto === 1 ? "1 producto" : `${String(bajoCosto)} productos`;
-  if (estado === "por_aprobar") {
-    return (
-      <p
-        role="status"
-        data-testid="aviso-por-aprobar"
-        className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-      >
-        <strong>Deja productos bajo costo</strong>
-        {bajoCosto ? ` (${productos})` : ""}. El cupón queda <strong>por aprobar</strong>: no se
-        puede usar hasta que un admin lo apruebe en «Por aprobar».
-      </p>
-    );
-  }
-  if (bajoCosto) {
-    return (
-      <p
-        role="status"
-        data-testid="aviso-bajo-costo"
-        className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-      >
-        <strong>Deja productos bajo costo</strong> ({productos}). Como lo guardaste con el rol de
-        admin, queda aprobado y activo.
-      </p>
-    );
-  }
   return (
-    <p
-      role="status"
-      data-testid="mensaje-ok"
-      className="rounded-md bg-success px-4 py-3 text-sm font-semibold text-success-foreground"
-    >
-      Cupón guardado.
-    </p>
+    <div className="space-y-2">
+      <p
+        role="status"
+        data-testid="mensaje-ok"
+        className="rounded-md bg-success px-4 py-3 text-sm font-semibold text-success-foreground"
+      >
+        Cupón guardado.
+      </p>
+      {estado === "por_aprobar" ? (
+        <p
+          data-testid="aviso-por-aprobar"
+          className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          <strong>Deja productos bajo costo</strong>
+          {bajoCosto ? ` (${productos})` : ""}. El cupón queda <strong>por aprobar</strong>: no se
+          puede usar hasta que un admin lo apruebe en «Por aprobar».
+        </p>
+      ) : (
+        bajoCosto !== undefined && (
+          <p
+            data-testid="aviso-bajo-costo"
+            className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            <strong>Deja productos bajo costo</strong> ({productos}). Como lo guardaste con el rol
+            de admin, queda aprobado.
+          </p>
+        )
+      )}
+    </div>
   );
 }
 
