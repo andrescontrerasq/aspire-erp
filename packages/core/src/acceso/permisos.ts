@@ -101,6 +101,8 @@ const PERMISOS = {
   // Cupones (docs/modulos/cupones.md, sección 5; tienda.md 11b, punto 12)
   /** Crear, editar, desactivar y ver los usos de los cupones. Usarlos no pide esta acción. */
   "cupones.gestionar": { admin: T, gerente: T },
+  /** Zonas, destinos, tarifas y plazos de envío (envios.md, sección 5). Ver el tarifario no la pide. */
+  "envios.gestionar": { admin: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   "pedidos.ver": { admin: T, operaciones: T, encargada: L, gerente: T, ventas_online: T },

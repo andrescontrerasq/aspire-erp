@@ -5,6 +5,7 @@ export * from "./catalogo";
 export * from "./clientes";
 export * from "./compras";
 export * from "./cupones";
+export * from "./envios";
 export * from "./inventario";
 export * from "./organizacion";
 export * from "./pedidos";

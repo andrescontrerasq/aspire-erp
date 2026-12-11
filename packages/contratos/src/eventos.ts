@@ -99,24 +99,38 @@ export const datosPrecio = z.strictObject({ precio: Monto, precio_anterior: Mont
 
 export const datosDisponibilidad = z.strictObject({ nivel: NivelDisponibilidad });
 
+/**
+ * Una zona de envío con su tarifa vigente (envios.md, secciones 3 y 7; cambiado el 2026-12-11:
+ * `provincias` agrupa varios departamentos y «Lima provincias»). Los destinos son códigos
+ * (ubigeo de distrito de Lima o Callao, departamento o `LIMA_PROV`, ver `ubigeos.ts`).
+ */
 export const datosTarifaEnvio = z
   .strictObject({
     nombre: z.string().min(1),
-    tipo: z.enum(["lima_callao", "departamento"]),
-    distritos: z.array(z.string().min(1)),
-    departamento: z.string().min(1).nullable(),
-    tarifa: Monto,
+    tipo: z.enum(["lima_callao", "provincias"]),
+    destinos: z.array(z.string().regex(/^([0-9]{2}|[0-9]{6}|LIMA_PROV)$/)),
+    /** Nulo en una zona desactivada o sin tarifa vigente: no se despacha ahí. */
+    tarifa: Monto.nullable(),
     /** Nulo = esta zona no tiene envío gratis. */
     envio_gratis_desde: Monto.nullable(),
     /** Días hábiles. */
-    plazo_dias_min: z.number().int().min(1),
-    plazo_dias_max: z.number().int().min(1),
+    plazo_dias_min: z.number().int().min(1).nullable(),
+    plazo_dias_max: z.number().int().min(1).nullable(),
     activo: z.boolean(),
   })
-  .refine((d) => d.plazo_dias_min <= d.plazo_dias_max, {
-    message: "El plazo mínimo no puede superar al máximo",
-    path: ["plazo_dias_min"],
-  });
+  .refine(
+    (d) =>
+      d.plazo_dias_min === null ||
+      d.plazo_dias_max === null ||
+      d.plazo_dias_min <= d.plazo_dias_max,
+    { message: "El plazo mínimo no puede superar al máximo", path: ["plazo_dias_min"] },
+  )
+  .refine(
+    (d) =>
+      (d.tarifa === null) === (d.plazo_dias_min === null) &&
+      (d.tarifa === null) === (d.plazo_dias_max === null),
+    { message: "La tarifa y el plazo van juntos", path: ["tarifa"] },
+  );
 
 export const eventoCategoria = sobre("categoria", datosCategoria);
 export const eventoMarca = sobre("marca", datosMarca);
