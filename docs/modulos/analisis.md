@@ -1,6 +1,6 @@
 # Módulo: Análisis (reportes para decidir)
 
-**Estado:** borrador con casos y propuestas, pendiente de aprobación de Andrés (2026-11-27; casos y propuestas agregados el 2026-12-11 para la entrega 3.3 del roadmap maestro).
+**Estado:** **aprobada por Andrés el 2026-12-11** (casos de la sección 7b y propuestas A1 a A5; borrador del 2026-11-27).
 **Roadmap:** V1 (dashboard básico y reportes). **Decisión de origen:** ADR 0018. **Tablas:** `docs/modelo-datos.md`, secciones 5, 7, 8 y 9.
 
 ## 1. Objetivo
@@ -163,4 +163,5 @@ Hoy = jueves 2026-12-10, hora de Lima. N = 90. Montos de venta sin IGV.
 7. **Precio de lista en la venta:** resuelto, ya se guarda (sección 5). GMROI queda para una segunda etapa.
 
 ## 10. Revisión
-- 2026-12-11: casos de prueba (sección 7b), permisos con `reportes.margen` y `reportes.stock`, y propuestas A1 a A5 para la entrega 3.3. *(Se completa con fecha cuando Andrés responda.)*
+- 2026-12-11: casos de prueba (sección 7b), permisos con `reportes.margen` y `reportes.stock`, y propuestas A1 a A5 para la entrega 3.3. 
+- 2026-12-11: **Andrés aprueba** los casos de la sección 7b y las propuestas A1 a A5 (orden: stock parado, margen real, curva de tallas). A3 abre a la `encargada` el stock parado de su tienda sin costos.

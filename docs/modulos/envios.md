@@ -1,6 +1,6 @@
 # Módulo: envíos (entrega 3.1)
 
-**Estado:** borrador, pendiente de aprobación de Andrés (2026-12-11). Las reglas de negocio ya están decididas en `tienda.md`, sección 10 (puntos 21 a 26, 2026-11-28); esta spec no las cambia. Agrega lo que falta para programar con TDD: los **casos de prueba** en soles (sección 4), el permiso (sección 5), el borrador de la migración **0038** (sección 6), cómo lo consulta la tienda (sección 7) y las **preguntas** que la sección 10 no respondía (sección 8).
+**Estado:** **aprobada por Andrés el 2026-12-11** (casos de la sección 4 y todas las propuestas E1 a E6 de la sección 8). Las reglas de negocio ya están decididas en `tienda.md`, sección 10 (puntos 21 a 26, 2026-11-28); esta spec no las cambia. Agrega lo que falta para programar con TDD: los **casos de prueba** en soles (sección 4), el permiso (sección 5), el borrador de la migración **0038** (sección 6), cómo lo consulta la tienda (sección 7) y las **preguntas** que la sección 10 no respondía (sección 8).
 **Roadmap:** `roadmap-maestro.md`, sección 6.3, entrega 3.1. Con la aprobación siguen las reglas puras (TDD), la migración y los servicios.
 **Relacionadas:** `tienda.md` (sección 10, reglas; 11b, permisos), `cupones.md` (envío gratis por cupón, CU-11 a CU-15, P7, P22 a P24), `pedidos-mensaje.md` (costo de envío del chat, sección 8).
 
@@ -148,3 +148,4 @@ Claves UUID, dinero en `numeric(14,2)`, fechas `timestamptz`, `created_at`, `upd
 
 ## 10. Revisión
 - 2026-12-11: borrador con casos, permiso, migración 0038 y preguntas E1 a E6.
+- 2026-12-11: **Andrés aprueba** los casos y todas las propuestas (E1 «Lima provincias», E2 el chat precarga la tarifa editable, E3 evento y ruta, E4 recojo de 7 días solo web, E5 la tarifa rige al guardar, E6 mínimo 1 día hábil).

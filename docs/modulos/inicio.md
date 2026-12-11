@@ -1,6 +1,6 @@
 # Módulo: Inicio por rol (entrega 3.2)
 
-**Estado:** borrador, pendiente de aprobación de Andrés (2026-12-11).
+**Estado:** **aprobada por Andrés el 2026-12-11** (casos y propuestas I1 a I3).
 **Roadmap:** `roadmap-maestro.md`, sección 6.3, entrega 3.2 (dashboard básico de la V1). **Decisión de origen:** ADR 0018 («el inicio será distinto por rol… con contadores de pendientes por módulo»). Sin migración.
 **Relacionadas:** `analisis.md` (definiciones de venta neta y margen), `acceso.md` (permisos), avisos del encabezado (facturación, eventos de la tienda, reconciliación, aprobaciones de pedido).
 
@@ -101,3 +101,4 @@ Todo en hora de Lima. «Hoy» = desde las 00:00 de Lima hasta ahora.
 
 ## 8. Revisión
 - 2026-12-11: borrador con definiciones, tarjetas por rol, casos y preguntas I1 a I3.
+- 2026-12-11: **Andrés aprueba** los casos y las propuestas I1 a I3.
