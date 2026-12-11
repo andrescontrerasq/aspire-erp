@@ -91,7 +91,9 @@ export default async function PaginaEditarPedido({ params }: { params: Promise<{
             cantidad: String(l.cantidad),
             descuentoTipo: l.descuento === "0.00" ? "" : "monto",
             descuentoValor: l.descuento === "0.00" ? "" : l.descuento,
-            motivo: l.descuentoMotivo ?? "",
+            // Ningún pedido lleva todavía cupón: el formulario lo aprende con la entrega 2.1
+            // (subtarea 5, cupón en el pedido por mensaje). Hasta entonces no es un motivo elegible.
+            motivo: l.descuentoMotivo === "cupon" ? "" : (l.descuentoMotivo ?? ""),
           })),
         }}
       />

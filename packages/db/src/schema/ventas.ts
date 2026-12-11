@@ -25,6 +25,7 @@ import {
   tiempos,
 } from "./comunes";
 import { almacen, caja, local, serie } from "./organizacion";
+import { cupon } from "./cupones";
 import { usuario } from "./usuarios";
 
 // docs/modelo-datos.md, secciones 9 y 10, y docs/modulos/pos.md (sección 14).
@@ -57,6 +58,8 @@ export const MOTIVOS_DESCUENTO = [
   "ajuste_precio",
   "liquidacion",
   "otro",
+  /** Solo por un cupón (cupones.md, sección 6); la vendedora no lo elige de la lista. */
+  "cupon",
 ] as const;
 export const TIPOS_APROBACION = [
   "descuento_sobre_tope",
@@ -291,6 +294,8 @@ export const ventaLinea = erp.table(
     descuento: dinero("descuento").notNull().default("0"),
     descuentoMotivo: text("descuento_motivo", { enum: MOTIVOS_DESCUENTO }),
     descuentoMotivoTexto: text("descuento_motivo_texto"),
+    /** El cupón que dio el descuento (motivo `cupon`). */
+    cuponId: uuid("cupon_id").references((): AnyPgColumn => cupon.id),
     /** Si el descuento superó el tope de quien vendió. */
     descuentoAutorizadoPor: refUsuario("descuento_autorizado_por"),
     afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV })
@@ -320,7 +325,15 @@ export const ventaLinea = erp.table(
       sql`${t.descuentoMotivo} IS NULL OR ${enLista("descuento_motivo", MOTIVOS_DESCUENTO)}`,
     ),
     check("venta_linea_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
-    check("venta_linea_precios_positivos", sql`${t.precioLista} > 0 AND ${t.precioUnitario} > 0`),
+    check(
+      "venta_linea_precios_positivos",
+      sql`${t.precioLista} > 0 AND (${t.precioUnitario} > 0 OR (${t.tipo} = 'servicio'
+        AND ${t.descuentoMotivo} = 'cupon' AND ${t.precioUnitario} = 0))`,
+    ),
+    check(
+      "venta_linea_cupon_con_motivo",
+      sql`(${t.cuponId} IS NOT NULL) = (${t.descuentoMotivo} IS NOT DISTINCT FROM 'cupon')`,
+    ),
     check("venta_linea_descuento_no_negativo", sql`${t.descuento} >= 0`),
     check(
       "venta_linea_descuento_con_motivo",
@@ -330,11 +343,16 @@ export const ventaLinea = erp.table(
       "venta_linea_motivo_otro_con_texto",
       sql`${t.descuentoMotivo} IS DISTINCT FROM 'otro' OR btrim(coalesce(${t.descuentoMotivoTexto}, '')) <> ''`,
     ),
-    check("venta_linea_total_positivo", sql`${t.total} > 0`),
+    // El envío gratis por cupón se emite con descuento total: S/ 0.00 (tienda.md 9.2).
+    check(
+      "venta_linea_total_positivo",
+      sql`${t.total} > 0 OR (${t.tipo} = 'servicio' AND ${t.descuentoMotivo} = 'cupon' AND ${t.total} = 0)`,
+    ),
     check("venta_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
     check("venta_linea_costo_no_negativo", sql`${t.costoUnitario} >= 0 AND ${t.costoTotal} >= 0`),
     index("venta_linea_venta").on(t.ventaId),
     index("venta_linea_sku").on(t.skuId),
+    index("venta_linea_cupon").on(t.cuponId),
   ],
 );
 

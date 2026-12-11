@@ -11,7 +11,7 @@ import {
   type Monto,
 } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
-import type { MotivoDescuento } from "./descuentos";
+import type { MotivoDescuentoLinea } from "./motivos-descuento";
 import { desglosarTotal, validarCantidadVenta, type AfectacionIgvVenta } from "./montos";
 
 /** Días para cambiar o devolver, desde la venta; y días que vale el saldo, desde la devolución. */
@@ -44,7 +44,7 @@ export interface LineaVendida {
   costoUnitario: string;
   /** `producto.admite_cambio`. */
   admiteCambio: boolean;
-  descuentoMotivo: MotivoDescuento | null;
+  descuentoMotivo: MotivoDescuentoLinea | null;
   /** Lo devuelto antes de esta línea, en devoluciones anteriores. */
   devuelto: MontosDevueltos;
 }
