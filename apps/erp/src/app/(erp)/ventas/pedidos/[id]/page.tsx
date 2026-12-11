@@ -1,5 +1,6 @@
 import {
   aprobacionesFaltantes,
+  avisoAprobacionesPedido,
   esErrorDeNegocio,
   listarAprobacionesPedido,
   MOTIVO_PAGO_TARDIO_SIN_STOCK,
@@ -39,6 +40,7 @@ import {
 import { EstadoPedidoEtiqueta } from "../estado-pedido";
 import { TiempoRestante } from "../tiempo-restante";
 import { CopiarTexto } from "./copiar-texto";
+import { MarcarAprobacionesVistas } from "./marcar-aprobaciones-vistas";
 
 export const metadata: Metadata = { title: "Pedido por mensaje" };
 
@@ -74,7 +76,11 @@ export default async function PaginaPedido({
     if (esErrorDeNegocio(error) && error.codigo === "NO_AUTORIZADO") return <SinPermiso />;
     throw error;
   }
-  const mensaje = await textoDePagoDelPedido(actor, id);
+  const [mensaje, sinVer] = await Promise.all([
+    textoDePagoDelPedido(actor, id),
+    // Respuestas a lo que pidió quien abre el pedido y que aún no vio (entrega 2.3).
+    avisoAprobacionesPedido(actor, { pedidos: [pedido.id] }),
+  ]);
   // Las aprobaciones de descuento y bajo costo solo importan mientras el pedido es nuevo.
   const [solicitudes, faltantes] =
     pedido.estado === "nuevo"
@@ -109,6 +115,7 @@ export default async function PaginaPedido({
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
+      {sinVer && <MarcarAprobacionesVistas pedidoId={pedido.id} />}
       <div>
         <p className="text-sm text-muted-foreground">
           <Link href="/ventas/pedidos" className="hover:underline">

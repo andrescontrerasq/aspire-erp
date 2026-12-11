@@ -448,6 +448,11 @@ export const aprobacion = erp.table(
     clienteId: uuid("cliente_id").references(() => cliente.id),
     venceEn: marcaTiempo("vence_en"),
     respondidaEn: marcaTiempo("respondida_en"),
+    /**
+     * Cuándo quien pidió la aprobación de un pedido por mensaje abrió el pedido ya respondida
+     * (entrega 2.3 del roadmap maestro). Nula = aún no la vio: el encabezado se lo avisa.
+     */
+    vistaPorSolicitanteEn: marcaTiempo("vista_por_solicitante_en"),
     fecha: marcaTiempo("fecha").notNull().defaultNow(),
     ...tiempos(),
   },
@@ -489,6 +494,12 @@ export const aprobacion = erp.table(
       .on(t.cajaId, t.fecha)
       .where(sql`${t.estado} = 'pendiente'`),
     index("aprobacion_pedido_idx").on(t.pedidoId),
+    // El aviso del encabezado se lee en cada página: solo las respuestas que nadie vio.
+    index("aprobacion_pedido_sin_ver")
+      .on(t.solicitadoPor)
+      .where(
+        sql`${t.pedidoId} IS NOT NULL AND ${t.vistaPorSolicitanteEn} IS NULL AND ${t.estado} IN ('aprobada', 'rechazada')`,
+      ),
     index("aprobacion_venta").on(t.ventaId),
     index("aprobacion_sku_idx").on(t.skuId),
     index("aprobacion_cliente_idx").on(t.clienteId),
