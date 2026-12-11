@@ -1,0 +1,4 @@
+// Análisis e inicio por rol (docs/modulos/analisis.md e inicio.md). Definiciones puras: sin
+// base de datos ni HTTP; cada indicador tiene una sola definición (ADR 0018).
+export * from "./indicadores";
+export * from "./reportes";
