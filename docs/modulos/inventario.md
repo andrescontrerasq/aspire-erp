@@ -1,6 +1,6 @@
 # Módulo: inventario (kardex, ajustes, tomas de inventario y transferencias)
 
-**Estado:** aprobado por Andrés el 2026-11-12.
+**Estado:** aprobado por Andrés el 2026-11-12. La sección 16 (stock mínimo) fue aprobada por Andrés el 2026-12-11.
 **Roadmap:** V1, paso 5. **Tablas:** `docs/modelo-datos.md`, sección 7 (con los cambios de la sección 13 de esta spec).
 
 ## 1. Objetivo
@@ -20,7 +20,7 @@ Saber en todo momento cuántas unidades de cada SKU hay en cada almacén y cuán
 - Ingresos por compra: paso 6 (usa la misma función de kardex con `ingreso_compra`).
 - Salidas por venta e ingresos por devolución: paso 7.
 - Guía de remisión electrónica de las transferencias: paso 8 (aquí la transferencia deja el hueco para ligarla).
-- Stock mínimo, sugerencias de reposición y pedidos de la tienda al central: con el dashboard (paso 9) o después.
+- Stock mínimo y sugerencias de reposición: sección 16 (spec en la Ola 2, construcción en la Ola 6 con la migración 0040). Pedidos de la tienda al central: después.
 - Lotes, vencimientos y número de serie.
 
 ## 3. Almacenes y stock
@@ -169,3 +169,133 @@ Respuestas de Andrés (2026-11-12):
 6. Fotos de producto: Andrés quiere irlas trabajando. Van **fuera de este paso**, como una entrega aparte del catálogo con su propia sección en `catalogo.md`, que se aprueba antes de programarla.
 
 Spec completa, con los cambios al modelo de la sección 13: **aprobada** (2026-11-12).
+
+## 16. Stock mínimo y reposición (aprobada el 2026-12-11)
+
+**Roadmap:** spec en la Ola 2 (entrega 2.5 de `docs/roadmap-maestro.md`); se construye en la Ola 6 (entrega 6.1, migración **0040**). Spec y casos de 16.9 aprobados por Andrés el 2026-12-11 (sección 16.11); se programa en la Ola 6.
+
+### 16.1 Qué registra y qué decisión ayuda a tomar (ADR 0018)
+- **Registra** cuántas unidades de cada SKU deben quedar, como mínimo, en cada almacén (y, si se quiere, hasta cuántas reponer). Es el único dato nuevo: el stock, las reservas, lo que viene en camino y la última compra ya están en el kardex, en los pedidos y en compras.
+- **Decisiones que ayuda a tomar:**
+  1. **Qué reponer:** qué SKU están por debajo de lo que cada tienda necesita para no perder una venta (la talla 5 de la pelota que se acabó en una tienda).
+  2. **Qué transferir:** si otro almacén tiene de sobra, mover antes de comprar. No se inmoviliza dinero nuevo y la mercadería llega en el día (las tiendas están cerca, `negocio.md`).
+  3. **Qué comprar y a quién:** lo que ningún almacén puede cubrir, agrupado por el proveedor de la última compra, con la cantidad sugerida y el último costo como referencia.
+- La sugerencia **nunca mueve stock ni crea documentos sola**: arma un borrador de transferencia o de orden de compra que una persona revisa, cambia y envía por el flujo de siempre (sección 8 y `compras.md`, con su liberación por monto).
+- Se conecta con Análisis: el «stock parado» dice qué sobra; esto dice qué falta. La lectura de quiebres de `analisis.md` (sección 2, «No entra») usará esta misma definición.
+
+### 16.2 Definiciones (una sola, en `core/inventario`, funciones puras con TDD)
+- **Mínimo:** entero mayor que 0, por SKU y almacén. Es el **punto de pedido**: cuando lo disponible queda por debajo, hay que reponer.
+- **Máximo** (opcional): entero mayor o igual al mínimo. Es hasta dónde se repone.
+- **Objetivo** = máximo si existe; si no, **2 × mínimo** (aprobado, 16.11 punto 2).
+- **Disponible** = existencia del kardex − reservas activas de ese SKU en ese almacén (`disponibleDeSku` de `core/pedidos`: una reserva vencida ya no cuenta). Es lo que hoy ve el POS.
+- **En camino** hacia el almacén = unidades en **transferencias enviadas** con ese destino que aún no se reciben + unidades **pendientes de recibir en órdenes de compra** `emitida` o `recibida_parcial` con ese almacén de destino (aprobado, 16.11 punto 6). Se leen con funciones públicas de transferencias y de `compras`, sin tocar sus tablas.
+- **Bajo mínimo:** `disponible < mínimo`. Justo en el mínimo **no** alerta.
+- **Faltante** = `max(0, objetivo − disponible − en camino)`. Un SKU puede estar bajo mínimo con faltante 0: lo que viene en camino ya lo cubre. Se muestra como «bajo mínimo, en camino» y no se sugiere nada.
+- **Sobrante de un almacén donante** = `max(0, disponible − mínimo del donante)`; si el donante no tiene mínimo, su mínimo cuenta como 0: el donante se queda con su mínimo (aprobado, 16.11 punto 3). El almacén de tránsito nunca dona ni tiene mínimo.
+- **SKU sin mínimo** en un almacén: no alerta ni recibe sugerencia ahí. Sí puede donar (todo su disponible).
+- **SKU inactivo:** no alerta aunque tenga mínimo; el mínimo se conserva por si se reactiva.
+
+### 16.3 Sugerencia de reposición (función pura)
+Entrada: por SKU, el mínimo, máximo, disponible y en camino de cada almacén, y la última compra del SKU (proveedor y costo sin IGV), si existe. Salida: líneas de transferencia y de compra. Para cada SKU:
+1. Se listan los almacenes con faltante > 0 y se ordenan del **más necesitado** al menos: menor cobertura (`disponible ÷ mínimo`); con empate, mayor faltante; con empate, el central primero y luego por nombre (para que el resultado sea siempre el mismo). Cuando el sobrante no alcanza para todos, recibe primero el más vacío respecto de su mínimo (aprobado, 16.11 punto 5).
+2. **Transferir antes de comprar.** Para cada almacén con faltante, se toma del sobrante de los otros almacenes: **primero el central**, luego la tienda con más sobrante (la misma preferencia que el origen de un pedido web, `tienda.md` sección 5). Cada donante da como máximo su sobrante; el sobrante que da a uno ya no lo tiene para el siguiente.
+3. **El central no se repone desde las tiendas:** si el central está bajo su mínimo, su faltante va directo a compra (aprobado, 16.11 punto 4).
+4. **Comprar** lo que quede, con destino el almacén al que le falta (aprobado, 16.11 punto 4): proveedor y costo de la **última compra recibida** de ese SKU (cualquier almacén). Las líneas de compra se agrupan por proveedor, para que salga una orden por proveedor. Un SKU nunca comprado sale como «comprar — sin proveedor» y la persona elige.
+5. Cantidades enteras. No se redondea a cajas ni docenas en esta entrega (aprobado, 16.11 punto 7).
+
+La sugerencia se calcula al abrir la pantalla con los datos de ese momento; no se guarda. Lo que sí queda es el documento que la persona crea con ella.
+
+### 16.4 Quién lo define y cómo se carga
+- **Permiso nuevo `stock_minimo.gestionar`:** `admin` y `operaciones` en todos los almacenes; la encargada no los define (aprobado, 16.11 punto 1). Lo verifica el servidor.
+- **Pantalla «Stock mínimo»** (Inventario): se busca un producto y se ve una grilla **tallas/colores × almacenes** con mínimo y máximo por celda; «aplicar a todas las tallas» copia un valor a la fila del producto. Dejar el mínimo vacío borra el mínimo de esa celda.
+- **Excel** (misma librería y límites que la carga del catálogo: 1 MB, 2 000 filas, revisión del zip; permiso verificado antes de abrir el archivo):
+  - «Descargar plantilla» con una fila por SKU activo y almacén elegido, y los valores actuales. Columnas: `Código de SKU`, `Descripción` (guía, se ignora), `Almacén` (código del local), `Mínimo`, `Máximo`.
+  - `Mínimo` vacío = sin cambio; `0` = quitar el mínimo (y el máximo). `Máximo` vacío = sin máximo.
+  - **Todo o nada:** un SKU o almacén desconocido, el almacén de tránsito, una fila repetida, un número no entero o negativo, o un máximo menor que el mínimo rechazan el archivo con los errores por fila. Subir llena la pantalla sin guardar; se revisa y se guarda.
+- **Auditoría:** cada alta, cambio y baja de un mínimo (antes y después, quién y cuándo), como el resto de cambios de stock y precios.
+
+### 16.5 Alerta: dónde se ve y quién la ve
+- **Pantalla «Reposición»** (Inventario), con permiso `reportes.stock` (ya existe: admin, operaciones, compras, gerente en todos; encargada solo su tienda):
+  - Lista de SKU bajo mínimo por almacén: producto, talla, color, disponible, reservado, en camino, mínimo, objetivo y faltante. Marca «agotado» si el disponible es 0 y «en camino» si el faltante es 0.
+  - La sugerencia de la sección 16.3 con dos botones: **«Crear transferencia»** (borrador con origen, destino y líneas; necesita `transferencias.gestionar`) y **«Crear orden de compra»** (un borrador por proveedor; necesita `compras.gestionar`). El costo de referencia solo se ve con `costos.ver`.
+  - Filtro **«Sin mínimo con ventas»**: SKU que vendieron en los últimos 90 días en ese almacén y no tienen mínimo. Ayuda a decidir dónde falta definirlo.
+  - Exportación a Excel con los mismos filtros y números.
+- **Pantalla «Stock»** (sección 9): una marca «bajo mínimo» junto a la cantidad del almacén. La ve quien ya ve el stock, sin costos.
+- **Contador en el inicio** («N SKU bajo mínimo») cuando exista el inicio por rol (`analisis.md`, «No entra»). Sin aviso por correo en esta entrega (aprobado, 16.11 punto 8). Los cambios de temporada se hacen subiendo un Excel nuevo (punto 9).
+- El `contador` no ve esto (no ve stock por SKU). La `vendedora` solo ve la marca en «Stock».
+
+### 16.6 Borrador de la tabla (migración 0040; no se escribe ahora)
+```
+stock_minimo
+  id           uuid PK (uuidv7)
+  almacen_id   uuid NOT NULL FK almacen
+  sku_id       uuid NOT NULL FK sku
+  minimo       integer NOT NULL CHECK (minimo > 0)
+  maximo       integer NULL     CHECK (maximo IS NULL OR maximo >= minimo)
+  created_at, updated_at timestamptz NOT NULL
+  created_by, updated_by FK usuario
+  UNIQUE (almacen_id, sku_id)
+  INDEX (sku_id)
+```
+- Quitar un mínimo borra la fila (queda en la auditoría). No es un saldo ni un documento: es un parámetro, así que se edita.
+- Que el almacén no sea el de tránsito lo verifica `core` (un `CHECK` no puede mirar otra tabla); se puede añadir un trigger si se ve necesario al revisar la migración.
+- `aspire_app` lee y escribe; `aspire_analytics` lo lee en la vista del esquema `analytics` cuando haga falta.
+- El permiso `stock_minimo.gestionar` vive en la matriz de `core/acceso` (sin tabla) y se agrega a `acceso.md`.
+
+### 16.7 Pantallas y entregas (Ola 6)
+- **6.1a** (Opus): reglas puras de 16.2 y 16.3 con TDD sobre los casos aprobados de 16.9; migración 0040; servicio de lectura y de guardado con integración. **6.1b** (Sonnet): pantallas «Stock mínimo» (con Excel) y «Reposición», marca en «Stock» y e2e. Revisión manual: permisos (permiso nuevo) y costos en la sugerencia.
+
+### 16.8 Pruebas que siempre se cubren
+Unitarias (TDD), las de 16.9. Integración: el disponible y el en camino coinciden con el kardex, las reservas, las transferencias y las órdenes; una vendedora y un contador no guardan mínimos ni por la acción del servidor. E2e: definir un mínimo, ver la alerta tras una venta y crear la transferencia sugerida.
+
+### 16.9 Casos de prueba (aprobados el 2026-12-11)
+Salvo que se diga otra cosa: SKU «Pelota fútbol talla 5», **Tienda 1** con mínimo 5 y máximo 10 (objetivo 10), nada en camino, sin reservas, el **central sin mínimo**, la **Tienda 2 sin mínimo** y con 0 unidades, y última compra al proveedor «Mayorista A» a S/ 25.000000 sin IGV.
+
+| # | Caso | Entrada | Resultado esperado |
+|---|---|---|---|
+| 1 | Justo en el mínimo | Tienda 1: existencia 5 | No está bajo mínimo. Sin sugerencia. |
+| 2 | Una unidad debajo | Tienda 1: existencia 4; central 0 | Bajo mínimo. Faltante 10 − 4 = 6. Comprar 6 a «Mayorista A» (ref. S/ 25.000000). |
+| 3 | Con reserva activa | Tienda 1: existencia 6, reserva activa de 2 | Disponible 4: bajo mínimo. Faltante 6. |
+| 4 | Con reserva vencida | Tienda 1: existencia 6, reserva de 2 con `vence_en` pasado (estado aún `activa`) | Disponible 6: no está bajo mínimo. |
+| 5 | En tránsito que cubre | Tienda 1: existencia 3; transferencia enviada central → Tienda 1 con 7, sin recibir | Bajo mínimo (3 < 5), faltante 10 − 3 − 7 = 0: «en camino», sin sugerencia. |
+| 6 | En tránsito que no cubre | Tienda 1: existencia 3; en camino 4 | Bajo mínimo. Faltante 3. Comprar 3. |
+| 7 | Orden de compra pendiente | Tienda 1: existencia 2; OC `emitida` a Tienda 1 con 10, recibidas 6 | En camino 4. Faltante 10 − 2 − 4 = 4. |
+| 8 | Transferir antes de comprar | Tienda 1: existencia 2 (faltante 8); central disponible 6 | Transferir 6 central → Tienda 1; comprar 2 a «Mayorista A». |
+| 9 | Donante con mínimo | Caso 8, pero el central tiene mínimo 4 | El central dona 6 − 4 = 2. Transferir 2; comprar 6. |
+| 10 | Donante con reservas | Caso 8, pero el central tiene 6 en existencia y 6 reservadas | Disponible del central 0: no dona. Comprar 8. |
+| 11 | Tienda donante | Tienda 1: existencia 2 (faltante 8); central 0; Tienda 2 con mínimo 5 y disponible 9 | Tienda 2 dona 4. Transferir 4 Tienda 2 → Tienda 1; comprar 4. |
+| 12 | Central primero | Caso 11, y además el central tiene disponible 5 | Transferir 5 central → Tienda 1 y 3 Tienda 2 → Tienda 1; comprar 0. |
+| 13 | Dos tiendas, poco sobrante | Tienda 1: mínimo 5, máximo 8, disponible 4 (faltante 4, cobertura 0,8). Tienda 2: mínimo 5, máximo 8, disponible 1 (faltante 7, cobertura 0,2). Central disponible 5 | Tienda 2 primero: 5 del central. Tienda 1: 0 transferido. Comprar 2 para Tienda 2 y 4 para Tienda 1 (una sola orden a «Mayorista A»). |
+| 14 | SKU sin mínimo | Tienda 2 (sin mínimo): existencia 0, vendió 3 en los últimos 90 días | Sin alerta ni sugerencia en Tienda 2. Aparece en «Sin mínimo con ventas». |
+| 15 | Sin máximo | Tienda 1: mínimo 5, sin máximo, existencia 4 | Objetivo 2 × 5 = 10. Faltante 6. |
+| 16 | Nunca comprado | Caso 2, pero el SKU no tiene compras | Comprar 6 «sin proveedor». |
+| 17 | Central bajo mínimo | Central: mínimo 10, sin máximo, disponible 3; Tienda 1 con disponible 9 | Las tiendas no reponen al central: comprar 17 para el central. |
+| 18 | Agotado | Tienda 1: existencia 0 | Bajo mínimo y «agotado». Faltante 10. |
+| 19 | SKU inactivo | Tienda 1: existencia 0, SKU desactivado | Sin alerta. |
+| 20 | Validación | Mínimo 0, −1 o 2,5; máximo 4 con mínimo 5; mínimo en el almacén de tránsito | Rechazados con error de negocio (en pantalla y por fila en el Excel). |
+
+### 16.10 Preguntas para Andrés (respondidas en 16.11)
+1. **¿Quién define los mínimos?** Propuesta: solo `admin` y `operaciones`. Ejemplo: tu mamá ve que en la Tienda 1 la pelota talla 5 se acaba cada sábado y quiere subir el mínimo de 5 a 8. ¿Lo cambia ella en su tienda, o se lo pide a tu hermano?
+2. **Sin máximo, ¿hasta dónde se repone?** Propuesta: hasta el doble del mínimo. Ejemplo: mínimo 5 y quedan 4. ¿Se sugiere llevar 6 (hasta 10) o solo 1 (hasta 5, que vuelve a alertar con la siguiente venta)?
+3. **¿Con cuánto se queda el que dona?** Propuesta: con su mínimo. Ejemplo: la Tienda 2 tiene 9 tobilleras M con mínimo 5 y la Tienda 1 está en 2. ¿Se sugiere mover 4 (la Tienda 2 queda justo en su mínimo) o solo lo que pase de su máximo (si su máximo es 8, solo 1)?
+4. **Compras y el central.** Propuesta: la orden sugerida llega al almacén que falta, y el central se repone solo comprando. Ejemplo: falta en la Tienda 1 y no hay en ningún lado. ¿La orden se hace con destino Tienda 1, o todo se compra al central y luego se transfiere?
+5. **Sobrante que no alcanza para las dos tiendas.** Propuesta: primero la que está más vacía respecto de su mínimo. Ejemplo: el central tiene 5 pelotas; la Tienda 1 tiene 4 de mínimo 5 y la Tienda 2 tiene 1 de mínimo 5. ¿Las 5 van a la Tienda 2, o se reparte (3 y 2)?
+6. **¿Lo pedido al proveedor cuenta como «en camino»?** Propuesta: sí, las órdenes emitidas y pendientes de recibir. Ejemplo: ya se pidieron 10 rodilleras al mayorista y llegan el lunes. ¿La pantalla deja de sugerir comprarlas, o las sigue sugiriendo hasta que lleguen?
+7. **Compras por caja o docena.** Propuesta: fuera de esta entrega (cantidad exacta). Ejemplo: faltan 5 pelotas y el mayorista solo vende cajas de 12. ¿Hace falta que el ERP sugiera 12, o lo ajusta a mano quien arma la orden?
+8. **Aviso por correo.** Propuesta: no en esta entrega; la pantalla basta. Ejemplo: cada mañana a las 8 un correo a tu hermano con «7 SKU bajo mínimo en la Tienda 1». ¿Lo quieres (con el envío de la Ola 3 ya hecho)?
+9. **Temporadas.** Propuesta: los mínimos se cambian a mano o por Excel cuando cambia la temporada. Ejemplo: en verano las pelotas de playa necesitan mínimo 10 y en invierno 2. ¿Basta con subir un Excel nuevo al cambiar de temporada?
+
+### 16.11 Revisión
+Respuesta de Andrés (2026-12-11): «Apruebo todo». Quedan aprobados los **20 casos de 16.9** y las propuestas de 16.10 tal como están:
+
+1. **Quién define los mínimos:** solo `admin` y `operaciones` (permiso `stock_minimo.gestionar`). La encargada no los define.
+2. **Sin máximo:** el objetivo es **2 × mínimo**.
+3. **Donante:** se queda con **su mínimo** (sin mínimo, puede dar todo su disponible).
+4. **Compras y el central:** la orden sugerida llega **al almacén al que le falta**; el central se repone **solo comprando**.
+5. **Sobrante que no alcanza:** recibe primero **el más vacío respecto de su mínimo** (menor cobertura).
+6. **En camino:** las órdenes de compra **emitidas o pendientes de recibir** cuentan como en camino, igual que las transferencias enviadas.
+7. **Cajas o docenas:** **no** en esta entrega; cantidad exacta.
+8. **Correo:** **no** en esta entrega; basta la pantalla.
+9. **Temporadas:** los mínimos se cambian **por Excel** (o a mano) al cambiar de temporada.
+
+Spec de la sección 16 con sus casos: **aprobada** (2026-12-11). Migración: **0040** (renumerada desde 0039 el 2026-12-11).
