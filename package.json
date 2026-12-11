@@ -28,6 +28,7 @@
     "db:token-tienda": "pnpm --filter @aspire/core token-tienda",
     "db:seed:usuarios": "pnpm --filter @aspire/core seed:usuarios",
     "db:seed:stock": "pnpm --filter @aspire/core seed:stock",
+    "db:seed:historial": "pnpm --filter @aspire/core seed:historial",
     "worktree:preparar": "pnpm --filter @aspire/db worktree preparar",
     "worktree:borrar-base": "pnpm --filter @aspire/db worktree borrar"
   },

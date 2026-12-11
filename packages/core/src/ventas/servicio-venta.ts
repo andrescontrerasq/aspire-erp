@@ -115,9 +115,10 @@ export async function registrarVenta(
   tokenEquipo: string | null | undefined,
   datos: DatosVenta,
   ip: string | null,
+  /** Solo el seed de historial de demo pasa una fecha pasada; las pantallas usan la hora real. */
+  ahora: Date = new Date(),
 ): Promise<VentaRegistrada> {
   const entrada = esquemaVenta.parse(datos);
-  const ahora = new Date();
 
   return obtenerDb().transaction(async (tx) => {
     const equipo = await exigirCajaDelEquipo(tx, tokenEquipo);

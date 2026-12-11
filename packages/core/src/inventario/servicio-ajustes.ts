@@ -86,6 +86,8 @@ export async function crearAjusteEn(
     transferenciaId?: string;
     lineas: readonly LineaNuevaAjuste[];
     ip: string | null;
+    /** Solo el seed de historial de demo pasa una fecha pasada. */
+    ahora?: Date;
   },
 ): Promise<{ id: string; numero: string }> {
   const [creado] = await tx
@@ -97,6 +99,7 @@ export async function crearAjusteEn(
       tomaId: entrada.tomaId ?? null,
       transferenciaId: entrada.transferenciaId ?? null,
       createdBy: entrada.actorId,
+      ...(entrada.ahora ? { createdAt: entrada.ahora } : {}),
     })
     .returning({ id: ajusteInventario.id, numero: ajusteInventario.numero });
   if (!creado) throw new Error("No se pudo crear el ajuste.");

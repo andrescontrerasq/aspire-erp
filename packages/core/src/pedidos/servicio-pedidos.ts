@@ -300,9 +300,10 @@ export async function crearPedido(
   actor: Actor,
   datos: DatosPedido,
   ip: string | null,
+  opciones: { ahora?: Date } = {},
 ): Promise<string> {
   const entrada = esquemaPedido.parse(datos);
-  const ahora = new Date();
+  const ahora = opciones.ahora ?? new Date();
   return obtenerDb().transaction(async (tx) => {
     const { lineas, totales, aprobaciones } = await prepararPedido(tx, actor, entrada, ahora);
     const [creado] = await tx
