@@ -253,6 +253,8 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 
 ## 10. Costo de envío y entrega (decidido 2026-11-28, puntos 21 a 26)
 
+**Spec con casos de prueba:** `envios.md` (entrega 3.1, 2026-12-11).
+
 **Dónde vive:** el **tarifario está en el ERP** (el ERP confirma el total) y se publica a la tienda con eventos `tarifa_envio`, para que la tienda muestre el costo y el plazo antes de pagar sin llamar al ERP. Al crear el pedido, el ERP lo vuelve a calcular; si cambió, `409 precio_cambio`.
 
 ### 10.1 Zonas y tarifas
