@@ -174,7 +174,7 @@ describe("responder y enviar a pago", () => {
     expect((await filasDe(id))[0]?.estado).toBe("pendiente");
   });
 
-  it("la encargada de otra tienda no aprueba; la de un pedido del central tampoco", async () => {
+  it("la encargada de otra tienda no aprueba un pedido que sale de una tienda", async () => {
     const skuId = await skuDeTienda();
     const id = await crearPedido(ctx.online, pedidoConDescuento(skuId, "10"), null);
     const { aprobacionIds } = await pedirAprobacionesPedido(ctx.online, id, null);
@@ -182,15 +182,64 @@ describe("responder y enviar a pago", () => {
     await expect(
       responderAprobacionPedido(deOtraTienda, aprobacionIds, { aprobar: true }, null),
     ).rejects.toBeInstanceOf(ErrorNoAutorizado);
+  });
 
-    // Un pedido que sale del central: la encargada de TDA1 no es de ese local.
-    const sCentral = await skuConStock(ctx, { centro: 10 });
-    const idCentral = await crearPedido(
+  // Decisión 9 del roadmap maestro (2026-12-09): el central no tiene encargada propia.
+  const pedidoDelCentral = async (porcentaje: string, costo?: string) => {
+    const skuId = await skuConStock(ctx, { centro: 10, ...(costo ? { costo } : {}) });
+    const id = await crearPedido(
       ctx.online,
       pedidoBase(ctx, [], {
         lineas: [
           {
-            skuId: sCentral,
+            skuId,
+            cantidad: 1,
+            descuento: { tipo: "porcentaje", valor: porcentaje },
+            motivo: "liquidacion",
+          },
+        ],
+      }),
+      null,
+    );
+    const { aprobacionIds } = await pedirAprobacionesPedido(ctx.online, id, null);
+    return { id, aprobacionIds };
+  };
+
+  it("un pedido del central lo aprueba la encargada de cualquier tienda, hasta su tope", async () => {
+    const deTda2 = { ...ctx.encargada, locales: [tda2] };
+    const uno = await pedidoDelCentral("10");
+    await responderAprobacionPedido(deTda2, uno.aprobacionIds, { aprobar: true }, null);
+    expect((await filasDe(uno.id))[0]).toMatchObject({
+      estado: "aprobada",
+      aprobadoPor: ctx.encargada.id,
+    });
+    // También la de TDA1.
+    const otro = await pedidoDelCentral("10");
+    await responderAprobacionPedido(ctx.encargada, otro.aprobacionIds, { aprobar: true }, null);
+    expect((await filasDe(otro.id))[0]?.estado).toBe("aprobada");
+  });
+
+  it("un pedido del central sobre el tope o bajo costo: la encargada no, el admin sí", async () => {
+    const deTda2 = { ...ctx.encargada, locales: [tda2] };
+    for (const p of [await pedidoDelCentral("30"), await pedidoDelCentral("10", "50.000000")]) {
+      await expect(
+        responderAprobacionPedido(deTda2, p.aprobacionIds, { aprobar: true }, null),
+      ).rejects.toBeInstanceOf(ErrorNoAutorizado);
+      expect((await filasDe(p.id)).every((f) => f.estado === "pendiente")).toBe(true);
+      await responderAprobacionPedido(ctx.admin, p.aprobacionIds, { aprobar: true }, null);
+      expect((await filasDe(p.id)).every((f) => f.estado === "aprobada")).toBe(true);
+    }
+  });
+
+  it("un pedido del central: quien lo pidió no lo aprueba; una encargada sí", async () => {
+    // Una encargada no arma pedidos que salen del central (no es su local): lo pide el admin.
+    const skuId = await skuConStock(ctx, { centro: 10 });
+    const id = await crearPedido(
+      ctx.admin,
+      pedidoBase(ctx, [], {
+        lineas: [
+          {
+            skuId,
             cantidad: 1,
             descuento: { tipo: "porcentaje", valor: "10" },
             motivo: "liquidacion",
@@ -199,13 +248,17 @@ describe("responder y enviar a pago", () => {
       }),
       null,
     );
-    const pedidas = await pedirAprobacionesPedido(ctx.online, idCentral, null);
+    const { aprobacionIds } = await pedirAprobacionesPedido(ctx.admin, id, null);
     await expect(
-      responderAprobacionPedido(ctx.encargada, pedidas.aprobacionIds, { aprobar: true }, null),
-    ).rejects.toBeInstanceOf(ErrorNoAutorizado);
-    // El admin sí.
-    await responderAprobacionPedido(ctx.admin, pedidas.aprobacionIds, { aprobar: true }, null);
-    expect((await filasDe(idCentral))[0]?.estado).toBe("aprobada");
+      responderAprobacionPedido(ctx.admin, aprobacionIds, { aprobar: true }, null),
+    ).rejects.toMatchObject({ codigo: "AUTOAPROBACION" });
+    await responderAprobacionPedido(
+      { ...ctx.encargada, locales: [tda2] },
+      aprobacionIds,
+      { aprobar: true },
+      null,
+    );
+    expect((await filasDe(id))[0]?.estado).toBe("aprobada");
   });
 
   it("un descuento sobre el tope de encargada (15 %) lo aprueba solo el admin", async () => {

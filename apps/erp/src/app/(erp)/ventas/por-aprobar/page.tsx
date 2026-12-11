@@ -13,7 +13,7 @@ const hora = new Intl.DateTimeFormat("es-PE", { timeStyle: "short", timeZone: "A
 // «Por aprobar» (docs/modulos/pos.md, secciones 5 y 12; entrega C2b; y docs/modulos/pedidos-
 // mensaje.md, sección 15): lo que espera una respuesta. El admin ve las ventas bajo costo y los
 // descuentos de la caja y de los pedidos; la encargada, solo los descuentos de los pedidos de su
-// tienda que ella puede aprobar. Pensada para el celular.
+// tienda o del central que ella puede aprobar. Pensada para el celular.
 export default async function PaginaPorAprobar() {
   const { actor } = await requerirSesion();
   const deCaja =
@@ -31,7 +31,7 @@ export default async function PaginaPorAprobar() {
       <p className="text-sm text-muted-foreground">
         {deCaja
           ? "Lo que una caja o un pedido por mensaje espera que apruebes: ventas bajo costo y descuentos sobre el tope. Lo de una caja vence a los 10 minutos y lo de un pedido, a las 3 horas. "
-          : "Los descuentos de los pedidos por mensaje de tu tienda que puedes aprobar. Cada solicitud espera hasta 3 horas. "}
+          : "Los descuentos de los pedidos por mensaje de tu tienda o del central que puedes aprobar. Cada solicitud espera hasta 3 horas. "}
         La lista se actualiza sola.
       </p>
       {solicitudes.length === 0 && pedidos.length === 0 ? (

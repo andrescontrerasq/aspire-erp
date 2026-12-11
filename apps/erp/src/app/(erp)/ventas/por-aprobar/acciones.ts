@@ -37,7 +37,8 @@ export async function accionResponderSolicitud(datos: {
 
 /**
  * Responder la solicitud de un pedido por mensaje (docs/modulos/pedidos-mensaje.md, sección 15):
- * la encargada de la tienda o el admin. La autorización la hace `core`.
+ * la encargada de la tienda (de cualquier tienda si sale del central) o el admin. La autorización
+ * la hace `core`.
  */
 export async function accionResponderSolicitudPedido(datos: {
   ids: string[];
