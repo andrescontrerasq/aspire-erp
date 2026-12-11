@@ -19,14 +19,15 @@ export function AvisoAprobacionesPedidoRespondidas({
   if (!aviso) return null;
   const resto = aviso.totalPedidos - aviso.pedidos.length;
   return (
-    <div
+    <p
       role="status"
-      className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-sky-300 bg-sky-50 px-4 py-2 text-sm text-sky-900"
+      className="w-full rounded-md border border-sky-300 bg-sky-50 px-4 py-2 text-sm text-sky-900"
       data-testid="aviso-aprobaciones-pedido"
     >
-      <span className="font-semibold">Respondieron tus aprobaciones:</span>
+      <span className="font-semibold">Respondieron tus aprobaciones:</span>{" "}
       {aviso.pedidos.map((p, i) => (
         <span key={p.pedidoId}>
+          {i > 0 && " · "}
           <Link
             href={`/ventas/pedidos/${p.pedidoId}`}
             className="font-semibold underline underline-offset-2"
@@ -34,11 +35,11 @@ export function AvisoAprobacionesPedidoRespondidas({
           >
             {p.numero}
           </Link>{" "}
-          ({respuesta(p)}){i < aviso.pedidos.length - 1 ? " ·" : ""}
+          ({respuesta(p)})
         </span>
       ))}
-      {resto > 0 && <span>y {resto === 1 ? "1 pedido más" : `${String(resto)} pedidos más`}</span>}
-      <span className="text-sky-800">. Ábrelo para ver el detalle.</span>
-    </div>
+      {resto > 0 && ` y ${resto === 1 ? "1 pedido más" : `${String(resto)} pedidos más`}`}.{" "}
+      {aviso.totalPedidos === 1 ? "Ábrelo" : "Ábrelos"} para ver el detalle.
+    </p>
   );
 }
