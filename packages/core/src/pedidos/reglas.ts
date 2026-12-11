@@ -1,6 +1,6 @@
 // Reglas de los pedidos por mensaje (docs/modulos/pedidos-mensaje.md, secciones 4 a 9).
 // Funciones puras: sin base de datos ni HTTP.
-import { aTexto, comparar, monto, sumar } from "../dinero";
+import { aTexto, comparar, monto, restar, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import { desglosarTotal, totalesVenta, validarCantidadVenta } from "../ventas/montos";
 import type { LineaVentaCalculada, MontosVenta } from "../ventas/montos";
@@ -99,6 +99,10 @@ export function validarLineasPedido(lineas: readonly { skuId: string; cantidad: 
 }
 
 export interface MontosEnvio {
+  /** El costo de envío digitado, con IGV. */
+  bruto: string;
+  /** Todo el bruto con un cupón de envío gratis (cupones.md CU-11); si no, 0.00. */
+  descuento: string;
   total: string;
   baseImponible: string;
   igv: string;
@@ -109,10 +113,15 @@ export interface TotalesPedido extends MontosVenta {
   envio: MontosEnvio;
 }
 
-/** El costo de envío digitado incluye IGV y va como línea de servicio gravada. */
+/**
+ * El costo de envío digitado incluye IGV y va como línea de servicio gravada. Con un cupón de
+ * envío gratis la línea se emite igual, con descuento total: bruto = costo, total 0.00
+ * (tienda.md 9.2; cupones.md CU-11).
+ */
 export function totalesPedido(
   lineas: readonly LineaVentaCalculada[],
   costoEnvio: string,
+  opciones: { envioGratis?: boolean } = {},
 ): TotalesPedido {
   const productos = totalesVenta(lineas);
   if (!/^\d+(\.\d{1,2})?$/.test(costoEnvio)) {
@@ -121,17 +130,20 @@ export function totalesPedido(
       "El costo de envío debe ser un monto mayor o igual que cero, con hasta 2 decimales.",
     );
   }
-  const totalEnvio = monto(costoEnvio);
+  const brutoEnvio = monto(costoEnvio);
+  const totalEnvio = opciones.envioGratis === true ? monto("0") : brutoEnvio;
   const { base, igv } = desglosarTotal(totalEnvio, "10");
   const envio: MontosEnvio = {
+    bruto: aTexto(brutoEnvio),
+    descuento: aTexto(restar(brutoEnvio, totalEnvio)),
     total: aTexto(totalEnvio),
     baseImponible: aTexto(base),
     igv: aTexto(igv),
   };
   const suma = (a: string, b: string) => aTexto(sumar(monto(a), monto(b)));
   return {
-    bruto: suma(productos.bruto, envio.total),
-    descuento: productos.descuento,
+    bruto: suma(productos.bruto, envio.bruto),
+    descuento: suma(productos.descuento, envio.descuento),
     baseImponible: suma(productos.baseImponible, envio.baseImponible),
     igv: suma(productos.igv, envio.igv),
     total: suma(productos.total, envio.total),

@@ -5,6 +5,7 @@ export * from "./auditoria";
 export * from "./caja";
 export * from "./catalogo";
 export * from "./clientes";
+export * from "./cupones";
 export * from "./compras";
 export * from "./pedidos";
 export * from "./tienda";
