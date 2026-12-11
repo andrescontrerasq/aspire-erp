@@ -237,7 +237,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 ### 9.2 Cálculo
 - Porcentaje: sobre el bruto de cada línea del alcance. Monto fijo: se reparte entre las líneas del alcance en proporción a su bruto; el último céntimo va a la línea mayor, para que la suma cuadre exacto. El tope limita el descuento total.
 - **Redondeo (punto 17):** en la **web no se redondea**: se cobra el céntimo exacto (S/ 34.83). En **caja** y **chat**, el mismo cupón sigue la regla del POS: el total con descuento sube a S/ 0.10 (`pos.md`). Es la misma función de `core` con el redondeo como parámetro del canal.
-- Envío gratis: el costo de envío del pedido queda en S/ 0.00 (la línea de envío se emite igual, con descuento total, para que el reporte de envíos lo registre).
+- Envío gratis: el costo de envío del pedido queda en S/ 0.00. La **venta** guarda la línea de envío con su bruto, un descuento igual y total S/ 0.00 (motivo `cupon`), para que el reporte de envíos lo registre; el **comprobante no lleva línea de envío** (decisión de Andrés, 2026-12-11: «Sin línea de envío»; antes decía que la línea se emitía con descuento total).
 - El descuento queda en la línea de venta como en el POS (`descuento`, `descuento_motivo = 'cupon'` y el cupón usado). No cuenta contra el tope manual por rol: lo aprobó quien creó el cupón.
 
 ### 9.3 Bajo costo (punto 19 y regla «venta bajo costo solo con aprobación de `admin`»)
@@ -263,7 +263,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Evento `tarifa_envio`: zona, nombre, distritos o departamento, tarifa, monto de envío gratis y plazo.
 
 ### 10.2 Cómo se cobra
-- El envío va **en el mismo comprobante como línea de servicio gravada** (unidad `ZZ`, sin SKU, sin costo ni kardex), la misma regla aprobada para los pedidos por mensaje (`pedidos-mensaje.md`, sección 9). Con envío gratis (por monto o por cupón) la línea se emite con descuento total.
+- El envío va **en el mismo comprobante como línea de servicio gravada** (unidad `ZZ`, sin SKU, sin costo ni kardex), la misma regla aprobada para los pedidos por mensaje (`pedidos-mensaje.md`, sección 9). Con envío gratis por cupón, el comprobante **no lleva línea de envío**; la venta la guarda en S/ 0.00 con motivo `cupon` (decisión de Andrés, 2026-12-11, `cupones.md` sección 7; reemplaza «la línea se emite con descuento total»). El envío gratis por monto se define en la entrega 3.1.
 - **Sin contraentrega (punto 26):** se paga al comprar; la reserva y el pago van juntos y ningún motorizado cobra dinero.
 
 ### 10.3 Quién entrega
@@ -420,5 +420,7 @@ Preguntas que había (2026-11-28); todas respondidas:
 - **Pasarela de pago:** **Izipay**, que ya cobra con terminal en la tienda física (un contrato, un abono y una sola conciliación). Va detrás de una interfaz con simulador, como `packages/sunat`. Andrés pide las credenciales de prueba y la cotización online (comisión con IGV, plazo de abono, Amex y Diners, cuotas) antes de la ola 5. Cierra la pregunta abierta de la sección 5.5 sobre la pasarela; cómo se verifica el pago se detalla en su entrega con la documentación de Izipay.
 - **Dominio y correo:** dominio **`.pe`** (nombre por confirmar; revisar la marca en INDECOPI) con DNS en **Cloudflare**. La raíz es la tienda; `erp.` restringido por IP o VPN; `api.` solo para la tienda; `notificaciones.` para el correo del sistema. Correo transaccional con **Resend**; Brevo se evalúa para campañas del CRM.
 - **Puntos (punto 30; E7):** 1 punto por cada S/ 1 pagado en dinero (sin céntimos), con IGV y después de descuentos y cupones; no suman el envío ni la parte pagada con puntos. **100 puntos = S/ 2**; mínimo 100 para canjear; con puntos se paga como máximo el 30% del pedido. Se pueden usar a los 7 días de la compra. Vencen si pasan 12 meses sin comprar. En una devolución se quitan en proporción a lo devuelto y los puntos usados vuelven; un saldo negativo se compensa con compras futuras, nunca con dinero. Un solo saldo por documento en tienda, chat y web. El canje pide un código enviado al correo o celular de la ficha. Solo DNI o carné de extranjería, con inscripción voluntaria y términos aceptados (Ley 29733). Todos los números son parámetros con historial. **Con el contador:** si el canje va como descuento en el comprobante y cómo se registra el pasivo.
+
+- 2026-12-11: **Andrés cambia** el envío gratis por cupón en el comprobante: «Sin línea de envío». La venta guarda la línea en S/ 0.00 con motivo `cupon` y el comprobante no la lleva (secciones 9.2 y 10.2; `cupones.md` sección 7). Lo de «operación gratuita» queda para el contador (paso L2).
 
 **Aprobación (2026-11-28):** Andrés aprueba la spec **para la W1** y la ADR 0019 (Aceptada). **Preguntas abiertas:** ninguna (2026-11-28). Spec completa: **aprobada** (2026-11-28).

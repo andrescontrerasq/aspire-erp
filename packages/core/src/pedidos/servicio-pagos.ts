@@ -305,8 +305,8 @@ async function registrarPagoDelPedido(
   const lineaIds = lineas.map(() => randomUUID());
   const envio = desglosarTotal(monto(totales.envio), "10");
   const hayEnvio = comparar(monto(p.costoEnvio), monto("0")) > 0;
-  // Con envío gratis la venta guarda su línea en S/ 0.00 (P23); el comprobante solo lleva líneas
-  // con monto, así que ahí no va (el total y el IGV no cambian).
+  // Con envío gratis la venta guarda su línea en S/ 0.00 (P23) y el comprobante va sin línea de
+  // envío (P24, Andrés 2026-12-11: «Sin línea de envío»; el total y el IGV no cambian).
   const envioGratis = comparar(monto(p.descuentoEnvio), monto("0")) > 0;
   await tx.insert(ventaLinea).values([
     ...lineas.map((l, i) => {
