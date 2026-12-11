@@ -11,7 +11,7 @@ import { marca, outbox, producto, registroAuditoria, reservaStock, sku } from "@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ActorConDatos } from "../acceso/servicio";
+import { obtenerActor, prepararUsuarioDePrueba, type ActorConDatos } from "../acceso/servicio";
 import {
   agregarSkus,
   cambiarEstadoProducto,
@@ -33,16 +33,18 @@ import {
 } from "../catalogo/maestros";
 import { COLUMNAS_IMPORTACION, COLUMNAS_OPCIONALES_IMPORTACION } from "../catalogo/importacion";
 import { confirmarImportacion } from "../catalogo/importacion-servicio";
-import { emitirProductoWeb, publicarEnWeb } from "../catalogo/publicacion-web";
+import { emitirProductoWeb, marcarEnLiquidacion, publicarEnWeb } from "../catalogo/publicacion-web";
 import { guardarEscalas, guardarEscalasEn, obtenerListaBase } from "../catalogo/servicio-precios";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
 import { codigoDe } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { registrarVenta } from "../ventas/servicio-venta";
+import { paginaInstantanea } from "./servicio-api";
 import { leerNivelWeb } from "./servicio-outbox";
 
 let admin: ActorConDatos;
 let vendedora: ActorConDatos;
+let operaciones: ActorConDatos;
 let token: string;
 let almacenTda2: string;
 const usadas = new Set<string>();
@@ -50,6 +52,17 @@ const usadas = new Set<string>();
 beforeAll(async () => {
   const ctx = await prepararPos("it.ganchos");
   ({ admin, vendedora } = ctx);
+  const operacionesId = await prepararUsuarioDePrueba({
+    nombre: "IT ganchos operaciones",
+    usuario: "it.ganchos.operaciones",
+    rol: "operaciones",
+    locales: [],
+    localesPorCodigo: [],
+    claveInicial: `Clave-${randomBytes(8).toString("hex")}`,
+  });
+  const actorOperaciones = await obtenerActor(operacionesId);
+  if (!actorOperaciones) throw new Error("No se creó el usuario de operaciones.");
+  operaciones = actorOperaciones;
   almacenTda2 = ctx.almacenTda2;
   ({ token } = await cajaLista());
 });
@@ -121,7 +134,12 @@ interface ProductoWeb {
  * `publicarWeb`, marca la casilla del alta (entrega 1.4).
  */
 async function crearProductoNuevo(
-  opciones: { publicarWeb?: boolean; precioBase?: string | null; codigo?: string } = {},
+  opciones: {
+    publicarWeb?: boolean;
+    precioBase?: string | null;
+    codigo?: string;
+    enLiquidacion?: boolean;
+  } = {},
 ): Promise<ProductoWeb> {
   const grupos = await listarGruposTalla(admin);
   const grupo = grupos.find((g) => g.tallas.filter((t) => t.activo).length >= 3);
@@ -150,6 +168,7 @@ async function crearProductoNuevo(
       generarCodigos: true,
       precioBase: opciones.precioBase === undefined ? "59.90" : opciones.precioBase,
       publicarWeb: opciones.publicarWeb,
+      enLiquidacion: opciones.enLiquidacion,
     },
     null,
   );
@@ -973,5 +992,147 @@ describe("publicado_desde", () => {
     expect(await leer()).toEqual(primera);
     const datos = (await ultimoProducto(p.id))?.datos.datos as { publicado_desde: string };
     expect(datos.publicado_desde).toBe(primera?.toISOString());
+  });
+});
+
+// ── En liquidación (cupones.md P1) ──────────────────────────────────────────
+
+describe("casilla «En liquidación» (cupones.md P1)", () => {
+  const enLiquidacionDe = async (id: string) => {
+    const [f] = await db()
+      .select({ l: producto.enLiquidacion })
+      .from(producto)
+      .where(eq(producto.id, id));
+    return f?.l;
+  };
+  const datosProductoWeb = async (id: string) =>
+    (await ultimoProducto(id))?.datos.datos as { en_liquidacion: boolean } | undefined;
+
+  it("un producto nuevo no está en liquidación y el evento lo dice", async () => {
+    const p = await crearProductoPublicado();
+    expect(await enLiquidacionDe(p.id)).toBe(false);
+    expect((await datosProductoWeb(p.id))?.en_liquidacion).toBe(false);
+  });
+
+  it("el alta con la casilla marcada lo crea en liquidación y al publicarlo viaja así", async () => {
+    const p = await crearProductoNuevo({ enLiquidacion: true, publicarWeb: true });
+    expect(await enLiquidacionDe(p.id)).toBe(true);
+    expect((await datosProductoWeb(p.id))?.en_liquidacion).toBe(true);
+  });
+
+  it("marcar y desmarcar un producto publicado reemite el producto cada vez", async () => {
+    const p = await crearProductoPublicado();
+    const antes = deTipo(await eventosDe(p.id), "producto").length;
+    await marcarEnLiquidacion(admin, p.id, true, null);
+    expect(await enLiquidacionDe(p.id)).toBe(true);
+    expect(deTipo(await eventosDe(p.id), "producto")).toHaveLength(antes + 1);
+    expect((await datosProductoWeb(p.id))?.en_liquidacion).toBe(true);
+
+    await marcarEnLiquidacion(admin, p.id, false, null);
+    expect(deTipo(await eventosDe(p.id), "producto")).toHaveLength(antes + 2);
+    expect((await datosProductoWeb(p.id))?.en_liquidacion).toBe(false);
+  });
+
+  it("marcar lo que ya estaba marcado no emite ni audita de nuevo", async () => {
+    const p = await crearProductoPublicado();
+    await marcarEnLiquidacion(admin, p.id, true, null);
+    const eventos = (await eventosDe(p.id)).length;
+    await marcarEnLiquidacion(admin, p.id, true, null);
+    expect(await eventosDe(p.id)).toHaveLength(eventos);
+  });
+
+  it("un producto sin publicar se marca, pero no emite nada", async () => {
+    const p = await crearProductoNuevo();
+    await marcarEnLiquidacion(admin, p.id, true, null);
+    expect(await enLiquidacionDe(p.id)).toBe(true);
+    expect(await eventosDe(p.id, ...p.skuIds)).toHaveLength(0);
+  });
+
+  it("deja el cambio en la auditoría con quién lo hizo", async () => {
+    const p = await crearProductoNuevo();
+    await marcarEnLiquidacion(operaciones, p.id, true, null);
+    const filas = await db()
+      .select()
+      .from(registroAuditoria)
+      .where(and(eq(registroAuditoria.entidad, "producto"), eq(registroAuditoria.entidadId, p.id)));
+    const cambio = filas.find(
+      (f) => (f.despues as { enLiquidacion?: boolean } | null)?.enLiquidacion === true,
+    );
+    expect(cambio).toMatchObject({
+      usuarioId: operaciones.id,
+      accion: "modificar",
+      antes: { enLiquidacion: false },
+    });
+  });
+
+  it("operaciones puede marcarlo; la vendedora no", async () => {
+    const p = await crearProductoPublicado();
+    expect(await codigoDe(marcarEnLiquidacion(vendedora, p.id, true, null))).toBe("NO_AUTORIZADO");
+    expect(await enLiquidacionDe(p.id)).toBe(false);
+    await marcarEnLiquidacion(operaciones, p.id, true, null);
+    expect(await enLiquidacionDe(p.id)).toBe(true);
+  });
+
+  it("un producto que no existe da error de negocio", async () => {
+    expect(await codigoDe(marcarEnLiquidacion(admin, randomUUID(), true, null))).toBe(
+      "PRODUCTO_NO_EXISTE",
+    );
+  });
+
+  it("la instantánea del catálogo trae el producto con en_liquidacion", async () => {
+    const p = await crearProductoPublicado();
+    await marcarEnLiquidacion(admin, p.id, true, null);
+    const ultimo = await ultimoProducto(p.id);
+    if (!ultimo) throw new Error("Falta el evento del producto.");
+    const pagina = await paginaInstantanea({
+      cursor: (ultimo.version - 1n).toString(),
+      limite: 1,
+    });
+    const item = pagina.items[0];
+    expect(item?.entidad_id).toBe(p.id);
+    expect(item?.tipo === "producto" && item.datos.en_liquidacion).toBe(true);
+  });
+
+  it("el Excel con «En liquidación» = Sí carga el producto marcado", async () => {
+    const grupos = await listarGruposTalla(admin);
+    const grupo = grupos.find((g) => g.tallas.some((t) => t.activo));
+    const color = (await listarColores(admin)).find((c) => c.activo);
+    const ruta = (await listarCategorias(admin))
+      .filter((c) => c.activo)
+      .flatMap((c) =>
+        c.hijas.length > 0
+          ? c.hijas.filter((h) => h.activo).map((h) => `${c.nombre} > ${h.nombre}`)
+          : [c.nombre],
+      )[0];
+    const talla = grupo?.tallas.find((t) => t.activo);
+    if (!grupo || !color || !ruta || !talla)
+      throw new Error("Faltan datos base: corre pnpm db:seed:demo.");
+    const codigo = `IT${randomBytes(5).toString("hex").toUpperCase()}`;
+    const encabezados = [
+      ...COLUMNAS_IMPORTACION.map((c) => c.encabezado),
+      ...COLUMNAS_OPCIONALES_IMPORTACION.map((c) => c.encabezado),
+    ];
+    const valores: Record<string, string> = {
+      "Código de producto": codigo,
+      Nombre: `Liquidación Excel ${codigo}`,
+      Categoría: ruta,
+      "Grupo de tallas": grupo.nombre,
+      Talla: talla.nombre,
+      Color: color.nombre,
+      Precio: "49.90",
+      "En liquidación": "Sí",
+    };
+    await confirmarImportacion(
+      admin,
+      [encabezados, encabezados.map((e) => valores[e] ?? null)],
+      null,
+    );
+    const [fila] = await db()
+      .select({ id: producto.id, l: producto.enLiquidacion })
+      .from(producto)
+      .where(eq(producto.codigo, codigo));
+    if (!fila) throw new Error("No se creó el producto del Excel.");
+    usar(fila.id);
+    expect(fila.l).toBe(true);
   });
 });

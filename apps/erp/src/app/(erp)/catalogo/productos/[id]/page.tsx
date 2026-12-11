@@ -29,6 +29,7 @@ import {
   accionEditarProducto,
   accionEstadoProducto,
   accionEstadoSku,
+  accionEnLiquidacion,
   accionPublicarEnWeb,
   accionQuitarCodigo,
 } from "../../acciones";
@@ -232,6 +233,22 @@ export default async function PaginaProducto({
             variante={producto.publicadoWeb ? "outline" : "default"}
           >
             {producto.publicadoWeb ? "Retirar de la web" : "Publicar en la web"}
+          </BotonAccion>
+        )}
+      </Tarjeta>
+
+      <Tarjeta titulo="Liquidación">
+        <p className="mb-4 text-sm text-muted-foreground" data-testid="estado-liquidacion">
+          {producto.enLiquidacion
+            ? "En liquidación: ningún cupón le aplica, en la caja, el chat ni la web."
+            : "No está en liquidación: los cupones le aplican según su alcance."}
+        </p>
+        {gestiona && (
+          <BotonAccion
+            accion={accionEnLiquidacion.bind(null, producto.id, !producto.enLiquidacion)}
+            variante={producto.enLiquidacion ? "outline" : "default"}
+          >
+            {producto.enLiquidacion ? "Quitar de liquidación" : "Marcar en liquidación"}
           </BotonAccion>
         )}
       </Tarjeta>

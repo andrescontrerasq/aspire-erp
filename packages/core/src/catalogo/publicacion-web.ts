@@ -54,6 +54,7 @@ export async function emitirProductoWeb(
       publicado: producto.publicadoWeb,
       publico: producto.publico,
       publicadoDesde: producto.publicadoDesde,
+      enLiquidacion: producto.enLiquidacion,
     })
     .from(producto)
     .leftJoin(grupoTalla, eq(grupoTalla.id, producto.grupoTallaId))
@@ -99,6 +100,7 @@ export async function emitirProductoWeb(
       deportes,
       publico: p.publico,
       publicado_desde: p.publicadoDesde === null ? null : p.publicadoDesde.toISOString(),
+      en_liquidacion: p.enLiquidacion,
       skus: skus.map((s) => ({
         id: s.id,
         codigo: s.codigo,
@@ -241,6 +243,54 @@ export async function publicarEnWebEn(
     skus.map((s) => s.id),
     { forzar: true },
   );
+}
+
+// ── En liquidación ──────────────────────────────────────────────────────────
+
+/**
+ * Marca o desmarca la casilla «En liquidación» (`cupones.md` P1): un cupón nunca aplica a un
+ * producto en liquidación. Si el producto está publicado, la tienda recibe el producto de nuevo
+ * con `en_liquidacion`; si no, no se emite nada (lo recibirá completo al publicarlo).
+ */
+export async function marcarEnLiquidacion(
+  actor: Actor,
+  productoId: string,
+  enLiquidacion: boolean,
+  ip: string | null,
+): Promise<void> {
+  autorizar(actor, "catalogo.gestionar");
+  await obtenerDb().transaction((tx) =>
+    marcarEnLiquidacionEn(tx, actor, productoId, enLiquidacion, ip),
+  );
+}
+
+/** `marcarEnLiquidacion` dentro de una transacción ya abierta; quien la llama ya autorizó. */
+export async function marcarEnLiquidacionEn(
+  tx: Tx,
+  actor: Actor,
+  productoId: string,
+  enLiquidacion: boolean,
+  ip: string | null,
+): Promise<void> {
+  const [antes] = await tx
+    .select({ enLiquidacion: producto.enLiquidacion })
+    .from(producto)
+    .where(eq(producto.id, productoId))
+    .for("update");
+  if (!antes) throw new ErrorDeNegocio("PRODUCTO_NO_EXISTE", "Ese producto no existe.");
+  if (antes.enLiquidacion === enLiquidacion) return;
+
+  await tx.update(producto).set({ enLiquidacion }).where(eq(producto.id, productoId));
+  await registrarAuditoria(tx, {
+    usuarioId: actor.id,
+    accion: "modificar",
+    entidad: "producto",
+    entidadId: productoId,
+    antes: { enLiquidacion: !enLiquidacion },
+    despues: { enLiquidacion },
+    ip,
+  });
+  await emitirProductoWeb(tx, productoId);
 }
 
 // ── Marca y categoría ───────────────────────────────────────────────────────

@@ -118,7 +118,7 @@ export {
   prepararEtiquetas,
 } from "./etiquetas-servicio";
 
-export { emitirProductoWeb, publicarEnWeb } from "./publicacion-web";
+export { emitirProductoWeb, marcarEnLiquidacion, publicarEnWeb } from "./publicacion-web";
 export {
   claveFoto,
   detectarFormato,

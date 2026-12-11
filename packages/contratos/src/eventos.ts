@@ -79,6 +79,13 @@ export const datosProducto = z.strictObject({
    * despublicar y volver a publicar. Nulo si el producto se publicó antes de registrarlo.
    */
   publicado_desde: FechaHora.nullable(),
+  /**
+   * Casilla «En liquidación» del producto (`cupones.md` P1, 2026-12-09): un cupón nunca le
+   * aplica. El ERP siempre la envía; falta solo en los eventos guardados antes del cambio
+   * (2026-12-11), que valen `false` (la columna nació en `false`), para que la instantánea no
+   * los descarte.
+   */
+  en_liquidacion: z.boolean().default(false),
   skus: z.array(skuPublicado),
   fotos_principales: z.array(fotoPrincipal),
 });

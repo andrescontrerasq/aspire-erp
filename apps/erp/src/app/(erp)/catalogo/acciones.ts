@@ -18,6 +18,7 @@ import {
   crearTalla,
   editarProducto,
   marcarCodigoPrincipal,
+  marcarEnLiquidacion,
   publicarEnWeb,
   quitarCodigoBarras,
 } from "@aspire/core";
@@ -68,6 +69,7 @@ export async function accionCrearProducto(
         publico: publico(f),
         deporteIds: ids(f, "deporteIds"),
         publicarWeb: f.get("publicarWeb") === "on",
+        enLiquidacion: f.get("enLiquidacion") === "on",
       },
       ip,
     );
@@ -152,6 +154,21 @@ export async function accionPublicarEnWeb(
     publicado ? "Producto publicado en la web." : "Producto retirado de la web.",
   );
   revalidatePath(`/catalogo/productos/${productoId}`);
+  return resultado;
+}
+
+/** Marca o desmarca «En liquidación»: un cupón nunca le aplica (cupones.md P1). */
+export async function accionEnLiquidacion(
+  productoId: string,
+  enLiquidacion: boolean,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => marcarEnLiquidacion(actor, id.parse(productoId), z.boolean().parse(enLiquidacion), ip),
+    enLiquidacion ? "Producto marcado en liquidación." : "Producto fuera de liquidación.",
+  );
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  revalidatePath("/catalogo/productos");
   return resultado;
 }
 

@@ -23,6 +23,7 @@ const esquemaFiltros = z.object({
   marcaId: z.uuid().nullable().catch(null),
   estado: z.enum(["activos", "inactivos"]).nullable().catch("activos"),
   sinFoto: z.boolean().catch(false),
+  enLiquidacion: z.boolean().catch(false),
 });
 
 function valor(v: string | string[] | undefined): string | null {
@@ -45,6 +46,7 @@ export default async function PaginaProductos({
     marcaId: valor(crudo.marcaId),
     estado: crudo.estado === undefined ? "activos" : valor(crudo.estado),
     sinFoto: valor(crudo.foto) === "sin",
+    enLiquidacion: valor(crudo.liquidacion) === "si",
   });
   const [productos, categorias, marcas] = await Promise.all([
     listarProductos(actor, filtros),
@@ -129,6 +131,17 @@ export default async function PaginaProductos({
             <option value="sin">Sin foto</option>
           </Selector>
         </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-semibold">Liquidación</span>
+          <Selector
+            name="liquidacion"
+            defaultValue={filtros.enLiquidacion ? "si" : ""}
+            className="w-40"
+          >
+            <option value="">Todos</option>
+            <option value="si">En liquidación</option>
+          </Selector>
+        </label>
         <Button type="submit" variant="outline">
           Buscar
         </Button>
@@ -199,6 +212,15 @@ export default async function PaginaProductos({
                         data-testid="insignia-web"
                       >
                         Web
+                      </span>
+                    )}
+                    {p.enLiquidacion && (
+                      <span
+                        className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900"
+                        title="En liquidación: ningún cupón le aplica"
+                        data-testid="insignia-liquidacion"
+                      >
+                        Liquidación
                       </span>
                     )}
                   </span>

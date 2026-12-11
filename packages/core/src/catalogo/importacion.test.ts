@@ -113,6 +113,7 @@ const VACIA: Record<ColumnaImportacion | ColumnaOpcional, string | null> = {
   deportes: null,
   publico: null,
   publicar: null,
+  enLiquidacion: null,
   codigoProducto: null,
   nombre: null,
   categoria: null,
@@ -209,6 +210,7 @@ describe("leerHoja", () => {
       "Deportes",
       "Público",
       "Publicar",
+      "En liquidación",
     ]);
   });
 
@@ -311,6 +313,7 @@ describe("validarImportacion: fila válida", () => {
           publico: "unisex",
           deporteIds: [],
           publicar: false,
+          enLiquidacion: false,
           skus: [
             {
               fila: 2,
@@ -610,6 +613,69 @@ describe("validarImportacion: columna «Publicar» (entrega 1.4)", () => {
   });
 });
 
+describe("validarImportacion: columna «En liquidación» (cupones.md P1)", () => {
+  it("la columna puede faltar, y se lee si está", () => {
+    const con = leerHoja([
+      [...ENCABEZADOS, "En liquidación"],
+      ["POL020", ...Array.from({ length: 12 }, () => null), "Sí"],
+    ]);
+    expect(con.errores).toEqual([]);
+    expect(con.filas[0]?.valores.enLiquidacion).toBe("Sí");
+    const sinTilde = leerHoja([
+      [...ENCABEZADOS, "EN LIQUIDACION"],
+      ["POL020", ...Array.from({ length: 12 }, () => null), "No"],
+    ]);
+    expect(sinTilde.filas[0]?.valores.enLiquidacion).toBe("No");
+    expect(leerHoja(hoja({ codigoProducto: "POL020" })).filas[0]?.valores.enLiquidacion).toBeNull();
+  });
+
+  it("vacío o No: el producto nuevo no queda en liquidación", () => {
+    expect(validar([fila(2)]).productos[0]?.enLiquidacion).toBe(false);
+    expect(validar([fila(2, { enLiquidacion: "NO" })]).productos[0]?.enLiquidacion).toBe(false);
+  });
+
+  it("Sí, sin importar mayúsculas ni tilde: el producto nuevo queda en liquidación", () => {
+    for (const texto of ["Sí", "si", "SI"]) {
+      const v = validar([fila(2, { enLiquidacion: texto })]);
+      expect(v.errores).toEqual([]);
+      expect(v.productos[0]?.enLiquidacion).toBe(true);
+    }
+  });
+
+  it("no necesita precio ni permiso de precios", () => {
+    const v = validar([fila(2, { enLiquidacion: "Sí", precio: null })], {
+      puedeCambiarPrecios: false,
+    });
+    expect(v.errores).toEqual([]);
+    expect(v.productos[0]?.enLiquidacion).toBe(true);
+  });
+
+  it("rechaza otro valor", () => {
+    expect(errores([fila(2, { enLiquidacion: "x" })])).toEqual([
+      { fila: 2, mensaje: "«En liquidación» dice «x»: escribe Sí o No (vacío = No)." },
+    ]);
+  });
+
+  it("las filas de un mismo producto deben coincidir en «En liquidación»", () => {
+    expect(errores([fila(2, { enLiquidacion: "Sí" }), fila(3, { talla: "L" })])).toEqual([
+      { fila: 3, mensaje: "El producto POL020 tiene otro valor en «En liquidación» en la fila 2." },
+    ]);
+  });
+
+  it("en un producto que ya existe no cambia nada: se avisa y se marca desde su ficha", () => {
+    const v = validar([
+      fila(2, { codigoProducto: "CAM014", talla: "S", color: "Rojo", enLiquidacion: "Sí" }),
+    ]);
+    expect(v.errores).toEqual([]);
+    expect(v.productos[0]?.enLiquidacion).toBe(false);
+    expect(v.avisos).toContainEqual({
+      fila: 2,
+      mensaje:
+        "CAM014 ya existe y «En liquidación» no lo cambia: márcalo o desmárcalo desde el producto.",
+    });
+  });
+});
+
 describe("validarImportacion: tallas y colores", () => {
   it("avisa la talla que no existe en el grupo (ejemplo de la spec)", () => {
     expect(errores([fila(14, { talla: "XXXL" })])).toEqual([
@@ -863,6 +929,7 @@ describe("validarImportacion: productos que ya existen", () => {
         publico: "hombre",
         deporteIds: ["dep-futbol"],
         publicar: false,
+        enLiquidacion: false,
         skus: [
           {
             fila: 3,

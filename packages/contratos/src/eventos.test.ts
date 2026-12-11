@@ -178,6 +178,21 @@ describe("producto (sección 4.1)", () => {
     ).toBe(true);
   });
 
+  it("en liquidación (cupones.md P1): viaja como booleano y no admite otro valor", () => {
+    const enLiquidacion = { ...datosProducto, en_liquidacion: true };
+    const r = esquemaEvento.safeParse(sobre("producto", enLiquidacion));
+    expect(r.success && r.data.tipo === "producto" && r.data.datos.en_liquidacion).toBe(true);
+    for (const mal of ["si", 1, null]) {
+      const datos = { ...datosProducto, en_liquidacion: mal };
+      expect(esquemaEvento.safeParse(sobre("producto", datos)).success).toBe(false);
+    }
+  });
+
+  it("un evento guardado antes de en_liquidacion (2026-12-11) se lee como no liquidado", () => {
+    const r = esquemaEvento.safeParse(sobre("producto", sin(datosProducto, "en_liquidacion")));
+    expect(r.success && r.data.tipo === "producto" && r.data.datos.en_liquidacion).toBe(false);
+  });
+
   it("el color en pantalla es un hexadecimal de 6 dígitos", () => {
     const sku = datosProducto.skus[0]!;
     const mal = { ...datosProducto, skus: [{ ...sku, color: { ...sku.color, hex: "rojo" } }] };

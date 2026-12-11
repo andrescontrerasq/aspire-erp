@@ -115,6 +115,20 @@ export default async function PaginaNuevoProducto() {
               publicar en la web: se publica desde la ficha del producto cuando ya tenga precio.
             </p>
           )}
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              id="enLiquidacion"
+              name="enLiquidacion"
+              className="mt-0.5 size-4 accent-aspire-azul"
+            />
+            <span>
+              <span className="font-semibold">En liquidación</span>
+              <span className="block text-muted-foreground">
+                Ningún cupón le aplica, en la caja, el chat ni la web.
+              </span>
+            </span>
+          </label>
         </FormularioAccion>
       </Tarjeta>
     </div>

@@ -142,9 +142,11 @@ function VistaPrevia({ vista, error }: { vista: VistaImportacion; error?: string
   const skus = vista.productos.flatMap((p) => p.skus.map((s) => ({ producto: p, sku: s })));
   const nuevos = vista.productos.filter((p) => p.existenteId === null).length;
   const aPublicar = vista.productos.filter((p) => p.publicar).length;
+  const enLiquidacion = vista.productos.filter((p) => p.enLiquidacion).length;
   const resumen = [
     plural(nuevos, "producto nuevo", "productos nuevos"),
     ...(aPublicar > 0 ? [`${plural(aPublicar, "se publica", "se publican")} en la web`] : []),
+    ...(enLiquidacion > 0 ? [plural(enLiquidacion, "en liquidación", "en liquidación")] : []),
     plural(skus.length, "SKU por crear", "SKUs por crear"),
     plural(vista.omitidos.length, "omitido", "omitidos"),
     plural(vista.errores.length, "error", "errores"),
@@ -210,6 +212,11 @@ function VistaPrevia({ vista, error }: { vista: VistaImportacion; error?: string
                       {producto.publicar && (
                         <span className="ml-2 rounded bg-aspire-lavanda px-1.5 py-0.5 text-xs font-semibold text-aspire-azul">
                           se publica en la web
+                        </span>
+                      )}
+                      {producto.enLiquidacion && (
+                        <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900">
+                          en liquidación
                         </span>
                       )}
                     </td>

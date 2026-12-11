@@ -32,13 +32,14 @@ export type ColumnaImportacion = (typeof COLUMNAS_IMPORTACION)[number]["clave"];
 
 /**
  * Columnas que pueden faltar en el archivo (2026-11-29): «Deportes» (separados por coma) y
- * «Público»; y «Publicar» (Sí o No, entrega 1.4). Si no están, se lee como vacío y no es un
- * error. Solo cuentan en productos nuevos.
+ * «Público»; «Publicar» (Sí o No, entrega 1.4) y «En liquidación» (Sí o No, `cupones.md` P1).
+ * Si no están, se lee como vacío y no es un error. Solo cuentan en productos nuevos.
  */
 export const COLUMNAS_OPCIONALES_IMPORTACION = [
   { clave: "deportes", encabezado: "Deportes" },
   { clave: "publico", encabezado: "Público" },
   { clave: "publicar", encabezado: "Publicar" },
+  { clave: "enLiquidacion", encabezado: "En liquidación" },
 ] as const;
 
 export type ColumnaOpcional = (typeof COLUMNAS_OPCIONALES_IMPORTACION)[number]["clave"];
@@ -108,6 +109,8 @@ export interface ProductoAImportar {
   deporteIds: string[];
   /** Casilla «Publicar en la web» del producto nuevo. Un producto existente no cambia: `false`. */
   publicar: boolean;
+  /** Casilla «En liquidación» del producto nuevo. Un producto existente no cambia: `false`. */
+  enLiquidacion: boolean;
   skus: SkuAImportar[];
 }
 
@@ -260,12 +263,12 @@ function buscarPublico(texto: string): Busqueda<string> {
     : { error: `El público «${texto}» no es válido: usa Hombre, Mujer, Niño, Niña o Unisex.` };
 }
 
-/** «Publicar»: Sí o No, sin importar mayúsculas ni tildes. Vacío = No. */
-function buscarPublicar(texto: string): Busqueda<boolean> {
+/** Una casilla («Publicar», «En liquidación»): Sí o No, sin mayúsculas ni tildes. Vacío = No. */
+function buscarSiNo(columna: string, texto: string): Busqueda<boolean> {
   const n = normalizar(texto);
   if (n === "si") return { ok: true };
   if (n === "no") return { ok: false };
-  return { error: `«Publicar» dice «${texto}»: escribe Sí o No (vacío = No).` };
+  return { error: `«${columna}» dice «${texto}»: escribe Sí o No (vacío = No).` };
 }
 
 /** Deportes separados por coma. Cada uno debe existir y estar activo. */
@@ -309,6 +312,7 @@ interface Agrupado {
     publico: string;
     deportes: string;
     publicar: string;
+    enLiquidacion: string;
   };
   producto: ProductoAImportar;
   combinaciones: Map<string, number>;
@@ -504,6 +508,7 @@ export function validarImportacion(
       publico: string;
       deporteIds: string[];
       publicar: boolean;
+      enLiquidacion: boolean;
     } = {
       nombre: "",
       categoriaId: "",
@@ -512,6 +517,7 @@ export function validarImportacion(
       publico: "unisex",
       deporteIds: [],
       publicar: false,
+      enLiquidacion: false,
     };
     let claves: Agrupado["claves"] | null = null;
 
@@ -525,6 +531,7 @@ export function validarImportacion(
         publico: existente.publico,
         deporteIds: existente.deporteIds,
         publicar: false,
+        enLiquidacion: false,
       };
       if (grupo === null) {
         if (v.talla !== null) {
@@ -603,7 +610,7 @@ export function validarImportacion(
       let publicar = false;
       let publicarOk = true;
       if (v.publicar !== null) {
-        const p = buscarPublicar(v.publicar);
+        const p = buscarSiNo("Publicar", v.publicar);
         if ("ok" in p) publicar = p.ok;
         else {
           errs.push(p.error);
@@ -621,6 +628,18 @@ export function validarImportacion(
         );
       }
 
+      // «En liquidación» no pide precio ni permiso de precios: solo saca al producto de los cupones.
+      let enLiquidacion = false;
+      let enLiquidacionOk = true;
+      if (v.enLiquidacion !== null) {
+        const l = buscarSiNo("En liquidación", v.enLiquidacion);
+        if ("ok" in l) enLiquidacion = l.ok;
+        else {
+          errs.push(l.error);
+          enLiquidacionOk = false;
+        }
+      }
+
       datos = {
         nombre: v.nombre ?? "",
         categoriaId: categoriaId ?? "",
@@ -629,6 +648,7 @@ export function validarImportacion(
         publico,
         deporteIds,
         publicar,
+        enLiquidacion,
       };
       claves = {
         nombre: normalizar(v.nombre ?? ""),
@@ -639,6 +659,9 @@ export function validarImportacion(
         publico,
         deportes: [...deporteIds].sort().join(",") || `texto:${normalizar(v.deportes ?? "")}`,
         publicar: publicarOk ? String(publicar) : `texto:${normalizar(v.publicar ?? "")}`,
+        enLiquidacion: enLiquidacionOk
+          ? String(enLiquidacion)
+          : `texto:${normalizar(v.enLiquidacion ?? "")}`,
       };
     }
 
@@ -667,6 +690,7 @@ export function validarImportacion(
             publico: "",
             deportes: "",
             publicar: "",
+            enLiquidacion: "",
           },
           producto: {
             existenteId: existente?.id ?? null,
@@ -678,6 +702,7 @@ export function validarImportacion(
             publico: datos.publico,
             deporteIds: datos.deporteIds,
             publicar: datos.publicar,
+            enLiquidacion: datos.enLiquidacion,
             skus: [],
           },
           combinaciones: new Map(),
@@ -695,6 +720,9 @@ export function validarImportacion(
         if (claves.publico !== a.publico) errs.push(otro("otro público"));
         if (claves.deportes !== a.deportes) errs.push(otro("otros deportes"));
         if (claves.publicar !== a.publicar) errs.push(otro("otro valor en «Publicar»"));
+        if (claves.enLiquidacion !== a.enLiquidacion) {
+          errs.push(otro("otro valor en «En liquidación»"));
+        }
         if (claves.conColor !== a.conColor) {
           errs.push(`El producto ${codigo} tiene color en unas filas y en otras no.`);
         }
@@ -739,6 +767,12 @@ export function validarImportacion(
         avisar(
           "publicar",
           "y «Publicar» no lo cambia: publícalo o retíralo de la web desde el producto.",
+        );
+      }
+      if (v.enLiquidacion !== null) {
+        avisar(
+          "enLiquidacion",
+          "y «En liquidación» no lo cambia: márcalo o desmárcalo desde el producto.",
         );
       }
       const grupo = v.grupoTallas === null ? null : buscarGrupo(contexto, v.grupoTallas);
