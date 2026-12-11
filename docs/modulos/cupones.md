@@ -259,10 +259,14 @@ Aparecieron al programar las reglas (subtarea 3) y la migración (subtarea 4). T
 - **P21. Cupón del `gerente` por aprobar.** Espera al `admin` con `cupon.estado = 'por_aprobar'` (aprobar o rechazar con `ventas.aprobar_bajo_costo`), **sin** fila en `aprobacion`: esa tabla ata sus aprobaciones remotas a una línea y a un vencimiento de 10 minutos. Cambia el borrador de la sección 6.
 - **P22. Envío gratis en el pedido por chat.** `pedido_mensaje` lleva `cupon_id` y `descuento_envio` (= el costo de envío), porque el envío del chat no tiene línea propia en el pedido.
 - **P23. Línea de envío en S/ 0.00.** `venta_linea` admite una línea **de servicio** con precio y total S/ 0.00 solo con motivo `cupon` (CU-11).
+- **P24. Envío gratis por cupón en el comprobante (decisión de Andrés, 2026-12-11: «Sin línea de envío»).** La **venta** guarda la línea de envío con su bruto, un descuento igual y total S/ 0.00, motivo `cupon` (P23, CU-11); el **comprobante no lleva línea de envío**. Así no choca con `comprobante_linea.total > 0` y no pide migración. Cambia lo aprobado en `tienda.md` 9.2 y 10.2 («la línea se emite con descuento total»), corregido allí con la fecha.
 
-**Para el contador (no bloquea la 2.1):** la línea de envío con descuento total queda en S/ 0.00 con IGV 0.00 (CU-11), como ya decidió `tienda.md` 10.2. Confirmar con el proveedor PSE/OSE que la acepta así o si va como operación gratuita.
+  Ejemplo: pedido por chat de una camiseta de S/ 59.90 con envío de S/ 11.80 y ENVIOGRATIS. La clienta paga S/ 59.90. La venta tiene dos líneas (camiseta 59.90; envío bruto 11.80, descuento 11.80, total 0.00) y `descuento_total` 11.80. La boleta tiene una sola: camiseta, base S/ 50.76, IGV S/ 9.14, total S/ 59.90.
+
+**Para el contador (paso L2, no bloquea la 2.1):** con P24 el envío regalado no aparece en el comprobante. Confirmar si debe declararse como **operación gratuita** (con su código de afectación y el valor referencial de S/ 11.80 del ejemplo) o si basta con que no aparezca. Si pide la línea, es una migración aparte, en la fila.
 
 ## 8. Revisión
 - 2026-12-09: borrador de casos, permiso y tablas (entrega 2.1, subtareas 1 y 2).
 - 2026-12-09: **Andrés aprueba** los casos de la sección 4 y todas las propuestas de la sección 7; en P1, la opción (a): casilla «En liquidación» en el producto (sección 6).
 - 2026-12-11: **Andrés aprueba** las decisiones P15 a P23 (sección 7): seis casos de dinero que la sección 4 no cubría y tres cambios al borrador de la 0035.
+- 2026-12-11: **Andrés decide** P24 (sección 7): con envío gratis por cupón, el comprobante va sin línea de envío. Corrige `tienda.md` 9.2 y 10.2.

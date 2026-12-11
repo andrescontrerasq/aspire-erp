@@ -444,9 +444,23 @@ export function requisitosDeLinea(
     politica: PoliticaDescuento;
     hayOtraEncargada: boolean;
     costoPromedio: string | null;
+    /**
+     * Si el descuento de la línea es de un cupón: no pide aprobación de tope (lo aprobó quien creó
+     * el cupón, cupones.md CU-66) y, si un `admin` aprobó el cupón bajo costo, tampoco de bajo costo.
+     */
+    cupon?: { aprobadoBajoCosto: boolean } | null;
   },
 ): RequisitosLinea {
   const conDescuento = comparar(monto(linea.descuento), monto("0")) > 0;
+  if (contexto.cupon) {
+    return {
+      descuento: "ninguna",
+      bajoCosto:
+        !contexto.cupon.aprobadoBajoCosto &&
+        contexto.costoPromedio !== null &&
+        esBajoCosto({ valorUnitario: linea.valorUnitario, costoPromedio: contexto.costoPromedio }),
+    };
+  }
   return {
     descuento: conDescuento
       ? aprobacionDescuento({

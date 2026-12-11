@@ -55,6 +55,8 @@ export interface PedidoParaEditar {
   direccion: string;
   distrito: string;
   costoEnvio: string;
+  /** El código del cupón del pedido. */
+  cupon: string | null;
   lineas: LineaForm[];
 }
 
@@ -101,6 +103,10 @@ export function FormularioPedido({
   const [distrito, setDistrito] = useState(inicial?.distrito ?? "");
   const [costoEnvio, setCostoEnvio] = useState(inicial?.costoEnvio ?? "0");
   const [lineas, setLineas] = useState<LineaForm[]>(inicial?.lineas ?? []);
+  const [cupon, setCupon] = useState<string | null>(inicial?.cupon ?? null);
+  const [codigoCupon, setCodigoCupon] = useState("");
+  const [errorCupon, setErrorCupon] = useState<string | null>(null);
+  const [aplicandoCupon, setAplicandoCupon] = useState(false);
 
   // Un recojo sale del almacén de la tienda elegida y no lleva envío.
   const tiendaDelRecojo = tiendas.find((t) => t.localId === localRecojoId);
@@ -197,6 +203,8 @@ export function FormularioPedido({
     costoEnvio: envioEfectivo,
     almacenOrigenId: origenEfectivo === "" ? undefined : origenEfectivo,
     lineas: lineasParaEnviar,
+    entrega,
+    cupon,
   };
   // Se compara por contenido: el objeto se rehace en cada render.
   const claveCotizacion = JSON.stringify(datosCotizacion);
@@ -222,6 +230,22 @@ export function FormularioPedido({
     cotizado?.cotizado?.lineas.find((l) => l.skuId === skuId);
   const requiereAprobacion = cotizado?.cotizado?.lineas.some((l) => l.requiereAprobacion) ?? false;
 
+  /** Aplica el cupón solo si la cotización con él sale bien; si no, muestra el error de `core`. */
+  async function aplicarCupon() {
+    const codigo = codigoCupon.trim();
+    if (codigo === "" || !hayQueCotizar) return;
+    setAplicandoCupon(true);
+    setErrorCupon(null);
+    const r = await accionCotizarPedido({ ...datosCotizacion, cupon: codigo });
+    setAplicandoCupon(false);
+    if (r.error) {
+      setErrorCupon(r.error);
+      return;
+    }
+    setCupon(codigo.toUpperCase());
+    setCodigoCupon("");
+  }
+
   const datos = JSON.stringify({
     canal,
     clienteId: cliente?.id ?? null,
@@ -235,6 +259,7 @@ export function FormularioPedido({
     distrito: entrega === "despacho" ? distrito : null,
     costoEnvio: envioEfectivo,
     lineas: lineasParaEnviar,
+    cupon,
   });
 
   const facturaSinRuc =
@@ -439,6 +464,17 @@ export function FormularioPedido({
                         Quitar
                       </Button>
                     </div>
+                    {c?.conCupon && (
+                      <p
+                        className="text-sm text-aspire-indigo"
+                        data-testid={`cupon-${l.codigoSku}`}
+                      >
+                        Cupón {cotizado?.cotizado?.cupon?.codigo}: −{formatoSoles(c.descuento)}
+                      </p>
+                    )}
+                    {c?.avisoCupon && (
+                      <p className="text-sm text-muted-foreground">{c.avisoCupon}</p>
+                    )}
                     <div className="grid gap-3 sm:grid-cols-4">
                       <label className="flex flex-col gap-1 text-sm">
                         <span className="font-semibold">Cantidad</span>
@@ -456,6 +492,10 @@ export function FormularioPedido({
                         <span className="font-semibold">Descuento</span>
                         <Selector
                           value={l.descuentoTipo}
+                          disabled={c?.conCupon === true}
+                          title={
+                            c?.conCupon ? "Esta línea ya tiene el descuento del cupón" : undefined
+                          }
                           onChange={(e) => {
                             cambiarLinea(l.skuId, {
                               descuentoTipo: e.currentTarget.value as LineaForm["descuentoTipo"],
@@ -553,6 +593,75 @@ export function FormularioPedido({
             </ul>
           )}
 
+          <div className="max-w-md space-y-2">
+            <label htmlFor="cupon" className="block text-sm font-semibold">
+              Cupón
+            </label>
+            {cupon ? (
+              <div
+                className="flex items-center justify-between gap-2 rounded-lg bg-aspire-lavanda px-3 py-2 text-sm"
+                data-testid="cupon-activo"
+              >
+                <span className="font-semibold">{cupon}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setCupon(null);
+                    setErrorCupon(null);
+                  }}
+                >
+                  Quitar
+                </Button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <Input
+                  id="cupon"
+                  autoComplete="off"
+                  value={codigoCupon}
+                  maxLength={60}
+                  className="uppercase"
+                  placeholder="Código"
+                  onChange={(e) => {
+                    setCodigoCupon(e.currentTarget.value);
+                    setErrorCupon(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void aplicarCupon();
+                    }
+                  }}
+                  data-testid="cupon-codigo"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={aplicandoCupon || !hayQueCotizar || codigoCupon.trim() === ""}
+                  onClick={() => void aplicarCupon()}
+                >
+                  Aplicar
+                </Button>
+              </div>
+            )}
+            {errorCupon && (
+              <p
+                className="text-sm font-semibold text-destructive"
+                role="alert"
+                data-testid="error-cupon"
+              >
+                {errorCupon}
+              </p>
+            )}
+            {cotizado?.cotizado?.avisoCupon && (
+              <p className="text-sm text-muted-foreground" data-testid="aviso-cupon">
+                {cotizado.cotizado.avisoCupon}
+              </p>
+            )}
+          </div>
+
           {cotizado?.error && (
             <p
               className="text-sm font-semibold text-destructive"
@@ -570,8 +679,25 @@ export function FormularioPedido({
               </div>
               <div className="flex justify-between">
                 <dt>Envío</dt>
-                <dd>{formatoSoles(cotizado.cotizado.totales.envio)}</dd>
+                <dd>
+                  {cotizado.cotizado.totales.descuentoEnvio !== "0.00" && (
+                    <span className="mr-2 text-muted-foreground line-through">
+                      {formatoSoles(cotizado.cotizado.totales.envioBruto)}
+                    </span>
+                  )}
+                  <span data-testid="envio-cotizado">
+                    {formatoSoles(cotizado.cotizado.totales.envio)}
+                  </span>
+                </dd>
               </div>
+              {cotizado.cotizado.cupon && (
+                <div className="flex justify-between pl-3 text-aspire-indigo">
+                  <dt>incluye cupón {cotizado.cotizado.cupon.codigo}</dt>
+                  <dd data-testid="descuento-cupon">
+                    −{formatoSoles(cotizado.cotizado.cupon.descuento)}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between border-t pt-1 text-base font-semibold">
                 <dt>Total</dt>
                 <dd data-testid="total-cotizado">

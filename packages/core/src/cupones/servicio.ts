@@ -586,7 +586,26 @@ export interface PedidoDeCupon {
 
 export interface CuponValidado {
   cupon: CuponParaUso;
+  /** El `admin` que aprobó que el cupón deje productos bajo costo (para la línea de la venta). */
+  aprobadoBajoCostoPor: string | null;
   resultado: ResultadoCupon;
+}
+
+/** Código y aprobación de bajo costo de un cupón ya elegido (pedido por chat). */
+export async function leerCupon(
+  tx: Ejecutor,
+  id: string,
+): Promise<{ id: string; codigo: string; aprobadoBajoCostoPor: string | null }> {
+  const [fila] = await tx
+    .select({
+      id: cupon.id,
+      codigo: cupon.codigo,
+      aprobadoBajoCostoPor: cupon.aprobadoBajoCostoPor,
+    })
+    .from(cupon)
+    .where(eq(cupon.id, id));
+  if (!fila) throw new ErrorDeNegocio("CUPON_NO_EXISTE", "El cupón no existe.");
+  return fila;
 }
 
 /**
@@ -634,7 +653,7 @@ export async function validarCuponEnTransaccion(
     lineas: pedido.lineas,
     envio: pedido.envio,
   });
-  return { cupon: datos, resultado };
+  return { cupon: datos, aprobadoBajoCostoPor: fila?.aprobadoBajoCostoPor ?? null, resultado };
 }
 
 export interface UsoARegistrar {

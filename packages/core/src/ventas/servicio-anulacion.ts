@@ -19,6 +19,7 @@ import { obtenerActor, type ActorConDatos } from "../acceso/servicio";
 import { verificarPinAprobador } from "../acceso/servicio-pin";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
 import { exigirCajaDelEquipo, type CajaDelEquipo } from "../caja/servicio-equipos";
+import { liberarUsoDeVentaAnulada } from "../cupones/servicio";
 import { turnoAbiertoDeCaja } from "../caja/servicio-turnos";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
@@ -215,6 +216,8 @@ export async function anularVenta(
         updatedAt: ahora,
       })
       .where(eq(venta.id, vendida.id));
+    // La compra no existió: el uso del cupón vuelve (cupones.md P14).
+    await liberarUsoDeVentaAnulada(tx, vendida.id, ahora);
 
     // El stock vuelve al costo de la venta, como en una devolución (pos.md, sección 8).
     await registrarMovimientos(tx, {

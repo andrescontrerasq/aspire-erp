@@ -84,17 +84,23 @@ export default async function PaginaEditarPedido({ params }: { params: Promise<{
           direccion: pedido.direccion ?? "",
           distrito: pedido.distrito ?? "",
           costoEnvio: pedido.costoEnvio,
-          lineas: pedido.lineas.map((l) => ({
-            skuId: l.skuId,
-            codigoSku: l.codigoSku,
-            descripcion: l.descripcion,
-            cantidad: String(l.cantidad),
-            descuentoTipo: l.descuento === "0.00" ? "" : "monto",
-            descuentoValor: l.descuento === "0.00" ? "" : l.descuento,
-            // Ningún pedido lleva todavía cupón: el formulario lo aprende con la entrega 2.1
-            // (subtarea 5, cupón en el pedido por mensaje). Hasta entonces no es un motivo elegible.
-            motivo: l.descuentoMotivo === "cupon" ? "" : (l.descuentoMotivo ?? ""),
-          })),
+          cupon: pedido.cupon?.codigo ?? null,
+          lineas: pedido.lineas.map((l) => {
+            // El descuento del cupón no es manual: lo vuelve a calcular `core` con el cupón.
+            const manual = l.descuento !== "0.00" && l.descuentoMotivo !== "cupon";
+            return {
+              skuId: l.skuId,
+              codigoSku: l.codigoSku,
+              descripcion: l.descripcion,
+              cantidad: String(l.cantidad),
+              descuentoTipo: manual ? "monto" : "",
+              descuentoValor: manual ? l.descuento : "",
+              motivo:
+                manual && l.descuentoMotivo && l.descuentoMotivo !== "cupon"
+                  ? l.descuentoMotivo
+                  : "",
+            };
+          }),
         }}
       />
     </div>

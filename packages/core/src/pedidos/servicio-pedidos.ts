@@ -1,7 +1,7 @@
 // Servicios de los pedidos por mensaje, entrega B2a (docs/modulos/pedidos-mensaje.md, secciones
 // 4, 5, 8 y 10): armar el pedido, reservar el stock, cancelar y vencer. El pago, la venta y el
 // comprobante son la B2b.
-// Orden de los candados: pedido → existencias (en el orden de ADR 0010).
+// Orden de los candados: pedido → cupón → existencias (en el orden de ADR 0010).
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
@@ -27,7 +27,7 @@ import {
   type Actor,
 } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
-import { aTexto, monto, sumar } from "../dinero";
+import { aTexto, monto, restar, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import { ErrorDeSkus, StockInsuficiente, type Faltante } from "../inventario/errores";
 import { bloquearExistencias, clave } from "../inventario/servicio-kardex";
@@ -45,6 +45,14 @@ import {
 } from "../ventas/servicio-lineas";
 import type { MotivoDescuentoLinea } from "../ventas/motivos-descuento";
 import { desglosarTotal } from "../ventas/montos";
+import { liberarUsoDePedido, leerCupon, registrarUsoCupon } from "../cupones/servicio";
+import {
+  aplicarCuponALineas,
+  documentoDeCupon,
+  revalidarCuponGuardado,
+  sinCupon,
+  type LineaConCupon,
+} from "../ventas/servicio-cupon-venta";
 import type { Tx } from "../catalogo/productos";
 import {
   validarDisponibilidad,
@@ -92,6 +100,8 @@ export const esquemaPedido = z.object({
   /** Con IGV incluido; 0 en un recojo. */
   costoEnvio: esquemaMontoVenta,
   lineas: z.array(esquemaLinea).max(LIMITE_LINEAS_VENTA),
+  /** El código del cupón (uno por pedido, cupones.md CU-55); no distingue mayúsculas. */
+  cupon: z.string().trim().min(1).max(60).nullish(),
 });
 export type DatosPedido = z.input<typeof esquemaPedido>;
 
@@ -164,6 +174,8 @@ export async function bloquearPedido(tx: Tx, pedidoId: string) {
       almacenOrigenId: pedidoMensaje.almacenOrigenId,
       localRecojoId: pedidoMensaje.localRecojoId,
       costoEnvio: pedidoMensaje.costoEnvio,
+      cuponId: pedidoMensaje.cuponId,
+      descuentoEnvio: pedidoMensaje.descuentoEnvio,
       canal: pedidoMensaje.canal,
       ventaId: pedidoMensaje.ventaId,
       tipoComprobante: pedidoMensaje.tipoComprobante,
@@ -179,19 +191,27 @@ export async function bloquearPedido(tx: Tx, pedidoId: string) {
   return fila;
 }
 
-/** Totales del pedido desde lo guardado: productos más el envío (con IGV incluido). */
+/**
+ * Totales del pedido desde lo guardado: productos más el envío (con IGV incluido). Con un cupón de
+ * envío gratis, el envío lleva todo su costo de descuento y queda en S/ 0.00 (cupones.md CU-11).
+ */
 export function totalesGuardados(
   lineas: readonly { total: string; baseImponible: string; igv: string }[],
   costoEnvio: string,
+  descuentoEnvio = "0",
 ) {
-  const envio = desglosarTotal(monto(costoEnvio), "10");
+  const totalEnvio = restar(monto(costoEnvio), monto(descuentoEnvio));
+  const envio = desglosarTotal(totalEnvio, "10");
   const suma = (valores: string[]) => sumar(monto("0"), ...valores.map((v) => monto(v)));
   return {
     productos: aTexto(suma(lineas.map((l) => l.total))),
-    envio: aTexto(monto(costoEnvio)),
+    envio: aTexto(totalEnvio),
+    /** El costo de envío digitado, antes del cupón. */
+    envioBruto: aTexto(monto(costoEnvio)),
+    descuentoEnvio: aTexto(monto(descuentoEnvio)),
     baseImponible: aTexto(sumar(suma(lineas.map((l) => l.baseImponible)), envio.base)),
     igv: aTexto(sumar(suma(lineas.map((l) => l.igv)), envio.igv)),
-    total: aTexto(sumar(suma(lineas.map((l) => l.total)), monto(costoEnvio))),
+    total: aTexto(sumar(suma(lineas.map((l) => l.total)), totalEnvio)),
   };
 }
 
@@ -245,7 +265,7 @@ async function prepararPedido(
   const skuIds = entrada.lineas.map((l) => l.skuId);
   const skus = await leerSkusParaVenta(tx, skuIds);
   const precios = await leerPreciosVigentes(tx, skuIds, comprador?.listaPrecioId ?? null);
-  const lineas = prepararLineas({
+  const preparadas = prepararLineas({
     pedidas: entrada.lineas.map((l) => ({
       skuId: l.skuId,
       cantidad: l.cantidad,
@@ -259,11 +279,27 @@ async function prepararPedido(
     descuentoTotal: null,
     fecha: ahora,
   });
+  // El cupón se valida con su candado; el uso no se registra hasta enviar a pago (CU-68).
+  const conCupon = entrada.cupon
+    ? await aplicarCuponALineas(tx, preparadas, {
+        codigo: entrada.cupon,
+        canal: "chat",
+        documento: documentoDeCupon(comprador?.datos ?? null),
+        ahora,
+        almacenId: origen.id,
+        envio: { entrega: entrada.entrega, costo: entrada.costoEnvio },
+      })
+    : null;
+  const lineas = conCupon?.lineas ?? sinCupon(preparadas);
   // Valida el costo de envío y deja los totales a mano.
-  const totales = totalesPedido(lineas, entrada.costoEnvio);
+  const totales = totalesPedido(lineas, entrada.costoEnvio, {
+    envioGratis: conCupon?.envio != null,
+  });
   return {
     lineas,
     totales,
+    cuponId: conCupon?.cupon?.id ?? null,
+    descuentoEnvio: conCupon?.envio?.descuento ?? "0",
     origen,
     aprobaciones: entrada.lineas.map((l) => l.aprobacionId ?? null),
   };
@@ -271,7 +307,7 @@ async function prepararPedido(
 
 function filasDeLineas(
   pedidoId: string,
-  lineas: Awaited<ReturnType<typeof prepararPedido>>["lineas"],
+  lineas: readonly LineaConCupon[],
   aprobaciones: readonly (string | null)[],
   ahora: Date,
 ) {
@@ -285,6 +321,7 @@ function filasDeLineas(
     descuento: l.descuento,
     descuentoMotivo: l.motivo,
     descuentoMotivoTexto: l.motivoTexto,
+    cuponId: l.cuponId,
     aprobacionId: aprobaciones[i] ?? null,
     afectacionIgv: l.afectacionIgv,
     valorUnitario: l.valorUnitario,
@@ -305,7 +342,12 @@ export async function crearPedido(
   const entrada = esquemaPedido.parse(datos);
   const ahora = opciones.ahora ?? new Date();
   return obtenerDb().transaction(async (tx) => {
-    const { lineas, totales, aprobaciones } = await prepararPedido(tx, actor, entrada, ahora);
+    const { lineas, totales, aprobaciones, cuponId, descuentoEnvio } = await prepararPedido(
+      tx,
+      actor,
+      entrada,
+      ahora,
+    );
     const [creado] = await tx
       .insert(pedidoMensaje)
       .values({
@@ -320,6 +362,8 @@ export async function crearPedido(
         direccion: entrada.entrega === "despacho" ? entrada.direccion : null,
         distrito: entrada.entrega === "despacho" ? entrada.distrito : null,
         costoEnvio: entrada.costoEnvio,
+        cuponId,
+        descuentoEnvio,
         atendidoPor: actor.id,
         createdBy: actor.id,
         createdAt: ahora,
@@ -361,7 +405,12 @@ export async function editarPedido(
         "Solo se edita un pedido nuevo: cancela este y crea otro.",
       );
     }
-    const { lineas, totales, aprobaciones } = await prepararPedido(tx, actor, entrada, ahora);
+    const { lineas, totales, aprobaciones, cuponId, descuentoEnvio } = await prepararPedido(
+      tx,
+      actor,
+      entrada,
+      ahora,
+    );
     await tx
       .update(pedidoMensaje)
       .set({
@@ -376,6 +425,8 @@ export async function editarPedido(
         direccion: entrada.entrega === "despacho" ? entrada.direccion : null,
         distrito: entrada.entrega === "despacho" ? entrada.distrito : null,
         costoEnvio: entrada.costoEnvio,
+        cuponId,
+        descuentoEnvio,
         updatedAt: ahora,
       })
       .where(eq(pedidoMensaje.id, pedidoId));
@@ -439,7 +490,14 @@ export async function enviarAPago(
       .where(eq(pedidoMensajeLinea.pedidoId, pedidoId))
       .orderBy(pedidoMensajeLinea.createdAt, pedidoMensajeLinea.id);
     if (lineas.length === 0) throw new ErrorDeNegocio("SIN_LINEAS", "Agrega al menos un producto.");
-    const totales = totalesGuardados(lineas, p.costoEnvio);
+    const totales = totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio);
+
+    // El cupón se vuelve a validar (vigencia, usos y montos) antes de reservar su uso (CU-68).
+    const cuponDelPedido = p.cuponId
+      ? await revalidarCuponDelPedido(tx, p, lineas, ahora, {
+          mensaje: "El descuento del cupón cambió: guarda el pedido de nuevo para recalcularlo.",
+        })
+      : null;
 
     // Antes de apartar nada: la cuenta donde pagará la cliente.
     const [cuentasEmpresa] = await tx
@@ -484,7 +542,7 @@ export async function enviarAPago(
       throw new StockInsuficiente(p.almacenOrigenId, faltantes);
     }
 
-    await exigirAprobaciones(tx, p, lineas, existencias, ahora);
+    await exigirAprobaciones(tx, p, lineas, existencias, ahora, cuponDelPedido);
 
     await tx.insert(reservaStock).values(
       lineas.map((l) => ({
@@ -502,6 +560,7 @@ export async function enviarAPago(
       .update(pedidoMensaje)
       .set({ estado: "esperando_pago", enviadoAPagoEn: ahora, venceEn, updatedAt: ahora })
       .where(eq(pedidoMensaje.id, pedidoId));
+    if (cuponDelPedido) await reservarUsoDelPedido(tx, p, cuponDelPedido, venceEn, actor.id, ahora);
     await registrarEstado(tx, pedidoId, "esperando_pago", actor.id, ahora);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
@@ -512,6 +571,95 @@ export async function enviarAPago(
       ip,
     });
     return { venceEn, total: totales.total, texto };
+  });
+}
+
+export interface CuponDelPedido {
+  id: string;
+  aprobadoBajoCosto: boolean;
+  aprobadoBajoCostoPor: string | null;
+  descuentoTotal: string;
+  documento: ReturnType<typeof documentoDeCupon>;
+  clienteId: string | null;
+}
+
+/**
+ * Vuelve a validar el cupón guardado en el pedido, con su candado, y comprueba que da los mismos
+ * montos que se guardaron. Al reabrir, el uso viejo del pedido no cuenta contra los límites.
+ */
+export async function revalidarCuponDelPedido(
+  tx: Tx,
+  p: Awaited<ReturnType<typeof bloquearPedido>>,
+  lineas: readonly (typeof pedidoMensajeLinea.$inferSelect)[],
+  ahora: Date,
+  opciones: { mensaje: string; reabrir?: boolean },
+): Promise<CuponDelPedido> {
+  const guardado = await leerCupon(tx, exigirValor(p.cuponId));
+  const comprador = await leerClienteParaVenta(tx, exigirValor(p.clienteId));
+  const documento = documentoDeCupon(comprador.datos);
+  const validado = await revalidarCuponGuardado(
+    tx,
+    {
+      cuponId: guardado.id,
+      codigo: guardado.codigo,
+      descuentoEnvio: p.descuentoEnvio,
+      lineas: lineas.map((l) => ({
+        skuId: l.skuId,
+        cantidad: l.cantidad,
+        precioUnitario: l.precioUnitario,
+        afectacionIgv: l.afectacionIgv,
+        motivo: l.descuentoMotivo,
+        cuponId: l.cuponId,
+        total: l.total,
+      })),
+    },
+    {
+      codigo: guardado.codigo,
+      canal: "chat",
+      documento,
+      ahora,
+      almacenId: p.almacenOrigenId,
+      envio: { entrega: p.entrega, costo: p.costoEnvio },
+      ...(opciones.reabrir ? { excluirPedidoMensajeId: p.id } : {}),
+    },
+    opciones.mensaje,
+  );
+  if (!validado.resultado.aplicado) throw new Error("inalcanzable: revalidado sin aplicar");
+  return {
+    id: guardado.id,
+    aprobadoBajoCosto: validado.cupon.aprobadoBajoCosto,
+    aprobadoBajoCostoPor: validado.aprobadoBajoCostoPor,
+    descuentoTotal: validado.resultado.descuentoTotal,
+    documento,
+    clienteId: comprador.idAprobacion,
+  };
+}
+
+function exigirValor(valor: string | null): string {
+  if (valor === null) throw new Error("Falta un dato del pedido con cupón.");
+  return valor;
+}
+
+/** El uso del cupón queda reservado con el vencimiento de la reserva del pedido (CU-68). */
+export async function reservarUsoDelPedido(
+  tx: Tx,
+  p: { id: string },
+  c: CuponDelPedido,
+  venceEn: Date,
+  actorId: string,
+  ahora: Date,
+): Promise<void> {
+  await registrarUsoCupon(tx, {
+    cuponId: c.id,
+    canal: "chat",
+    documento: c.documento,
+    clienteId: c.clienteId,
+    pedidoMensajeId: p.id,
+    estado: "reservado",
+    venceEn,
+    descuentoTotal: c.descuentoTotal,
+    actorId,
+    ahora,
   });
 }
 
@@ -526,6 +674,7 @@ async function exigirAprobaciones(
   lineas: readonly (typeof pedidoMensajeLinea.$inferSelect)[],
   existencias: Awaited<ReturnType<typeof bloquearExistencias>>,
   ahora: Date,
+  cupon: CuponDelPedido | null,
 ): Promise<void> {
   const politica = await leerPoliticaDescuento(tx);
   const filas = await aprobacionesDelPedido(tx, p.id);
@@ -549,6 +698,7 @@ async function exigirAprobaciones(
         // La aprobación del pedido es remota: la da una encargada (o el admin si es más alto).
         hayOtraEncargada: true,
         costoPromedio: existencias.get(clave(p.almacenOrigenId, l.skuId))?.costoPromedio ?? null,
+        cupon: l.cuponId && cupon ? cupon : null,
       },
     );
     if (requisitos.descuento !== "ninguna" && !hay(l, "descuento_sobre_tope", "aprobada")) {
@@ -604,6 +754,8 @@ export async function cancelarPedido(
         ),
       );
     await vencerSolicitudesPendientes(tx, pedidoId, ahora);
+    // El uso reservado del cupón vuelve (CU-46). Un pedido pagado se cancela con nota de crédito.
+    await liberarUsoDePedido(tx, pedidoId, ahora);
     await tx
       .update(pedidoMensaje)
       .set({ estado: "cancelado", motivoCancelacion: texto, updatedAt: ahora })
@@ -652,6 +804,7 @@ export async function vencerReservas(
       .update(pedidoMensaje)
       .set({ estado: "vencido", updatedAt: ahora })
       .where(inArray(pedidoMensaje.id, ids));
+    for (const id of ids) await liberarUsoDePedido(tx, id, ahora);
     await tx.insert(pedidoMensajeEstado).values(
       ids.map((id) => ({
         pedidoId: id,
@@ -727,7 +880,7 @@ export async function listarPedidos(
       createdAt: pedidoMensaje.createdAt,
       total: sql<string>`(
         select coalesce(sum(l.total), 0) from erp.pedido_mensaje_linea l where l.pedido_id = ${pedidoMensaje.id}
-      ) + ${pedidoMensaje.costoEnvio}`,
+      ) + ${pedidoMensaje.costoEnvio} - ${pedidoMensaje.descuentoEnvio}`,
     })
     .from(pedidoMensaje)
     .innerJoin(almacen, eq(almacen.id, pedidoMensaje.almacenOrigenId))
@@ -755,6 +908,8 @@ export interface DetallePedido {
   direccion: string | null;
   distrito: string | null;
   costoEnvio: string;
+  /** El cupón del pedido (sus líneas llevan el motivo `cupon`; el envío gratis, `descuentoEnvio`). */
+  cupon: { codigo: string } | null;
   atendidoPor: string;
   atendidoPorNombre: string;
   venceEn: Date | null;
@@ -930,6 +1085,7 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
     direccion: e.direccion,
     distrito: e.distrito,
     costoEnvio: e.costoEnvio,
+    cupon: e.cuponId ? { codigo: (await leerCupon(db, e.cuponId)).codigo } : null,
     atendidoPor: e.atendidoPor,
     atendidoPorNombre: nombres.get(e.atendidoPor) ?? "",
     venceEn: e.venceEn,
@@ -945,7 +1101,7 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
       descuentoMotivoTexto: l.descuentoMotivoTexto,
       total: l.total,
     })),
-    totales: totalesGuardados(lineas, e.costoEnvio),
+    totales: totalesGuardados(lineas, e.costoEnvio, e.descuentoEnvio),
     pago: pagoFila
       ? {
           medio: pagoFila.medio,

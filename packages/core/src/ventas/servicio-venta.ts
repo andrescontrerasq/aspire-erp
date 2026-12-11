@@ -1,7 +1,7 @@
 // Registrar una venta (docs/modulos/pos.md, secciones 5 y 6). Todo en una transacción: si algo
 // falla, no queda nada (ni venta, ni número de comprobante usado, ni stock movido).
-// Orden de los candados, igual en todas las ventas: turno (compartido) → nota de crédito usada
-// como pago → existencias (en el orden de ADR 0010) → aprobaciones → serie.
+// Orden de los candados, igual en todas las ventas: turno (compartido) → cupón → nota de crédito
+// usada como pago → existencias (en el orden de ADR 0010) → aprobaciones → serie.
 import { obtenerDb } from "@aspire/db";
 import {
   aprobacion,
@@ -24,7 +24,9 @@ import { aTexto, comparar, monto, multiplicar, restar, sumar } from "../dinero";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { ErrorDeSkus, StockInsuficiente, type Faltante } from "../inventario/errores";
 import { bloquearExistencias, clave, registrarMovimientos } from "../inventario/servicio-kardex";
+import { registrarUsoCupon } from "../cupones/servicio";
 import { reservasActivasPorAlmacenSku } from "../pedidos/reservas";
+import { esBajoCosto } from "./aprobaciones";
 import { vendedoraQueAtendio } from "./atendio";
 import { validarClienteComprobante } from "./comprobante";
 import { totalesVenta } from "./montos";
@@ -33,6 +35,7 @@ import { validarPagoConNota } from "./saldo-nota";
 import { tomarCorrelativo } from "./servicio-correlativo";
 import { leerNotaParaPagar } from "./servicio-nota-credito";
 import { buscarAprobacion, leerAprobacionesUsables } from "./servicio-aprobaciones";
+import { aplicarCuponALineas, documentoDeCupon, sinCupon } from "./servicio-cupon-venta";
 import {
   esquemaDescuento,
   esquemaMontoVenta,
@@ -77,6 +80,8 @@ export const esquemaVenta = z.object({
     .extend(esquemaMotivoDescuento.shape)
     .nullish(),
   pagos: z.array(esquemaPago).min(1, "Agrega al menos un medio de pago.").max(10),
+  /** El código del cupón (uno por venta, cupones.md CU-55); no distingue mayúsculas. */
+  cupon: z.string().trim().min(1).max(60).nullish(),
   /**
    * Correo al que Nubefact manda el comprobante, solo si la cliente lo pidió y aceptó recibirlo
    * ahí (Ley 29733; facturacion.md, sección 8, E1). Viaja con el documento: no se agrega después.
@@ -141,7 +146,7 @@ export async function registrarVenta(
     const skuIds = entrada.lineas.map((l) => l.skuId);
     const skus = await leerSkusParaVenta(tx, skuIds);
     const precios = await leerPreciosVigentes(tx, skuIds, cliente.listaPrecioId);
-    const lineas = prepararLineas({
+    const preparadas = prepararLineas({
       pedidas: entrada.lineas.map((l) => ({
         skuId: l.skuId,
         cantidad: l.cantidad,
@@ -161,6 +166,19 @@ export async function registrarVenta(
         : null,
       fecha: ahora,
     });
+    // El cupón se valida aquí, con su candado, y su uso se registra con la venta (CU-67).
+    const documentoCupon = documentoDeCupon(cliente.datos);
+    const conCupon = entrada.cupon
+      ? await aplicarCuponALineas(tx, preparadas, {
+          codigo: entrada.cupon,
+          canal: "tienda",
+          documento: documentoCupon,
+          ahora,
+          almacenId,
+          envio: null,
+        })
+      : null;
+    const lineas = conCupon?.lineas ?? sinCupon(preparadas);
     const totales = totalesVenta(lineas);
     validarClienteComprobante({
       tipo: entrada.tipoComprobante,
@@ -242,6 +260,7 @@ export async function registrarVenta(
         politica,
         hayOtraEncargada: otraEncargada,
         costoPromedio: costos[i] ?? null,
+        cupon: l.cuponId && conCupon?.cupon ? conCupon.cupon : null,
       });
       const datosLinea = {
         skuId: l.skuId,
@@ -252,6 +271,15 @@ export async function registrarVenta(
       const disponibles = usables.filter((a) => !usadas.has(a.id));
       let descuentoPor: string | null = null;
       let bajoCostoPor: string | null = null;
+      // El cupón que un `admin` aprobó bajo costo ya es la aprobación de la línea (tienda.md 9.3).
+      if (
+        l.cuponId &&
+        conCupon?.cupon?.aprobadoBajoCostoPor &&
+        costos[i] !== undefined &&
+        esBajoCosto({ valorUnitario: l.valorUnitario, costoPromedio: costos[i] })
+      ) {
+        bajoCostoPor = conCupon.cupon.aprobadoBajoCostoPor;
+      }
       if (requisitos.descuento !== "ninguna") {
         const a = buscarAprobacion(
           disponibles,
@@ -326,6 +354,7 @@ export async function registrarVenta(
           descuento: l.descuento,
           descuentoMotivo: l.motivo,
           descuentoMotivoTexto: l.motivoTexto,
+          cuponId: l.cuponId,
           descuentoAutorizadoPor: autorizaciones[i]?.descuentoPor ?? null,
           afectacionIgv: l.afectacionIgv,
           valorUnitario: l.valorUnitario,
@@ -419,6 +448,20 @@ export async function registrarVenta(
       })),
     });
 
+    if (conCupon?.cupon) {
+      await registrarUsoCupon(tx, {
+        cuponId: conCupon.cupon.id,
+        canal: "tienda",
+        documento: documentoCupon,
+        clienteId: cliente.idAprobacion,
+        ventaId,
+        estado: "consumido",
+        descuentoTotal: conCupon.descuentoTotal,
+        actorId: actor.id,
+        ahora,
+      });
+    }
+
     if (usadas.size > 0) {
       await tx
         .update(aprobacion)
@@ -443,6 +486,7 @@ export async function registrarVenta(
           motivo: l.motivo,
         })),
         aprobaciones: [...usadas],
+        cupon: conCupon?.cupon?.codigo ?? null,
       },
       ip,
     });

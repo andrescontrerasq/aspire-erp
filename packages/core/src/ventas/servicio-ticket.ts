@@ -11,14 +11,16 @@ import {
   turnoCaja,
   usuario,
   venta,
+  ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
 import { alias } from "drizzle-orm/pg-core";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { enmascararCorreo, estadoEnCaja, type EstadoEnCaja } from "../facturacion/comun";
 import { aTexto, monto, multiplicar, restar, sumar } from "../dinero";
+import { leerCupon } from "../cupones/servicio";
 import { ErrorDeNegocio } from "../errores";
 import type { MedioPago } from "./pagos";
 
@@ -83,6 +85,8 @@ export interface Ticket {
   inafecta: string;
   igv: string;
   descuento: string;
+  /** El código del cupón que dio descuento en la venta, si hubo. */
+  cupon: string | null;
   total: string;
   pagos: PagoTicket[];
   politica: readonly string[];
@@ -198,6 +202,13 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       .from(empresa),
   ]);
 
+  const [conCupon] = await db
+    .select({ cuponId: ventaLinea.cuponId })
+    .from(ventaLinea)
+    .where(and(eq(ventaLinea.ventaId, id), isNotNull(ventaLinea.cuponId)))
+    .limit(1);
+  const codigoCupon = conCupon?.cuponId ? (await leerCupon(db, conCupon.cuponId)).codigo : null;
+
   const basePor = (afectacion: string) =>
     aTexto(
       sumar(
@@ -236,6 +247,7 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
     inafecta: basePor("30"),
     igv: v.igv,
     descuento: v.descuento,
+    cupon: codigoCupon,
     total: v.total,
     pagos: pagos.map(({ notaSerie, notaCorrelativo, ...p }) => ({
       ...p,

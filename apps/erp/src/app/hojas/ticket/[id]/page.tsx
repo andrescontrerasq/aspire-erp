@@ -124,7 +124,10 @@ function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string 
       {positivo(t.inafecta) && <Fila izquierda="Op. inafecta" derecha={formatoSoles(t.inafecta)} />}
       <Fila izquierda="IGV 18 %" derecha={formatoSoles(t.igv)} />
       {positivo(t.descuento) && (
-        <Fila izquierda="Descuentos" derecha={`−${formatoSoles(t.descuento)}`} />
+        <Fila
+          izquierda={t.cupon ? `Descuentos (cupón ${t.cupon})` : "Descuentos"}
+          derecha={`−${formatoSoles(t.descuento)}`}
+        />
       )}
       <div className="fila grande" data-testid="ticket-total">
         <span>TOTAL</span>
