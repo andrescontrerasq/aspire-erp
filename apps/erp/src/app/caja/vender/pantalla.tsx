@@ -92,6 +92,8 @@ interface CarritoGuardado {
   /** Solo el id (`null` = VARIOS): el nombre y el documento se leen de nuevo del servidor. */
   clienteId: string | null;
   tipoComprobante: TipoComprobanteVenta;
+  /** El código del cupón aplicado (uno por venta). */
+  cupon: string | null;
 }
 
 type DialogoAbierto =
@@ -113,6 +115,31 @@ const MAX_CANTIDAD = 9999;
 const RUTA = "/caja/vender";
 const CONSULTA_MS = 3000;
 const VIGENCIA_MS = 10 * 60 * 1000;
+
+/** Lo que se manda a cotizar: las líneas con su descuento, el del total, el cliente y el cupón. */
+function datosCotizacion(carrito: {
+  lineas: LineaCarrito[];
+  descuentoTotal: DescuentoTotal | null;
+  clienteId: string | null;
+  cupon: string | null;
+}) {
+  return {
+    clienteId: carrito.clienteId,
+    lineas: carrito.lineas.map((l) => ({
+      skuId: l.skuId,
+      cantidad: l.cantidad,
+      ...(l.descuento && !carrito.descuentoTotal
+        ? {
+            descuento: { tipo: l.descuento.tipo, valor: l.descuento.valor },
+            motivo: l.descuento.motivo,
+            motivoTexto: l.descuento.motivoTexto,
+          }
+        : {}),
+    })),
+    descuentoTotal: carrito.descuentoTotal,
+    cupon: carrito.cupon,
+  };
+}
 
 function nombreSku(s: SkuParaVender): string {
   return [s.producto, s.talla, s.color].filter(Boolean).join(" ");
@@ -210,6 +237,7 @@ function leerGuardado(clave: string): CarritoGuardado | null {
       solicitud: leerSolicitud(datos.solicitud),
       clienteId: esTexto(datos.clienteId) ? datos.clienteId : null,
       tipoComprobante: datos.tipoComprobante === "01" ? "01" : "03",
+      cupon: esTexto(datos.cupon) ? datos.cupon : null,
     };
   } catch {
     return null;
@@ -287,6 +315,10 @@ function Carrito({
   const [solicitud, setSolicitud] = useState<SolicitudEnCaja | null>(inicial?.solicitud ?? null);
   /** `null` = VARIOS. Sus datos llegan aparte: el carrito de la pestaña guarda solo el id. */
   const [clienteId, setClienteId] = useState<string | null>(inicial?.clienteId ?? null);
+  const [cupon, setCupon] = useState<string | null>(inicial?.cupon ?? null);
+  const [codigoCupon, setCodigoCupon] = useState("");
+  const [errorCupon, setErrorCupon] = useState<string | null>(null);
+  const [aplicandoCupon, setAplicandoCupon] = useState(false);
   const [datosCliente, setDatosCliente] = useState<ClienteEnCaja | null>(null);
   const [tipoComprobante, setTipoComprobante] = useState<TipoComprobanteVenta>(
     inicial?.tipoComprobante ?? "03",
@@ -305,8 +337,8 @@ function Carrito({
 
   /** Lo que se cotiza: las líneas con su descuento, el descuento sobre el total y el cliente. */
   const carrito = useMemo(
-    () => ({ lineas, descuentoTotal, clienteId }),
-    [lineas, descuentoTotal, clienteId],
+    () => ({ lineas, descuentoTotal, clienteId, cupon }),
+    [lineas, descuentoTotal, clienteId, cupon],
   );
   /** La última cotización y para qué carrito es (si no es el de ahora, se está cotizando). */
   const [resultado, setResultado] = useState<{
@@ -337,6 +369,7 @@ function Carrito({
       solicitud,
       clienteId,
       tipoComprobante,
+      cupon,
     });
   }, [
     clave,
@@ -347,6 +380,7 @@ function Carrito({
     solicitud,
     clienteId,
     tipoComprobante,
+    cupon,
   ]);
 
   // El carrito recuperado de la pestaña trae solo el id del cliente: sus datos se leen de nuevo.
@@ -372,21 +406,7 @@ function Carrito({
   // Cada cambio del carrito se cotiza en el servidor; solo vale la respuesta del último pedido.
   useEffect(() => {
     const numero = ++pedido.current;
-    void accionCotizar({
-      clienteId: carrito.clienteId,
-      lineas: carrito.lineas.map((l) => ({
-        skuId: l.skuId,
-        cantidad: l.cantidad,
-        ...(l.descuento && !carrito.descuentoTotal
-          ? {
-              descuento: { tipo: l.descuento.tipo, valor: l.descuento.valor },
-              motivo: l.descuento.motivo,
-              motivoTexto: l.descuento.motivoTexto,
-            }
-          : {}),
-      })),
-      descuentoTotal: carrito.descuentoTotal,
-    }).then((r) => {
+    void accionCotizar(datosCotizacion(carrito)).then((r) => {
       if (numero !== pedido.current) return;
       if (revisar(r)) setResultado({ para: carrito, cotizacion: r.datos, error: null });
       else if (!r.sesionVencida) {
@@ -603,6 +623,9 @@ function Carrito({
     setClienteId(null);
     setDatosCliente(null);
     setTipoComprobante("03");
+    setCupon(null);
+    setCodigoCupon("");
+    setErrorCupon(null);
     setNotaCredito(null);
     setSeleccion(null);
     setAviso(null);
@@ -684,10 +707,38 @@ function Carrito({
   const abrirDescuento = useCallback(
     (skuId: string | null) => {
       if (!skuId || descuentoTotal) return;
+      // Una línea con el descuento del cupón no lleva además uno manual (cupones.md P9).
+      if (cotizadas.get(skuId)?.conCupon) {
+        setAviso("Esta línea ya tiene el descuento del cupón");
+        return;
+      }
       setDialogo({ tipo: "descuento", skuId });
     },
-    [descuentoTotal],
+    [descuentoTotal, cotizadas],
   );
+
+  /** Aplica el cupón solo si la cotización con él sale bien; si no, muestra el error de `core`. */
+  async function aplicarCupon() {
+    const codigo = codigoCupon.trim();
+    if (codigo === "" || lineas.length === 0) return;
+    setAplicandoCupon(true);
+    setErrorCupon(null);
+    const r = await accionCotizar(datosCotizacion({ ...carrito, cupon: codigo }));
+    setAplicandoCupon(false);
+    if (!revisar(r)) {
+      if (!r.sesionVencida) setErrorCupon(r.error);
+      return;
+    }
+    setCupon(codigo.toUpperCase());
+    setCodigoCupon("");
+    enfocarLector();
+  }
+
+  function quitarCupon() {
+    setCupon(null);
+    setErrorCupon(null);
+    enfocarLector();
+  }
 
   // Atajos de la caja (sección 12 y punto 35): F2 cliente, F3 descuento de la línea, F4 cobra,
   // F6 descuento sobre el total; Esc quita la línea elegida.
@@ -809,6 +860,7 @@ function Carrito({
         aprobacionIds: aprobacionDe(cotizadas.get(l.skuId))?.ids ?? [],
       })),
       descuentoTotal,
+      cupon,
       pagos: pagos.map((p) => ({
         medio: p.medio,
         monto: p.monto,
@@ -983,6 +1035,14 @@ function Carrito({
                             {problema}
                           </p>
                         )}
+                        {c?.avisoCupon && (
+                          <p
+                            className="mt-1 text-xs font-semibold text-muted-foreground"
+                            data-testid="aviso-cupon"
+                          >
+                            {c.avisoCupon}
+                          </p>
+                        )}
                         {aprobada && (
                           <p
                             className="mt-1 text-xs font-semibold text-emerald-700"
@@ -1017,11 +1077,13 @@ function Carrito({
                             setSeleccion(l.skuId);
                             abrirDescuento(l.skuId);
                           }}
-                          disabled={!!descuentoTotal}
+                          disabled={!!descuentoTotal || !!c?.conCupon}
                           title={
                             descuentoTotal
                               ? "Hay un descuento sobre el total: quítalo para descontar por línea."
-                              : "Descuento de la línea (F3)"
+                              : c?.conCupon
+                                ? "Esta línea ya tiene el descuento del cupón"
+                                : "Descuento de la línea (F3)"
                           }
                           className="rounded px-2 py-1 text-right hover:bg-secondary disabled:cursor-default disabled:hover:bg-transparent"
                           data-testid="descuento-linea"
@@ -1031,7 +1093,9 @@ function Carrito({
                               <span className="font-semibold">−{formatoSoles(c.descuento)}</span>
                               <span className="block text-xs text-muted-foreground">
                                 {c.porcentajeDescuento} %
-                                {motivo && ` · ${NOMBRE_MOTIVO_DESCUENTO[motivo]}`}
+                                {c.conCupon
+                                  ? ` · Cupón ${cotizacion?.cupon?.codigo ?? ""}`
+                                  : motivo && ` · ${NOMBRE_MOTIVO_DESCUENTO[motivo]}`}
                               </span>
                             </>
                           ) : (
@@ -1176,6 +1240,12 @@ function Carrito({
                 <dd data-testid="descuento-venta">−{formatoSoles(cotizacion.descuento)}</dd>
               </div>
             )}
+            {cotizacion?.cupon && (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Cupón {cotizacion.cupon.codigo}</dt>
+                <dd data-testid="descuento-cupon">−{formatoSoles(cotizacion.cupon.descuento)}</dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt className="text-muted-foreground">Op. gravada</dt>
               <dd>{cotizacion ? formatoSoles(cotizacion.baseImponible) : "—"}</dd>
@@ -1194,6 +1264,61 @@ function Carrito({
               </dd>
             </div>
           </dl>
+
+          <div className="space-y-2 border-t pt-4">
+            <label htmlFor="cupon" className="block text-sm font-semibold">
+              Cupón
+            </label>
+            {cupon ? (
+              <div
+                className="flex items-center justify-between gap-2 rounded-lg bg-aspire-lavanda px-3 py-2 text-sm"
+                data-testid="cupon-activo"
+              >
+                <span className="font-semibold">{cupon}</span>
+                <Button type="button" variant="outline" size="sm" onClick={quitarCupon}>
+                  Quitar
+                </Button>
+              </div>
+            ) : (
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void aplicarCupon();
+                }}
+              >
+                <Input
+                  id="cupon"
+                  autoComplete="off"
+                  value={codigoCupon}
+                  onChange={(e) => {
+                    setCodigoCupon(e.target.value);
+                    setErrorCupon(null);
+                  }}
+                  placeholder="Código"
+                  className="uppercase"
+                  maxLength={60}
+                  data-testid="cupon-codigo"
+                />
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={aplicandoCupon || lineas.length === 0 || codigoCupon.trim() === ""}
+                >
+                  Aplicar
+                </Button>
+              </form>
+            )}
+            {errorCupon && (
+              <p
+                role="alert"
+                className="text-sm font-semibold text-destructive"
+                data-testid="error-cupon"
+              >
+                {errorCupon}
+              </p>
+            )}
+          </div>
 
           {descuentoTotal ? (
             <div

@@ -437,6 +437,11 @@ export default async function PaginaPedido({
                   <td className="py-2 pr-3 text-right">{formatoSoles(l.precioUnitario)}</td>
                   <td className="py-2 pr-3 text-right">
                     {l.descuento === "0.00" ? "—" : formatoSoles(l.descuento)}
+                    {l.descuentoMotivo === "cupon" && pedido.cupon && (
+                      <span className="block text-xs text-aspire-indigo">
+                        Cupón {pedido.cupon.codigo}
+                      </span>
+                    )}
                   </td>
                   <td className="py-2 text-right font-medium">{formatoSoles(l.total)}</td>
                 </tr>
@@ -451,8 +456,21 @@ export default async function PaginaPedido({
           </div>
           <div className="flex justify-between">
             <dt>Envío</dt>
-            <dd data-testid="total-envio">{formatoSoles(pedido.totales.envio)}</dd>
+            <dd data-testid="total-envio">
+              {pedido.totales.descuentoEnvio !== "0.00" && (
+                <span className="mr-2 text-xs text-muted-foreground line-through">
+                  {formatoSoles(pedido.totales.envioBruto)}
+                </span>
+              )}
+              {formatoSoles(pedido.totales.envio)}
+            </dd>
           </div>
+          {pedido.cupon && (
+            <div className="flex justify-between text-aspire-indigo">
+              <dt>Cupón</dt>
+              <dd data-testid="cupon-pedido">{pedido.cupon.codigo}</dd>
+            </div>
+          )}
           <div className="flex justify-between border-t pt-1 text-base font-semibold">
             <dt>Total</dt>
             <dd data-testid="total-pedido">{formatoSoles(pedido.totales.total)}</dd>
