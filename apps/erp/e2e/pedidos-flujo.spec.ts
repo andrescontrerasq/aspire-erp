@@ -9,6 +9,7 @@ import {
   vencerReservas,
 } from "@aspire/core";
 import { expect, test } from "@playwright/test";
+import { randomBytes } from "node:crypto";
 import { actorDe, ingresarComo, menu, pedidoPorCore } from "./ayudas";
 
 const HORA = 3_600_000;
@@ -23,8 +24,8 @@ test.beforeEach(({ page }) => {
   page.on("dialog", (d) => void d.accept());
 });
 
-let operacion = 0;
-const numeroOperacion = () => `E2E${String(Date.now())}${String(++operacion)}`;
+// Único aunque dos workers lo pidan en el mismo milisegundo (el contador es de cada worker).
+const numeroOperacion = () => `E2E${randomBytes(6).toString("hex")}`;
 
 /** El gerente confirma el pago por core: deja el pedido `pagado`. */
 async function pagar(id: string) {

@@ -40,6 +40,23 @@ export function reconciliacionAtrasada(ultimaFecha: string | null, ahora: Date):
   return ultimaFecha < fechaEsperadaInforme(ahora);
 }
 
+/** Un token nuevo que aún no informó tiene este margen antes de avisar (caso 8, 2026-12-11). */
+export const GRACIA_TOKEN_NUEVO_MS = 86_400_000;
+
+/**
+ * `true` si ese token activo no informa: su último informe es anterior al día esperado o, si nunca
+ * informó, se creó hace más de un día. Cada token se mira por separado: uno al día no tapa a otro.
+ */
+export function tokenAtrasado(
+  token: { ultimaFecha: string | null; creadoEn: Date },
+  ahora: Date,
+): boolean {
+  if (token.ultimaFecha === null) {
+    return ahora.getTime() - token.creadoEn.getTime() >= GRACIA_TOKEN_NUEVO_MS;
+  }
+  return reconciliacionAtrasada(token.ultimaFecha, ahora);
+}
+
 export function totalDiferencias(d: Diferencias): number {
   return TIPOS_DIFERENCIA.reduce((suma, t) => suma + d[t], 0);
 }

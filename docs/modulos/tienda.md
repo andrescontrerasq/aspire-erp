@@ -204,17 +204,19 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **Reintento:** la misma `fecha` y `corrio_en` otra vez no duplica (`200`, `ya_registrado`); con otros conteos es `409 clave_reutilizada`. Otra corrida el mismo día (otro `corrio_en`) es otro informe.
 - **Se rechaza** (`422 solicitud_invalida`) una `fecha` posterior al día de hoy en Lima o un `corrio_en` más de 5 minutos en el futuro.
 - **«No corrió»:** desde las **06:00 de Lima** se espera el informe de ese día; antes de las 06:00, el del día anterior. Si el último informe es más viejo, el encabezado dice «La reconciliación de la web no corrió» y la fecha del último. Se apaga solo cuando llega el informe; no se marca como visto (es un estado, no un registro).
-- **Mientras la tienda nunca haya informado no se avisa**, para no tener el aviso encendido antes de que la web exista. Solo cuentan los informes de **tokens activos**: desactivar el token de la tienda (por ejemplo, si se apaga la web) apaga también este aviso. Al rotar el token, el informe de la noche siguiente llega con el nuevo.
+- **Por token (cambio pedido por Andrés el 2026-12-11):** «no corrió» se mira **por cada token activo**, no por la fecha más reciente entre todos: un token que informa no tapa a otro que dejó de hacerlo (por ejemplo, al rotar el token, si el viejo sigue informando y el nuevo está roto). El aviso lista cada token atrasado: «El token <nombre> no informa desde el <fecha>».
+- **Un token activo que nunca informó** avisa («El token <nombre> nunca informó») solo **pasadas 24 h desde su creación** (**aprobado por Andrés el 2026-12-11**): da tiempo a la primera corrida nocturna y detecta un token nuevo roto. Esto reemplaza la regla anterior «mientras la tienda nunca haya informado no se avisa»; si la web aún no existe o se apaga, su token se desactiva. Solo cuentan los **tokens activos**: desactivar un token apaga su aviso. Las diferencias sin ver no cambian: se suman entre todos los tokens activos.
 - **«Con diferencias»:** los informes con al menos una diferencia que nadie marcó como vistos: cuántos informes, cuántas diferencias por tipo y la fecha del último. «Marcar como visto» los marca todos a la vez y queda en la auditoría (entidad `reconciliacion_web`).
 - Lo ven y lo marcan `admin` y `operaciones`, con el mismo permiso del aviso de eventos (`tienda.eventos`); no hay permiso nuevo.
 - **Casos de prueba:**
   1. Informe con 2 diferencias de precio y 1 de producto → se guarda; el aviso dice «3 diferencias» (precios: 2 · productos: 1); al marcarlo visto, el aviso se va y la auditoría lo registra.
   2. Informe con 0 diferencias → no hay aviso de diferencias.
   3. Último informe del 9 a las 03:00; a las 05:59 del 10 (Lima) no hay aviso; a las 06:00 del 10 dice «no corrió» y el último es del 9. Llega el del 10 → se apaga.
-  4. Sin ningún informe (o solo de tokens desactivados) → sin aviso a ninguna hora.
+  4. Sin ningún informe (o solo de tokens desactivados) → sin aviso a ninguna hora. *(Cambiado y aprobado por Andrés el 2026-12-11: un token activo sin informes avisa pasadas 24 h desde su creación; ver caso 8.)*
   5. El mismo informe dos veces → una sola fila; misma clave con otros conteos → `409`.
   6. `fecha` de mañana → `422`; sin token o con token falso → `401` y no se guarda nada.
   7. La encargada no ve el aviso ni puede marcarlo (`NO_AUTORIZADO`).
+  8. *(aprobado por Andrés el 2026-12-11)* Dos tokens activos: uno informó hoy y el otro su último es de hace 3 días → el aviso nombra solo al atrasado; cuando los dos están al día → sin aviso. Si el atrasado se desactiva → no cuenta. Un token activo que nunca informó: sin aviso hasta 24 h después de creado; desde entonces «nunca informó».
 
 ## 9. Cupones y descuentos (decidido 2026-11-28, puntos 12 a 20)
 
@@ -372,6 +374,9 @@ Sexta ronda (2026-11-28):
 27. Pedidos web en el ERP: **misma bandeja que el chat**, con los permisos de la sección 11b.
 28. Serie: **propia para la web**, en un local virtual «web» (sección 11b).
 30. Puntos: **salen de esta puerta**; las 7 preguntas se responden antes de la E7, en su propia spec.
+
+Reconciliación por token (2026-12-11, PR 157):
+31. «No corrió» se mira **por cada token activo**; un token activo que **nunca informó** avisa «nunca informó» **pasadas 24 h desde su creación**. Reemplaza la regla «mientras la tienda nunca haya informado no se avisa» (sección 8.1, casos 4 y 8). Andrés: «sí, apruebo la regla de 24 horas».
 
 Preguntas que había (2026-11-28); todas respondidas:
 

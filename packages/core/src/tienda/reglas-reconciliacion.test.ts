@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   fechaEsperadaInforme,
   reconciliacionAtrasada,
+  tokenAtrasado,
   totalDiferencias,
   validarInformeReconciliacion,
 } from "./reglas-reconciliacion";
@@ -42,6 +43,23 @@ describe("¿la reconciliación no corrió? (caso 3 y 4)", () => {
   it("sin ningún informe no avisa a ninguna hora", () => {
     expect(reconciliacionAtrasada(null, lima("2026-12-10T12:00:00"))).toBe(false);
     expect(reconciliacionAtrasada(null, lima("2026-12-10T03:00:00"))).toBe(false);
+  });
+});
+
+describe("«no corrió» por token (caso 8, 2026-12-11)", () => {
+  const ahora = lima("2026-12-10T12:00:00");
+  it("con informes, sigue la fecha esperada", () => {
+    const creadoEn = lima("2026-11-01T10:00:00");
+    expect(tokenAtrasado({ ultimaFecha: "2026-12-09", creadoEn }, ahora)).toBe(true);
+    expect(tokenAtrasado({ ultimaFecha: "2026-12-10", creadoEn }, ahora)).toBe(false);
+  });
+  it("sin informes, avisa solo si el token se creó hace más de un día", () => {
+    expect(tokenAtrasado({ ultimaFecha: null, creadoEn: lima("2026-12-09T12:00:01") }, ahora)).toBe(
+      false,
+    );
+    expect(tokenAtrasado({ ultimaFecha: null, creadoEn: lima("2026-12-09T12:00:00") }, ahora)).toBe(
+      true,
+    );
   });
 });
 
