@@ -2,7 +2,7 @@
 // Gestión (`cupones.gestionar`: admin y gerente), aprobación bajo costo (`ventas.aprobar_bajo_costo`)
 // y el uso en una transacción: candado sobre la fila del cupón, validación, cálculo y registro.
 import { obtenerDb } from "@aspire/db";
-import { cupon, cuponUso } from "@aspire/db/schema";
+import { categoria, cupon, cuponUso, marca, usuario } from "@aspire/db/schema";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
@@ -377,6 +377,11 @@ export interface FilaCupon {
   tipo: CuponParaUso["tipo"];
   valor: string | null;
   alcance: CuponParaUso["alcance"];
+  /** Nombre de la categoría o la marca del alcance; nulo si es todo el pedido. */
+  alcanceNombre: string | null;
+  canalWeb: boolean;
+  canalTienda: boolean;
+  canalChat: boolean;
   estado: EstadoCupon;
   vigenteDesde: Date | null;
   vigenteHasta: Date | null;
@@ -395,11 +400,15 @@ export async function listarCupones(
 ): Promise<FilaCupon[]> {
   autorizar(actor, "cupones.gestionar", { ahora });
   const db = obtenerDb();
-  const cupones = await db
-    .select()
-    .from(cupon)
-    .where(filtro.estado ? eq(cupon.estado, filtro.estado) : undefined)
-    .orderBy(desc(cupon.createdAt));
+  const cupones = (
+    await db
+      .select({ c: cupon, categoriaNombre: categoria.nombre, marcaNombre: marca.nombre })
+      .from(cupon)
+      .leftJoin(categoria, eq(categoria.id, cupon.categoriaId))
+      .leftJoin(marca, eq(marca.id, cupon.marcaId))
+      .where(filtro.estado ? eq(cupon.estado, filtro.estado) : undefined)
+      .orderBy(desc(cupon.createdAt))
+  ).map((f) => ({ ...f.c, alcanceNombre: f.categoriaNombre ?? f.marcaNombre }));
   if (cupones.length === 0) return [];
   const usos = await db
     .select({
@@ -434,6 +443,10 @@ export async function listarCupones(
       tipo: c.tipo,
       valor: c.valor,
       alcance: c.alcance,
+      alcanceNombre: c.alcanceNombre,
+      canalWeb: c.canalWeb,
+      canalTienda: c.canalTienda,
+      canalChat: c.canalChat,
       estado: c.estado,
       vigenteDesde: c.vigenteDesde,
       vigenteHasta: c.vigenteHasta,
@@ -446,17 +459,50 @@ export async function listarCupones(
   });
 }
 
+export interface CuponPorAprobar {
+  id: string;
+  codigo: string;
+  descripcion: string;
+  tipo: CuponParaUso["tipo"];
+  valor: string | null;
+  alcance: CuponParaUso["alcance"];
+  /** Nombre de la categoría o la marca; nulo si es todo el pedido. */
+  alcanceNombre: string | null;
+  creadoPorId: string;
+  creadoPor: string;
+  creadoEn: Date;
+}
+
 /** Los cupones que esperan la aprobación de bajo costo de un `admin` («Por aprobar»). */
 export async function listarCuponesPorAprobar(
   actor: Actor,
   ahora: Date = new Date(),
-): Promise<{ id: string; codigo: string; tipo: CuponParaUso["tipo"]; valor: string | null }[]> {
+): Promise<CuponPorAprobar[]> {
   autorizar(actor, "ventas.aprobar_bajo_costo", { ahora });
-  return obtenerDb()
-    .select({ id: cupon.id, codigo: cupon.codigo, tipo: cupon.tipo, valor: cupon.valor })
+  const filas = await obtenerDb()
+    .select({
+      id: cupon.id,
+      codigo: cupon.codigo,
+      descripcion: cupon.descripcion,
+      tipo: cupon.tipo,
+      valor: cupon.valor,
+      alcance: cupon.alcance,
+      categoriaNombre: categoria.nombre,
+      marcaNombre: marca.nombre,
+      creadoPorId: cupon.createdBy,
+      creadoPor: usuario.name,
+      creadoEn: cupon.createdAt,
+    })
     .from(cupon)
+    .innerJoin(usuario, eq(usuario.id, cupon.createdBy))
+    .leftJoin(categoria, eq(categoria.id, cupon.categoriaId))
+    .leftJoin(marca, eq(marca.id, cupon.marcaId))
     .where(eq(cupon.estado, "por_aprobar"))
     .orderBy(asc(cupon.createdAt));
+  return filas.map(({ categoriaNombre, marcaNombre, ...f }) => ({
+    ...f,
+    alcanceNombre: categoriaNombre ?? marcaNombre,
+  }));
 }
 
 // ── Uso en una transacción ──────────────────────────────────────────────────
