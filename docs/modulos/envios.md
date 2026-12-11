@@ -148,6 +148,8 @@ Claves UUID, dinero en `numeric(14,2)`, fechas `timestamptz`, `created_at`, `upd
 
 **Agregado al implementar la subtarea 3 (2026-12-11):** quitar un destino de su zona es un `DELETE` auditado (la app tiene ese permiso solo en `zona_envio_destino`); el evento `tarifa_envio` cambió de forma en `packages/contratos` (`tipo` `provincias`, `destinos` como códigos, tarifa y plazo nulos cuando la zona está desactivada o sin tarifa vigente; `Aspire-Shop` debe correr `pnpm contrato:sincronizar`); el tarifario de demo lo carga `pnpm db:seed:stock` (necesita un usuario que lo cree).
 
+**Agregado al implementar la subtarea 5 (2026-12-11):** `POST /v1/envio/cotizacion` recibe `{ entrega: "despacho", ubigeo, total_productos }` o `{ entrega: "recojo", total_productos }` (el destino viaja como `ubigeo` del distrito, 6 dígitos) y responde `{ envio, motivo, plazo }` (`envio` y no «costo»: las respuestas de la API no llevan claves de costo, `tienda.md` 7). `motivo` es `tarifa`, `monto` o `recojo`: el envío gratis por cupón no se cotiza aquí, lo aplica el pedido. Sin cobertura: `422 envio_sin_cobertura` con el mensaje de la regla 3; un ubigeo que no existe, `422 solicitud_invalida`. Límite: 60 por minuto y token. Esquemas `solicitudCotizacionEnvio` y `respuestaCotizacionEnvio` en `packages/contratos` (`Aspire-Shop` corre `pnpm contrato:sincronizar`). El tarifario se lee columna por columna, porque `aspire_api` no ve quién creó cada fila.
+
 ## 10. Revisión
 - 2026-12-11: borrador con casos, permiso, migración 0038 y preguntas E1 a E6.
 - 2026-12-11: **Andrés aprueba** los casos y todas las propuestas (E1 «Lima provincias», E2 el chat precarga la tarifa editable, E3 evento y ruta, E4 recojo de 7 días solo web, E5 la tarifa rige al guardar, E6 mínimo 1 día hábil).

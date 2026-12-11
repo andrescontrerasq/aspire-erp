@@ -2,6 +2,7 @@ import {
   errorApi,
   paginaInstantanea,
   respuestaCancelacion,
+  respuestaCotizacionEnvio,
   respuestaDisponibilidad,
   respuestaPedidoCreado,
   respuestaReconciliacion,
@@ -40,6 +41,7 @@ export const esquemasDeSalida = {
   respuestaCancelacion,
   paginaInstantanea,
   respuestaReconciliacion,
+  respuestaCotizacionEnvio,
   solicitudEventos,
 };
 export * from "./firma";

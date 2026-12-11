@@ -3,14 +3,17 @@
 // con los esquemas estrictos de `@aspire/contratos`, nunca con filas de la base (sección 7).
 import {
   paginaInstantanea as esquemaPagina,
+  respuestaCotizacionEnvio,
   respuestaDisponibilidad,
   respuestaReconciliacion,
+  solicitudCotizacionEnvio,
   solicitudDisponibilidad,
   solicitudReconciliacion,
 } from "@aspire/contratos";
 import {
   autenticarTokenServicio,
   consultarDisponibilidad,
+  cotizarEnvioActual,
   esErrorDeNegocio,
   fotoParaTienda,
   LIMITE_INSTANTANEA,
@@ -30,12 +33,14 @@ export const LIMITES = {
   tiempoMaximoMs: 10_000,
   // Fotos: la carga inicial de unas 500 tarda unos 5 minutos (catalogo.md 13.7).
   // Reconciliación: un informe por noche; el margen es para reintentos.
-  porMinuto: { disponibilidad: 60, instantanea: 10, fotos: 120, reconciliacion: 10 },
+  // Envío: se cotiza al cambiar el distrito o el carrito, como la disponibilidad.
+  porMinuto: { disponibilidad: 60, instantanea: 10, fotos: 120, reconciliacion: 10, envio: 60 },
 } as const;
 
 export interface Dependencias {
   autenticar: typeof autenticarTokenServicio;
   consultarDisponibilidad: typeof consultarDisponibilidad;
+  cotizarEnvio: typeof cotizarEnvioActual;
   paginaInstantanea: typeof paginaInstantanea;
   fotoParaTienda: (id: string) => Promise<{ bytes: Uint8Array; hash: string } | null>;
   registrarReconciliacion: typeof registrarReconciliacion;
@@ -49,6 +54,7 @@ export interface Dependencias {
 export const dependenciasReales: Dependencias = {
   autenticar: autenticarTokenServicio,
   consultarDisponibilidad,
+  cotizarEnvio: (entrada) => cotizarEnvioActual(entrada),
   paginaInstantanea,
   fotoParaTienda: (id) => fotoParaTienda(id),
   registrarReconciliacion: (tokenId, informe) => registrarReconciliacion(tokenId, informe),
@@ -59,6 +65,7 @@ export const dependenciasReales: Dependencias = {
 
 type CodigoError =
   | "sku_no_disponible"
+  | "envio_sin_cobertura"
   | "no_autorizado"
   | "limite_excedido"
   | "solicitud_invalida"
@@ -186,6 +193,42 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     );
   });
 
+  // Costo y plazo del envío antes de pagar (envios.md, sección 7): la misma función que usará
+  // `POST /v1/pedidos`. Nunca sale la zona ni la tarifa sin descuento.
+  v1.post("/envio/cotizacion", ...protegida("envio"), async (c) => {
+    let cuerpo: unknown;
+    try {
+      cuerpo = await c.req.json();
+    } catch {
+      return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
+    }
+    const entrada = solicitudCotizacionEnvio.safeParse(cuerpo);
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const e = entrada.data;
+    const r = await conTiempo(
+      dep.cotizarEnvio(
+        e.entrega === "despacho"
+          ? { entrega: "despacho", ubigeo: e.ubigeo, totalProductos: e.total_productos }
+          : { entrega: "recojo", totalProductos: e.total_productos },
+      ),
+    );
+    // Sin cupón no hay motivo `cupon`; si apareciera, es un error del ERP, no de la tienda.
+    if (r.motivo === "cupon") throw new Error("Cotización de envío con cupón sin cupón.");
+    return c.json(
+      respuestaCotizacionEnvio.parse({
+        envio: r.costo,
+        motivo: r.motivo,
+        plazo: r.plazo && {
+          dias_min: r.plazo.diasMin,
+          dias_max: r.plazo.diasMax,
+          texto: r.plazo.texto,
+        },
+      }),
+    );
+  });
+
   const consultaInstantanea = z.strictObject({
     cursor: z.string().regex(/^\d+$/).optional(),
     limite: z.coerce.number().int().min(1).max(LIMITE_INSTANTANEA.maximo).optional(),
@@ -259,6 +302,12 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     }
     if (esErrorDeNegocio(error) && error.codigo === "SKU_NO_DISPONIBLE") {
       return fallo(422, "sku_no_disponible", error.message);
+    }
+    if (esErrorDeNegocio(error) && error.codigo === "ENVIO_SIN_COBERTURA") {
+      return fallo(422, "envio_sin_cobertura", error.message);
+    }
+    if (esErrorDeNegocio(error) && error.codigo === "ENVIO_DESTINO_INVALIDO") {
+      return fallo(422, "solicitud_invalida", error.message);
     }
     if (esErrorDeNegocio(error) && error.codigo === "RECONCILIACION_INVALIDA") {
       return fallo(422, "solicitud_invalida", error.message);
