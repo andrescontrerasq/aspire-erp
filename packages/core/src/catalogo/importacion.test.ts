@@ -626,9 +626,7 @@ describe("validarImportacion: columna «En liquidación» (cupones.md P1)", () =
       ["POL020", ...Array.from({ length: 12 }, () => null), "No"],
     ]);
     expect(sinTilde.filas[0]?.valores.enLiquidacion).toBe("No");
-    expect(
-      leerHoja(hoja({ codigoProducto: "POL020" })).filas[0]?.valores.enLiquidacion,
-    ).toBeNull();
+    expect(leerHoja(hoja({ codigoProducto: "POL020" })).filas[0]?.valores.enLiquidacion).toBeNull();
   });
 
   it("vacío o No: el producto nuevo no queda en liquidación", () => {

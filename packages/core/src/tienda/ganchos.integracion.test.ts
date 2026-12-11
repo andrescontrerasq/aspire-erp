@@ -33,11 +33,7 @@ import {
 } from "../catalogo/maestros";
 import { COLUMNAS_IMPORTACION, COLUMNAS_OPCIONALES_IMPORTACION } from "../catalogo/importacion";
 import { confirmarImportacion } from "../catalogo/importacion-servicio";
-import {
-  emitirProductoWeb,
-  marcarEnLiquidacion,
-  publicarEnWeb,
-} from "../catalogo/publicacion-web";
+import { emitirProductoWeb, marcarEnLiquidacion, publicarEnWeb } from "../catalogo/publicacion-web";
 import { guardarEscalas, guardarEscalasEn, obtenerListaBase } from "../catalogo/servicio-precios";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
 import { codigoDe } from "../pruebas/integracion";
@@ -1071,9 +1067,7 @@ describe("casilla «En liquidación» (cupones.md P1)", () => {
 
   it("operaciones puede marcarlo; la vendedora no", async () => {
     const p = await crearProductoPublicado();
-    expect(await codigoDe(marcarEnLiquidacion(vendedora, p.id, true, null))).toBe(
-      "NO_AUTORIZADO",
-    );
+    expect(await codigoDe(marcarEnLiquidacion(vendedora, p.id, true, null))).toBe("NO_AUTORIZADO");
     expect(await enLiquidacionDe(p.id)).toBe(false);
     await marcarEnLiquidacion(operaciones, p.id, true, null);
     expect(await enLiquidacionDe(p.id)).toBe(true);
