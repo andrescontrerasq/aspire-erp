@@ -218,12 +218,14 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 
 ## 9. Cupones y descuentos (decidido 2026-11-28, puntos 12 a 20)
 
+**Casos de prueba, inventario de `core`, borrador de tablas y preguntas abiertas:** `cupones.md` (entrega 2.1).
+
 **Dónde viven:** en el **ERP**, porque el ERP decide el total. La tienda solo recibe el código que escribe la clienta y lo manda en `POST /v1/pedidos`; no hay eventos de cupones (un código no se publica antes de usarse).
 
 ### 9.1 Qué es un cupón
 - **Quién los crea (punto 12):** `admin` y `gerente`, con la acción nueva `cupones.gestionar` (permiso nuevo, **revisión manual**). Cuando exista `comercial` o alguien de marketing, se le pasa la acción por migración.
 - **Tipos (punto 13):** **porcentaje** (VERANO10: 10 %), **monto fijo** (BIENVENIDA20: S/ 20) y **envío gratis** (ENVIOGRATIS).
-- **Alcance (punto 14):** el **pedido completo**, o solo una **categoría** o una **marca**. Nunca aplica a una línea en **liquidación**.
+- **Alcance (punto 14):** el **pedido completo**, o solo una **categoría** o una **marca**. Nunca aplica a una línea en **liquidación**: un producto con la casilla «En liquidación» o, en caja y chat, una línea con descuento manual de motivo `liquidacion` (decidido 2026-12-09, `cupones.md` P1).
 - **Límites (punto 15), todos opcionales:** fecha de inicio y fin; usos totales (los primeros 100); usos por cliente, contados **por documento** (uno por DNI); compra mínima (desde S/ 150, medida sobre lo que entra en el alcance); tope de descuento (máximo S/ 50).
 - **Dónde vale (punto 18):** se marca al crearlo: **web, caja, chat** o varios. Los usos se cuentan **juntos** para todos los canales.
 - **Un cupón por pedido (punto 16):** tampoco se junta envío gratis con uno de descuento.
@@ -303,7 +305,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **`clave_idempotencia`:** `clave`, `ruta`, `hash_cuerpo`, `respuesta`, `creada_en`, `vence_en`.
 - **`pedido_web`** y **`pedido_web_linea`:** como `pedido_mensaje` (estados, almacén de origen, entrega, `costo_envio`, `venta_id`) más `pedido_tienda_id`, `cliente_web_id` y el cupón.
 - **`reserva_stock`:** ya prevé `origen = 'pedido_web'` (E5b).
-- **`cupon`:** `codigo` (único, sin distinguir mayúsculas), `tipo` (`porcentaje` | `monto_fijo` | `envio_gratis`), `valor`, alcance (`pedido` | `categoria` | `marca` y su id), canales, `vigente_desde`, `vigente_hasta`, `usos_maximos`, `usos_por_cliente`, `compra_minima`, `tope_descuento`, `aprobado_bajo_costo_por`, `activo`, `created_by`. **`cupon_uso`:** `cupon_id`, documento del cliente, pedido o venta, `estado` (`reservado` | `consumido` | `liberado`), `vence_en`. Dinero en `numeric(14,2)`.
+- **`cupon`** (borrador de la migración 0035 en `cupones.md`, sección 6): `codigo` (único, sin distinguir mayúsculas), `tipo` (`porcentaje` | `monto_fijo` | `envio_gratis`), `valor`, alcance (`pedido` | `categoria` | `marca` y su id), canales, `vigente_desde`, `vigente_hasta`, `usos_maximos`, `usos_por_cliente`, `compra_minima`, `tope_descuento`, `aprobado_bajo_costo_por`, `activo`, `created_by`. **`cupon_uso`:** `cupon_id`, documento del cliente, pedido o venta, `estado` (`reservado` | `consumido` | `liberado`), `vence_en`. Dinero en `numeric(14,2)`.
 - **`zona_envio`:** `nombre`, `tipo` (`lima_callao` | `departamento`), `activo`; **`zona_envio_distrito`** (cada distrito de Lima y Callao en una sola zona) o el departamento; **`tarifa_envio`** con historial: `tarifa`, `envio_gratis_desde` (nulo = sin gratis), `plazo_dias_min`, `plazo_dias_max`, `vigente_desde`, `vigente_hasta`.
 - **`producto`:** `publicado_web` (`boolean`, `false` por defecto; punto 2); `publico` (`unisex` por defecto) y `publicado_desde` (2026-11-29). **`deporte`** (`nombre`, `orden`, `activo`) y **`producto_deporte`** (2026-11-29).
 - **`producto_foto`:** `producto_id`, `color_id`, clave del archivo, `hash`, `ancho`, `alto`, `created_at`, `created_by`; una vigente por producto y color (sección 4.7).
@@ -321,7 +323,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 **Fotos:** archivo que dice ser JPG y no lo es; más de 5 MB; la foto guardada ya no tiene EXIF.
 **Idempotencia (tienda):** mismo `id` dos veces; `version` menor después de una mayor.
 **`POST /v1/pedidos` (integración):** reintento con la misma clave no duplica; misma clave con otro cuerpo; precio cambiado entre carrito y pago; dos compras simultáneas del último SKU; pedido de tres líneas donde falla la última (no reserva ninguna); cliente existente por DNI reutilizado; cliente nuevo creado; factura sin RUC rechazada.
-**Cupones (TDD en `core`):** porcentaje y monto fijo repartido entre líneas (la suma cuadra al céntimo); tope exacto y un céntimo por encima; compra mínima justa y un céntimo por debajo; línea en liquidación excluida; alcance por categoría y por marca; mismo cupón con redondeo web (céntimo exacto) y de caja (sube a S/ 0.10); segundo cupón rechazado; uso por DNI repetido; último uso en dos pedidos simultáneos; cupón vencido entre carrito y pago; cupón de gerente bajo costo inactivo hasta aprobar; línea que cae bajo costo después de creado el cupón.
+**Cupones (TDD en `core`; casos con montos en `cupones.md`, sección 4):** porcentaje y monto fijo repartido entre líneas (la suma cuadra al céntimo); tope exacto y un céntimo por encima; compra mínima justa y un céntimo por debajo; línea en liquidación excluida; alcance por categoría y por marca; mismo cupón con redondeo web (céntimo exacto) y de caja (sube a S/ 0.10); segundo cupón rechazado; uso por DNI repetido; último uso en dos pedidos simultáneos; cupón vencido entre carrito y pago; cupón de gerente bajo costo inactivo hasta aprobar; línea que cae bajo costo después de creado el cupón.
 **Envío (TDD en `core`):** distrito de Lima en su zona; departamento sin tarifa rechazado; envío gratis justo en el monto y un céntimo por debajo, medido después del cupón; cupón de envío gratis; recojo sin envío; tarifa vigente en la fecha del pedido; recojo al día 7 cancelado y al día 6 no.
 **Reconciliación (W3):** evento perdido a propósito se detecta y se corrige. Del lado del ERP, los casos de la sección 8.1.
 
