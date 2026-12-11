@@ -212,12 +212,24 @@ describe("totalesPedido: el envío va en el mismo comprobante, con IGV (sección
     expect(t.total).toBe("100.00");
     expect(t.baseImponible).toBe("84.75");
     expect(t.igv).toBe("15.25");
-    expect(t.envio).toEqual({ total: "0.00", baseImponible: "0.00", igv: "0.00" });
+    expect(t.envio).toEqual({
+      bruto: "0.00",
+      descuento: "0.00",
+      total: "0.00",
+      baseImponible: "0.00",
+      igv: "0.00",
+    });
   });
 
   it("el costo de envío digitado incluye IGV y suma al total que paga la cliente", () => {
     const t = totalesPedido([linea], "11.80");
-    expect(t.envio).toEqual({ total: "11.80", baseImponible: "10.00", igv: "1.80" });
+    expect(t.envio).toEqual({
+      bruto: "11.80",
+      descuento: "0.00",
+      total: "11.80",
+      baseImponible: "10.00",
+      igv: "1.80",
+    });
     expect(t.total).toBe("111.80");
     expect(t.baseImponible).toBe("94.75");
     expect(t.igv).toBe("17.05");
@@ -225,7 +237,7 @@ describe("totalesPedido: el envío va en el mismo comprobante, con IGV (sección
 
   it("base + IGV = total aunque el envío no divida exacto", () => {
     const t = totalesPedido([linea], "10.00"); // 10 / 1.18 = 8.4746…
-    expect(t.envio).toEqual({ total: "10.00", baseImponible: "8.47", igv: "1.53" });
+    expect(t.envio).toMatchObject({ total: "10.00", baseImponible: "8.47", igv: "1.53" });
     expect(t.total).toBe("110.00");
   });
 
