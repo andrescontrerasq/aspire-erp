@@ -8,6 +8,8 @@ import {
   cancelarPedidoPagado,
   confirmarPago,
   cotizarPedido,
+  sugerirEnvioChat,
+  type SugerenciaEnvio,
   crearPedido,
   despacharPedido,
   disponiblePorAlmacen,
@@ -199,6 +201,23 @@ export async function accionDisponiblePedido(skuIds: string[]): Promise<Disponib
     return await disponiblePorAlmacen(actor, skuIds);
   } catch (error) {
     if (esErrorDeNegocio(error) || error instanceof z.ZodError) return [];
+    throw error;
+  }
+}
+
+/**
+ * La tarifa del tarifario para el distrito escrito (envios.md, E2): el formulario la precarga y
+ * la vendedora puede escribir otro monto. Si el distrito no se reconoce, `no_reconocido`.
+ */
+export async function accionSugerirEnvio(datos: {
+  distrito: string;
+  totalProductos: string;
+}): Promise<SugerenciaEnvio> {
+  const { actor } = await requerirSesion();
+  try {
+    return await sugerirEnvioChat(actor, datos);
+  } catch (error) {
+    if (esErrorDeNegocio(error) || error instanceof z.ZodError) return { tipo: "no_reconocido" };
     throw error;
   }
 }

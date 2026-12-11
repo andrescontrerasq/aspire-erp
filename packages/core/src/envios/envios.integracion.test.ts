@@ -14,6 +14,7 @@ import {
   crearZonaEnvio,
   moverDestinoEnvio,
   quitarDestinoEnvio,
+  sugerirEnvioChat,
   verTarifario,
 } from ".";
 import type { ActorConDatos } from "../acceso/servicio";
@@ -296,5 +297,28 @@ describe("permisos (envios.md, sección 5)", () => {
     ).toBe("NO_AUTORIZADO");
     expect((await verTarifario(online)).length).toBeGreaterThan(0);
     expect(await codigoDe(verTarifario(contador))).toBe("NO_AUTORIZADO");
+  });
+
+  it("E2 el pedido por chat precarga la tarifa del distrito escrito a mano", async () => {
+    const online = await actorDemo("demo.ventas_online");
+    const contador = await actorDemo("demo.contador");
+    const { id } = await zonaLima("12.00");
+    await agregarDestinosEnvio(admin, id, [SANTA_MARIA]);
+
+    expect(
+      await sugerirEnvioChat(online, { distrito: "santa maria del mar", totalProductos: "80.00" }),
+    ).toMatchObject({ tipo: "tarifa", costo: "12.00", bruto: "12.00", motivo: "tarifa" });
+    expect(
+      await sugerirEnvioChat(online, { distrito: "Santa María del Mar", totalProductos: "199.00" }),
+    ).toMatchObject({ tipo: "tarifa", costo: "0.00", bruto: "12.00", motivo: "monto" });
+    expect(
+      await sugerirEnvioChat(online, { distrito: "Loreto", totalProductos: "80.00" }),
+    ).toMatchObject({ tipo: "sin_cobertura", destino: "Loreto" });
+    expect(
+      await sugerirEnvioChat(online, { distrito: "Mz B Lt 4", totalProductos: "80.00" }),
+    ).toEqual({ tipo: "no_reconocido" });
+    expect(
+      await codigoDe(sugerirEnvioChat(contador, { distrito: "Lima", totalProductos: "1.00" })),
+    ).toBe("NO_AUTORIZADO");
   });
 });

@@ -46,7 +46,20 @@ export type EntradaCotizacionEnvio =
       entrega: "despacho";
       /** Ubigeo del distrito de entrega (6 dígitos). */
       ubigeo: string;
+      destino?: undefined;
       /** Total de productos con IGV, ya con el cupón y sin el envío. */
+      totalProductos: string;
+      cuponEnvioGratis?: boolean;
+      ahora: Date;
+    }
+  | {
+      entrega: "despacho";
+      /**
+       * Código de destino del tarifario, cuando no hay ubigeo de distrito (el pedido por chat,
+       * que guarda el distrito como texto y lo busca con `destinoPorNombre`).
+       */
+      destino: string;
+      ubigeo?: undefined;
       totalProductos: string;
       cuponEnvioGratis?: boolean;
       ahora: Date;
@@ -90,6 +103,90 @@ export function destinoDeUbigeo(ubigeo: string): string {
   }
   if (departamento === "07" || !esDepartamento(departamento)) destinoInvalido();
   return departamento;
+}
+
+/** Un código de destino del tarifario: distrito de Lima o Callao, departamento o `LIMA_PROV`. */
+function destinoValido(codigo: string): string {
+  const esProvincia =
+    codigo === DESTINO_LIMA_PROVINCIAS ||
+    (esDepartamento(codigo) && codigo !== "15" && codigo !== "07");
+  if (!esLimaCallao(codigo) && !esProvincia) destinoInvalido();
+  return codigo;
+}
+
+export interface DestinoEnvio {
+  codigo: string;
+  nombre: string;
+}
+
+const porNombre = (a: DestinoEnvio, b: DestinoEnvio) => a.nombre.localeCompare(b.nombre, "es-PE");
+
+/**
+ * Los destinos que puede agrupar una zona: distritos de Lima y Callao (`lima_callao`), o
+ * departamentos sin Lima ni Callao más «Lima provincias» (`provincias`). Por nombre.
+ */
+export function destinosDeTipo(tipo: TipoZonaEnvio): DestinoEnvio[] {
+  if (tipo === "lima_callao") {
+    return Object.entries(DISTRITOS_LIMA_CALLAO)
+      .map(([codigo, nombre]) => ({ codigo, nombre }))
+      .sort(porNombre);
+  }
+  return [
+    { codigo: DESTINO_LIMA_PROVINCIAS, nombre: NOMBRE_LIMA_PROVINCIAS },
+    ...Object.entries(DEPARTAMENTOS)
+      .filter(([codigo]) => codigo !== "15" && codigo !== "07")
+      .map(([codigo, nombre]) => ({ codigo, nombre })),
+  ].sort(porNombre);
+}
+
+/** Sin mayúsculas, tildes ni espacios de más: «JESUS  maría» = «Jesús María». */
+const normalizarLugar = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es-PE")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Nombres que se escriben distinto del INEI en el chat. */
+const OTROS_NOMBRES: Record<string, string> = {
+  surco: "150140",
+  "cercado de lima": "150101",
+  cercado: "150101",
+  magdalena: "150120",
+  smp: "150135",
+  sjl: "150132",
+  sjm: "150133",
+  vmt: "150143",
+  ves: "150142",
+};
+
+let indiceNombres: Map<string, string> | null = null;
+
+/**
+ * El destino del tarifario para un lugar escrito a mano (el distrito del pedido por chat):
+ * un distrito de Lima o Callao, una provincia de Lima fuera de Lima Metropolitana
+ * («Huaral» → «Lima provincias») o un departamento. `null` si no se reconoce: la vendedora
+ * escribe el envío a mano, como antes (E2).
+ */
+export function destinoPorNombre(lugar: string): string | null {
+  if (!indiceNombres) {
+    const indice = new Map<string, string>();
+    for (const [codigo, nombre] of Object.entries(DEPARTAMENTOS)) {
+      if (codigo !== "15" && codigo !== "07") indice.set(normalizarLugar(nombre), codigo);
+    }
+    for (const nombre of Object.values(PROVINCIAS_LIMA)) {
+      indice.set(normalizarLugar(nombre), DESTINO_LIMA_PROVINCIAS);
+    }
+    indice.set(normalizarLugar(NOMBRE_LIMA_PROVINCIAS), DESTINO_LIMA_PROVINCIAS);
+    // Los distritos van al final: «Lima» y «Callao» son el distrito, no el departamento.
+    for (const [codigo, nombre] of Object.entries(DISTRITOS_LIMA_CALLAO)) {
+      indice.set(normalizarLugar(nombre), codigo);
+    }
+    for (const [nombre, codigo] of Object.entries(OTROS_NOMBRES)) indice.set(nombre, codigo);
+    indiceNombres = indice;
+  }
+  return indiceNombres.get(normalizarLugar(lugar)) ?? null;
 }
 
 /** Nombre para mostrar de un código de destino. */
@@ -139,7 +236,8 @@ export function cotizarEnvio(
     };
   }
 
-  const destino = destinoDeUbigeo(entrada.ubigeo);
+  const destino =
+    entrada.ubigeo !== undefined ? destinoDeUbigeo(entrada.ubigeo) : destinoValido(entrada.destino);
   const zona = zonas.find((z) => z.activa && z.destinos.includes(destino));
   const tarifa = zona ? tarifaVigente(zona.tarifas, entrada.ahora) : null;
   if (!zona || !tarifa) {
