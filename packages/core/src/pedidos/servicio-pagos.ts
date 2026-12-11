@@ -1,7 +1,7 @@
 // Confirmar el pago de un pedido por mensaje, entrega B2b (docs/modulos/pedidos-mensaje.md,
 // secciones 6, 7 y 9). En una sola transacción nacen la venta, su comprobante `pendiente`, el pago
 // y la salida de kardex, y la reserva se consume. El comprobante lo envía el worker, como en caja.
-// Orden de los candados: pedido → existencias (ADR 0010) → serie.
+// Orden de los candados: pedido → cupón → existencias (ADR 0010) → serie.
 import { obtenerDb } from "@aspire/db";
 import {
   aprobacion,
@@ -49,7 +49,15 @@ import {
   type PagoPedido,
 } from "./reglas";
 import { reservasActivasPorAlmacenSku } from "./reservas";
-import { bloquearPedido, registrarEstado, totalesGuardados } from "./servicio-pedidos";
+import { consumirUsoDePedido, leerCupon, liberarUsoDePedido } from "../cupones/servicio";
+import { esBajoCosto } from "../ventas/aprobaciones";
+import {
+  bloquearPedido,
+  registrarEstado,
+  reservarUsoDelPedido,
+  revalidarCuponDelPedido,
+  totalesGuardados,
+} from "./servicio-pedidos";
 
 /** Lo que la persona que confirma lee en la aplicación o el extracto de la cuenta de la empresa. */
 export interface DatosPago {
@@ -160,8 +168,10 @@ async function registrarPagoDelPedido(
   },
 ): Promise<PagoConfirmado> {
   const { actor, p, lineas, existencias, pago, ahora, ip } = d;
-  const totales = totalesGuardados(lineas, p.costoEnvio);
+  const totales = totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio);
   const numeroOperacion = pago.numeroOperacion.trim();
+  // Vale lo reservado aunque el cupón haya vencido entretanto (CU-39, P13): no se revalida.
+  const cuponDelPedido = p.cuponId ? await leerCupon(tx, p.cuponId) : null;
 
   // La cliente debe servir para el comprobante (factura con RUC; boleta de S/ 700 o más con documento).
   const comprador = await leerClienteParaVenta(
@@ -198,9 +208,27 @@ async function registrarPagoDelPedido(
         descuento: l.descuento,
         valorUnitario: l.valorUnitario,
       },
-      { politica, hayOtraEncargada: true, costoPromedio: costos.get(l.skuId) ?? null },
+      {
+        politica,
+        hayOtraEncargada: true,
+        costoPromedio: costos.get(l.skuId) ?? null,
+        cupon:
+          l.cuponId && cuponDelPedido
+            ? { aprobadoBajoCosto: cuponDelPedido.aprobadoBajoCostoPor !== null }
+            : null,
+      },
     );
     let bajoCostoPor: string | null = null;
+    // El cupón que un `admin` aprobó bajo costo ya es la aprobación de la línea (tienda.md 9.3).
+    const costo = costos.get(l.skuId);
+    if (
+      l.cuponId &&
+      cuponDelPedido?.aprobadoBajoCostoPor &&
+      costo !== undefined &&
+      esBajoCosto({ valorUnitario: l.valorUnitario, costoPromedio: costo })
+    ) {
+      bajoCostoPor = cuponDelPedido.aprobadoBajoCostoPor;
+    }
     if (requisitos.bajoCosto) {
       // Una línea ya enviada a pago no recibe aprobaciones nuevas: confirmar como admin la autoriza.
       if (dada?.tipo === "venta_bajo_costo" && dada.aprobadoPor) bajoCostoPor = dada.aprobadoPor;
@@ -252,7 +280,9 @@ async function registrarPagoDelPedido(
     tipo: p.tipoComprobante,
     ahora,
   });
-  const descuentoTotal = aTexto(sumar(monto("0"), ...lineas.map((l) => monto(l.descuento))));
+  const descuentoTotal = aTexto(
+    sumar(monto(p.descuentoEnvio), ...lineas.map((l) => monto(l.descuento))),
+  );
   const ventaId = randomUUID();
   await tx.insert(venta).values({
     id: ventaId,
@@ -273,8 +303,11 @@ async function registrarPagoDelPedido(
   });
 
   const lineaIds = lineas.map(() => randomUUID());
-  const envio = desglosarTotal(monto(p.costoEnvio), "10");
+  const envio = desglosarTotal(monto(totales.envio), "10");
   const hayEnvio = comparar(monto(p.costoEnvio), monto("0")) > 0;
+  // Con envío gratis la venta guarda su línea en S/ 0.00 (P23); el comprobante solo lleva líneas
+  // con monto, así que ahí no va (el total y el IGV no cambian).
+  const envioGratis = comparar(monto(p.descuentoEnvio), monto("0")) > 0;
   await tx.insert(ventaLinea).values([
     ...lineas.map((l, i) => {
       const costoUnitario = exigir(costos.get(l.skuId), "Falta el costo de una línea.");
@@ -290,6 +323,7 @@ async function registrarPagoDelPedido(
         descuento: l.descuento,
         descuentoMotivo: l.descuentoMotivo,
         descuentoMotivoTexto: l.descuentoMotivoTexto,
+        cuponId: l.cuponId,
         descuentoAutorizadoPor: autorizaciones[i]?.descuentoPor ?? l.descuentoAutorizadoPor,
         afectacionIgv: l.afectacionIgv,
         valorUnitario: l.valorUnitario,
@@ -310,9 +344,12 @@ async function registrarPagoDelPedido(
             tipo: "servicio" as const,
             skuId: null,
             cantidad: 1,
-            precioLista: totales.envio,
+            precioLista: totales.envioBruto,
             origenPrecio: "base" as const,
-            precioUnitario: totales.envio,
+            precioUnitario: totales.envioBruto,
+            descuento: totales.descuentoEnvio,
+            descuentoMotivo: envioGratis ? ("cupon" as const) : null,
+            cuponId: envioGratis ? p.cuponId : null,
             afectacionIgv: "10" as const,
             valorUnitario: aTexto(envio.base, 6),
             baseImponible: aTexto(envio.base),
@@ -377,7 +414,7 @@ async function registrarPagoDelPedido(
         createdAt: ahora,
       };
     }),
-    ...(hayEnvio
+    ...(hayEnvio && !envioGratis
       ? [
           {
             comprobanteId,
@@ -419,6 +456,8 @@ async function registrarPagoDelPedido(
         eq(reservaStock.estado, "activa"),
       ),
     );
+  // El uso reservado del cupón pasa a consumido, con la venta (CU-68).
+  await consumirUsoDePedido(tx, p.id, ventaId, ahora);
   await tx
     .update(pedidoMensaje)
     .set({ estado: "pagado", ventaId, updatedAt: ahora })
@@ -482,7 +521,13 @@ export async function confirmarPago(
     }
     validarTransicionPedido(p.estado, "pagado");
     const lineas = await leerLineas(tx, pedidoId);
-    validarPago(pago, p, totalesGuardados(lineas, p.costoEnvio).total, actor, ahora);
+    validarPago(
+      pago,
+      p,
+      totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio).total,
+      actor,
+      ahora,
+    );
     const existencias = await bloquearExistencias(
       tx,
       lineas.map((l) => ({ almacenId: p.almacenOrigenId, skuId: l.skuId })),
@@ -519,7 +564,13 @@ export async function reabrirYConfirmar(
     }
     if (p.estado !== "esperando_pago") validarTransicionPedido(p.estado, "esperando_pago");
     const lineas = await leerLineas(tx, pedidoId);
-    validarPago(pago, p, totalesGuardados(lineas, p.costoEnvio).total, actor, ahora);
+    validarPago(
+      pago,
+      p,
+      totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio).total,
+      actor,
+      ahora,
+    );
 
     // Una reserva cuya hora pasó, aunque la tarea no haya corrido, se marca vencida ahora.
     if (p.estado === "esperando_pago") {
@@ -539,6 +590,14 @@ export async function reabrirYConfirmar(
         .where(eq(pedidoMensaje.id, pedidoId));
       await registrarEstado(tx, pedidoId, "vencido", null, ahora);
     }
+    // Su uso del cupón vuelve, y el cupón se valida de nuevo antes de reservar (CU-68).
+    await liberarUsoDePedido(tx, pedidoId, ahora);
+    const cuponDelPedido = p.cuponId
+      ? await revalidarCuponDelPedido(tx, p, lineas, ahora, {
+          mensaje: "El descuento del cupón cambió: cancela el pedido y arma uno nuevo.",
+          reabrir: true,
+        })
+      : null;
 
     const existencias = await bloquearExistencias(
       tx,
@@ -604,6 +663,9 @@ export async function reabrirYConfirmar(
       .update(pedidoMensaje)
       .set({ estado: "esperando_pago", enviadoAPagoEn: ahora, venceEn, updatedAt: ahora })
       .where(eq(pedidoMensaje.id, pedidoId));
+    if (cuponDelPedido) {
+      await reservarUsoDelPedido(tx, p, cuponDelPedido, venceEn, actor.id, ahora);
+    }
     await registrarEstado(tx, pedidoId, "esperando_pago", actor.id, ahora);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,

@@ -67,7 +67,13 @@ function requisitosGuardados(
       valorUnitario: l.valorUnitario,
     },
     // La aprobación del pedido es remota: la da una encargada (o el admin si es más alto).
-    { politica, hayOtraEncargada: true, costoPromedio },
+    {
+      politica,
+      hayOtraEncargada: true,
+      costoPromedio,
+      // El descuento del cupón no pide aprobación de tope (cupones.md CU-66).
+      cupon: l.cuponId ? { aprobadoBajoCosto: false } : null,
+    },
   );
 }
 

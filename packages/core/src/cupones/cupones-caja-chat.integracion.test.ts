@@ -116,11 +116,7 @@ async function idDeCupon(codigo: string): Promise<string> {
 }
 
 const lineasDeVenta = (ventaId: string) =>
-  db()
-    .select()
-    .from(ventaLinea)
-    .where(eq(ventaLinea.ventaId, ventaId))
-    .orderBy(ventaLinea.total);
+  db().select().from(ventaLinea).where(eq(ventaLinea.ventaId, ventaId)).orderBy(ventaLinea.total);
 
 /** Venta de caja en efectivo exacto (o con el pago dado). */
 function venta1(
@@ -142,7 +138,12 @@ async function clienteConDni(): Promise<{ id: string; dni: string }> {
   const dni = String(Math.floor(10_000_000 + Math.random() * 89_999_999));
   const [fila] = await db()
     .insert(cliente)
-    .values({ tipoDocumento: "1", numeroDocumento: dni, nombre: `Clienta ${dni}`, createdBy: pos.admin.id })
+    .values({
+      tipoDocumento: "1",
+      numeroDocumento: dni,
+      nombre: `Clienta ${dni}`,
+      createdBy: pos.admin.id,
+    })
     .returning({ id: cliente.id });
   if (!fila) throw new Error("No se creó la clienta.");
   return { id: fila.id, dni };
@@ -238,7 +239,12 @@ describe("venta de caja con cupón (CU-02, CU-09, CU-24, CU-25, CU-66, CU-67)", 
     const g = await skuDeTienda({ precio: "49.90", stock: 10, costo: "18.00" });
     const codigo = await cuponNuevo({ compraMinima: "150.00" });
 
-    const r = await registrarVenta(pos.vendedora, token, venta1([[p, 3]], "135.00", { cupon: codigo }), null);
+    const r = await registrarVenta(
+      pos.vendedora,
+      token,
+      venta1([[p, 3]], "135.00", { cupon: codigo }),
+      null,
+    );
     expect(r.total).toBe("135.00");
 
     const correlativo = await ultimoCorrelativo(cajaId);
@@ -288,7 +294,12 @@ describe("venta de caja con cupón (CU-02, CU-09, CU-24, CU-25, CU-66, CU-67)", 
     const codigo = await cuponNuevo({ usosPorDocumento: 1 });
     expect(
       await codigoDe(
-        registrarVenta(pos.vendedora, token, venta1([[skuId, 1]], "54.00", { cupon: codigo }), null),
+        registrarVenta(
+          pos.vendedora,
+          token,
+          venta1([[skuId, 1]], "54.00", { cupon: codigo }),
+          null,
+        ),
       ),
     ).toBe("CUPON_SIN_DOCUMENTO");
   });
@@ -302,9 +313,15 @@ describe("venta de caja con cupón (CU-02, CU-09, CU-24, CU-25, CU-66, CU-67)", 
 
     const r = await registrarVenta(pos.vendedora, token, datos, null);
     expect(await usosDe(codigo)).toEqual([
-      expect.objectContaining({ estado: "consumido", tipoDocumento: "1", numeroDocumento: clienta.dni }),
+      expect.objectContaining({
+        estado: "consumido",
+        tipoDocumento: "1",
+        numeroDocumento: clienta.dni,
+      }),
     ]);
-    expect(await codigoDe(registrarVenta(pos.vendedora, token, datos, null))).toBe("CUPON_YA_USADO");
+    expect(await codigoDe(registrarVenta(pos.vendedora, token, datos, null))).toBe(
+      "CUPON_YA_USADO",
+    );
 
     await anularVenta(
       pos.vendedora,
@@ -373,7 +390,10 @@ describe("pedido por mensaje con cupón (CU-03, CU-11, CU-14, CU-68)", () => {
     expect(detalle.totales).toMatchObject({ envio: "0.00", total: "59.90" });
 
     await enviarAPago(ctx.online, id, null);
-    expect((await usosDe(codigo))[0]).toMatchObject({ estado: "reservado", descuentoTotal: "11.80" });
+    expect((await usosDe(codigo))[0]).toMatchObject({
+      estado: "reservado",
+      descuentoTotal: "11.80",
+    });
 
     const r = await confirmarPago(ctx.gerente, id, await pagoDe(id), null);
     expect(r.total).toBe("59.90");

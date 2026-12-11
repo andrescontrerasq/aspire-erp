@@ -13,6 +13,7 @@ import type { Ejecutor } from "../auditoria";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { buscarSkus } from "../catalogo/productos";
 import type { OrigenPrecio } from "../catalogo/precios";
+import { aplicarCuponALineas, documentoDeCupon, sinCupon } from "./servicio-cupon-venta";
 import { porcentajeDescuento, type AprobacionDescuento } from "./descuentos";
 import { totalesVenta } from "./montos";
 import {
@@ -27,10 +28,12 @@ import {
 } from "./servicio-lineas";
 import { esquemaVenta } from "./servicio-venta";
 
-const esquemaCotizacion = esquemaVenta.pick({ clienteId: true, descuentoTotal: true }).extend({
-  // El carrito vacío también se cotiza (la pantalla lo muestra en cero).
-  lineas: z.array(esquemaVenta.shape.lineas.element).max(LIMITE_LINEAS_VENTA),
-});
+const esquemaCotizacion = esquemaVenta
+  .pick({ clienteId: true, descuentoTotal: true, cupon: true })
+  .extend({
+    // El carrito vacío también se cotiza (la pantalla lo muestra en cero).
+    lineas: z.array(esquemaVenta.shape.lineas.element).max(LIMITE_LINEAS_VENTA),
+  });
 export type DatosCotizacion = z.input<typeof esquemaCotizacion>;
 
 export interface LineaCotizada {
@@ -52,10 +55,16 @@ export interface LineaCotizada {
   aprobacionDescuento: AprobacionDescuento;
   /** Si la línea queda bajo costo (requiere al admin). Nunca se dice el costo. */
   bajoCosto: boolean;
+  /** Si el descuento de la línea es del cupón (no admite descuento manual, cupones.md P9). */
+  conCupon: boolean;
+  /** «Este producto no participa de la promoción» cuando el cupón la deja fuera por bajo costo. */
+  avisoCupon: string | null;
 }
 
 export interface Cotizacion {
   lineas: LineaCotizada[];
+  /** El cupón aplicado, con lo que descuenta en total. */
+  cupon: { codigo: string; descuento: string } | null;
   total: string;
   descuento: string;
   baseImponible: string;
@@ -109,7 +118,7 @@ export async function cotizarVenta(
     leerPoliticaDescuento(db),
     hayOtraEncargada(db, localId, actor.id, ahora),
   ]);
-  const lineas = prepararLineas({
+  const preparadas = prepararLineas({
     pedidas: entrada.lineas.map((l) => ({
       skuId: l.skuId,
       cantidad: l.cantidad,
@@ -129,6 +138,21 @@ export async function cotizarVenta(
       : null,
     fecha: ahora,
   });
+  // El cupón se calcula como al cobrar (con su candado, en una transacción corta que no guarda nada).
+  const conCupon =
+    entrada.cupon && preparadas.length > 0
+      ? await db.transaction((tx) =>
+          aplicarCuponALineas(tx, preparadas, {
+            codigo: entrada.cupon ?? "",
+            canal: "tienda",
+            documento: documentoDeCupon(cliente.datos),
+            ahora,
+            almacenId,
+            envio: null,
+          }),
+        )
+      : null;
+  const lineas = conCupon?.lineas ?? sinCupon(preparadas);
   const codigoDe = new Map(codigos.map((c) => [c.id, c.codigo]));
   const totales =
     lineas.length === 0
@@ -142,6 +166,7 @@ export async function cotizarVenta(
         politica,
         hayOtraEncargada: otraEncargada,
         costoPromedio: e?.costoPromedio ?? null,
+        cupon: l.cuponId && conCupon?.cupon ? conCupon.cupon : null,
       });
       return {
         skuId: l.skuId,
@@ -158,8 +183,13 @@ export async function cotizarVenta(
         porcentajeDescuento: porcentajeDescuento(l.bruto, l.descuento),
         aprobacionDescuento: requisitos.descuento,
         bajoCosto: requisitos.bajoCosto,
+        conCupon: l.cuponId !== null,
+        avisoCupon: l.avisoCupon,
       };
     }),
+    cupon: conCupon?.cupon
+      ? { codigo: conCupon.cupon.codigo, descuento: conCupon.descuentoTotal }
+      : null,
     total: totales.total,
     descuento: totales.descuento,
     baseImponible: totales.baseImponible,
