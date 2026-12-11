@@ -200,7 +200,7 @@ Los precios son múltiplos de S/ 0.10, así que una compra real nunca queda a un
 - **Aprobar** el cupón bajo costo de un `gerente` usa la acción existente `ventas.aprobar_bajo_costo` (solo `admin`).
 - Cuando exista `comercial` o alguien de marketing, se le pasa `cupones.gestionar` en el mismo archivo.
 
-## 6. Borrador de la migración 0035 (no se escribe todavía)
+## 6. Migración 0035 (borrador aprobado; la versión final suma P21 a P23, sección 7)
 Dinero en `numeric(14,2)`; claves UUID; fechas `timestamptz`. Se detalla en la subtarea 4 y puede cambiar con las respuestas de la sección 7.
 
 **`cupon`**
@@ -247,8 +247,22 @@ Andrés aprobó **todas las propuestas** el 2026-12-09; en P1, la **opción (a)*
 - **P13. Uso reservado y vencimiento.** Un pedido por chat se envía a pago el 31 de enero con ENERO y se paga el 1 de febrero. **Decidido:** vale lo reservado (igual que el precio del pedido); se consume. En la web no pasa, porque el cupón se valida al crear el pedido, que es el momento del pago.
 - **P14. Devolución y anulación.** Una clienta usó UNOXDNI y devuelve todo con nota de crédito. **Decidido:** el uso **no vuelve** en una devolución (la nota de crédito ya devuelve el monto pagado, con su descuento); sí vuelve si la venta se anula el mismo día (comunicación de baja), porque la compra no existió. Una devolución parcial que deja la compra bajo el mínimo no cambia nada: la nota es por lo que se pagó por esa línea (`pos.md` sección 9).
 
+### Decisiones del 2026-12-11 (casos que la sección 4 no cubría; **aprobadas por Andrés el 2026-12-11**)
+Aparecieron al programar las reglas (subtarea 3) y la migración (subtarea 4). Tienen su prueba en `cupones.test.ts` o en la migración 0035.
+
+- **P15. Bajo costo con monto fijo o tope.** Si una línea queda bajo costo y sale del cupón, el monto (o el tope) se **vuelve a repartir** entre las líneas que quedan, y se vuelven a mirar el bajo costo y la compra mínima.
+- **P16. Envío gratis y liquidación.** El alcance sin liquidación y la compra mínima también valen para el envío gratis: un pedido **solo** con productos en liquidación no usa ENVIOGRATIS (`CUPON_SIN_ALCANCE`).
+- **P17. Línea con descuento manual al poner el cupón.** Si una línea del alcance ya tiene un descuento manual (que no sea de liquidación), el cupón se rechaza con «Quita el descuento manual de la línea para usar el cupón» (P9 en el otro orden).
+- **P18. Tope.** Se compara con el porcentaje **exacto** sobre el bruto del alcance (50.01 en CU-31), igual en los tres canales.
+- **P19. Monto fijo mayor que la compra (P6).** Usa el código `CUPON_MINIMO` con el mensaje de CU-10; una línea que quedaría en S/ 0.00 por el reparto también se rechaza así.
+- **P20. Bajo costo al guardar un porcentaje.** Se mide como en la web: descuento truncado al céntimo (lo que muestran CU-57 y CU-59).
+- **P21. Cupón del `gerente` por aprobar.** Espera al `admin` con `cupon.estado = 'por_aprobar'` (aprobar o rechazar con `ventas.aprobar_bajo_costo`), **sin** fila en `aprobacion`: esa tabla ata sus aprobaciones remotas a una línea y a un vencimiento de 10 minutos. Cambia el borrador de la sección 6.
+- **P22. Envío gratis en el pedido por chat.** `pedido_mensaje` lleva `cupon_id` y `descuento_envio` (= el costo de envío), porque el envío del chat no tiene línea propia en el pedido.
+- **P23. Línea de envío en S/ 0.00.** `venta_linea` admite una línea **de servicio** con precio y total S/ 0.00 solo con motivo `cupon` (CU-11).
+
 **Para el contador (no bloquea la 2.1):** la línea de envío con descuento total queda en S/ 0.00 con IGV 0.00 (CU-11), como ya decidió `tienda.md` 10.2. Confirmar con el proveedor PSE/OSE que la acepta así o si va como operación gratuita.
 
 ## 8. Revisión
 - 2026-12-09: borrador de casos, permiso y tablas (entrega 2.1, subtareas 1 y 2).
 - 2026-12-09: **Andrés aprueba** los casos de la sección 4 y todas las propuestas de la sección 7; en P1, la opción (a): casilla «En liquidación» en el producto (sección 6).
+- 2026-12-11: **Andrés aprueba** las decisiones P15 a P23 (sección 7): seis casos de dinero que la sección 4 no cubría y tres cambios al borrador de la 0035.
