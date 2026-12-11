@@ -99,6 +99,8 @@ Todo en hora de Lima. «Hoy» = desde las 00:00 de Lima hasta ahora.
 
 **Terminado cuando:** cada rol demo ve su inicio con datos del seed de historial (roadmap 6.3).
 
+**Agregado al implementar (2026-12-11):** la tarjeta «Turno de caja abierto o por abrir» no se hizo: el estado del turno ya está en «Caja», a un clic desde los accesos rápidos; se agrega si hace falta. «Recojos por entregar» solo la ve quien tiene `pedidos.ver` (la vendedora no lo tiene hoy, así que no la ve). La tarjeta de eventos fallidos lleva al inicio porque el aviso con «Reintentar» está en el encabezado.
+
 ## 8. Revisión
 - 2026-12-11: borrador con definiciones, tarjetas por rol, casos y preguntas I1 a I3.
 - 2026-12-11: **Andrés aprueba** los casos y las propuestas I1 a I3.

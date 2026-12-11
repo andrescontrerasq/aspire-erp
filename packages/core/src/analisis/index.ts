@@ -2,3 +2,4 @@
 // base de datos ni HTTP; cada indicador tiene una sola definición (ADR 0018).
 export * from "./indicadores";
 export * from "./reportes";
+export * from "./servicio-inicio";
