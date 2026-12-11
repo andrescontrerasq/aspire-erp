@@ -66,14 +66,14 @@ Cada ola: hasta 3 agentes en paralelo, una migración a la vez. Una ola termina 
 | Ola | Migraciones (en fila) | En paralelo, sin migración | Lo que gana la web | Terminada cuando |
 |---|---|---|---|---|
 | **1 · Base y fotos** | 0033 fotos · 0034 reconciliación (si hace falta tabla) | CI con PostgreSQL · registrar decisiones · revisión de clientes · aviso de eventos fallidos · casilla «Publicar» | Fotos (W2c) y reconciliación (W3) | La CI corre integración en cada PR; la web recibe fotos y reporta su reconciliación |
-| **2 · Cupones** | 0035 cupones · 0036 aviso visto | Aprobación por cualquier encargada · aviso al que armó el pedido · seed de historial de ventas · spec de stock mínimo | Cupones para el checkout | Un cupón se valida en `core` y se crea en pantalla |
-| **3 · Envío y lecturas** | 0037 envío | Inicio por rol (dashboard) · análisis: stock parado, margen real, curva de tallas | Cotizar envío | La web puede cotizar envío; el gerente ve el stock parado |
-| **4 · Pedido web** | 0038 pedido web | Bandeja de pedidos web · reportes de rotación y ABC | `POST /v1/pedidos` (W5) | Dos compras del último SKU: gana una; un reintento no duplica |
-| **5 · Pago y despacho** | 0039 pago | Comprobante y despacho del pedido web · correo transaccional | Pago (W6), seguimiento y correos (W7) | Un pedido web pagado en modo de pruebas llega a comprobante y despacho |
-| **6 · Reposición y seguridad** | 0040 stock mínimo · 0041 2FA | Compras del cliente por la API · e2e en la CI · deuda técnica | «Mis compras» (W8) | La operación ve qué reponer; `admin` y `contador` entran con 2FA |
-| **7 · Puntos y CRM** | 0042 puntos | Puntos por la API · CRM: ficha con historial, segmentos y lista para contactar | Puntos (W9) | Una venta suma puntos y la nota de crédito los revierte; se lista a los dormidos de una tienda |
-| **8 · Clientes a fondo** | 0043 fusión de duplicados · 0044 retirar `aprobacion_id` · 0045 seguimiento del CRM | Derecho de cancelación (Ley 29733) | — | Dos fichas duplicadas se fusionan sin perder historial |
-| **9 · Contabilidad** | 0046+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
+| **2 · Cupones** | 0035 cupones · 0036 aviso visto · 0037 pago con envío gratis | Aprobación por cualquier encargada · aviso al que armó el pedido · seed de historial de ventas · spec de stock mínimo | Cupones para el checkout | Un cupón se valida en `core` y se crea en pantalla |
+| **3 · Envío y lecturas** | 0038 envío | Inicio por rol (dashboard) · análisis: stock parado, margen real, curva de tallas | Cotizar envío | La web puede cotizar envío; el gerente ve el stock parado |
+| **4 · Pedido web** | 0039 pedido web | Bandeja de pedidos web · reportes de rotación y ABC | `POST /v1/pedidos` (W5) | Dos compras del último SKU: gana una; un reintento no duplica |
+| **5 · Pago y despacho** | 0040 pago | Comprobante y despacho del pedido web · correo transaccional | Pago (W6), seguimiento y correos (W7) | Un pedido web pagado en modo de pruebas llega a comprobante y despacho |
+| **6 · Reposición y seguridad** | 0041 stock mínimo · 0042 2FA | Compras del cliente por la API · e2e en la CI · deuda técnica | «Mis compras» (W8) | La operación ve qué reponer; `admin` y `contador` entran con 2FA |
+| **7 · Puntos y CRM** | 0043 puntos | Puntos por la API · CRM: ficha con historial, segmentos y lista para contactar | Puntos (W9) | Una venta suma puntos y la nota de crédito los revierte; se lista a los dormidos de una tienda |
+| **8 · Clientes a fondo** | 0044 fusión de duplicados · 0045 retirar `aprobacion_id` · 0046 seguimiento del CRM | Derecho de cancelación (Ley 29733) | — | Dos fichas duplicadas se fusionan sin perder historial |
+| **9 · Contabilidad** | 0047+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
 | **10 · Operación ampliada** | una por módulo | — | — | Cada módulo con su spec aprobada y en uso |
 
 Los números de migración son **tentativos**: el coordinador confirma el número al abrir la entrega.
@@ -88,16 +88,17 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0034 | Informe de reconciliación (solo si se guarda en tabla) | 1 |
 | 0035 | Cupones y usos | 2 |
 | 0036 | `aprobacion.vista_por_solicitante_en` (aviso al que armó el pedido; decisión de Andrés, 2026-12-11) | 2 |
-| 0037 | Zonas, tarifas y distritos de envío | 3 |
-| 0038 | `pedido_web` y sus líneas; `reserva_stock.origen = 'pedido_web'` | 4 |
-| 0039 | Pagos de la pasarela y eventos del webhook | 5 |
-| 0040 | Stock mínimo por SKU y almacén | 6 |
-| 0041 | Tablas de 2FA de Better Auth | 6 |
-| 0042 | Programa de puntos: inscripción, movimientos, parámetros | 7 |
-| 0043 | Fusión de clientes | 8 |
-| 0044 | Retirar `pedido_mensaje_linea.aprobacion_id` (plan de migración aprobado antes) | 8 |
-| 0045 | Seguimiento del CRM: recordatorios y tareas | 8 |
-| 0046+ | Contabilidad (una por entrega) | 9 |
+| 0037 | Validación del pago del pedido por chat que resta el envío gratis del cupón (P21; 2026-12-11) | 2 |
+| 0038 | Zonas, tarifas y distritos de envío | 3 |
+| 0039 | `pedido_web` y sus líneas; `reserva_stock.origen = 'pedido_web'` | 4 |
+| 0040 | Pagos de la pasarela y eventos del webhook | 5 |
+| 0041 | Stock mínimo por SKU y almacén | 6 |
+| 0042 | Tablas de 2FA de Better Auth | 6 |
+| 0043 | Programa de puntos: inscripción, movimientos, parámetros | 7 |
+| 0044 | Fusión de clientes | 8 |
+| 0045 | Retirar `pedido_mensaje_linea.aprobacion_id` (plan de migración aprobado antes) | 8 |
+| 0046 | Seguimiento del CRM: recordatorios y tareas | 8 |
+| 0047+ | Contabilidad (una por entrega) | 9 |
 
 ---
 
@@ -180,6 +181,8 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.2 Ola 2 · Cupones
 
+**Terminada el 2026-12-11** (#154 a #165, migraciones 0035 a 0037).
+
 **2.1 Cupones** (migración 0035; `tienda.md` sección 9)
 - Subtareas:
   1. Haiku: inventario de descuentos, topes, aprobaciones y bajo costo en `core/ventas` y `core/pedidos`.
@@ -213,7 +216,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.3 Ola 3 · Envío y lecturas
 
-**3.1 Envío** (migración 0037; `tienda.md` sección 10)
+**3.1 Envío** (migración 0038; `tienda.md` sección 10)
 - Subtareas: Opus casos → **Andrés aprueba**; Opus reglas puras (zona por distrito, tarifa por departamento, envío gratis desde un monto después del cupón, plazo en días hábiles, recojo en tienda con 7 días), migración y servicios; Sonnet pantallas de zonas y tarifas; Opus esquema de cotización en `packages/contratos` y ruta en `apps/api`.
 - Pruebas: envío gratis en el monto exacto y un céntimo debajo; departamento sin tarifa; distrito en una sola zona.
 - Terminado cuando: la web cotiza el envío de un carrito.
@@ -232,7 +235,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.4 Ola 4 · Pedido web
 
-**4.1 `POST /v1/pedidos` y `/cancelar`** (migración 0038; `tienda.md` secciones 6 a 8 y 11)
+**4.1 `POST /v1/pedidos` y `/cancelar`** (migración 0039; `tienda.md` secciones 6 a 8 y 11)
 - Subtareas: Opus casos → **Andrés aprueba**; Opus esquema en `packages/contratos`; reglas y servicios en `core/tienda`: clave de idempotencia, cliente por documento (se actualiza la ficha al pagar), cupón (2.1), envío (3.1), reserva con `origen = 'pedido_web'` y vencimiento de 30 min, almacén de salida (`tienda.md` 155); ruta en `apps/api`.
 - Pruebas: dos compras simultáneas del último SKU; reintento con la misma clave sin duplicar; reserva a los 29:59 y a los 30:00; sin documento rechazado; la respuesta nunca trae costos.
 - Terminado cuando: la tienda en local crea y cancela pedidos.
@@ -247,7 +250,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.5 Ola 5 · Pago y despacho
 
-**5.1 Pago con Izipay** (migración 0039; decisión 2)
+**5.1 Pago con Izipay** (migración 0040; decisión 2)
 - Subtareas: Haiku resume la documentación de Izipay que entregue Andrés; Opus interfaz de pasarela con simulador; verificación del aviso de pago firmado, idempotente; pago con reserva vencida igual que el chat (`tienda.md` punto 9); devolución por la pasarela; Opus conexión con las credenciales de prueba (carril local).
 - Pruebas: pago aprobado, rechazado, repetido, con firma inválida y con la reserva vencida.
 - Terminado cuando: un pedido se paga en modo de pruebas de Izipay.
@@ -264,9 +267,9 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.6 Ola 6 · Reposición y seguridad
 
-**6.1 Stock mínimo y alertas** (migración 0040; spec de 2.5) — Opus reglas y migración; Sonnet pantallas. Terminado cuando: operaciones ve qué reponer por tienda y puede crear la transferencia o la orden de compra.
+**6.1 Stock mínimo y alertas** (migración 0041; spec de 2.5) — Opus reglas y migración; Sonnet pantallas. Terminado cuando: operaciones ve qué reponer por tienda y puede crear la transferencia o la orden de compra.
 
-**6.2 2FA para `admin` y `contador`** (migración 0041; obligatorio antes de abrir la tienda) — Opus. Revisión manual: sí.
+**6.2 2FA para `admin` y `contador`** (migración 0042; obligatorio antes de abrir la tienda) — Opus. Revisión manual: sí.
 
 **6.3 Compras del cliente por la API** (Opus, sin migración salvo que el código de verificación lo pida) — código al contacto anterior de la ficha; nadie ve compras ajenas. Revisión manual: sí.
 
@@ -276,7 +279,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.7 Ola 7 · Puntos y CRM
 
-**7.1 Programa de puntos** (migración 0042; decisión 4)
+**7.1 Programa de puntos** (migración 0043; decisión 4)
 - Reglas aprobadas el 2026-12-09:
   - Gana **1 punto por cada S/ 1** pagado en dinero (sin céntimos), con IGV y después de descuentos y cupones; no suman el envío ni la parte pagada con puntos.
   - **100 puntos = S/ 2.** Mínimo 100 para canjear; con puntos se paga **máximo el 30%** del pedido.
@@ -314,9 +317,9 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.8 Ola 8 · Clientes a fondo
 
-- **8.1 Fusión de duplicados** (migración 0043; Opus): spec en `clientes.md`; une ventas, pedidos, puntos e historial; queda auditada. Revisión manual: sí.
-- **8.2 Retirar `pedido_mensaje_linea.aprobacion_id`** (migración 0044; Opus): plan de migración aprobado antes.
-- **8.3 CRM: seguimiento y campañas** (migración 0045): recordatorios (por ejemplo, uniformes en marzo), tareas por vendedora, campañas por segmento con puntos de regalo, medición de quién volvió a comprar. Se evalúa Brevo para campañas.
+- **8.1 Fusión de duplicados** (migración 0044; Opus): spec en `clientes.md`; une ventas, pedidos, puntos e historial; queda auditada. Revisión manual: sí.
+- **8.2 Retirar `pedido_mensaje_linea.aprobacion_id`** (migración 0045; Opus): plan de migración aprobado antes.
+- **8.3 CRM: seguimiento y campañas** (migración 0046): recordatorios (por ejemplo, uniformes en marzo), tareas por vendedora, campañas por segmento con puntos de regalo, medición de quién volvió a comprar. Se evalúa Brevo para campañas.
 - **8.4 Derecho de cancelación** (Opus): anonimizar al titular conservando los comprobantes (Ley 29733). Revisión manual: sí.
 
 ### 6.9 Ola 9 · Contabilidad (después de L2)

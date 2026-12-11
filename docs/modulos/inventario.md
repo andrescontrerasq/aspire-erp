@@ -20,7 +20,7 @@ Saber en todo momento cuántas unidades de cada SKU hay en cada almacén y cuán
 - Ingresos por compra: paso 6 (usa la misma función de kardex con `ingreso_compra`).
 - Salidas por venta e ingresos por devolución: paso 7.
 - Guía de remisión electrónica de las transferencias: paso 8 (aquí la transferencia deja el hueco para ligarla).
-- Stock mínimo y sugerencias de reposición: sección 16 (spec en la Ola 2, construcción en la Ola 6 con la migración 0040). Pedidos de la tienda al central: después.
+- Stock mínimo y sugerencias de reposición: sección 16 (spec en la Ola 2, construcción en la Ola 6 con la migración 0041). Pedidos de la tienda al central: después.
 - Lotes, vencimientos y número de serie.
 
 ## 3. Almacenes y stock
@@ -172,7 +172,7 @@ Spec completa, con los cambios al modelo de la sección 13: **aprobada** (2026-1
 
 ## 16. Stock mínimo y reposición (aprobada el 2026-12-11)
 
-**Roadmap:** spec en la Ola 2 (entrega 2.5 de `docs/roadmap-maestro.md`); se construye en la Ola 6 (entrega 6.1, migración **0040**). Spec y casos de 16.9 aprobados por Andrés el 2026-12-11 (sección 16.11); se programa en la Ola 6.
+**Roadmap:** spec en la Ola 2 (entrega 2.5 de `docs/roadmap-maestro.md`); se construye en la Ola 6 (entrega 6.1, migración **0041**). Spec y casos de 16.9 aprobados por Andrés el 2026-12-11 (sección 16.11); se programa en la Ola 6.
 
 ### 16.1 Qué registra y qué decisión ayuda a tomar (ADR 0018)
 - **Registra** cuántas unidades de cada SKU deben quedar, como mínimo, en cada almacén (y, si se quiere, hasta cuántas reponer). Es el único dato nuevo: el stock, las reservas, lo que viene en camino y la última compra ya están en el kardex, en los pedidos y en compras.
@@ -224,7 +224,7 @@ La sugerencia se calcula al abrir la pantalla con los datos de ese momento; no s
 - **Contador en el inicio** («N SKU bajo mínimo») cuando exista el inicio por rol (`analisis.md`, «No entra»). Sin aviso por correo en esta entrega (aprobado, 16.11 punto 8). Los cambios de temporada se hacen subiendo un Excel nuevo (punto 9).
 - El `contador` no ve esto (no ve stock por SKU). La `vendedora` solo ve la marca en «Stock».
 
-### 16.6 Borrador de la tabla (migración 0040; no se escribe ahora)
+### 16.6 Borrador de la tabla (migración 0041; no se escribe ahora)
 ```
 stock_minimo
   id           uuid PK (uuidv7)
@@ -243,7 +243,7 @@ stock_minimo
 - El permiso `stock_minimo.gestionar` vive en la matriz de `core/acceso` (sin tabla) y se agrega a `acceso.md`.
 
 ### 16.7 Pantallas y entregas (Ola 6)
-- **6.1a** (Opus): reglas puras de 16.2 y 16.3 con TDD sobre los casos aprobados de 16.9; migración 0040; servicio de lectura y de guardado con integración. **6.1b** (Sonnet): pantallas «Stock mínimo» (con Excel) y «Reposición», marca en «Stock» y e2e. Revisión manual: permisos (permiso nuevo) y costos en la sugerencia.
+- **6.1a** (Opus): reglas puras de 16.2 y 16.3 con TDD sobre los casos aprobados de 16.9; migración 0041; servicio de lectura y de guardado con integración. **6.1b** (Sonnet): pantallas «Stock mínimo» (con Excel) y «Reposición», marca en «Stock» y e2e. Revisión manual: permisos (permiso nuevo) y costos en la sugerencia.
 
 ### 16.8 Pruebas que siempre se cubren
 Unitarias (TDD), las de 16.9. Integración: el disponible y el en camino coinciden con el kardex, las reservas, las transferencias y las órdenes; una vendedora y un contador no guardan mínimos ni por la acción del servidor. E2e: definir un mínimo, ver la alerta tras una venta y crear la transferencia sugerida.
@@ -298,4 +298,4 @@ Respuesta de Andrés (2026-12-11): «Apruebo todo». Quedan aprobados los **20 c
 8. **Correo:** **no** en esta entrega; basta la pantalla.
 9. **Temporadas:** los mínimos se cambian **por Excel** (o a mano) al cambiar de temporada.
 
-Spec de la sección 16 con sus casos: **aprobada** (2026-12-11). Migración: **0040** (renumerada desde 0039 el 2026-12-11).
+Spec de la sección 16 con sus casos: **aprobada** (2026-12-11). Migración: **0041** (renumerada desde 0039 y 0040 el 2026-12-11).
