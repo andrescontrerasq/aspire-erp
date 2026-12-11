@@ -250,6 +250,7 @@ export async function confirmarImportacion(
               marcaId: p.marcaId,
               grupoTallaId: p.grupoTallaId,
               publico: p.publico as (typeof PUBLICOS_PRODUCTO)[number],
+              enLiquidacion: p.enLiquidacion,
               createdBy: actor.id,
             })
             .returning({ id: producto.id });
@@ -305,6 +306,7 @@ export async function confirmarImportacion(
                   publico: p.publico,
                   deporteIds: p.deporteIds,
                   publicarWeb: p.publicar,
+                  enLiquidacion: p.enLiquidacion,
                 }
               : {}),
             skus: p.skus.map((s) => ({

@@ -37,6 +37,7 @@ export const datosProducto = {
   deportes: [{ id: UUID_B, nombre: "Running" }],
   publico: "unisex",
   publicado_desde: "2026-11-29T15:04:05.123Z",
+  en_liquidacion: false,
   skus: [
     {
       id: UUID_B,

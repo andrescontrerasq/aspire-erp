@@ -4,6 +4,9 @@ Regla: mientras la tienda **no esté publicada**, los cambios se hacen sobre `es
 **Desde la publicación, un cambio incompatible (campo nuevo obligatorio, campo quitado o con
 otro significado) sube el número de `esquema`** y la tienda acepta los dos durante la transición.
 
+## 2026-12-11 · `esquema: 1` (sin publicar)
+- `producto.en_liquidacion` (booleano): la casilla «En liquidación» del producto (`cupones.md` P1). Un cupón nunca aplica a un producto en liquidación; la tienda lo usa para excluirlo del cupón. El ERP la envía siempre y reemite el producto publicado al marcarla o desmarcarla. Un evento sin el campo (guardado antes del cambio) vale `false`. **Avisar en `Aspire-Shop`** (`pnpm contrato:sincronizar`).
+
 ## 2026-12-10 · `esquema: 1` (sin publicar)
 - `producto.fotos_principales[].color_id` admite `null`: es la foto del producto sin color (un balón; `catalogo.md` 13.9, punto 1). La tienda descarga cada foto con `GET /v1/fotos/{id}` y la vuelve a pedir solo si cambia su `hash`. **Avisar en `Aspire-Shop`** (`pnpm contrato:sincronizar`).
 

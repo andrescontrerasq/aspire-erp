@@ -66,6 +66,8 @@ export const esquemaNuevoProducto = esquemaDatosProducto.extend({
    * precio base, porque un producto sin precio no se publica.
    */
   publicarWeb: z.boolean().optional(),
+  /** Casilla «En liquidación» (`cupones.md` P1): un cupón nunca le aplica. Sin dato = no. */
+  enLiquidacion: z.boolean().optional(),
 });
 export type NuevoProducto = z.infer<typeof esquemaNuevoProducto>;
 
@@ -267,6 +269,7 @@ export async function crearProducto(
           marcaId: datos.marcaId,
           grupoTallaId: datos.grupoTallaId,
           publico: datos.publico ?? "unisex",
+          enLiquidacion: datos.enLiquidacion ?? false,
           createdBy: actor.id,
         })
         .returning({ id: producto.id });
@@ -601,6 +604,8 @@ export interface ProductoListado {
   activo: boolean;
   /** Casilla «Publicar en la web»: la lista lo muestra con una insignia (entrega 1.4). */
   publicadoWeb: boolean;
+  /** Casilla «En liquidación»: la lista lo muestra con una insignia (cupones.md P1). */
+  enLiquidacion: boolean;
   skus: number;
 }
 
@@ -611,6 +616,8 @@ export interface FiltrosProductos {
   estado?: "activos" | "inactivos" | null;
   /** Solo los que tienen algún color con SKU activo y sin foto (catalogo.md 13.1). */
   sinFoto?: boolean | null;
+  /** Solo los marcados «En liquidación». */
+  enLiquidacion?: boolean | null;
 }
 
 /** Escapa % y _ para usar el texto del usuario dentro de un LIKE. */
@@ -648,6 +655,7 @@ export async function listarProductos(
   if (filtros.marcaId) condiciones.push(eq(producto.marcaId, filtros.marcaId));
   if (filtros.estado) condiciones.push(eq(producto.activo, filtros.estado === "activos"));
   if (filtros.sinFoto) condiciones.push(condicionSinFoto());
+  if (filtros.enLiquidacion) condiciones.push(eq(producto.enLiquidacion, true));
 
   return db
     .select({
@@ -658,6 +666,7 @@ export async function listarProductos(
       marca: marca.nombre,
       activo: producto.activo,
       publicadoWeb: producto.publicadoWeb,
+      enLiquidacion: producto.enLiquidacion,
       skus: count(sku.id),
     })
     .from(producto)
@@ -695,6 +704,7 @@ export interface ProductoDetalle {
   deporteIds: string[];
   publicadoWeb: boolean;
   publicadoDesde: Date | null;
+  enLiquidacion: boolean;
   skus: SkuDetalle[];
 }
 
@@ -731,6 +741,7 @@ export async function obtenerProducto(actor: Actor, id: string): Promise<Product
       publico: producto.publico,
       publicadoWeb: producto.publicadoWeb,
       publicadoDesde: producto.publicadoDesde,
+      enLiquidacion: producto.enLiquidacion,
     })
     .from(producto)
     .where(eq(producto.id, id));
