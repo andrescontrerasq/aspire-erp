@@ -1,5 +1,6 @@
 // API pública de la lógica de negocio. Cada módulo (catalogo, inventario, ventas, caja…)
 // vive en su carpeta y se exporta aquí. Las apps solo importan desde "@aspire/core".
+export * from "./analisis";
 export * from "./acceso";
 export * from "./auditoria";
 export * from "./caja";
