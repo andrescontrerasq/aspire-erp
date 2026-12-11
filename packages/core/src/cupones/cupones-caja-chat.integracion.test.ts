@@ -20,6 +20,7 @@ import {
   cancelarPedido,
   confirmarPago,
   crearPedido,
+  editarPedido,
   enviarAPago,
   obtenerPedido,
   reabrirYConfirmar,
@@ -378,6 +379,26 @@ describe("pedido por mensaje con cupón (CU-03, CU-11, CU-14, CU-68)", () => {
       descuentoMotivo: "cupon",
       cuponId: await idDeCupon(codigo),
     });
+  });
+
+  it("editar un pedido nuevo quita el cupón o lo pone, sin gastar usos", async () => {
+    const skuId = await skuDelCentral(ctx, { centro: 10, costo: "20.000000" });
+    const codigo = await cuponNuevo();
+    const datos = pedidoConCupon([[skuId, 1]], codigo);
+    const id = await crearPedido(ctx.online, datos, null);
+
+    await editarPedido(ctx.online, id, { ...datos, cupon: null }, null);
+    const sin = await obtenerPedido(ctx.online, id);
+    expect(sin.cupon).toBeNull();
+    expect(sin.totales.total).toBe("71.70");
+    const [p] = await db().select().from(pedidoMensaje).where(eq(pedidoMensaje.id, id));
+    expect(p).toMatchObject({ cuponId: null, descuentoEnvio: "0.00" });
+
+    await editarPedido(ctx.online, id, datos, null);
+    const con = await obtenerPedido(ctx.online, id);
+    expect(con.cupon).toMatchObject({ codigo });
+    expect(con.totales.total).toBe("65.80");
+    expect(await usosDe(codigo)).toEqual([]);
   });
 
   it("envío gratis: el envío va con descuento total y la venta lleva su línea en S/ 0.00 (CU-11)", async () => {

@@ -260,6 +260,13 @@
       "when": 1797002479467,
       "tag": "0036_aprobacion_vista",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797014858612,
+      "tag": "0037_pago_descuento_envio",
+      "breakpoints": true
     }
   ]
 }

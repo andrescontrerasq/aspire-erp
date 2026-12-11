@@ -262,6 +262,14 @@ Aparecieron al programar las reglas (subtarea 3) y la migración (subtarea 4). T
 
 **Para el contador (no bloquea la 2.1):** la línea de envío con descuento total queda en S/ 0.00 con IGV 0.00 (CU-11), como ya decidió `tienda.md` 10.2. Confirmar con el proveedor PSE/OSE que la acepta así o si va como operación gratuita.
 
+**Pendiente de Andrés (2026-12-11, subtarea 5): la línea de envío gratis en el comprobante.** `comprobante_linea` exige `total > 0` (CHECK de la base), así que una línea en S/ 0.00 no entra. Propuesta de la subtarea 5, ya programada pero **no aprobada** (contradice «con envío gratis la línea se emite con descuento total» de `tienda.md` y de la sección 9 de `pedidos-mensaje.md`): la **venta** guarda la línea de envío en S/ 0.00 con motivo `cupon` (P23) y el **comprobante no la lleva**. Si se prefiere la línea en el comprobante, es una migración aparte, en la fila.
+
+Ejemplo para el contador: pedido por chat de una camiseta de S/ 59.90 con envío de S/ 11.80 y un cupón de envío gratis. La clienta paga S/ 59.90.
+- Con la propuesta, la boleta tiene una sola línea: camiseta, base S/ 50.76, IGV S/ 9.14, total S/ 59.90. El envío no aparece.
+- Con la línea emitida, la boleta tendría dos líneas: la camiseta igual, y «Envío» con valor S/ 11.80, descuento S/ 11.80, total S/ 0.00 (o como operación gratuita, según el PSE/OSE). El total sigue en S/ 59.90.
+
+Pregunta: ¿el comprobante debe mostrar el envío regalado (y en ese caso, ¿con descuento total o como operación gratuita, con su código de afectación?), o basta con que no aparezca?
+
 ## 8. Revisión
 - 2026-12-09: borrador de casos, permiso y tablas (entrega 2.1, subtareas 1 y 2).
 - 2026-12-09: **Andrés aprueba** los casos de la sección 4 y todas las propuestas de la sección 7; en P1, la opción (a): casilla «En liquidación» en el producto (sección 6).
