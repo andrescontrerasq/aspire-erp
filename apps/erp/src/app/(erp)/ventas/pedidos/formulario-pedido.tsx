@@ -679,13 +679,20 @@ export function FormularioPedido({
               </div>
               <div className="flex justify-between">
                 <dt>Envío</dt>
-                <dd data-testid="envio-cotizado">
-                  {formatoSoles(cotizado.cotizado.totales.envio)}
+                <dd>
+                  {cotizado.cotizado.totales.descuentoEnvio !== "0.00" && (
+                    <span className="mr-2 text-muted-foreground line-through">
+                      {formatoSoles(cotizado.cotizado.totales.envioBruto)}
+                    </span>
+                  )}
+                  <span data-testid="envio-cotizado">
+                    {formatoSoles(cotizado.cotizado.totales.envio)}
+                  </span>
                 </dd>
               </div>
               {cotizado.cotizado.cupon && (
-                <div className="flex justify-between text-aspire-indigo">
-                  <dt>Cupón {cotizado.cotizado.cupon.codigo}</dt>
+                <div className="flex justify-between pl-3 text-aspire-indigo">
+                  <dt>incluye cupón {cotizado.cotizado.cupon.codigo}</dt>
                   <dd data-testid="descuento-cupon">
                     −{formatoSoles(cotizado.cotizado.cupon.descuento)}
                   </dd>

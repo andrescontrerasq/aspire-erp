@@ -115,6 +115,7 @@ const MAX_CANTIDAD = 9999;
 const RUTA = "/caja/vender";
 const CONSULTA_MS = 3000;
 const VIGENCIA_MS = 10 * 60 * 1000;
+const AVISO_CUPON_Y_TOTAL = "Quita el cupón para dar un descuento al total.";
 
 /** Lo que se manda a cotizar: las líneas con su descuento, el del total, el cliente y el cupón. */
 function datosCotizacion(carrito: {
@@ -780,7 +781,9 @@ function Carrito({
         abrirDescuento(seleccion);
       } else if (e.key === "F6") {
         e.preventDefault();
-        if (lineas.length > 0) setDialogo({ tipo: "descuento_total" });
+        // El cupón y un descuento manual no se juntan en la misma línea (cupones.md P9).
+        if (cupon) setErrorCupon(AVISO_CUPON_Y_TOTAL);
+        else if (lineas.length > 0) setDialogo({ tipo: "descuento_total" });
       } else if (e.key === "Escape") {
         if (resultados) {
           setResultados(null);
@@ -791,7 +794,17 @@ function Carrito({
     }
     window.addEventListener("keydown", alPresionar);
     return () => window.removeEventListener("keydown", alPresionar);
-  }, [dialogo, abrirCobro, abrirDescuento, lineas.length, resultados, texto, seleccion, quitar]);
+  }, [
+    dialogo,
+    abrirCobro,
+    abrirDescuento,
+    lineas.length,
+    resultados,
+    texto,
+    seleccion,
+    quitar,
+    cupon,
+  ]);
 
   function cerrarDialogo() {
     setDialogo(null);
@@ -1242,7 +1255,9 @@ function Carrito({
             )}
             {cotizacion?.cupon && (
               <div className="flex justify-between">
-                <dt className="text-muted-foreground">Cupón {cotizacion.cupon.codigo}</dt>
+                <dt className="pl-3 text-muted-foreground">
+                  de ello, cupón {cotizacion.cupon.codigo}
+                </dt>
                 <dd data-testid="descuento-cupon">−{formatoSoles(cotizacion.cupon.descuento)}</dd>
               </div>
             )}
@@ -1345,7 +1360,8 @@ function Carrito({
               type="button"
               variant="outline"
               className="w-full"
-              disabled={lineas.length === 0}
+              disabled={lineas.length === 0 || cupon !== null}
+              title={cupon ? AVISO_CUPON_Y_TOTAL : undefined}
               onClick={() => setDialogo({ tipo: "descuento_total" })}
             >
               Descuento al total (F6)
