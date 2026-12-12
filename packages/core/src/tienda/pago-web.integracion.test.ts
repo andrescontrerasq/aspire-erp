@@ -43,6 +43,8 @@ import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
 import { esRucValido } from "../maestros/validaciones";
 import { actorDemo } from "../pruebas/integracion";
 import { prepararPos } from "../pruebas/pos";
+import { crearProveedorDePrueba } from "../pruebas/proveedor";
+import { procesarComprobante } from "../facturacion/servicio-envio";
 import { encolarCorreoPedido } from "./servicio-correo";
 import { borrarDestinatariosVencidos, enviarCorreosPendientes } from "./servicio-correo";
 import {
@@ -713,6 +715,16 @@ describe("comprobante y ficha (CW-02, CW-04, CW-07, CW-08, CW-09, CW-10)", () =>
       .from(cuponUso)
       .where(eq(cuponUso.pedidoWebId, p.id));
     expect(uso).toEqual({ estado: "consumido", venta: pedido.ventaId });
+    // La línea de envío (sin SKU) también llega al documento de Nubefact y cuadra.
+    const nubefact = crearProveedorDePrueba();
+    await procesarComprobante(cpe?.id ?? "", { proveedor: nubefact.proveedor, origen: "worker" });
+    const [documento] = [...nubefact.emitidos.values()];
+    expect(documento?.items).toHaveLength(2);
+    expect(documento).toMatchObject({
+      total_gravada: "160.94",
+      total_igv: "28.97",
+      total: "189.91",
+    });
   });
 
   it("CW-04: factura F004 a nombre de la razón social del pedido", async () => {
