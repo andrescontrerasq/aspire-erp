@@ -141,7 +141,8 @@ export async function listarVentasDelTurno(
       estado: f.estado,
       cobro: f.cobro,
       atendio: f.atendio,
-      cobradaPor: f.cobradaPor,
+      // Las ventas del turno las cobró alguien (el join con quien cobró ya lo exige).
+      cobradaPor: f.cobradaPor ?? "",
       pagos: suyos.map((p) => ({
         id: p.id,
         medio: p.medio,

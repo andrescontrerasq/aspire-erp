@@ -42,9 +42,11 @@ export {
 } from "./clientes/cliente-rapido";
 export {
   MEDIOS_ARQUEO,
+  MEDIOS_TURNO,
   NOMBRE_MEDIO_ARQUEO,
   type FilaArqueo,
   type MedioArqueo,
+  type MedioTurno,
 } from "./caja/arqueo";
 export { estadoEnCaja, type EstadoEnCaja } from "./facturacion/comun";
 export { segundosRestantes, vencePronto, type EstadoPedido } from "./pedidos/reglas";

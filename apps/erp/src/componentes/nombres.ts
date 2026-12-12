@@ -151,6 +151,7 @@ export const NOMBRE_MEDIO_PAGO: Record<MedioPago, string> = {
   tarjeta: "Tarjeta",
   transferencia: "Transferencia",
   nota_credito: "Nota de crédito",
+  pasarela: "Pasarela web",
 };
 
 /** Catálogo SUNAT 06, como se dice en la caja. */

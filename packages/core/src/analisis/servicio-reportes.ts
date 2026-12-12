@@ -381,6 +381,9 @@ export const esquemaFiltrosMargen = esquemaFiltrosPeriodo.extend({
 });
 export type FiltrosMargen = Partial<z.input<typeof esquemaFiltrosMargen>>;
 
+/** Cómo se llama en los reportes a quien «vendió» una venta web (sin vendedora). */
+const VENDEDORA_WEB = "Tienda web";
+
 interface LineaLeida extends LineaMargen {
   productoId: string | null;
   producto: string | null;
@@ -418,11 +421,12 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
         categoriaId: producto.categoriaId,
         marca: marca.nombre,
         localId: venta.localId,
-        vendedora: usuario.name,
+        // La venta web no tiene vendedora (ADR 0021): se agrupa como «Tienda web».
+        vendedora: sql<string>`coalesce(${usuario.name}, ${VENDEDORA_WEB})`,
       })
       .from(ventaLinea)
       .innerJoin(venta, eq(venta.id, ventaLinea.ventaId))
-      .innerJoin(usuario, eq(usuario.id, venta.vendedoraId))
+      .leftJoin(usuario, eq(usuario.id, venta.vendedoraId))
       .leftJoin(sku, eq(sku.id, ventaLinea.skuId))
       .leftJoin(producto, eq(producto.id, sku.productoId))
       .leftJoin(marca, eq(marca.id, producto.marcaId))
@@ -440,14 +444,15 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
         categoriaId: producto.categoriaId,
         marca: marca.nombre,
         localId: almacen.localId,
-        vendedora: usuario.name,
+        // La venta web no tiene vendedora (ADR 0021): se agrupa como «Tienda web».
+        vendedora: sql<string>`coalesce(${usuario.name}, ${VENDEDORA_WEB})`,
       })
       .from(devolucionLinea)
       .innerJoin(devolucion, eq(devolucion.id, devolucionLinea.devolucionId))
       .innerJoin(almacen, eq(almacen.id, devolucion.almacenId))
       .innerJoin(ventaLinea, eq(ventaLinea.id, devolucionLinea.ventaLineaId))
       .innerJoin(venta, eq(venta.id, ventaLinea.ventaId))
-      .innerJoin(usuario, eq(usuario.id, venta.vendedoraId))
+      .leftJoin(usuario, eq(usuario.id, venta.vendedoraId))
       .leftJoin(sku, eq(sku.id, ventaLinea.skuId))
       .leftJoin(producto, eq(producto.id, sku.productoId))
       .leftJoin(marca, eq(marca.id, producto.marcaId))

@@ -13,7 +13,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { AFECTACIONES_IGV, sku, UNIDADES_MEDIDA } from "./catalogo";
-import { cliente, TIPOS_DOCUMENTO_IDENTIDAD } from "./clientes";
+import { cliente } from "./clientes";
 import {
   costo,
   dinero,
@@ -22,6 +22,7 @@ import {
   idPrimario,
   marcaTiempo,
   numeroLegible,
+  TIPOS_DOCUMENTO_IDENTIDAD,
   tiempos,
 } from "./comunes";
 import { almacen, caja, local, serie } from "./organizacion";
@@ -40,10 +41,17 @@ export const MEDIOS_PAGO = [
   "tarjeta",
   "transferencia",
   "nota_credito",
+  /** Cobro de la tienda web por la pasarela (pago-web.md, P8): no entra al arqueo. */
+  "pasarela",
 ] as const;
 /** Los medios que se cuentan en el arqueo y con los que se reembolsa una falla. */
 export const MEDIOS_ARQUEO = ["efectivo", "yape", "plin", "tarjeta", "transferencia"] as const;
-export const CANALES_VENTA = ["tienda", "whatsapp", "instagram", "telefono"] as const;
+/**
+ * Con qué se devuelve el dinero de una devolución: los del arqueo y, solo en una venta web, la
+ * pasarela (pago-web.md, regla 9; un trigger de la 0040 lo verifica).
+ */
+export const MEDIOS_REEMBOLSO = [...MEDIOS_ARQUEO, "pasarela"] as const;
+export const CANALES_VENTA = ["tienda", "whatsapp", "instagram", "telefono", "web"] as const;
 /** Los canales de mensaje: sin turno ni caja (docs/modulos/pedidos-mensaje.md, secciones 9 y 11). */
 export const CANALES_MENSAJE = ["whatsapp", "instagram", "telefono"] as const;
 /** Una línea es un producto (con SKU, costo y kardex) o un servicio, como el envío (unidad `ZZ`). */
@@ -70,8 +78,12 @@ export const TIPOS_APROBACION = [
 ] as const;
 export const ESTADOS_APROBACION = ["pendiente", "aprobada", "rechazada", "vencida"] as const;
 export const CANALES_APROBACION = ["pin", "remota"] as const;
-/** `cancelacion`: un pedido por chat pagado que no salió (pedidos-mensaje.md, sección 14). */
-export const MOTIVOS_DEVOLUCION = ["cambio", "falla", "cancelacion"] as const;
+/**
+ * `cancelacion`: un pedido pagado que no salió, cancelado por una persona (pedidos-mensaje.md,
+ * sección 14; pago-web.md, DW-08). `recojo_vencido`: la cancelación automática de un pedido web
+ * que no se recogió a tiempo (pago-web.md, DW-06); la hace el worker, sin usuario (ADR 0021).
+ */
+export const MOTIVOS_DEVOLUCION = ["cambio", "falla", "cancelacion", "recojo_vencido"] as const;
 export const TIPOS_DEVOLUCION = ["parcial", "total"] as const;
 /** Catálogo SUNAT 01: factura, boleta y nota de crédito. */
 export const TIPOS_COMPROBANTE = ["01", "03", "07"] as const;
@@ -228,9 +240,8 @@ export const venta = erp.table(
     clienteId: uuid("cliente_id")
       .notNull()
       .references(() => cliente.id),
-    vendedoraId: uuid("vendedora_id")
-      .notNull()
-      .references(() => usuario.id),
+    /** Nulo solo en la venta web: la confirma la pasarela, sin persona (ADR 0021). */
+    vendedoraId: uuid("vendedora_id").references(() => usuario.id),
     canal: text("canal", { enum: CANALES_VENTA }).notNull().default("tienda"),
     tipoComprobante: char("tipo_comprobante", {
       length: 2,
@@ -245,13 +256,19 @@ export const venta = erp.table(
     descuentoTotal: dinero("descuento_total").notNull().default("0"),
     ...montos(),
     ...tiempos(),
-    createdBy: creadoPor(),
+    createdBy: refUsuario("created_by"),
   },
   (t) => [
     check("venta_canal_valido", enLista("canal", CANALES_VENTA)),
     check(
       "venta_turno_segun_canal",
       sql`(${t.canal} = 'tienda') = (${t.turnoCajaId} IS NOT NULL AND ${t.cajaId} IS NOT NULL)`,
+    ),
+    // La venta web no tiene quién atendió ni quién cobró (ADR 0021); las demás, siempre.
+    check(
+      "venta_usuarios_segun_canal",
+      sql`CASE WHEN ${t.canal} = 'web' THEN ${t.vendedoraId} IS NULL AND ${t.createdBy} IS NULL
+        ELSE ${t.vendedoraId} IS NOT NULL AND ${t.createdBy} IS NOT NULL END`,
     ),
     check("venta_tipo_comprobante_valido", enLista("tipo_comprobante", TIPOS_COMPROBANTE_VENTA)),
     check("venta_estado_valido", enLista("estado", ESTADOS_VENTA)),
@@ -381,7 +398,7 @@ export const ventaPago = erp.table(
     reemplazadoEn: marcaTiempo("reemplazado_en"),
     aprobacionId: uuid("aprobacion_id").references((): AnyPgColumn => aprobacion.id),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
-    createdBy: creadoPor(),
+    createdBy: refUsuario("created_by"),
   },
   (t) => [
     check("venta_pago_medio_valido", enLista("medio_pago", MEDIOS_PAGO)),
@@ -397,6 +414,11 @@ export const ventaPago = erp.table(
         ELSE btrim(coalesce(${t.numeroOperacion}, '')) <> '' AND ${t.comprobanteId} IS NULL
           AND ${t.montoRecibido} IS NULL AND ${t.vuelto} IS NULL
       END`,
+    ),
+    // Solo el cobro por la pasarela no tiene quién lo registró (ADR 0021).
+    check(
+      "venta_pago_creado_por_segun_medio",
+      sql`${t.createdBy} IS NOT NULL OR ${t.medioPago} = 'pasarela'`,
     ),
     check(
       "venta_pago_reemplazo_aprobado",
@@ -510,7 +532,8 @@ export const aprobacion = erp.table(
 
 /**
  * Devolución parcial o total con nota de crédito. El dinero no se devuelve: queda como saldo
- * (vence en `saldo_vence_en`), salvo por falla, el único motivo con reembolso.
+ * (vence en `saldo_vence_en`), salvo por falla, al cancelar un pedido pagado o, en una venta web,
+ * por la pasarela si la clienta lo elige (pago-web.md, P15).
  */
 export const devolucion = erp.table(
   "devolucion",
@@ -528,30 +551,46 @@ export const devolucion = erp.table(
     tipo: text("tipo", { enum: TIPOS_DEVOLUCION }).notNull(),
     /** Sin uso, con etiquetas, en su empaque y con comprobante. Obligatorio salvo falla. */
     condicionesConfirmadas: boolean("condiciones_confirmadas").notNull().default(false),
-    /** Nulo si se reembolsó (falla). */
+    /** Nulo si se reembolsó (falla, cancelación o, en una venta web, la pasarela). */
     saldoVenceEn: marcaTiempo("saldo_vence_en"),
-    reembolsoMedioPago: text("reembolso_medio_pago", { enum: MEDIOS_ARQUEO }),
+    reembolsoMedioPago: text("reembolso_medio_pago", { enum: MEDIOS_REEMBOLSO }),
     reembolsoMonto: dinero("reembolso_monto"),
     reembolsoNumeroOperacion: text("reembolso_numero_operacion"),
     /** El turno del que sale el reembolso (egreso del arqueo). */
     turnoCajaId: uuid("turno_caja_id").references(() => turnoCaja.id),
     ...montos(),
     ...tiempos(),
-    /** Quién la registró. */
-    createdBy: creadoPor(),
+    /** Quién la registró. Nulo solo en la cancelación automática del recojo (ADR 0021). */
+    createdBy: refUsuario("created_by"),
   },
   (t) => [
     check("devolucion_motivo_valido", enLista("motivo", MOTIVOS_DEVOLUCION)),
     check("devolucion_tipo_valido", enLista("tipo", TIPOS_DEVOLUCION)),
+    // Sin usuario si y solo si es la cancelación automática del recojo (ADR 0021); que su venta sea
+    // web lo verifica el trigger `devolucion_validar` de la 0040.
+    check(
+      "devolucion_creado_por_segun_motivo",
+      sql`(${t.createdBy} IS NULL) = (${t.motivo} = 'recojo_vencido')`,
+    ),
     check(
       "devolucion_condiciones",
-      sql`${t.condicionesConfirmadas} OR ${t.motivo} IN ('falla', 'cancelacion')`,
+      sql`${t.condicionesConfirmadas} OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
     ),
     check("devolucion_total_positivo", sql`${t.total} > 0`),
     check("devolucion_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    // El dinero vuelve solo por falla o al cancelar; en una venta web, además, a elección de la
+    // clienta por la pasarela (pago-web.md, P15 y DW-11; el trigger exige que la venta sea web).
     check(
       "devolucion_reembolso_solo_falla",
-      sql`${t.reembolsoMedioPago} IS NULL OR ${t.motivo} IN ('falla', 'cancelacion')`,
+      sql`${t.reembolsoMedioPago} IS NULL OR ${t.reembolsoMedioPago} = 'pasarela'
+        OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
+    ),
+    // La pasarela devuelve a la tarjeta, no desde una caja: nunca es salida de un turno ni entra a
+    // su arqueo, aunque la devolución se registre en una tienda (DW-11).
+    check(
+      "devolucion_pasarela_sin_turno",
+      sql`${t.reembolsoMedioPago} IS NULL OR ${t.reembolsoMedioPago} <> 'pasarela'
+        OR ${t.turnoCajaId} IS NULL`,
     ),
     // O se reembolsa (entero) o queda saldo, nunca las dos cosas ni ninguna.
     check(
@@ -564,16 +603,26 @@ export const devolucion = erp.table(
           AND (${t.reembolsoMedioPago} = 'efectivo') = (${t.reembolsoNumeroOperacion} IS NULL)
       END`,
     ),
-    // Cancelar un pedido por chat siempre devuelve el dinero (Yape o Plin, fuera del arqueo).
+    // Cancelar un pedido pagado siempre devuelve el dinero, fuera del arqueo: Yape o Plin en el
+    // chat; la pasarela en la web (pago-web.md, DW-08; el trigger exige que la venta sea web).
     check(
       "devolucion_cancelacion_reembolsada",
       sql`${t.motivo} <> 'cancelacion'
-        OR (${t.reembolsoMedioPago} IN ('yape', 'plin') AND ${t.turnoCajaId} IS NULL
+        OR (${t.reembolsoMedioPago} IN ('yape', 'plin', 'pasarela') AND ${t.turnoCajaId} IS NULL
+          AND ${t.tipo} = 'total')`,
+    ),
+    // El recojo vencido se devuelve entero por la pasarela, sin caja (pago-web.md, DW-06). El
+    // número de operación es la transacción del cobro; la de la devolución queda en
+    // `pago_pasarela.operacion_devolucion`.
+    check(
+      "devolucion_recojo_vencido_por_pasarela",
+      sql`${t.motivo} <> 'recojo_vencido'
+        OR (${t.reembolsoMedioPago} = 'pasarela' AND ${t.turnoCajaId} IS NULL
           AND ${t.tipo} = 'total')`,
     ),
     check(
       "devolucion_reembolso_medio_valido",
-      sql`${t.reembolsoMedioPago} IS NULL OR ${enLista("reembolso_medio_pago", MEDIOS_ARQUEO)}`,
+      sql`${t.reembolsoMedioPago} IS NULL OR ${enLista("reembolso_medio_pago", MEDIOS_REEMBOLSO)}`,
     ),
     index("devolucion_venta").on(t.ventaId),
     index("devolucion_turno").on(t.turnoCajaId),
@@ -667,7 +716,7 @@ export const comprobante = erp.table(
     /** La venta se anuló: se da de baja en el paso 8 (resumen diario o comunicación de baja). */
     porDarDeBaja: boolean("por_dar_de_baja").notNull().default(false),
     ...tiempos(),
-    createdBy: creadoPor(),
+    createdBy: refUsuario("created_by"),
   },
   (t) => [
     unique("comprobante_serie_correlativo").on(t.serieId, t.correlativo),
@@ -678,6 +727,13 @@ export const comprobante = erp.table(
       .on(t.devolucionId)
       .where(sql`${t.devolucionId} IS NOT NULL`),
     check("comprobante_tipo_valido", enLista("tipo_documento", TIPOS_COMPROBANTE)),
+    // Sin usuario solo el comprobante de una venta (la venta web) o la nota de crédito de una
+    // devolución; el trigger `comprobante_validar_creado_por` de la 0040 exige que esa devolución
+    // sea la cancelación automática del recojo (ADR 0021).
+    check(
+      "comprobante_creado_por",
+      sql`${t.createdBy} IS NOT NULL OR ${t.ventaId} IS NOT NULL OR ${t.devolucionId} IS NOT NULL`,
+    ),
     check("comprobante_estado_sunat_valido", enLista("estado_sunat", ESTADOS_SUNAT)),
     check(
       "comprobante_cliente_tipo_valido",

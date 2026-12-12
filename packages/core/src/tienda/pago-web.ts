@@ -5,6 +5,29 @@ import { aTexto, dividir, monto, multiplicar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import type { EstadoPedidoWeb, MotivoCancelacionWeb } from "./pedido-web";
 
+// Listas de `pago_pasarela` (migración 0040); repiten las de @aspire/db (listas-db.test.ts).
+export const PROVEEDORES_PASARELA = ["simulador", "izipay"] as const;
+export type ProveedorPasarela = (typeof PROVEEDORES_PASARELA)[number];
+export const TIPOS_PAGO_PASARELA = ["cobro", "devolucion"] as const;
+export const ESTADOS_PAGO_PASARELA = [
+  "aprobado",
+  "rechazado",
+  "pendiente",
+  "enviada",
+  "fallida",
+  "hecha_a_mano",
+] as const;
+export type EstadoPagoPasarela = (typeof ESTADOS_PAGO_PASARELA)[number];
+export const RESULTADOS_PAGO_PASARELA = [
+  "pagado",
+  "repetido",
+  "tardio_sin_stock",
+  "a_revisar",
+  "doble",
+  "rechazado",
+] as const;
+export type ResultadoPagoPasarela = (typeof RESULTADOS_PAGO_PASARELA)[number];
+
 const CIEN = monto("100");
 /** Hasta 2 decimales, sin signo: lo que puede cobrar una pasarela. */
 const MONTO_COBRABLE = /^\d+(\.\d{1,2})?$/;

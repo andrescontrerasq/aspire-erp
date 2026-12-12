@@ -100,6 +100,8 @@ beforeAll(async () => {
       total: "59.00",
       venceEn: new Date(),
       ventaId: web.ventaId,
+      // Migración 0040: un pedido con venta tiene su hora de pago.
+      pagadoEn: new Date(),
     });
 });
 

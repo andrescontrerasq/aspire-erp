@@ -24,7 +24,13 @@ import { accionConsultarNota } from "./acciones";
 import type { Revisar } from "./descuento";
 
 /** Los medios que se escriben. La nota de crédito va aparte: se busca y se usa entera. */
-const MEDIOS: readonly MedioPago[] = ["efectivo", "yape", "plin", "tarjeta", "transferencia"];
+const MEDIOS: readonly PagoDigitado["medio"][] = [
+  "efectivo",
+  "yape",
+  "plin",
+  "tarjeta",
+  "transferencia",
+];
 const BILLETES = ["20", "50", "100", "200"] as const;
 /** Revisión mínima en pantalla; el servidor valida con Zod. */
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -36,7 +42,8 @@ export interface CorreoEnCobro {
 }
 
 export interface PagoDigitado {
-  medio: MedioPago;
+  /** La pasarela es solo de la tienda web: la caja no la cobra. */
+  medio: Exclude<MedioPago, "pasarela">;
   monto: string;
   numeroOperacion: string;
   /** Solo en `nota_credito`. */
@@ -323,7 +330,9 @@ export function Cobro({
                   <Selector
                     id={`${base}-medio-${String(f.id)}`}
                     value={f.medio}
-                    onChange={(e) => cambiar(f.id, { medio: e.target.value as MedioPago })}
+                    onChange={(e) =>
+                      cambiar(f.id, { medio: e.target.value as PagoDigitado["medio"] })
+                    }
                   >
                     {MEDIOS.map((m) => (
                       <option key={m} value={m}>

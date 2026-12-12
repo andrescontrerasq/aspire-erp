@@ -21,9 +21,11 @@ export type FilaVenta = Omit<VentaDelTurno, "fecha"> & { hora: string };
 const RUTA = "/caja/ventas";
 type Pedido = { tipo: "anular" | "corregir"; venta: FilaVenta };
 
-/** Medios a los que se puede pasar un pago (nunca a nota de crédito). */
-type MedioCorregible = Exclude<MedioPago, "nota_credito">;
-const MEDIOS_CORREGIBLES = MEDIOS_PAGO.filter((m): m is MedioCorregible => m !== "nota_credito");
+/** Medios a los que se puede pasar un pago (nunca a nota de crédito ni a la pasarela web). */
+type MedioCorregible = Exclude<MedioPago, "nota_credito" | "pasarela">;
+const MEDIOS_CORREGIBLES = MEDIOS_PAGO.filter(
+  (m): m is MedioCorregible => m !== "nota_credito" && m !== "pasarela",
+);
 
 /**
  * Lista de ventas del turno con «Ticket», «Anular» y «Corregir pago» (pos.md, secciones 6 y 8).

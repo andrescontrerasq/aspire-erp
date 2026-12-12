@@ -43,3 +43,9 @@ export function enLista(columna: string, valores: readonly string[]) {
   const lista = valores.map((v) => `'${v.replaceAll("'", "''")}'`).join(", ");
   return sql.raw(`${columna} IN (${lista})`);
 }
+
+/**
+ * Catálogo SUNAT 06: `0` sin documento, `1` DNI, `4` carné de extranjería, `6` RUC,
+ * `7` pasaporte. Mismos valores que `TipoDocumentoIdentidad` en @aspire/core.
+ */
+export const TIPOS_DOCUMENTO_IDENTIDAD = ["0", "1", "4", "6", "7"] as const;

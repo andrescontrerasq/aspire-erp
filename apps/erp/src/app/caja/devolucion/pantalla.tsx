@@ -16,7 +16,7 @@ import { accionBuscarVenta, accionCotizarDevolucion, accionRegistrarDevolucion }
 
 const RUTA = "/caja/devolucion";
 const PLAZO_DIAS = 15;
-type MedioReembolso = Exclude<MedioPago, "nota_credito">;
+type MedioReembolso = Exclude<MedioPago, "nota_credito" | "pasarela">;
 type Motivo = "cambio" | "falla";
 
 /** Días de calendario en Lima desde la venta hasta hoy. */

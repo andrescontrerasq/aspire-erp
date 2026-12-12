@@ -374,7 +374,7 @@ export const movimientoKardex = erp.table(
     ventaLineaId: uuid("venta_linea_id").references(() => ventaLinea.id),
     devolucionLineaId: uuid("devolucion_linea_id").references(() => devolucionLinea.id),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
-    createdBy: creadoPor(),
+    createdBy: refUsuario("created_by"),
   },
   (t) => [
     index("kardex_almacen_sku_fecha").on(t.almacenId, t.skuId, t.fecha, t.id),
@@ -386,6 +386,13 @@ export const movimientoKardex = erp.table(
     ),
     check("kardex_costo_no_negativo", sql`${t.costoUnitario} >= 0`),
     check("kardex_saldo_no_negativo", sql`${t.saldoCantidad} >= 0`),
+    // Sin usuario solo la salida de una venta (la venta web) o el reingreso de una devolución; el
+    // trigger `kardex_validar_creado_por` de la 0040 exige que esa devolución sea la cancelación
+    // automática del recojo (ADR 0021).
+    check(
+      "kardex_creado_por",
+      sql`${t.createdBy} IS NOT NULL OR ${t.ventaLineaId} IS NOT NULL OR ${t.devolucionLineaId} IS NOT NULL`,
+    ),
     check(
       "kardex_un_solo_origen",
       sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}, ${t.recepcionLineaId}, ${t.ventaLineaId}, ${t.devolucionLineaId}) = 1`,

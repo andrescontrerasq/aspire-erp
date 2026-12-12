@@ -453,7 +453,8 @@ class Envio {
         total: comprobanteLinea.total,
       })
       .from(comprobanteLinea)
-      .innerJoin(sku, eq(sku.id, comprobanteLinea.skuId))
+      // `left`: la línea de envío (servicio) no tiene SKU y también se emite (sin código).
+      .leftJoin(sku, eq(sku.id, comprobanteLinea.skuId))
       .where(eq(comprobanteLinea.comprobanteId, c.id))
       .orderBy(asc(comprobanteLinea.createdAt), asc(comprobanteLinea.id));
 

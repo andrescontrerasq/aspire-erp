@@ -65,6 +65,8 @@ interface LocalDemo {
   codigo: string;
   nombre: string;
   tipo: "tienda" | "almacen" | "virtual";
+  /** Solo los virtuales: chat o tienda web (pago-web.md, P9). */
+  canalVirtual?: "chat" | "web";
   establecimiento: string;
   series: { tipo: "01" | "03" | "07" | "09"; serie: string; enCaja: boolean }[];
 }
@@ -108,12 +110,28 @@ const LOCALES_DEMO: LocalDemo[] = [
     codigo: "VIRTUAL",
     nombre: "Ventas por chat",
     tipo: "virtual",
+    canalVirtual: "chat",
     establecimiento: "0003",
     series: [
       { tipo: "01", serie: "F003", enCaja: false },
       { tipo: "03", serie: "B003", enCaja: false },
       { tipo: "07", serie: "F003", enCaja: false },
       { tipo: "07", serie: "B003", enCaja: false },
+    ],
+  },
+  // Tienda web (pago-web.md, sección 7, P9): sin caja ni almacén propios; vende desde el almacén
+  // que reservó el pedido. En producción se registra con el contador.
+  {
+    codigo: "WEB",
+    nombre: "Tienda web",
+    tipo: "virtual",
+    canalVirtual: "web",
+    establecimiento: "0004",
+    series: [
+      { tipo: "01", serie: "F004", enCaja: false },
+      { tipo: "03", serie: "B004", enCaja: false },
+      { tipo: "07", serie: "F004", enCaja: false },
+      { tipo: "07", serie: "B004", enCaja: false },
     ],
   },
 ];
@@ -149,6 +167,7 @@ async function sembrarDemo(tx: Transaccion): Promise<void> {
         codigo: datos.codigo,
         nombre: datos.nombre,
         tipo: datos.tipo,
+        canalVirtual: datos.canalVirtual ?? null,
         direccion: `Dirección ficticia de ${datos.nombre}`,
         ubigeo: UBIGEO_LIMA,
         codigoEstablecimientoSunat: datos.establecimiento,

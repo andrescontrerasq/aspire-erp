@@ -27,10 +27,11 @@ import {
 import { cupon } from "./cupones";
 import { almacen, local } from "./organizacion";
 import { tokenServicio } from "./tienda";
-import { TIPOS_COMPROBANTE_VENTA, venta } from "./ventas";
+import { usuario } from "./usuarios";
+import { devolucion, TIPOS_COMPROBANTE_VENTA, venta } from "./ventas";
 
-// docs/modulos/pedido-web.md, sección 6 (migración 0039). Las listas repiten las de
-// @aspire/core (tienda/pedido-web.ts).
+// docs/modulos/pedido-web.md, sección 6 (migración 0039), y pago-web.md, sección 7 (migración
+// 0040). Las listas repiten las de @aspire/core (tienda/pedido-web.ts y tienda/pago-web.ts).
 
 export const ESTADOS_PEDIDO_WEB = [
   "esperando_pago",
@@ -39,7 +40,14 @@ export const ESTADOS_PEDIDO_WEB = [
   "vencido",
   "cancelado",
 ] as const;
-export const MOTIVOS_CANCELACION_WEB = ["abandono", "pago_rechazado"] as const;
+export const MOTIVOS_CANCELACION_WEB = [
+  "abandono",
+  "pago_rechazado",
+  // Desde el pago (pago-web.md, sección 7): ya hubo un cobro, que se devuelve.
+  "pago_tardio_sin_stock",
+  "recojo_vencido",
+  "cancelado_erp",
+] as const;
 export const MOTIVOS_ENVIO_WEB = ["tarifa", "monto", "cupon", "recojo"] as const;
 /** Catálogo SUNAT 06 que admite la web: DNI, carné de extranjería y RUC (punto 10). */
 export const DOCUMENTOS_PEDIDO_WEB = ["1", "4", "6"] as const;
@@ -104,6 +112,19 @@ export const pedidoWeb = erp.table(
     /** Desde el pago (ola 5). */
     clienteId: uuid("cliente_id").references(() => cliente.id),
     ventaId: uuid("venta_id").references(() => venta.id),
+    /** Cuándo se confirmó el pago (pago-web.md, regla 4); cuenta los días del recojo (P12). */
+    pagadoEn: marcaTiempo("pagado_en"),
+    /** Courier o motorizado y su guía (despacho a domicilio, 5.2). */
+    courier: text("courier"),
+    guiaCourier: text("guia_courier"),
+    despachadoPor: uuid("despachado_por").references(() => usuario.id),
+    despachadoEn: marcaTiempo("despachado_en"),
+    /** Cuándo salió el recordatorio del recojo (día 5, P12): no se manda dos veces. */
+    recordatorioRecojoEn: marcaTiempo("recordatorio_recojo_en"),
+    /** Quién lo canceló desde el ERP; nulo si lo canceló la tienda o una tarea automática. */
+    canceladoPor: uuid("cancelado_por").references(() => usuario.id),
+    /** La nota de crédito de un pedido pagado que se canceló. */
+    devolucionId: uuid("devolucion_id").references(() => devolucion.id),
     /**
      * La reserva cambió y el nivel de sus SKU para la web aún no se recalculó. El rol de la API no
      * emite eventos: lo hace la tarea del worker (cada minuto), que la vuelve a `false`.
@@ -169,6 +190,34 @@ export const pedidoWeb = erp.table(
       "pedido_web_venta_si_pagado",
       sql`(${t.estado} IN ('pagado', 'despachado')) = (${t.ventaId} IS NOT NULL) OR ${t.estado} = 'cancelado'`,
     ),
+    check(
+      "pedido_web_motivo_cancelacion_valido",
+      sql`${t.motivoCancelacion} IS NULL OR ${enLista("motivo_cancelacion", MOTIVOS_CANCELACION_WEB)}`,
+    ),
+    // Con venta, la hora del pago; sin venta, ni hora ni nota de crédito.
+    check(
+      "pedido_web_pagado_en_con_venta",
+      sql`(${t.ventaId} IS NOT NULL) = (${t.pagadoEn} IS NOT NULL)
+        AND (${t.devolucionId} IS NULL OR ${t.ventaId} IS NOT NULL)`,
+    ),
+    // Como el chat: despachado con quién y cuándo; a domicilio, con courier y guía.
+    check(
+      "pedido_web_despacho_completo",
+      sql`(${t.estado} = 'despachado') = (${t.despachadoPor} IS NOT NULL)
+        AND (${t.estado} = 'despachado') = (${t.despachadoEn} IS NOT NULL)
+        AND (${t.estado} <> 'despachado' OR ${t.entrega} = 'recojo'
+          OR (${lleno("courier")} AND ${lleno("guia_courier")}))`,
+    ),
+    // Los motivos que nacen de un cobro solo valen con venta; los de la tienda, sin venta.
+    check(
+      "pedido_web_motivo_segun_cobro",
+      sql`${t.motivoCancelacion} IS NULL
+        OR (${t.motivoCancelacion} IN ('recojo_vencido', 'cancelado_erp')) = (${t.ventaId} IS NOT NULL)`,
+    ),
+    check(
+      "pedido_web_cancelado_por_erp",
+      sql`${t.canceladoPor} IS NULL OR ${t.motivoCancelacion} = 'cancelado_erp'`,
+    ),
     index("pedido_web_estado_vence").on(t.estado, t.venceEn),
     index("pedido_web_niveles_pendientes")
       .on(t.id)
@@ -179,6 +228,9 @@ export const pedidoWeb = erp.table(
     index("pedido_web_cupon").on(t.cuponId),
     index("pedido_web_cliente").on(t.clienteId),
     index("pedido_web_venta").on(t.ventaId),
+    index("pedido_web_despachado_por").on(t.despachadoPor),
+    index("pedido_web_cancelado_por").on(t.canceladoPor),
+    index("pedido_web_devolucion").on(t.devolucionId),
   ],
 );
 
@@ -254,5 +306,120 @@ export const claveIdempotencia = erp.table(
     check("clave_idempotencia_estado_valido", sql`${t.estadoHttp} IN (201, 409, 422)`),
     check("clave_idempotencia_vence_despues", sql`${t.venceEn} > ${t.creadaEn}`),
     index("clave_idempotencia_vence").on(t.venceEn),
+  ],
+);
+
+// ── Pago por la pasarela (pago-web.md, sección 7; migración 0040) ─────────────
+
+export const PROVEEDORES_PASARELA = ["simulador", "izipay"] as const;
+export const TIPOS_PAGO_PASARELA = ["cobro", "devolucion"] as const;
+export const ESTADOS_PAGO_PASARELA = [
+  // Cobro: lo que dijo el aviso firmado.
+  "aprobado",
+  "rechazado",
+  // Devolución: pedida, mandada, falló tres veces o la hizo el admin en el panel (P14).
+  "pendiente",
+  "enviada",
+  "fallida",
+  "hecha_a_mano",
+] as const;
+export const RESULTADOS_PAGO_PASARELA = [
+  "pagado",
+  "repetido",
+  "tardio_sin_stock",
+  "a_revisar",
+  "doble",
+  "rechazado",
+] as const;
+
+/**
+ * Un cobro que avisó la pasarela (con firma válida) o una devolución que el ERP le pide. Genérica
+ * para cualquier pasarela (P16). Sin datos personales: ni correo, ni nombre, ni número de tarjeta
+ * (regla 10); de la tarjeta, solo la marca y los 4 últimos dígitos (P8). El mismo
+ * (`proveedor`, `transaccion_id`, `tipo`) no entra dos veces (regla 2).
+ */
+export const pagoPasarela = erp.table(
+  "pago_pasarela",
+  {
+    id: idPrimario(),
+    proveedor: text("proveedor", { enum: PROVEEDORES_PASARELA }).notNull(),
+    pedidoWebId: uuid("pedido_web_id")
+      .notNull()
+      .references(() => pedidoWeb.id),
+    /**
+     * Por defecto `cobro`: el rol de la API no tiene permiso sobre esta columna, así que solo puede
+     * registrar cobros; una devolución (dinero que sale) solo la crea el ERP.
+     */
+    tipo: text("tipo", { enum: TIPOS_PAGO_PASARELA }).notNull().default("cobro"),
+    /** La transacción de la pasarela; en una devolución, la del cobro que se devuelve. */
+    transaccionId: text("transaccion_id").notNull(),
+    estado: text("estado", { enum: ESTADOS_PAGO_PASARELA }).notNull(),
+    monto: dinero("monto").notNull(),
+    moneda: char("moneda", { length: 3 }).notNull(),
+    marcaTarjeta: text("marca_tarjeta"),
+    ultimosDigitos: char("ultimos_digitos", { length: 4 }),
+    /** Qué hizo el worker con el cobro; nulo mientras no lo procesa (y en una devolución). */
+    resultado: text("resultado", { enum: RESULTADOS_PAGO_PASARELA }),
+    /**
+     * El número de la devolución en la pasarela: el que devolvió al pedirla o el que anotó el admin
+     * al hacerla a mano (P14).
+     */
+    operacionDevolucion: text("operacion_devolucion"),
+    recibidoEn: marcaTiempo("recibido_en").notNull().defaultNow(),
+    procesadoEn: marcaTiempo("procesado_en"),
+    intentos: integer("intentos").notNull().default(0),
+    /** Motivo corto, sin datos personales (un código, nunca el cuerpo del aviso). */
+    ultimoError: text("ultimo_error"),
+    resueltoPor: uuid("resuelto_por").references(() => usuario.id),
+    ...tiempos(),
+  },
+  (t) => [
+    unique("pago_pasarela_transaccion_unica").on(t.proveedor, t.transaccionId, t.tipo),
+    check("pago_pasarela_proveedor_valido", enLista("proveedor", PROVEEDORES_PASARELA)),
+    check("pago_pasarela_tipo_valido", enLista("tipo", TIPOS_PAGO_PASARELA)),
+    check(
+      "pago_pasarela_estado_segun_tipo",
+      sql`CASE ${t.tipo}
+        WHEN 'cobro' THEN ${t.estado} IN ('aprobado', 'rechazado')
+          AND ${t.operacionDevolucion} IS NULL AND ${t.resueltoPor} IS NULL
+        ELSE ${t.estado} IN ('pendiente', 'enviada', 'fallida', 'hecha_a_mano')
+          AND ${t.resultado} IS NULL
+      END`,
+    ),
+    check(
+      "pago_pasarela_resultado_valido",
+      sql`${t.resultado} IS NULL OR ${enLista("resultado", RESULTADOS_PAGO_PASARELA)}`,
+    ),
+    // Un rechazo solo se registra; un aprobado nunca termina «rechazado».
+    check(
+      "pago_pasarela_resultado_segun_estado",
+      sql`${t.resultado} IS NULL OR (${t.estado} = 'rechazado') = (${t.resultado} = 'rechazado')`,
+    ),
+    check(
+      "pago_pasarela_procesado_con_resultado",
+      sql`${t.tipo} = 'devolucion' OR (${t.resultado} IS NULL) = (${t.procesadoEn} IS NULL)`,
+    ),
+    check(
+      "pago_pasarela_hecha_a_mano",
+      sql`(${t.estado} = 'hecha_a_mano') = (${t.resueltoPor} IS NOT NULL)
+        AND (${t.estado} <> 'hecha_a_mano' OR ${lleno("operacion_devolucion")})`,
+    ),
+    check("pago_pasarela_monto_positivo", sql`${t.monto} > 0`),
+    check("pago_pasarela_moneda_formato", sql`${t.moneda} ~ '^[A-Z]{3}$'`),
+    check("pago_pasarela_transaccion_no_vacia", sql`btrim(${t.transaccionId}) <> ''`),
+    check(
+      "pago_pasarela_ultimos_digitos",
+      sql`${t.ultimosDigitos} IS NULL OR ${t.ultimosDigitos} ~ '^[0-9]{4}$'`,
+    ),
+    check("pago_pasarela_intentos_no_negativo", sql`${t.intentos} >= 0`),
+    index("pago_pasarela_pedido").on(t.pedidoWebId),
+    index("pago_pasarela_resuelto_por").on(t.resueltoPor),
+    // El worker busca los cobros sin procesar y las devoluciones por mandar.
+    index("pago_pasarela_por_procesar")
+      .on(t.recibidoEn)
+      .where(sql`${t.tipo} = 'cobro' AND ${t.resultado} IS NULL`),
+    index("pago_pasarela_devoluciones_pendientes")
+      .on(t.createdAt)
+      .where(sql`${t.tipo} = 'devolucion' AND ${t.estado} = 'pendiente'`),
   ],
 );

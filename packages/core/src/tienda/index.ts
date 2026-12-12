@@ -51,3 +51,25 @@ export {
 } from "./servicio-reconciliacion";
 export * from "./servicio-bandeja-web";
 export * from "./pago-web";
+export * from "./correo";
+export {
+  borrarDestinatariosVencidos,
+  DIAS_DESTINATARIO_CORREO,
+  encolarCorreoPedido,
+  enviarCorreosPendientes,
+  type RegistroCorreo,
+  type ResultadoEnvioCorreos,
+} from "./servicio-correo";
+export {
+  confirmarPagoWeb,
+  INTENTOS_DEVOLUCION,
+  mandarDevolucionesPendientes,
+  marcarDevolucionHechaAMano,
+  pagosDelPedidoWeb,
+  procesarAvisoPago,
+  procesarAvisosPendientes,
+  registrarAvisoPasarela,
+  type PagoWebConfirmado,
+  type ResultadoDevoluciones,
+  type ResultadoRegistroAviso,
+} from "./servicio-pago-web";

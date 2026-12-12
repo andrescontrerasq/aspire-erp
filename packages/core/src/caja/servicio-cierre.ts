@@ -101,8 +101,9 @@ async function datosDelTurno(db: Ejecutor, turnoId: string): Promise<DatosResume
       pagos: pagos.filter((p) => p.ventaId === v.id).map(({ medio, monto }) => ({ medio, monto })),
     })),
     movimientos,
+    // La pasarela nunca devuelve desde un turno (solo la venta web, sin caja; ADR 0021).
     reembolsos: reembolsos.flatMap((r) =>
-      r.medio && r.monto ? [{ medio: r.medio, monto: r.monto }] : [],
+      r.medio && r.medio !== "pasarela" && r.monto ? [{ medio: r.medio, monto: r.monto }] : [],
     ),
   };
 }

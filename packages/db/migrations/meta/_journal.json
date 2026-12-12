@@ -281,6 +281,13 @@
       "when": 1797045574508,
       "tag": "0039_pedido_web",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797088086835,
+      "tag": "0040_pago_web",
+      "breakpoints": true
     }
   ]
 }

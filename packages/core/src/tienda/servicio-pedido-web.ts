@@ -48,7 +48,7 @@ import {
   venceEnPedidoWeb,
   type EntregaPedidoWeb,
   type LineaPedidoWeb,
-  type MotivoCancelacionWeb,
+  type MotivoCancelacionTienda,
 } from "./pedido-web";
 import { disponiblesWeb, nivelesWeb, preciosWeb } from "./servicio-api";
 
@@ -483,7 +483,7 @@ async function guardarPedido(
  */
 export async function cancelarPedidoWeb(
   numero: string,
-  motivo: MotivoCancelacionWeb,
+  motivo: MotivoCancelacionTienda,
   opciones: { ahora?: Date } = {},
 ): Promise<{ pedidoId: string; estado: "cancelado" | "vencido" }> {
   const ahora = opciones.ahora ?? new Date();

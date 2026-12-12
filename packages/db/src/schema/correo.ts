@@ -1,0 +1,73 @@
+import { sql } from "drizzle-orm";
+import { check, index, integer, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import { usuario } from "./usuarios";
+
+// Cola del correo transaccional (docs/modulos/correo.md, sección 6; migración 0040). Las listas
+// repiten las de @aspire/core (tienda/correo.ts) y los tipos de @aspire/correo.
+
+export const TIPOS_CORREO = [
+  "pedido_confirmado",
+  "comprobante",
+  "pedido_despachado",
+  "listo_para_recoger",
+  "recordatorio_recojo",
+  "pedido_cancelado",
+  "alerta_tienda",
+] as const;
+export const ENTIDADES_CORREO = ["pedido_web", "alerta"] as const;
+export const ESTADOS_CORREO = ["pendiente", "enviado", "fallido"] as const;
+
+/**
+ * Un correo por mandar. Lo inserta quien lo origina, en la misma transacción que la operación
+ * (regla 2); lo manda el worker. El cuerpo no se guarda: se arma al enviar (regla 5). `para` se
+ * borra a los 180 días (regla 7). `ultimo_error` nunca lleva el destinatario ni el cuerpo.
+ */
+export const correo = erp.table(
+  "correo",
+  {
+    id: idPrimario(),
+    tipo: text("tipo", { enum: TIPOS_CORREO }).notNull(),
+    entidad: text("entidad", { enum: ENTIDADES_CORREO }).notNull(),
+    /** El pedido web; en una alerta, lo que la originó. */
+    entidadId: uuid("entidad_id").notNull(),
+    /** Dato personal (Ley 29733): nulo tras 180 días. */
+    para: text("para"),
+    /** Solo en alertas: el usuario que la recibe. */
+    usuarioId: uuid("usuario_id").references(() => usuario.id),
+    estado: text("estado", { enum: ESTADOS_CORREO }).notNull().default("pendiente"),
+    intentos: integer("intentos").notNull().default(0),
+    proximoIntentoEn: marcaTiempo("proximo_intento_en").notNull().defaultNow(),
+    /** El id que dio el proveedor (Resend) al aceptarlo. */
+    proveedorId: text("proveedor_id"),
+    ultimoError: text("ultimo_error"),
+    enviadoEn: marcaTiempo("enviado_en"),
+    ...tiempos(),
+  },
+  (t) => [
+    check("correo_tipo_valido", enLista("tipo", TIPOS_CORREO)),
+    check("correo_entidad_valida", enLista("entidad", ENTIDADES_CORREO)),
+    check("correo_estado_valido", enLista("estado", ESTADOS_CORREO)),
+    check("correo_intentos_no_negativo", sql`${t.intentos} >= 0`),
+    // Las alertas van al equipo (con usuario); los demás, a la clienta del pedido.
+    check(
+      "correo_destino_segun_entidad",
+      sql`CASE ${t.entidad}
+        WHEN 'alerta' THEN ${t.tipo} = 'alerta_tienda' AND ${t.usuarioId} IS NOT NULL
+        ELSE ${t.tipo} <> 'alerta_tienda' AND ${t.usuarioId} IS NULL
+      END`,
+    ),
+    // Mientras no sale, tiene a quién mandarlo.
+    check("correo_pendiente_con_destino", sql`${t.estado} <> 'pendiente' OR ${t.para} IS NOT NULL`),
+    check("correo_enviado_completo", sql`(${t.estado} = 'enviado') = (${t.enviadoEn} IS NOT NULL)`),
+    // Un aviso a la clienta sale una sola vez por pedido (regla 3, CO-06).
+    uniqueIndex("correo_uno_por_tipo_y_pedido")
+      .on(t.tipo, t.entidadId)
+      .where(sql`${t.entidad} = 'pedido_web'`),
+    index("correo_pendientes")
+      .on(t.proximoIntentoEn, t.id)
+      .where(sql`${t.estado} = 'pendiente'`),
+    index("correo_usuario").on(t.usuarioId),
+    index("correo_entidad").on(t.entidad, t.entidadId),
+  ],
+);

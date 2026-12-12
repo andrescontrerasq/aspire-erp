@@ -11,6 +11,8 @@ export const MEDIOS_PAGO = [
   "tarjeta",
   "transferencia",
   "nota_credito",
+  /** Cobro de la tienda web por la pasarela (pago-web.md, P8). Caja no lo acepta ni lo arquea. */
+  "pasarela",
 ] as const;
 export type MedioPago = (typeof MEDIOS_PAGO)[number];
 

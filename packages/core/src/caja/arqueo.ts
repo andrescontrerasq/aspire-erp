@@ -73,7 +73,10 @@ export function calcularEsperado(turno: DatosTurno): {
   for (const pago of turno.pagos) {
     if (pago.ventaAnulada) continue;
     if (pago.medio === "nota_credito") pagadoConNotas = sumar(pagadoConNotas, monto(pago.monto));
-    else esperado[pago.medio] = sumar(esperado[pago.medio], monto(pago.monto));
+    // La pasarela es de la tienda web: nunca entra a una caja ni a su arqueo (pago-web.md, P8).
+    else if (pago.medio !== "pasarela") {
+      esperado[pago.medio] = sumar(esperado[pago.medio], monto(pago.monto));
+    }
   }
   for (const mov of turno.movimientos) {
     const valor = monto(mov.monto);
@@ -142,11 +145,19 @@ export interface DatosResumenTurno {
   reembolsos: readonly { medio: MedioArqueo; monto: string }[];
 }
 
+export const MEDIOS_TURNO = MEDIOS_PAGO.filter(
+  (m): m is Exclude<MedioPago, "pasarela"> => m !== "pasarela",
+);
+export type MedioTurno = (typeof MEDIOS_TURNO)[number];
+
 export interface ResumenTurno {
   ventas: { cantidad: number; total: string };
   anuladas: { cantidad: number; total: string };
-  /** Pagos de las ventas no anuladas; una venta mixta cuenta un pago en cada medio. */
-  porMedio: Record<MedioPago, { pagos: number; total: string }>;
+  /**
+   * Pagos de las ventas no anuladas; una venta mixta cuenta un pago en cada medio. Sin la
+   * pasarela: es de la tienda web y nunca entra a un turno (pago-web.md, P8).
+   */
+  porMedio: Record<MedioTurno, { pagos: number; total: string }>;
   ingresos: string;
   egresos: string;
   reembolsos: Record<MedioArqueo, string>;
@@ -157,8 +168,8 @@ export function resumirTurno(datos: DatosResumenTurno): ResumenTurno {
   const ventas = { cantidad: 0, total: CERO };
   const anuladas = { cantidad: 0, total: CERO };
   const porMedio = Object.fromEntries(
-    MEDIOS_PAGO.map((m) => [m, { pagos: 0, total: CERO }]),
-  ) as Record<MedioPago, { pagos: number; total: Monto }>;
+    MEDIOS_TURNO.map((m) => [m, { pagos: 0, total: CERO }]),
+  ) as Record<MedioTurno, { pagos: number; total: Monto }>;
 
   for (const venta of datos.ventas) {
     const grupo = venta.anulada ? anuladas : ventas;
@@ -166,6 +177,7 @@ export function resumirTurno(datos: DatosResumenTurno): ResumenTurno {
     grupo.total = sumar(grupo.total, monto(venta.total));
     if (venta.anulada) continue;
     for (const pago of venta.pagos) {
+      if (pago.medio === "pasarela") continue;
       porMedio[pago.medio].pagos += 1;
       porMedio[pago.medio].total = sumar(porMedio[pago.medio].total, monto(pago.monto));
     }
@@ -190,7 +202,7 @@ export function resumirTurno(datos: DatosResumenTurno): ResumenTurno {
     ventas: { cantidad: ventas.cantidad, total: aTexto(ventas.total) },
     anuladas: { cantidad: anuladas.cantidad, total: aTexto(anuladas.total) },
     porMedio: Object.fromEntries(
-      MEDIOS_PAGO.map((m) => [m, { pagos: porMedio[m].pagos, total: aTexto(porMedio[m].total) }]),
+      MEDIOS_TURNO.map((m) => [m, { pagos: porMedio[m].pagos, total: aTexto(porMedio[m].total) }]),
     ) as ResumenTurno["porMedio"],
     ingresos: aTexto(ingresos),
     egresos: aTexto(egresos),

@@ -9,20 +9,26 @@ import {
   text,
   unique,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { listaPrecio } from "./catalogo";
-import { enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import {
+  enLista,
+  erp,
+  idPrimario,
+  marcaTiempo,
+  TIPOS_DOCUMENTO_IDENTIDAD,
+  tiempos,
+} from "./comunes";
 import { local } from "./organizacion";
+import { pedidoWeb } from "./pedido-web";
 import { ROLES_USUARIO, usuario } from "./usuarios";
 
 // docs/modelo-datos.md, secciones 5 (`politica_descuento`) y 6 (`cliente`); docs/modulos/pos.md,
 // sección 14.
 
-/**
- * Catálogo SUNAT 06: `0` sin documento, `1` DNI, `4` carné de extranjería, `6` RUC,
- * `7` pasaporte. Mismos valores que `TipoDocumentoIdentidad` en @aspire/core.
- */
-export const TIPOS_DOCUMENTO_IDENTIDAD = ["0", "1", "4", "6", "7"] as const;
+// Vive en comunes (ventas lo usa al cargar y este archivo importa pedido-web, que importa ventas).
+export { TIPOS_DOCUMENTO_IDENTIDAD } from "./comunes";
 
 /** Cómo llegó la ficha (docs/modulos/clientes.md, regla 6). Las anteriores a la 0032: `sin_dato`. */
 export const CANALES_ORIGEN_CLIENTE = ["caja", "pedido", "erp", "web", "sin_dato"] as const;
@@ -67,6 +73,8 @@ export const cliente = erp.table(
       .default("sin_dato"),
     /** El local donde se registró, si lo hubo. */
     localOrigenId: uuid("local_origen_id").references(() => local.id),
+    /** La cuenta de la tienda web con que se creó la ficha (tienda.md 6; migración 0040). */
+    clienteWebId: uuid("cliente_web_id"),
     /** Solo dígitos, mantenido por core: sirve para buscar y detectar duplicados. */
     telefonoNormalizado: text("telefono_normalizado"),
     /** Sin tildes y en minúsculas, mantenido por core: sirve para buscar por nombre. */
@@ -104,6 +112,7 @@ export const cliente = erp.table(
     index("cliente_lista_precio_idx").on(t.listaPrecioId),
     index("cliente_telefono_normalizado_idx").on(t.telefonoNormalizado),
     index("cliente_nombre_busqueda_idx").on(t.nombreBusqueda),
+    index("cliente_cliente_web_idx").on(t.clienteWebId),
   ],
 );
 
@@ -125,6 +134,8 @@ export const clienteContactoHistorial = erp.table(
     origen: text("origen", { enum: ORIGENES_CONTACTO }).notNull(),
     /** Nulo si lo cambió la propia cliente desde la web. */
     cambiadoPor: uuid("cambiado_por").references(() => usuario.id),
+    /** El pedido web con que cambió (origen `web`; migración 0040). */
+    pedidoWebId: uuid("pedido_web_id").references((): AnyPgColumn => pedidoWeb.id),
     cambiadoEn: marcaTiempo("cambiado_en").notNull().defaultNow(),
   },
   (t) => [
@@ -132,6 +143,11 @@ export const clienteContactoHistorial = erp.table(
     check("cliente_contacto_origen_valido", enLista("origen", ORIGENES_CONTACTO)),
     check("cliente_contacto_web_sin_usuario", sql`${t.origen} = 'erp' OR ${t.cambiadoPor} IS NULL`),
     index("cliente_contacto_historial_cliente_idx").on(t.clienteId, t.cambiadoEn),
+    index("cliente_contacto_historial_pedido_web_idx").on(t.pedidoWebId),
+    check(
+      "cliente_contacto_pedido_web_solo_web",
+      sql`${t.pedidoWebId} IS NULL OR ${t.origen} = 'web'`,
+    ),
   ],
 );
 

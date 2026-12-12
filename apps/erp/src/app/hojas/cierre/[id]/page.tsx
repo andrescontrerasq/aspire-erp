@@ -5,7 +5,7 @@ import {
   monto,
   type ReporteCierre,
 } from "@aspire/core";
-import { MEDIOS_ARQUEO, MEDIOS_PAGO } from "@aspire/core/cliente";
+import { MEDIOS_ARQUEO, MEDIOS_TURNO } from "@aspire/core/cliente";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Reporte de cierre" };
 const positivo = (valor: string) => comparar(monto(valor), monto("0")) > 0;
 
 function VistaCierre({ r }: { r: ReporteCierre }) {
-  const conPagos = MEDIOS_PAGO.filter((m) => r.resumen.porMedio[m].pagos > 0);
+  const conPagos = MEDIOS_TURNO.filter((m) => r.resumen.porMedio[m].pagos > 0);
   const conReembolso = MEDIOS_ARQUEO.filter((m) => positivo(r.resumen.reembolsos[m]));
   return (
     <article className="ticket" data-testid="reporte-cierre">

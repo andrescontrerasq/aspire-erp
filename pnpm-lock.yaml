@@ -417,9 +417,15 @@ importers:
       '@aspire/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@aspire/correo':
+        specifier: workspace:*
+        version: link:../../packages/correo
       '@aspire/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@aspire/pasarela':
+        specifier: workspace:*
+        version: link:../../packages/pasarela
       '@aspire/sunat':
         specifier: workspace:*
         version: link:../../packages/sunat
@@ -467,9 +473,15 @@ importers:
       '@aspire/contratos':
         specifier: workspace:*
         version: link:../contratos
+      '@aspire/correo':
+        specifier: workspace:*
+        version: link:../correo
       '@aspire/db':
         specifier: workspace:*
         version: link:../db
+      '@aspire/pasarela':
+        specifier: workspace:*
+        version: link:../pasarela
       aws4fetch:
         specifier: 'catalog:'
         version: 1.0.20

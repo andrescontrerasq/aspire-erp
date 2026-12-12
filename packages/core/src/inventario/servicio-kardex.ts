@@ -97,7 +97,8 @@ export interface MovimientoRegistrado extends ParAlmacenSku {
 export async function registrarMovimientos(
   tx: Tx,
   entrada: {
-    actorId: string;
+    /** Nulo solo en la salida de una venta web, que no tiene persona (ADR 0021). */
+    actorId: string | null;
     existencias: ExistenciasBloqueadas;
     movimientos: readonly MovimientoARegistrar[];
     fecha?: Date;

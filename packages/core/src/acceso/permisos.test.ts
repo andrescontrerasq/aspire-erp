@@ -86,6 +86,8 @@ const MATRIZ: Record<Accion, Fila> = {
   "pedidos.entregar_recojo": ["todos", "no", "local", "local", "no", "no", "no", "no"],
   "pedidos.cancelar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
   "pedidos.cancelar_pagado": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  // Pago web (pago-web.md, sección 6)
+  "pagos_web.resolver": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Reportes
   "reportes.ventas": ["todos", "todos", "local", "no", "todos", "no", "todos", "no"],
   "reportes.margen": ["todos", "todos", "no", "no", "no", "no", "todos", "no"],

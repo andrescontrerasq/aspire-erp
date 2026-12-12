@@ -20,6 +20,8 @@ import { usuario } from "./usuarios";
 export const TIPOS_LOCAL = ["tienda", "almacen", "virtual"] as const;
 export const TIPOS_ALMACEN = ["normal", "transito"] as const;
 export const TIPOS_DOCUMENTO_SERIE = ["01", "03", "07", "09"] as const;
+/** Qué vende un local virtual: los pedidos por chat o la tienda web (pago-web.md, P9). */
+export const CANALES_VIRTUALES = ["chat", "web"] as const;
 
 const creadoPor = () => uuid("created_by").references(() => usuario.id);
 
@@ -95,6 +97,8 @@ export const local = erp.table(
     ubigeo: char("ubigeo", { length: 6 }).notNull(),
     /** Código de anexo SUNAT; `0000` es el domicilio fiscal. */
     codigoEstablecimientoSunat: char("codigo_establecimiento_sunat", { length: 4 }).notNull(),
+    /** Solo en un local virtual: `chat` o `web` (migración 0040). Uno activo por canal. */
+    canalVirtual: text("canal_virtual", { enum: CANALES_VIRTUALES }),
     activo: boolean("activo").notNull().default(true),
     ...tiempos(),
     createdBy: creadoPor(),
@@ -102,6 +106,14 @@ export const local = erp.table(
   (t) => [
     unique("local_establecimiento_unico").on(t.codigoEstablecimientoSunat),
     check("local_tipo_valido", enLista("tipo", TIPOS_LOCAL)),
+    check(
+      "local_canal_virtual_segun_tipo",
+      sql`(${t.tipo} = 'virtual') = (${t.canalVirtual} IS NOT NULL)
+        AND (${t.canalVirtual} IS NULL OR ${enLista("canal_virtual", CANALES_VIRTUALES)})`,
+    ),
+    uniqueIndex("local_un_virtual_activo_por_canal")
+      .on(t.canalVirtual)
+      .where(sql`${t.activo} AND ${t.canalVirtual} IS NOT NULL`),
     check("local_ubigeo_formato", sql`${t.ubigeo} ~ '^[0-9]{6}$'`),
     check("local_establecimiento_formato", sql`${t.codigoEstablecimientoSunat} ~ '^[0-9]{4}$'`),
   ],

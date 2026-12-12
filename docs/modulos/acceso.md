@@ -101,6 +101,7 @@ Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la m
 | Tienda virtual | `tienda.eventos` (aviso de eventos fallidos y reenvío; `tienda.md` punto 29, 2026-12-10) | ✔ | ✔ | — | — | — | — | — |
 | Cupones | `cupones.gestionar` (crear, editar, desactivar y ver usos; `cupones.md` sección 5, 2026-12-09). Usar un cupón no pide esta acción; aprobar uno bajo costo usa `ventas.aprobar_bajo_costo` | ✔ | — | — | — | — | — | ✔ |
 | Envíos | `envios.gestionar` (zonas, destinos, tarifas y plazos; `envios.md` sección 5, 2026-12-11). Ver el tarifario no la pide | ✔ | — | — | — | — | — | — |
+| Pagos web | `pagos_web.resolver` («pago a revisar» y devolución fallida por la pasarela; `pago-web.md` sección 6, 2026-12-12) | ✔ | — | — | — | — | — | — |
 | Reportes | `reportes.ventas` (montos, sin costos) | ✔ | ✔ | L | — | ✔ | — | ✔ |
 | | `reportes.margen` (con costos) | ✔ | ✔ | — | — | — | — | ✔ |
 | | `reportes.stock` | ✔ | ✔ | L | — | — | ✔ | ✔ |
@@ -230,3 +231,5 @@ Decisión del 2026-12-09 (módulo de clientes, `docs/modulos/clientes.md`, secci
 Decisión del 2026-12-09 (cupones, `docs/modulos/cupones.md`, sección 5; ya aprobada en `tienda.md` 11b, punto 12): acción nueva `cupones.gestionar` para `admin` y `gerente`; `ventas_online` no la tiene. Vive solo en `permisos.ts` (sin migración de roles).
 
 Decisión del 2026-12-11 (envíos, `docs/modulos/envios.md`, sección 5; ya aprobada en `tienda.md` 11b): acción nueva `envios.gestionar`, solo `admin`. Vive solo en `permisos.ts`.
+
+Decisión del 2026-12-12 (pago web, `docs/modulos/pago-web.md`, sección 6, aprobada): acción nueva `pagos_web.resolver`, solo `admin` (marcar hecha a mano una devolución que la pasarela no hizo, P14). Vive solo en `permisos.ts`.

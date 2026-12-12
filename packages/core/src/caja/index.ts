@@ -6,6 +6,7 @@ export {
   calcularEsperado,
   ErrorDiferenciaArqueo,
   MEDIOS_ARQUEO,
+  MEDIOS_TURNO,
   NOMBRE_MEDIO_ARQUEO,
   resumirTurno,
   type DatosResumenTurno,

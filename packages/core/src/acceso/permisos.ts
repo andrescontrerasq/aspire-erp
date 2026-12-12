@@ -122,6 +122,8 @@ const PERMISOS = {
   "pedidos.cancelar": { admin: T, operaciones: T, encargada: L },
   /** Cancela un pedido ya pagado que no salió (nota de crédito y reembolso; sección 14). */
   "pedidos.cancelar_pagado": { admin: T, gerente: T },
+  /** «Pago a revisar» y devolución fallida por la pasarela (pago-web.md, sección 6, P14). */
+  "pagos_web.resolver": { admin: T },
   // Reportes
   "reportes.ventas": { admin: T, operaciones: T, encargada: L, contador: T, gerente: T },
   "reportes.margen": { admin: T, operaciones: T, gerente: T },
