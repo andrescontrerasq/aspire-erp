@@ -43,6 +43,6 @@ test("la online ve en otra página que le aprobaron y el aviso se limpia al abri
   await expect(page.getByTestId("aprobacion-aprobada")).toContainText("Aprobada por");
   await expect(avisoDelPedido()).toHaveCount(0);
   await page.goto("/ventas/pedidos");
-  await expect(page.getByRole("heading", { name: "Pedidos por mensaje" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pedidos", exact: true })).toBeVisible();
   await expect(avisoDelPedido()).toHaveCount(0);
 });

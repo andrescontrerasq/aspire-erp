@@ -190,6 +190,9 @@ export const NOMBRE_CANAL_PEDIDO = {
   telefono: "Teléfono",
 } as const;
 
+/** Canales de la bandeja de «Pedidos»: los del chat y la tienda web (pedido-web.md, sección 8). */
+export const NOMBRE_CANAL_BANDEJA = { ...NOMBRE_CANAL_PEDIDO, web: "Web" } as const;
+
 /** Cómo llegó la ficha del cliente (docs/modulos/clientes.md, regla 6). */
 export const NOMBRE_CANAL_CLIENTE = {
   caja: "Caja",

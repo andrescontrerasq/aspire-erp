@@ -49,7 +49,7 @@ export default async function PaginaEditarPedido({ params }: { params: Promise<{
       <div>
         <p className="text-sm text-muted-foreground">
           <Link href="/ventas/pedidos" className="hover:underline">
-            Pedidos por mensaje
+            Pedidos
           </Link>{" "}
           /{" "}
           <Link href={`/ventas/pedidos/${id}`} className="hover:underline">

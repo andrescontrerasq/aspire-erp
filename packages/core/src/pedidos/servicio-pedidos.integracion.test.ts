@@ -523,7 +523,11 @@ describe("permisos y alcance (sección 10)", () => {
       const todos = await ids(actor);
       expect(todos).toEqual(expect.arrayContaining([suyo, deOperaciones]));
     }
-    await expect(listarPedidos(vendedora, {})).rejects.toBeInstanceOf(ErrorNoAutorizado);
+    // La vendedora ve solo los de su tienda (pedido-web.md, PW10): estos salen del central.
+    const deVendedora = await ids(vendedora);
+    expect(deVendedora).not.toContain(suyo);
+    expect(deVendedora).not.toContain(deOperaciones);
+    await expect(obtenerPedido(vendedora, suyo)).rejects.toBeInstanceOf(ErrorNoAutorizado);
     await expect(obtenerPedido(online, deOperaciones)).rejects.toBeInstanceOf(ErrorNoAutorizado);
   });
 

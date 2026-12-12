@@ -105,7 +105,15 @@ const PERMISOS = {
   "envios.gestionar": { admin: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
-  "pedidos.ver": { admin: T, operaciones: T, encargada: L, gerente: T, ventas_online: T },
+  /** La vendedora, los de su tienda (pedido-web.md, PW10; tienda.md 11b). */
+  "pedidos.ver": {
+    admin: T,
+    operaciones: T,
+    encargada: L,
+    vendedora: L,
+    gerente: T,
+    ventas_online: T,
+  },
   /** Confirma el Yape o Plin (hoy el área de cuentas por cobrar la cubren admin y gerente). */
   "pedidos.confirmar_pago": { admin: T, gerente: T },
   /** Despacho desde el almacén central (logística; hoy la cubre operaciones). */

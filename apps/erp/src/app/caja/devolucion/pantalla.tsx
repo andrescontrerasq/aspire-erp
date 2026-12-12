@@ -285,7 +285,7 @@ function FormularioDevolucion({
             data-testid="pedido-no-salio"
           >
             Este pedido todavía no salió: no se devuelve en tienda. Si la cliente ya no lo quiere,
-            el gerente o el admin lo cancela con reembolso desde «Pedidos por mensaje».
+            el gerente o el admin lo cancela con reembolso desde «Pedidos».
           </p>
         )}
         {anulada && (
