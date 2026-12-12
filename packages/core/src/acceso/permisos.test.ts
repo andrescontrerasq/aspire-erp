@@ -83,6 +83,7 @@ const MATRIZ: Record<Accion, Fila> = {
   "pedidos.ver": ["todos", "todos", "local", "local", "no", "no", "todos", "todos"],
   "pedidos.confirmar_pago": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
   "pedidos.despachar": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
+  "pedidos.despachar_tienda": ["todos", "no", "local", "local", "no", "no", "no", "no"],
   "pedidos.entregar_recojo": ["todos", "no", "local", "local", "no", "no", "no", "no"],
   "pedidos.cancelar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
   "pedidos.cancelar_pagado": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
@@ -375,6 +376,7 @@ describe("rol ventas_online (la vendedora online)", () => {
     for (const accion of [
       "pedidos.confirmar_pago",
       "pedidos.despachar",
+      "pedidos.despachar_tienda",
       "pedidos.entregar_recojo",
       "pedidos.cancelar",
       "pedidos.cancelar_pagado",
@@ -439,6 +441,40 @@ describe("pedidos por mensaje: quién confirma el pago", () => {
     expect(permitido(a, "pedidos.entregar_recojo", { localId: TIENDA_1, ahora: AHORA })).toBe(true);
     expect(motivo(a, "pedidos.entregar_recojo", { localId: TIENDA_2, ahora: AHORA })).toBe("local");
     expect(motivo(a, "pedidos.crear", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
+  });
+});
+
+describe("pedido web que sale de una tienda (pago-web.md, DW-02, sección 6)", () => {
+  it("lo despachan la encargada y la vendedora de esa tienda, y el admin", () => {
+    for (const rol of ["encargada", "vendedora"] as const) {
+      const a = actor(rol);
+      expect(
+        permitido(a, "pedidos.despachar_tienda", { localId: TIENDA_1, ahora: AHORA }),
+        rol,
+      ).toBe(true);
+      expect(motivo(a, "pedidos.despachar_tienda", { localId: TIENDA_2, ahora: AHORA }), rol).toBe(
+        "local",
+      );
+    }
+    expect(
+      permitido(actor("admin"), "pedidos.despachar_tienda", { localId: TIENDA_2, ahora: AHORA }),
+    ).toBe(true);
+  });
+
+  it("operaciones despacha el central, no una tienda; la encargada, al revés", () => {
+    expect(
+      motivo(actor("operaciones"), "pedidos.despachar_tienda", { localId: TIENDA_1, ahora: AHORA }),
+    ).toBe("rol");
+    expect(permitido(actor("operaciones"), "pedidos.despachar", { ahora: AHORA })).toBe(true);
+    expect(motivo(actor("encargada"), "pedidos.despachar", { ahora: AHORA })).toBe("rol");
+  });
+
+  it("DW-12: contador, compras, gerente y ventas_online no despachan", () => {
+    for (const rol of ["contador", "compras", "gerente", "ventas_online"] as const) {
+      for (const accion of ["pedidos.despachar", "pedidos.despachar_tienda"] as const) {
+        expect(motivo(actor(rol), accion, { localId: TIENDA_1, ahora: AHORA }), rol).toBe("rol");
+      }
+    }
   });
 });
 
