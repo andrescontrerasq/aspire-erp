@@ -80,3 +80,17 @@ export {
   type EstadoPedidoParaTienda,
   type PedidoParaPago,
 } from "./servicio-pago-api";
+export {
+  cancelarPedidoWebPagado,
+  cancelarRecojosVencidos,
+  despacharPedidoWeb,
+  entregarRecojoWeb,
+  recordarRecojosWeb,
+  type DatosDespachoWeb,
+  type PedidoWebCancelado,
+} from "./servicio-despacho-web";
+export {
+  avisosPedidosWeb,
+  type AvisosPedidosWeb,
+  type PorDespacharWeb,
+} from "./servicio-avisos-web";

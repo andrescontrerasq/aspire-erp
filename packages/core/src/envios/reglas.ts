@@ -7,7 +7,6 @@ import {
   NOMBRE_LIMA_PROVINCIAS,
   PROVINCIAS_LIMA,
 } from "@aspire/contratos";
-import { diaEnLima } from "../acceso/vigencia";
 import { aTexto, comparar, monto, multiplicar, piso } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 
@@ -347,31 +346,4 @@ export function validarNombreZona(
     throw new ErrorDeNegocio("ENVIO_ZONA_REPETIDA", `Ya existe la zona «${repetida.nombre}»`);
   }
   return limpio;
-}
-
-export const DIAS_RECOJO = 7;
-export const DIA_RECORDATORIO_RECOJO = 5;
-
-/** Inicio (00:00 de Lima) del día que está `dias` después del día de `fecha` en Lima. */
-function inicioDiaLima(fecha: Date, dias: number): Date {
-  const [a, m, d] = diaEnLima(fecha).split("-").map(Number) as [number, number, number];
-  const dia = new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
-  return new Date(`${dia}T00:00:00-05:00`);
-}
-
-/**
- * Recojo de un pedido web pagado (sección 3, regla 8): el día 1 es el siguiente al pago,
- * el día 5 se recuerda una vez y al terminar el día 7 vence.
- */
-export function estadoRecojo(
-  pagadoEn: Date,
-  ahora: Date,
-  yaRecordado: boolean,
-): "vigente" | "recordar" | "vencido" {
-  const t = ahora.getTime();
-  if (t >= inicioDiaLima(pagadoEn, DIAS_RECOJO + 1).getTime()) return "vencido";
-  if (!yaRecordado && t >= inicioDiaLima(pagadoEn, DIA_RECORDATORIO_RECOJO).getTime()) {
-    return "recordar";
-  }
-  return "vigente";
 }

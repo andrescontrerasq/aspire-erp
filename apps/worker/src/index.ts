@@ -1,10 +1,12 @@
 import {
   actualizarNivelesDePedidosWeb,
   borrarDestinatariosVencidos,
+  cancelarRecojosVencidos,
   depurar,
   enviarCorreosPendientes,
   mandarDevolucionesPendientes,
   procesarAvisosPendientes,
+  recordarRecojosWeb,
   errorSeguro,
   instalarConsolaSegura,
   limpiarClavesIdempotencia,
@@ -37,6 +39,7 @@ import { COLAS_FOTOS, manejarLimpiarFotos } from "./fotos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
 import { COLAS_PAGOS_WEB, INTERVALO_AVISOS_MS, manejarAvisos, repetirCada } from "./pagos-web";
 import { COLAS_PEDIDOS_WEB, manejarPedidosWeb } from "./pedidos-web";
+import { COLAS_RECOJOS_WEB, manejarRecojosWeb } from "./recojos-web";
 import { iniciarDepuracion, iniciarPublicador, leerConfigTienda } from "./tienda";
 
 // Procesa trabajos en segundo plano: envío a SUNAT, guías de remisión y correos.
@@ -107,6 +110,7 @@ await asegurarCola(COLAS_PEDIDOS_WEB.limpiarClaves.name, COLAS_PEDIDOS_WEB.limpi
 await asegurarCola(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.devoluciones.options);
 await asegurarCola(COLAS_PAGOS_WEB.correos.name, COLAS_PAGOS_WEB.correos.options);
 await asegurarCola(COLAS_PAGOS_WEB.destinatarios.name, COLAS_PAGOS_WEB.destinatarios.options);
+await asegurarCola(COLAS_RECOJOS_WEB.minuto.name, COLAS_RECOJOS_WEB.minuto.options);
 
 const deps: DependenciasFacturacion = {
   cola: boss,
@@ -207,6 +211,27 @@ await boss.work(
   }),
 );
 await boss.schedule(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.cronMinuto);
+
+// Recojos web: cada minuto cancela los vencidos (día 7, 22:00) y manda el recordatorio del día 5.
+await boss.work(
+  COLAS_RECOJOS_WEB.minuto.name,
+  seguro(async () => {
+    const r = await manejarRecojosWeb({
+      cancelar: () => cancelarRecojosVencidos({ registro: registroInfo }),
+      recordar: () => recordarRecojosWeb(),
+    });
+    if (r.cancelados > 0) {
+      console.info(`[worker] ${String(r.cancelados)} recojo(s) web vencido(s) cancelado(s).`);
+    }
+    if (r.errores > 0) {
+      console.error(`[alerta] ${String(r.errores)} recojo(s) web vencido(s) sin cancelar.`);
+    }
+    if (r.recordados > 0) {
+      console.info(`[worker] ${String(r.recordados)} recordatorio(s) de recojo encolado(s).`);
+    }
+  }),
+);
+await boss.schedule(COLAS_RECOJOS_WEB.minuto.name, COLAS_RECOJOS_WEB.cronMinuto);
 
 // Correo: cada minuto manda los pendientes cuya hora llegó; cada día borra los destinatarios
 // de más de 180 días.

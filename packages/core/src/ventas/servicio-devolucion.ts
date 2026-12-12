@@ -9,7 +9,9 @@ import {
   comprobanteLinea,
   devolucion,
   devolucionLinea,
+  pagoPasarela,
   pedidoMensaje,
+  pedidoWeb,
   producto,
   sku,
   venta,
@@ -57,10 +59,14 @@ const esquemaDevolucion = z.object({
    * (pedidos-mensaje.md, punto 19).
    */
   incluirEnvio: z.boolean().optional(),
-  /** Solo por falla: el dinero vuelve en efectivo o por un medio con que se pagó la venta. */
+  /**
+   * Solo por falla: el dinero vuelve en efectivo o por un medio con que se pagó la venta. En una
+   * venta web, `pasarela` (a la tarjeta), también en un cambio (pago-web.md, DW-11 y P15); su
+   * número de operación lo pone el servidor (la transacción del cobro).
+   */
   reembolso: z
     .object({
-      medio: z.enum(["efectivo", "yape", "plin", "tarjeta", "transferencia"]),
+      medio: z.enum(["efectivo", "yape", "plin", "tarjeta", "transferencia", "pasarela"]),
       numeroOperacion: z.string().trim().max(40).nullish(),
     })
     .nullish(),
@@ -87,15 +93,20 @@ export interface VentaParaDevolver {
   ventaId: string;
   localId: string;
   /** Medios con que se pagó (vigentes, sin nota de crédito): para el reembolso por falla. */
-  /** Por donde puede volver el dinero en caja. El reembolso por la pasarela llega en la 5.2a. */
+  /** Por donde puede volver el dinero en caja (la pasarela va aparte, en `reembolsoPasarela`). */
   medios: Exclude<MedioPago, "nota_credito" | "pasarela">[];
+  /**
+   * Venta web cobrada por la pasarela que todavía no tuvo un reembolso por ella: la clienta puede
+   * elegir que vuelva a su tarjeta (DW-11, P15).
+   */
+  reembolsoPasarela: boolean;
   estado: "completada" | "anulada";
   fecha: Date;
   comprobante: string;
   total: string;
   clienteNombre: string;
   lineas: LineaParaDevolver[];
-  /** `tienda` es una venta de caja; las demás (`whatsapp`, `instagram`, `telefono`) son pedidos por chat. */
+  /** `tienda` es una venta de caja; `web`, de la tienda web; las demás, pedidos por chat. */
   canal: "tienda" | "whatsapp" | "instagram" | "telefono" | "web";
   /** El pedido de una venta por chat: solo se devuelve uno `despachado`, y el plazo corre desde ahí. */
   pedido: { estado: string; despachadoEn: Date | null } | null;
@@ -232,13 +243,56 @@ function autorizarConsultaDeChat(actor: Actor, ahora: Date): void {
   }
 }
 
-/** El pedido por chat de una venta, con lo que la devolución necesita de él. */
-async function pedidoDeLaVenta(db: Ejecutor, ventaId: string) {
+/** El pedido (por chat o web) de una venta, con lo que la devolución necesita de él. */
+async function pedidoDeLaVenta(db: Ejecutor, ventaId: string, canal: string) {
+  if (canal === "web") {
+    const [w] = await db
+      .select({ estado: pedidoWeb.estado, despachadoEn: pedidoWeb.despachadoEn })
+      .from(pedidoWeb)
+      .where(eq(pedidoWeb.ventaId, ventaId));
+    return w ?? null;
+  }
   const [p] = await db
     .select({ estado: pedidoMensaje.estado, despachadoEn: pedidoMensaje.despachadoEn })
     .from(pedidoMensaje)
     .where(eq(pedidoMensaje.ventaId, ventaId));
   return p ?? null;
+}
+
+/**
+ * El cobro por la pasarela de una venta web y si ya tuvo un reembolso por ella. `pago_pasarela`
+ * admite una sola devolución por transacción (único `proveedor`, `transaccion_id`, `tipo`).
+ */
+async function cobroDeLaVentaWeb(db: Ejecutor, ventaId: string) {
+  const [c] = await db
+    .select({
+      proveedor: pagoPasarela.proveedor,
+      transaccionId: pagoPasarela.transaccionId,
+      moneda: pagoPasarela.moneda,
+      pedidoWebId: pagoPasarela.pedidoWebId,
+    })
+    .from(pagoPasarela)
+    .innerJoin(pedidoWeb, eq(pedidoWeb.id, pagoPasarela.pedidoWebId))
+    .where(
+      and(
+        eq(pedidoWeb.ventaId, ventaId),
+        eq(pagoPasarela.tipo, "cobro"),
+        eq(pagoPasarela.resultado, "pagado"),
+      ),
+    );
+  if (!c) return null;
+  const [devuelta] = await db
+    .select({ id: pagoPasarela.id })
+    .from(pagoPasarela)
+    .where(
+      and(
+        eq(pagoPasarela.tipo, "devolucion"),
+        eq(pagoPasarela.proveedor, c.proveedor),
+        eq(pagoPasarela.transaccionId, c.transaccionId),
+      ),
+    )
+    .limit(1);
+  return { ...c, yaReembolsado: devuelta !== undefined };
 }
 
 /**
@@ -250,7 +304,7 @@ async function fechaParaElPlazo(
   v: { id: string; canal: string; fecha: Date },
 ): Promise<Date> {
   if (v.canal === "tienda") return v.fecha;
-  const pedido = await pedidoDeLaVenta(db, v.id);
+  const pedido = await pedidoDeLaVenta(db, v.id, v.canal);
   if (pedido?.estado !== "despachado" || pedido.despachadoEn === null) {
     throw new ErrorDeNegocio(
       "PEDIDO_NO_DESPACHADO",
@@ -372,6 +426,7 @@ export async function buscarVentaParaDevolver(
     .selectDistinct({ medio: ventaPago.medioPago })
     .from(ventaPago)
     .where(and(eq(ventaPago.ventaId, fila.ventaId), isNull(ventaPago.reemplazadoEn)));
+  const cobroWeb = fila.canal === "web" ? await cobroDeLaVentaWeb(db, fila.ventaId) : null;
   return {
     ventaId: fila.ventaId,
     localId: fila.localId,
@@ -381,6 +436,7 @@ export async function buscarVentaParaDevolver(
         (m): m is Exclude<MedioPago, "nota_credito" | "pasarela"> =>
           m !== "nota_credito" && m !== "pasarela",
       ),
+    reembolsoPasarela: cobroWeb !== null && !cobroWeb.yaReembolsado,
     estado: fila.estado,
     fecha: fila.fecha,
     comprobante: `${entrada.serie}-${String(entrada.correlativo)}`,
@@ -397,7 +453,7 @@ export async function buscarVentaParaDevolver(
       enLiquidacion: l.descuentoMotivo === "liquidacion",
     })),
     canal: fila.canal,
-    pedido: fila.canal === "tienda" ? null : await pedidoDeLaVenta(db, fila.ventaId),
+    pedido: fila.canal === "tienda" ? null : await pedidoDeLaVenta(db, fila.ventaId, fila.canal),
     envio: envio ? { ventaLineaId: envio.ventaLineaId, total: envio.total } : null,
   };
 }
@@ -574,6 +630,25 @@ export async function registrarDevolucion(
     });
 
     const reembolso = entrada.reembolso ?? null;
+    // DW-11: el reembolso por la pasarela vuelve a la transacción del cobro de la venta web.
+    let cobroWeb: Awaited<ReturnType<typeof cobroDeLaVentaWeb>> = null;
+    if (reembolso?.medio === "pasarela") {
+      cobroWeb = vendida.canal === "web" ? await cobroDeLaVentaWeb(tx, vendida.id) : null;
+      if (!cobroWeb) {
+        throw new ErrorDeNegocio(
+          "MEDIO_REEMBOLSO_INVALIDO",
+          "Solo una venta web cobrada por la pasarela se reembolsa por ella.",
+        );
+      }
+      if (cobroWeb.yaReembolsado) {
+        // La base admite una devolución por transacción: una segunda queda como saldo de nota
+        // (pendiente de decidir con Andrés si se permiten varias, 5.2a).
+        throw new ErrorDeNegocio(
+          "REEMBOLSO_PASARELA_REPETIDO",
+          "Esta venta ya tuvo un reembolso por la pasarela: esta devolución queda como saldo de nota.",
+        );
+      }
+    }
     if (reembolso) {
       const pagos = await tx
         .select({ medio: ventaPago.medioPago })
@@ -626,8 +701,11 @@ export async function registrarDevolucion(
         saldoVenceEn: reembolso ? null : calculada.saldoVenceEn,
         reembolsoMedioPago: reembolsoMedio,
         reembolsoMonto: reembolso ? montos.total : null,
-        reembolsoNumeroOperacion:
-          reembolso && reembolsoMedio !== "efectivo" ? (reembolso.numeroOperacion ?? null) : null,
+        reembolsoNumeroOperacion: cobroWeb
+          ? cobroWeb.transaccionId
+          : reembolso && reembolsoMedio !== "efectivo"
+            ? (reembolso.numeroOperacion ?? null)
+            : null,
         // El reembolso de una venta por chat no pasó por esta caja: no entra a su arqueo.
         turnoCajaId: reembolso && vendida.canal === "tienda" ? turno.id : null,
         baseImponible: montos.baseImponible,
@@ -760,6 +838,23 @@ export async function registrarDevolucion(
           ]
         : []),
     ]);
+
+    // DW-11 y regla 9: la devolución por la pasarela se pide en la misma transacción, por lo
+    // devuelto (una parcial de 89.90 son 8990 céntimos del cobro); la manda el worker.
+    if (cobroWeb) {
+      await tx.insert(pagoPasarela).values({
+        proveedor: cobroWeb.proveedor,
+        pedidoWebId: cobroWeb.pedidoWebId,
+        tipo: "devolucion",
+        transaccionId: cobroWeb.transaccionId,
+        estado: "pendiente",
+        monto: montos.total,
+        moneda: cobroWeb.moneda,
+        recibidoEn: ahora,
+        createdAt: ahora,
+        updatedAt: ahora,
+      });
+    }
 
     // Reingresa al costo de la venta, no al promedio de hoy (pos.md, sección 9).
     await registrarMovimientos(tx, {
