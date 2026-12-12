@@ -1,6 +1,6 @@
 # Módulo: pedido web (entregas 4.1 y 4.2)
 
-**Estado:** **borrador del 2026-12-12, para aprobar.** Las reglas de negocio ya están decididas en `tienda.md` (secciones 5.3, 5.4, 6, 7, 9, 10 y 11b, puntos 5 a 11 y 27, 2026-11-28); esta spec no las cambia salvo donde se dice en la sección 9 (propuestas). Agrega lo que falta para programar con TDD: los **casos de prueba** con montos (sección 4), el borrador de la migración **0039** (sección 6), los cambios al contrato con la tienda (sección 7) y la bandeja (sección 8).
+**Estado:** **aprobada por Andrés el 2026-12-12** (casos de la sección 4 y propuestas PW1 a PW10 tal cual). Las reglas de negocio ya están decididas en `tienda.md` (secciones 5.3, 5.4, 6, 7, 9, 10 y 11b, puntos 5 a 11 y 27, 2026-11-28); esta spec no las cambia salvo donde se dice en la sección 9 (propuestas). Agrega lo que falta para programar con TDD: los **casos de prueba** con montos (sección 4), el borrador de la migración **0039** (sección 6), los cambios al contrato con la tienda (sección 7) y la bandeja (sección 8).
 **Roadmap:** `roadmap-maestro.md`, sección 6.4, entregas 4.1 y 4.2. **Terminado cuando:** dos compras del último SKU: gana una; un reintento no duplica; la tienda en local crea y cancela pedidos; un pedido web se ve y se filtra por canal en «Pedidos».
 **Relacionadas:** `tienda.md`, `pedidos-mensaje.md` (estados, reserva, vencimiento), `cupones.md` (uso reservado, P7, P8), `envios.md` (cotización, `ENVIO_SIN_COBERTURA`), `clientes.md` (ficha e historial de contacto).
 
@@ -167,3 +167,4 @@ Unidad guardada por tienda: 1. Envío: «Lima centro» (Miraflores `150122`) S/ 
 
 ## 11. Revisión
 - 2026-12-12: borrador con casos PW-01 a PW-53 y propuestas PW1 a PW10, para aprobar.
+- 2026-12-12: **Andrés aprueba** los casos y las propuestas PW1 a PW10 tal cual. PW2 cambia `tienda.md` sección 6: la ficha se busca o crea al confirmarse el pago.

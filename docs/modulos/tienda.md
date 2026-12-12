@@ -173,6 +173,7 @@ La tienda avisa que la cliente abandonó o el pago fue rechazado del todo: el ER
 Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la reconciliación: sección 8.
 
 ## 6. Cliente por documento
+**Cambio aprobado el 2026-12-12 (`pedido-web.md`, PW2):** la ficha se busca o se crea **al confirmarse el pago**, no al recibir el pedido; hasta entonces el pedido guarda el documento y el contacto, y la API no toca la tabla `cliente`.
 - Al recibir el pedido, `core` busca el cliente por (`tipo_documento`, `numero_documento`). Si existe (ya compró en tienda), **se reutiliza**; si no, se crea con canal de origen `web`.
 - Se guarda `cliente_web_id` (el id de la cuenta en la tienda) para vincularlos; **ver compras de tienda física** exige además el código de verificación de la W8.
 - **La ficha se actualiza desde la web, con historial (decidido 2026-11-28, punto 11; cambio del mismo día):** el teléfono, el correo y la dirección que llegan de la web se guardan en el pedido y, **al confirmarse el pago** (no al crear el pedido), actualizan la ficha del cliente en el ERP.

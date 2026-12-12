@@ -173,8 +173,9 @@ Hoy = jueves 2026-12-10, hora de Lima. N = 90. Montos de venta sin IGV.
 - 2026-12-11: casos de prueba (sección 7b), permisos con `reportes.margen` y `reportes.stock`, y propuestas A1 a A5 para la entrega 3.3. 
 - 2026-12-11: **Andrés aprueba** los casos de la sección 7b y las propuestas A1 a A5 (orden: stock parado, margen real, curva de tallas). A3 abre a la `encargada` el stock parado de su tienda sin costos.
 - 2026-12-12: sección 11 (rotación, ABC, GMROI y stock parado comparado, entrega 4.3), casos RT, GM, ABC y SP-20 a SP-21 y propuestas R1 a R6, para aprobar.
+- 2026-12-12: **Andrés aprueba** la sección 11 (casos y propuestas R1 a R6) tal cual.
 
-## 11. Rotación, ABC, GMROI y stock parado comparado (entrega 4.3; **borrador del 2026-12-12, para aprobar**)
+## 11. Rotación, ABC, GMROI y stock parado comparado (entrega 4.3; **aprobada por Andrés el 2026-12-12**)
 
 **Roadmap:** `roadmap-maestro.md` 6.4, entrega 4.3 («rotación y ABC por SKU, tienda y canal, con Excel»). Suma los dos pendientes de la entrega 3.3 (sección 8): GMROI y la comparación del stock parado con el periodo anterior, porque usan la misma pieza nueva: **el inventario a costo de un día pasado**, reconstruido desde el kardex. Sin migración.
 
