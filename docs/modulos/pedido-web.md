@@ -120,7 +120,7 @@ Unidad guardada por tienda: 1. Envío: «Lima centro» (Miraflores `150122`) S/ 
 | N.º | Caso | Resultado |
 |---|---|---|
 | PW-54 | `POST /v1/disponibilidad` con 1 A y VERANO10, sin documento | `200`: A con `descuento` 19.99 y `participa_cupon` verdadero; `cupon` `{ tipo: descuento, descuento: 19.99 }`; **no** se registra ni reserva uso |
-| PW-55 | VERANO10 con el documento de quien ya lo usó; y el mismo sin documento | Con documento: `422 cupon_invalido` «Ya usaste este cupón». Sin documento: se calcula igual (el límite por documento se revisa al crear el pedido; propuesta PW11) |
+| PW-55 | VERANO10 con el documento de quien ya lo usó; y el mismo sin documento | Con documento: `422 cupon_invalido` «Ya usaste este cupón». Sin documento: se calcula igual (el límite por documento se revisa al crear el pedido; PW11, aprobada) |
 | PW-56 | ENVIOGRATIS con 1 C | `200`: `cupon` `{ tipo: envio_gratis, descuento: 0.00 }`, líneas con 0.00 y sin participar. El envío gratis se decide al crear el pedido (P7) |
 | PW-57 | CAJA5 en el carrito | `422 cupon_invalido` «Este cupón no vale en la tienda web» |
 
@@ -163,7 +163,7 @@ Unidad guardada por tienda: 1. Envío: «Lima centro» (Miraflores `150122`) S/ 
 9. **PW9. Bandeja sin acciones sobre pedidos web en esta ola.** **Propuesta: sí.** Cancelar desde el ERP un pedido que la clienta está pagando generaría cobros sin pedido; la reserva vence sola.
 10. **PW10. `pedidos.ver` para la `vendedora` de su tienda** (ya aprobado en `tienda.md` 11b para la web). **Propuesta:** que vea también los del chat de su tienda (recojos que tendrá que entregar), con la misma regla que la encargada.
 
-11. **PW11. Cupón en el carrito sin documento** (agregada 2026-12-12 con la 4.1d): se calcula el descuento sin medir el límite por documento, que se revisa al crear el pedido. **Propuesta: sí** (pedir el DNI en el carrito frena la compra y el ERP igual lo revisa al final).
+11. **PW11. Cupón en el carrito sin documento** (agregada 2026-12-12 con la 4.1d): se calcula el descuento sin medir el límite por documento, que se revisa al crear el pedido. **Aprobada por Andrés el 2026-12-12: sí** (pedir el DNI en el carrito frena la compra y el ERP igual lo revisa al final).
 
 ## 10. Entregas
 | Entrega | Qué | Modelo | Migración |
