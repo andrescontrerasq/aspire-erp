@@ -204,27 +204,31 @@ function pendientesDe(actor: Actor, ahora: Date): Promise<TarjetaPendiente>[] {
   }
   if (puede(actor, "pedidos.ver", ahora)) {
     const confirma = puede(actor, "pedidos.confirmar_pago", ahora);
-    t.push(
-      tarjeta(
-        {
-          clave: "esperando_pago",
-          titulo: confirma ? "Pagos por confirmar" : "Pedidos esperando pago",
-          href: "/ventas/pedidos?estado=esperando_pago",
-        },
-        async () => {
-          const pedidos = await listarPedidos(actor, { estado: "esperando_pago" });
-          const pronto = pedidos.filter(
-            (p) => p.venceEn !== null && p.venceEn.getTime() - ahora.getTime() < TREINTA_MIN,
-          ).length;
-          return {
-            cantidad: pedidos.length,
-            ...(pronto > 0
-              ? { nota: `${pronto} vence${pronto === 1 ? "" : "n"} en menos de 30 min` }
-              : {}),
-          };
-        },
-      ),
-    );
+    // La vendedora ve la bandeja de su tienda (pedido-web.md, PW10), pero en el inicio solo los
+    // recojos que tiene que entregar (inicio.md, sección 4 e IN-12).
+    const soloRecojos = actor.rol === "vendedora";
+    if (!soloRecojos)
+      t.push(
+        tarjeta(
+          {
+            clave: "esperando_pago",
+            titulo: confirma ? "Pagos por confirmar" : "Pedidos esperando pago",
+            href: "/ventas/pedidos?estado=esperando_pago",
+          },
+          async () => {
+            const pedidos = await listarPedidos(actor, { estado: "esperando_pago" });
+            const pronto = pedidos.filter(
+              (p) => p.venceEn !== null && p.venceEn.getTime() - ahora.getTime() < TREINTA_MIN,
+            ).length;
+            return {
+              cantidad: pedidos.length,
+              ...(pronto > 0
+                ? { nota: `${pronto} vence${pronto === 1 ? "" : "n"} en menos de 30 min` }
+                : {}),
+            };
+          },
+        ),
+      );
     if (puede(actor, "pedidos.despachar", ahora)) {
       t.push(
         tarjeta(
@@ -254,19 +258,20 @@ function pendientesDe(actor: Actor, ahora: Date): Promise<TarjetaPendiente>[] {
         ),
       );
     }
-    t.push(
-      tarjeta(
-        {
-          clave: "aprobaciones_respondidas",
-          titulo: "Mis aprobaciones respondidas",
-          href: "/ventas/pedidos",
-        },
-        async () => {
-          const aviso = await avisoAprobacionesPedido(actor);
-          return aviso?.totalPedidos ?? 0;
-        },
-      ),
-    );
+    if (!soloRecojos)
+      t.push(
+        tarjeta(
+          {
+            clave: "aprobaciones_respondidas",
+            titulo: "Mis aprobaciones respondidas",
+            href: "/ventas/pedidos",
+          },
+          async () => {
+            const aviso = await avisoAprobacionesPedido(actor);
+            return aviso?.totalPedidos ?? 0;
+          },
+        ),
+      );
   }
   if (puede(actor, "comprobantes.reintentar", ahora)) {
     t.push(

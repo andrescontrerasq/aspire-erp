@@ -17,12 +17,18 @@ test.describe("inicio por rol", () => {
     await expect(page).toHaveURL(/\/ventas\/por-aprobar/);
   });
 
-  test("vendedora: solo sus ventas, sin pendientes ni venta de la tienda", async ({ page }) => {
+  test("vendedora: sus ventas y los recojos de su tienda, sin venta de la tienda", async ({
+    page,
+  }) => {
     await ingresarComo(page, "vendedora");
     await page.goto("/");
     await expect(page.getByTestId("mis-ventas")).toBeVisible();
     await expect(page.getByTestId("venta-dia")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Pendientes" })).toHaveCount(0);
+    // IN-12: con `pedidos.ver` de su tienda (pedido-web.md, PW10) ve los recojos, y nada más.
+    await expect(page.getByTestId("pendiente-recojos")).toBeVisible();
+    await expect(
+      page.locator('[data-testid^="pendiente-"]:not([data-testid$="-cantidad"])'),
+    ).toHaveCount(1);
   });
 
   test("contador: venta del día y comprobantes, sin pedidos", async ({ page }) => {

@@ -80,7 +80,7 @@ const MATRIZ: Record<Accion, Fila> = {
   "envios.gestionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Pedidos por mensaje
   "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
-  "pedidos.ver": ["todos", "todos", "local", "no", "no", "no", "todos", "todos"],
+  "pedidos.ver": ["todos", "todos", "local", "local", "no", "no", "todos", "todos"],
   "pedidos.confirmar_pago": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
   "pedidos.despachar": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
   "pedidos.entregar_recojo": ["todos", "no", "local", "local", "no", "no", "no", "no"],

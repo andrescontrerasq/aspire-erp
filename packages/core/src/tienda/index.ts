@@ -49,3 +49,4 @@ export {
   type InformeReconciliacion,
   type ResultadoRegistroReconciliacion,
 } from "./servicio-reconciliacion";
+export * from "./servicio-bandeja-web";

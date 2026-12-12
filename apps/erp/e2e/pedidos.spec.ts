@@ -75,8 +75,8 @@ test("la vendedora online envía a pago, copia el mensaje y cancela el pedido", 
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
   await ingresarComo(page, "ventas_online");
 
-  await menu(page).getByRole("link", { name: "Pedidos por mensaje" }).click();
-  await expect(page.getByRole("heading", { name: "Pedidos por mensaje" })).toBeVisible();
+  await menu(page).getByRole("link", { name: "Pedidos", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pedidos", exact: true })).toBeVisible();
   await expect(page.getByTestId("columna-nuevo").getByTestId(`pedido-${numero}`)).toBeVisible();
 
   await page.getByTestId(`pedido-${numero}`).click();
@@ -167,9 +167,7 @@ test("quién ve qué: la vendedora online solo los suyos; el gerente todos, sin 
   await expect(page.getByRole("button", { name: "Cancelar pedido" })).toHaveCount(0);
 });
 
-test("la encargada solo ve los pedidos de su tienda; la vendedora de tienda no tiene la pantalla", async ({
-  page,
-}) => {
+test("la encargada y la vendedora solo ven los pedidos de su tienda (PW10)", async ({ page }) => {
   const deTienda = await pedidoNuevo({ central: false });
   const deCentral = await pedidoNuevo({ central: true });
 
@@ -178,10 +176,12 @@ test("la encargada solo ve los pedidos de su tienda; la vendedora de tienda no t
   await expect(page.getByTestId(`pedido-${deTienda.numero}`)).toBeVisible();
   await expect(page.getByTestId(`pedido-${deCentral.numero}`)).toHaveCount(0);
 
+  // La vendedora ve los de su tienda, como la encargada (pedido-web.md, PW10).
   await ingresarComo(page, "vendedora");
-  await expect(menu(page).getByRole("link", { name: "Pedidos por mensaje" })).toHaveCount(0);
+  await expect(menu(page).getByRole("link", { name: "Pedidos", exact: true })).toBeVisible();
   await page.goto("/ventas/pedidos");
-  await expect(page.getByTestId("sin-permiso")).toBeVisible();
+  await expect(page.getByTestId(`pedido-${deTienda.numero}`)).toBeVisible();
+  await expect(page.getByTestId(`pedido-${deCentral.numero}`)).toHaveCount(0);
 });
 
 test("el admin guarda las cuentas de Yape y Plin de la empresa", async ({ page }) => {

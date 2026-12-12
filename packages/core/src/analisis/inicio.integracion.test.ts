@@ -33,12 +33,13 @@ describe("tarjetas por rol (sección 4)", () => {
     expect(i.pendientes.every((p) => p.cantidad !== null)).toBe(true);
   });
 
-  it("IN-12 vendedora: solo sus ventas, sin venta de la tienda, aprobaciones ni compras", async () => {
+  it("IN-12 vendedora: sus ventas y los recojos de su tienda; sin venta de la tienda, aprobaciones ni compras", async () => {
     const i = await resumenInicio(await actorDemo("demo.vendedora"));
     expect(i.ventaDelDia).toBeNull();
     expect(i.ventaDelMes).toBeNull();
     expect(i.misVentas).not.toBeNull();
-    expect(claves(i)).toEqual([]);
+    // Con `pedidos.ver` en su tienda (pedido-web.md, PW10) ya ve los recojos, como dice IN-12.
+    expect(claves(i)).toEqual(["recojos"]);
   });
 
   it("IN-13 contador: venta del día y comprobantes; ni pedidos ni stock", async () => {
