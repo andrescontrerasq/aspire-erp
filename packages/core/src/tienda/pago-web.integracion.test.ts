@@ -63,7 +63,7 @@ import {
   registrarAvisoPasarela,
   resolverPagoARevisar,
 } from "./servicio-pago-web";
-import { avisosPedidosWeb } from "./servicio-avisos-web";
+import { avisosPedidosWeb, pendientesPagosWeb } from "./servicio-avisos-web";
 import { cancelarPedidoWeb, crearPedidoWeb, vencerPedidosWeb } from "./servicio-pedido-web";
 import { crearTokenServicio, desactivarTokenServicio } from "./servicio-tokens";
 
@@ -629,6 +629,21 @@ describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
     const cobroId = r.id ?? "";
     const antes = (await avisosPedidosWeb(admin))?.pagosARevisar ?? 0;
     expect(antes).toBeGreaterThanOrEqual(1);
+    // La lista del admin lo muestra con el número del pedido, el monto, la fecha y el motivo, y
+    // tantos como cuenta el aviso.
+    const lista = await pendientesPagosWeb(admin);
+    expect(lista.pagosARevisar).toHaveLength(antes);
+    expect(lista.pagosARevisar.find((x) => x.cobroId === cobroId)).toEqual({
+      cobroId,
+      pedidoId: p.id,
+      pedidoNumero: p.numero,
+      monto: "99.80",
+      moneda: "PEN",
+      proveedor: "simulador",
+      transaccionId: expect.any(String) as string,
+      recibidoEn: expect.any(Date) as Date,
+      motivo: "monto",
+    });
 
     const gerente = await actorDemo("demo.gerente");
     await expect(
@@ -668,6 +683,9 @@ describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
       .where(and(eq(auditoria.entidad, "pago_pasarela"), eq(auditoria.entidadId, cobroId)));
     expect(auditorias).toContainEqual({ usuarioId: admin.id, accion: "modificar" });
     expect((await avisosPedidosWeb(admin))?.pagosARevisar ?? 0).toBe(antes - 1);
+    expect((await pendientesPagosWeb(admin)).pagosARevisar.some((x) => x.cobroId === cobroId)).toBe(
+      false,
+    );
 
     expect(await codigoDe(resolverPagoARevisar(admin, cobroId, "Otra vez", null))).toBe(
       "COBRO_YA_RESUELTO",
@@ -1182,6 +1200,24 @@ describe("devoluciones por la pasarela (DW-09, P14)", () => {
       .where(eq(pagoPasarela.id, devolucion?.id ?? ""));
     expect(fallida).toMatchObject({ estado: "fallida", intentos: 3, ultimoError: "http HTTP 503" });
     expect(registro.at(-1)).toBe(`[pasarela] devolución ${devolucion?.id ?? ""} fallida`);
+    // La lista del admin la muestra con el pedido, el monto, la fecha y el resultado; tantas como
+    // cuenta el aviso.
+    const lista = await pendientesPagosWeb(admin);
+    expect(lista.devolucionesFallidas).toHaveLength(
+      (await avisosPedidosWeb(admin))?.devolucionesFallidas ?? 0,
+    );
+    expect(lista.devolucionesFallidas.find((x) => x.devolucionId === devolucion?.id)).toEqual({
+      devolucionId: devolucion?.id,
+      pedidoId: p.id,
+      pedidoNumero: p.numero,
+      monto: "99.90",
+      moneda: "PEN",
+      proveedor: "simulador",
+      transaccionId: devolucion?.transaccionId,
+      intentos: 3,
+      fallidaEn: en(creado, 5 * MIN),
+      resultado: "http HTTP 503",
+    });
     // Ya no se intenta otra vez sola.
     expect((await mandarDevolucionesPendientes(sim.pasarela, { limite: 100 })).enviadas).toBe(0);
 
@@ -1190,6 +1226,11 @@ describe("devoluciones por la pasarela (DW-09, P14)", () => {
       marcarDevolucionHechaAMano(gerente, devolucion?.id ?? "", "OP-1", null),
     ).rejects.toBeInstanceOf(ErrorNoAutorizado);
     await marcarDevolucionHechaAMano(admin, devolucion?.id ?? "", "  OP-778899 ", "127.0.0.1");
+    expect(
+      (await pendientesPagosWeb(admin)).devolucionesFallidas.some(
+        (x) => x.devolucionId === devolucion?.id,
+      ),
+    ).toBe(false);
     const [hecha] = await obtenerDb()
       .select()
       .from(pagoPasarela)
@@ -1206,6 +1247,54 @@ describe("devoluciones por la pasarela (DW-09, P14)", () => {
     ).rejects.toMatchObject({ codigo: "DEVOLUCION_YA_RESUELTA" });
     // La venta del primer cobro no cambia.
     expect(await leerPedido(p.id)).toMatchObject({ estado: "pagado" });
+  });
+});
+
+describe("lista de pagos a revisar y devoluciones fallidas (5.2b)", () => {
+  it("solo quien tiene pagos_web.resolver (admin) la lee, verificado en el servidor", async () => {
+    for (const usuario of [
+      "demo.gerente",
+      "demo.contador",
+      "demo.operaciones",
+      "demo.encargada",
+      "demo.vendedora",
+      "demo.ventas_online",
+      "demo.compras",
+    ]) {
+      await expect(pendientesPagosWeb(await actorDemo(usuario)), usuario).rejects.toBeInstanceOf(
+        ErrorNoAutorizado,
+      );
+    }
+    await expect(pendientesPagosWeb(admin)).resolves.toBeDefined();
+  });
+
+  it("sin datos personales ni de tarjeta, aunque el cobro los tenga", async () => {
+    const creado = new Date();
+    const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
+    const r = await pagar(p, en(creado, MIN), { moneda: "USD" });
+    expect(r.resultado).toBe("a_revisar");
+    const fila = (await pendientesPagosWeb(admin)).pagosARevisar.find((x) => x.cobroId === r.id);
+    expect(fila).toBeDefined();
+    expect(Object.keys(fila ?? {}).sort()).toEqual(
+      [
+        "cobroId",
+        "monto",
+        "moneda",
+        "motivo",
+        "pedidoId",
+        "pedidoNumero",
+        "proveedor",
+        "recibidoEn",
+        "transaccionId",
+      ].sort(),
+    );
+    const texto = JSON.stringify(fila);
+    const [pedido] = await obtenerDb()
+      .select({ correo: pedidoWeb.correo })
+      .from(pedidoWeb)
+      .where(eq(pedidoWeb.id, p.id));
+    expect(texto).not.toContain(pedido?.correo ?? "@");
+    expect(fila?.motivo).toBe("moneda");
   });
 });
 

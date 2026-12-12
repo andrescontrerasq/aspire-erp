@@ -93,6 +93,10 @@ export {
 } from "./servicio-despacho-web";
 export {
   avisosPedidosWeb,
+  pendientesPagosWeb,
   type AvisosPedidosWeb,
+  type DevolucionFallida,
+  type PagoARevisar,
+  type PendientesPagosWeb,
   type PorDespacharWeb,
 } from "./servicio-avisos-web";
