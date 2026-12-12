@@ -172,3 +172,54 @@ Hoy = jueves 2026-12-10, hora de Lima. N = 90. Montos de venta sin IGV.
 ## 10. Revisión
 - 2026-12-11: casos de prueba (sección 7b), permisos con `reportes.margen` y `reportes.stock`, y propuestas A1 a A5 para la entrega 3.3. 
 - 2026-12-11: **Andrés aprueba** los casos de la sección 7b y las propuestas A1 a A5 (orden: stock parado, margen real, curva de tallas). A3 abre a la `encargada` el stock parado de su tienda sin costos.
+- 2026-12-12: sección 11 (rotación, ABC, GMROI y stock parado comparado, entrega 4.3), casos RT, GM, ABC y SP-20 a SP-21 y propuestas R1 a R6, para aprobar.
+
+## 11. Rotación, ABC, GMROI y stock parado comparado (entrega 4.3; **borrador del 2026-12-12, para aprobar**)
+
+**Roadmap:** `roadmap-maestro.md` 6.4, entrega 4.3 («rotación y ABC por SKU, tienda y canal, con Excel»). Suma los dos pendientes de la entrega 3.3 (sección 8): GMROI y la comparación del stock parado con el periodo anterior, porque usan la misma pieza nueva: **el inventario a costo de un día pasado**, reconstruido desde el kardex. Sin migración.
+
+**Preguntas que responde:** ¿qué se vende rápido y qué se queda? (rotación y cobertura), ¿qué pocos productos hacen la mayor parte de la venta? (ABC), ¿cuánto margen me deja cada sol invertido en inventario? (GMROI) y ¿el dinero dormido sube o baja? (stock parado comparado).
+
+### 11.1 Definiciones (una sola, en `core/analisis`)
+- **Valor a costo de un día:** para cada SKU y almacén, `saldo_cantidad × saldo_costo_promedio` del último movimiento de kardex hasta el fin de ese día (hora de Lima). Sin movimientos antes, 0. El almacén de tránsito no cuenta.
+- **Inventario promedio a costo (IP):** promedio de los valores a costo al cierre de **cada día** del periodo. Para un grupo (producto, categoría, marca, tienda) se suman los valores de sus SKU y almacenes cada día y luego se promedia.
+- **Costo de lo vendido (CV):** suma de `cantidad × costo unitario` guardado en las líneas de venta del periodo, menos el de las líneas devueltas en el periodo. Sin envío.
+- **Rotación** = CV ÷ IP, en «veces» en el periodo, con 2 decimales. Con IP = 0: «—» (sin stock).
+- **Cobertura** (días) = valor a costo al cierre del último día ÷ (CV ÷ días del periodo), entero hacia abajo. Sin ventas: «sin ventas».
+- **GMROI** = margen bruto del periodo (venta neta sin IGV − CV, la misma definición del margen real, sección 5) ÷ IP, con 2 decimales. Con IP = 0: «—».
+- **ABC:** cada SKU (o producto) con su venta neta sin IGV del periodo, ordenados de mayor a menor (en empate, por código). Es **A** si lo acumulado **antes** de él es menor que 80 %; **B** si es menor que 95 %; si no, **C**. Los que tienen stock y venta neta 0 o negativa van aparte, como **«Sin ventas»** (y enlazan al stock parado).
+- **Canal y tienda:** el filtro de canal (caja, chat, web) se aplica a las ventas; el inventario es el de los almacenes elegidos. Una venta cuenta en la tienda del almacén de donde salió (un pedido web que sale de TDA1 es de TDA1).
+- **Stock parado comparado:** el valor parado de hoy (sección 4) frente al valor parado calculado con la misma regla al fin del día en que empezó el periodo anterior de igual duración, con la diferencia en soles y en %.
+
+### 11.2 Casos de prueba (funciones puras salvo **(integración)**)
+| N.º | Caso | Resultado |
+|---|---|---|
+| RT-01 | SKU A en TDA1, periodo del 1 al 30 de noviembre: 10 días cierra con S/ 1,000.00 a costo y 20 días con S/ 400.00. CV S/ 900.00 | IP = (10 × 1,000 + 20 × 400) ÷ 30 = S/ 600.00; rotación **1.50** |
+| RT-02 | Mismo SKU, cierre del 30 de noviembre S/ 400.00 | Cobertura = 400 ÷ (900 ÷ 30) = 13.33 → **13 días** |
+| RT-03 | SKU sin stock en todo el periodo | Rotación «—» |
+| RT-04 | SKU con stock y sin ventas | Rotación 0.00 y cobertura «sin ventas» |
+| RT-05 | Vende 3 a costo S/ 100.00 y devuelve 1 en el periodo | CV S/ 200.00 |
+| RT-06 | Transferencia de TDA1 a TDA2 | No es venta: CV no cambia; baja el inventario de TDA1 y sube el de TDA2 desde el día en que se recibe |
+| RT-07 | Filtro canal «web»: una venta web que salió de TDA1 y una de caja en TDA1 **(integración)** | Solo cuenta la web; el inventario de TDA1 es el mismo con o sin filtro |
+| RT-08 | Valor a costo del 15 de noviembre con movimientos el 14 (ingreso) y el 16 (salida) **(integración)** | Toma el saldo del 14, no el actual |
+| GM-01 | Venta neta sin IGV S/ 1,500.00, CV S/ 900.00, IP S/ 600.00 | Margen S/ 600.00; GMROI **1.00** |
+| GM-02 | Grupo con IP 0 | GMROI «—» |
+| ABC-01 | Ventas netas: S1 5,000; S2 2,500; S3 1,500; S4 700; S5 300 (total 10,000) | Acumulado antes: 0 %, 50 %, 75 %, 90 %, 97 % → S1, S2, S3 **A**; S4 **B**; S5 **C** |
+| ABC-02 | S1 8,000; S2 1,500; S3 500 | S2 tiene 80 % justo antes → **B** (no A); S3 con 95 % justo → **C** |
+| ABC-03 | S2 y S3 con la misma venta | Ordena por código de SKU; el resultado no cambia entre corridas |
+| ABC-04 | SKU con stock y sin ventas; SKU con más devoluciones que ventas | Los dos en «Sin ventas», no en C |
+| ABC-05 | ABC por producto con dos SKU de 600 y 400 | El producto suma 1,000 y se clasifica una vez |
+| SP-20 | Parado hoy S/ 12,000.00; con la misma regla al inicio del periodo anterior, S/ 10,000.00 | +S/ 2,000.00 (+20.0 %) |
+| SP-21 | SKU parado hoy que hace 30 días todavía no cumplía los N días | Cuenta hoy y no en la comparación |
+| RT-09 | Excel de rotación, ABC y GMROI | Mismos filtros y mismos números que la pantalla |
+
+### 11.3 Pantallas
+«Análisis» → «Rotación» (`/analisis/rotacion`: rotación, cobertura y GMROI por SKU, producto, categoría, marca o tienda) y «ABC» (`/analisis/abc`), con filtros de periodo, tienda, canal y categoría o marca, y «Descargar Excel». «Stock parado» suma la comparación con el periodo anterior.
+
+### 11.4 Propuestas para Andrés
+1. **R1. Rotación a costo** (no en unidades), con la cobertura en días al lado y las unidades como columna: a costo se puede sumar por categoría o marca. **Propuesta: sí.**
+2. **R2. ABC por venta neta sin IGV, con cortes 80 % y 95 %**, por SKU o por producto (por defecto, producto: se compra por modelo). **Propuesta: sí.** ABC por margen, después si hace falta.
+3. **R3. «Sin ventas» aparte del C.** **Propuesta: sí**: un C vende poco; uno sin ventas es dinero dormido y se ve en el stock parado.
+4. **R4. Periodo por defecto: últimos 90 días**, como la curva de tallas. **Propuesta: sí.**
+5. **R5. GMROI y stock parado comparado entran ahora** (pendientes de la 3.3). **Propuesta: sí**, usan la misma reconstrucción del kardex.
+6. **R6. Permisos:** rotación, cobertura y GMROI con `reportes.margen` (`admin`, `operaciones`, `gerente`; muestran costos); ABC con `reportes.ventas` (también la `encargada` de su tienda y el `contador`; no muestra costos). **Propuesta: sí.** Sin acción nueva.
