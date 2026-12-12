@@ -7,6 +7,10 @@ import { actorDe, ingresarComo, menu, sufijo } from "./ayudas";
 // Un distrito que el tarifario de demo no usa: cada corrida lo suelta antes de empezar.
 const PUNTA_NEGRA = { codigo: "150127", nombre: "Punta Negra" };
 
+// Las dos pruebas en el mismo worker y en orden: con `fullyParallel`, cada worker corre su propio
+// `beforeAll`, y el del otro worker soltaba Punta Negra a mitad de la primera prueba.
+test.describe.configure({ mode: "default" });
+
 test.beforeAll(async () => {
   await quitarDestinoEnvio(await actorDe("admin"), PUNTA_NEGRA.codigo);
 });
