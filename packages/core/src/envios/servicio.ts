@@ -51,7 +51,7 @@ export type EntradaZonaNueva = z.input<typeof esquemaZonaNueva>;
 
 const esquemaCodigos = z.array(z.string().trim().min(1)).min(1).max(100);
 
-function filaATarifa(f: typeof tarifaEnvio.$inferSelect): TarifaEnvio {
+function filaATarifa(f: TarifaEnvio): TarifaEnvio {
   return {
     tarifa: f.tarifa,
     envioGratisDesde: f.envioGratisDesde,
@@ -64,10 +64,33 @@ function filaATarifa(f: typeof tarifaEnvio.$inferSelect): TarifaEnvio {
 
 /** El tarifario completo (zonas, destinos y todas las tarifas), para cotizar. */
 export async function leerTarifario(db: Lector = obtenerDb()): Promise<ZonaEnvio[]> {
+  // Columna por columna: `aspire_api` (la cotización de la tienda) solo puede leer estas, sin
+  // quién creó cada fila (migración 0038; rol-api.integracion.test.ts lo fija).
   const [zonas, destinos, tarifas] = await Promise.all([
-    db.select().from(zonaEnvio).orderBy(asc(zonaEnvio.nombre)),
-    db.select().from(zonaEnvioDestino),
-    db.select().from(tarifaEnvio).orderBy(asc(tarifaEnvio.vigenteDesde)),
+    db
+      .select({
+        id: zonaEnvio.id,
+        nombre: zonaEnvio.nombre,
+        tipo: zonaEnvio.tipo,
+        activa: zonaEnvio.activa,
+      })
+      .from(zonaEnvio)
+      .orderBy(asc(zonaEnvio.nombre)),
+    db
+      .select({ codigo: zonaEnvioDestino.codigo, zonaId: zonaEnvioDestino.zonaId })
+      .from(zonaEnvioDestino),
+    db
+      .select({
+        zonaId: tarifaEnvio.zonaId,
+        tarifa: tarifaEnvio.tarifa,
+        envioGratisDesde: tarifaEnvio.envioGratisDesde,
+        diasMin: tarifaEnvio.diasMin,
+        diasMax: tarifaEnvio.diasMax,
+        vigenteDesde: tarifaEnvio.vigenteDesde,
+        vigenteHasta: tarifaEnvio.vigenteHasta,
+      })
+      .from(tarifaEnvio)
+      .orderBy(asc(tarifaEnvio.vigenteDesde)),
   ]);
   return zonas.map((z) => ({
     id: z.id,

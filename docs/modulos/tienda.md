@@ -157,6 +157,9 @@ Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, canti
 - **Despacho desde una tienda física (decidido, punto 5):** al reservarse, el ERP avisa a la tienda de ese almacén; la encargada o vendedora **retira la prenda del exhibidor**, la empaca y la marca despachada cuando el courier o motorizado la recoge en la tienda. Pide dar a `encargada` y `vendedora` una acción de despacho limitada a su tienda (permiso nuevo, **revisión manual**; se cierra con el punto 27).
 - **Duración de la reserva web (decidido 2026-11-28, punto 8): 30 minutos** (`vence_en = creación + 30 min`), con el mismo límite exacto de la E5b: a los 29 min 59 s vale; a los 30 min 00 s ya no.
 
+### 5.3b `POST /v1/envio/cotizacion`
+Costo y plazo del envío antes de pagar, con la misma función que usa el pedido. Detalle en `envios.md`, sección 7 y sus notas de implementación.
+
 ### 5.4 `POST /v1/pedidos/{id}/cancelar`
 La tienda avisa que la cliente abandonó o el pago fue rechazado del todo: el ERP libera la reserva y el uso del cupón. Idempotente (cancelar dos veces responde igual).
 

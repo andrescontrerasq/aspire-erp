@@ -117,6 +117,35 @@ export const respuestaPedidoCreado = z.strictObject({
   total: Monto,
 });
 
+// ── POST /v1/envio/cotizacion ───────────────────────────────────────────────
+// docs/modulos/envios.md, sección 7 (E3): la tienda confirma el envío antes de pagar con la
+// misma función que usará el pedido. `total_productos` ya va con el cupón (lo calcula la
+// tienda). El envío gratis por cupón no se cotiza aquí: lo aplica el pedido.
+
+export const solicitudCotizacionEnvio = z.discriminatedUnion("entrega", [
+  z.strictObject({
+    entrega: z.literal("despacho"),
+    /** Ubigeo INEI del distrito de entrega (6 dígitos). */
+    ubigeo: z.string().regex(/^\d{6}$/),
+    total_productos: Monto,
+  }),
+  z.strictObject({ entrega: z.literal("recojo"), total_productos: Monto }),
+]);
+
+/** `envio` es lo que paga la clienta: «0.00» si es gratis por monto o si recoge en tienda. */
+export const respuestaCotizacionEnvio = z.strictObject({
+  envio: Monto,
+  motivo: z.enum(["tarifa", "monto", "recojo"]),
+  plazo: z
+    .strictObject({
+      dias_min: z.number().int().min(1).max(30),
+      dias_max: z.number().int().min(1).max(30),
+      /** «1 a 2 días hábiles». */
+      texto: z.string().min(1),
+    })
+    .nullable(),
+});
+
 // ── Errores ─────────────────────────────────────────────────────────────────
 
 const mensaje = z.string().min(1);
@@ -150,6 +179,8 @@ export const errorApi = z.discriminatedUnion("error", [
     detalle: z.strictObject({ motivo: z.string().min(1) }).optional(),
   }),
   z.strictObject({ error: z.literal("sin_almacen_unico"), mensaje }),
+  // El destino no está en ninguna zona activa con tarifa (envios.md, regla 3).
+  z.strictObject({ error: z.literal("envio_sin_cobertura"), mensaje }),
   z.strictObject({ error: z.literal("clave_reutilizada"), mensaje }),
   // Errores propios de la frontera (autenticación, límites y formato), sin detalle.
   z.strictObject({
@@ -203,6 +234,8 @@ export const respuestaReconciliacion = z.strictObject({
 });
 
 export type SolicitudReconciliacion = z.infer<typeof solicitudReconciliacion>;
+export type SolicitudCotizacionEnvio = z.infer<typeof solicitudCotizacionEnvio>;
+export type RespuestaCotizacionEnvio = z.infer<typeof respuestaCotizacionEnvio>;
 export type SolicitudPedido = z.infer<typeof solicitudPedido>;
 export type RespuestaPedidoCreado = z.infer<typeof respuestaPedidoCreado>;
 export type ErrorApi = z.infer<typeof errorApi>;

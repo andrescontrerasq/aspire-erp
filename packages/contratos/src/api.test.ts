@@ -3,9 +3,11 @@ import {
   errorApi,
   paginaInstantanea,
   respuestaCancelacion,
+  respuestaCotizacionEnvio,
   respuestaDisponibilidad,
   respuestaPedidoCreado,
   respuestaReconciliacion,
+  solicitudCotizacionEnvio,
   solicitudDisponibilidad,
   solicitudPedido,
   solicitudReconciliacion,
@@ -337,5 +339,71 @@ describe("POST /v1/reconciliacion (sección 8)", () => {
     expect(
       respuestaReconciliacion.safeParse({ id: UUID_B, estado: "registrado", token: "x" }).success,
     ).toBe(false);
+  });
+});
+
+describe("POST /v1/envio/cotizacion (envios.md, sección 7)", () => {
+  it("acepta despacho con ubigeo y recojo sin destino", () => {
+    expect(
+      solicitudCotizacionEnvio.safeParse({
+        entrega: "despacho",
+        ubigeo: "150122",
+        total_productos: "120.00",
+      }).success,
+    ).toBe(true);
+    expect(
+      solicitudCotizacionEnvio.safeParse({ entrega: "recojo", total_productos: "0.00" }).success,
+    ).toBe(true);
+  });
+
+  it("rechaza ubigeos mal escritos, montos sin 2 decimales y campos de más", () => {
+    const ok = { entrega: "despacho", ubigeo: "150122", total_productos: "120.00" };
+    expect(solicitudCotizacionEnvio.safeParse({ ...ok, ubigeo: "1501" }).success).toBe(false);
+    expect(solicitudCotizacionEnvio.safeParse({ ...ok, total_productos: "120" }).success).toBe(
+      false,
+    );
+    expect(solicitudCotizacionEnvio.safeParse({ ...ok, direccion: "Av. Larco 123" }).success).toBe(
+      false,
+    );
+    expect(
+      solicitudCotizacionEnvio.safeParse({
+        entrega: "recojo",
+        ubigeo: "150122",
+        total_productos: "1.00",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("la respuesta da el envío, el motivo y el plazo; el recojo, sin plazo", () => {
+    expect(
+      respuestaCotizacionEnvio.safeParse({
+        envio: "10.00",
+        motivo: "tarifa",
+        plazo: { dias_min: 1, dias_max: 2, texto: "1 a 2 días hábiles" },
+      }).success,
+    ).toBe(true);
+    expect(
+      respuestaCotizacionEnvio.safeParse({ envio: "0.00", motivo: "recojo", plazo: null }).success,
+    ).toBe(true);
+    expect(
+      respuestaCotizacionEnvio.safeParse({ envio: "0.00", motivo: "cupon", plazo: null }).success,
+    ).toBe(false);
+    expect(
+      respuestaCotizacionEnvio.safeParse({
+        envio: "10.00",
+        motivo: "tarifa",
+        plazo: null,
+        zona_id: UUID_A,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("sin cobertura es un error con su propio código", () => {
+    expect(
+      errorApi.safeParse({
+        error: "envio_sin_cobertura",
+        mensaje: "Por ahora no hacemos envíos a Loreto",
+      }).success,
+    ).toBe(true);
   });
 });

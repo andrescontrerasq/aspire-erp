@@ -22,6 +22,17 @@ function dependencias(extra: Partial<Dependencias> = {}) {
         cabeEnUnAlmacen: true,
       }),
     ),
+    cotizarEnvio: vi.fn(() =>
+      Promise.resolve({
+        bruto: "10.00",
+        descuento: "0.00",
+        costo: "10.00",
+        motivo: "tarifa" as const,
+        zona: { id: "z-1", nombre: "Lima centro" },
+        plazo: { diasMin: 1, diasMax: 2, texto: "1 a 2 días hábiles" },
+        cuponAplicado: false,
+      }),
+    ),
     paginaInstantanea: vi.fn(() => Promise.resolve({ items: [], siguiente: null })),
     fotoParaTienda: vi.fn((id: string) =>
       Promise.resolve(id === FOTO ? { bytes: BYTES_FOTO, hash: HASH } : null),
@@ -354,5 +365,75 @@ describe("POST /v1/reconciliacion (sección 8.1)", () => {
       expect((await enviar(app, informe)).status).toBe(201);
     }
     expect((await enviar(app, informe)).status).toBe(429);
+  });
+});
+
+describe("POST /v1/envio/cotizacion", () => {
+  function cotizar(app: ReturnType<typeof dependencias>["app"], cuerpo: unknown) {
+    return app.request("/v1/envio/cotizacion", {
+      method: "POST",
+      headers: cabeceras,
+      body: typeof cuerpo === "string" ? cuerpo : JSON.stringify(cuerpo),
+    });
+  }
+  const despacho = { entrega: "despacho", ubigeo: "150122", total_productos: "120.00" };
+
+  it("responde envío, motivo y plazo, sin la zona ni la tarifa sin descuento", async () => {
+    const { app, dep } = dependencias();
+    const r = await cotizar(app, despacho);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      envio: "10.00",
+      motivo: "tarifa",
+      plazo: { dias_min: 1, dias_max: 2, texto: "1 a 2 días hábiles" },
+    });
+    expect(dep.cotizarEnvio).toHaveBeenCalledWith({
+      entrega: "despacho",
+      ubigeo: "150122",
+      totalProductos: "120.00",
+    });
+  });
+
+  it("un cuerpo fuera del contrato es 422 sin llamar a core", async () => {
+    const { app, dep } = dependencias();
+    for (const cuerpo of [
+      "{no es json",
+      { ...despacho, ubigeo: "1501" },
+      { ...despacho, total_productos: "120" },
+      { ...despacho, cupon: "GRATIS" },
+    ]) {
+      const r = await cotizar(app, cuerpo);
+      expect(r.status).toBe(422);
+      expect(await r.json()).toMatchObject({ error: "solicitud_invalida" });
+    }
+    expect(dep.cotizarEnvio).not.toHaveBeenCalled();
+  });
+
+  it("sin cobertura es 422 envio_sin_cobertura; un ubigeo que no existe, solicitud_invalida", async () => {
+    const sinCobertura = dependencias({
+      cotizarEnvio: () =>
+        Promise.reject(
+          new ErrorDeNegocio("ENVIO_SIN_COBERTURA", "Por ahora no hacemos envíos a Loreto"),
+        ),
+    });
+    const r = await cotizar(sinCobertura.app, despacho);
+    expect(r.status).toBe(422);
+    expect(await r.json()).toEqual({
+      error: "envio_sin_cobertura",
+      mensaje: "Por ahora no hacemos envíos a Loreto",
+    });
+    const invalido = dependencias({
+      cotizarEnvio: () =>
+        Promise.reject(new ErrorDeNegocio("ENVIO_DESTINO_INVALIDO", "Revisa el distrito")),
+    });
+    expect((await cotizar(invalido.app, despacho)).status).toBe(422);
+  });
+
+  it("tiene su propio límite por minuto", async () => {
+    const { app } = dependencias();
+    for (let i = 0; i < LIMITES.porMinuto.envio; i++) {
+      expect((await cotizar(app, despacho)).status).toBe(200);
+    }
+    expect((await cotizar(app, despacho)).status).toBe(429);
   });
 });
