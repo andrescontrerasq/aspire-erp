@@ -235,6 +235,8 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.4 Ola 4 · Pedido web
 
+**Specs (2026-12-12):** `pedido-web.md` (4.1 y 4.2) y `analisis.md` sección 11 (4.3, que suma GMROI y el stock parado comparado, pendientes de la 3.3).
+
 **4.1 `POST /v1/pedidos` y `/cancelar`** (migración 0039; `tienda.md` secciones 6 a 8 y 11)
 - Subtareas: Opus casos → **Andrés aprueba**; Opus esquema en `packages/contratos`; reglas y servicios en `core/tienda`: clave de idempotencia, cliente por documento (se actualiza la ficha al pagar), cupón (2.1), envío (3.1), reserva con `origen = 'pedido_web'` y vencimiento de 30 min, almacén de salida (`tienda.md` 155); ruta en `apps/api`.
 - Pruebas: dos compras simultáneas del último SKU; reintento con la misma clave sin duplicar; reserva a los 29:59 y a los 30:00; sin documento rechazado; la respuesta nunca trae costos.

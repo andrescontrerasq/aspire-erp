@@ -142,6 +142,7 @@ Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas
 Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, cantidad }` (máximo 50 líneas); sale por línea el precio vigente que cobraría el ERP (desde 1 unidad), su nivel (sección 4.6) y si el pedido completo **cabe en un solo almacén** (sección 5.3). Nunca devuelve cantidades ni de qué almacén saldría. No reserva nada.
 
 ### 5.3 `POST /v1/pedidos` (crea el pedido y reserva)
+**Casos de prueba, migración 0039 y cambios al contrato:** `pedido-web.md` (entregas 4.1 y 4.2, 2026-12-12).
 - Cabecera **`Idempotency-Key`** (UUID que la tienda genera por intento de compra) obligatoria.
 - **Cuerpo:** id del pedido en la tienda; líneas `{ sku_id, cantidad, precio_unitario_esperado }`; cliente (sección 6); comprobante (`boleta` o `factura`, con RUC y razón social si es factura); entrega (`despacho` con dirección, distrito, provincia y departamento, o `recojo` con el local); cupón (código, opcional); `costo_envio_esperado` y `total_esperado`.
 - **El ERP decide todo de nuevo:** precio de cada línea con la función de catálogo, cupón (sección 9), envío (sección 10), IGV y total. Lo que mandó la tienda solo sirve para **comparar**.
@@ -172,6 +173,7 @@ La tienda avisa que la cliente abandonó o el pago fue rechazado del todo: el ER
 Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la reconciliación: sección 8.
 
 ## 6. Cliente por documento
+**Cambio aprobado el 2026-12-12 (`pedido-web.md`, PW2):** la ficha se busca o se crea **al confirmarse el pago**, no al recibir el pedido; hasta entonces el pedido guarda el documento y el contacto, y la API no toca la tabla `cliente`.
 - Al recibir el pedido, `core` busca el cliente por (`tipo_documento`, `numero_documento`). Si existe (ya compró en tienda), **se reutiliza**; si no, se crea con canal de origen `web`.
 - Se guarda `cliente_web_id` (el id de la cuenta en la tienda) para vincularlos; **ver compras de tienda física** exige además el código de verificación de la W8.
 - **La ficha se actualiza desde la web, con historial (decidido 2026-11-28, punto 11; cambio del mismo día):** el teléfono, el correo y la dirección que llegan de la web se guardan en el pedido y, **al confirmarse el pago** (no al crear el pedido), actualizan la ficha del cliente en el ERP.
