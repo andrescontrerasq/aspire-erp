@@ -488,7 +488,8 @@ describe("vencer, cancelar y limpiar", () => {
   let numero = "";
 
   it("PW-18: la reserva vale a los 29:59 y a los 30:00 el stock ya está libre", async () => {
-    const creado = new Date(Date.now() - 60_000);
+    // Se crea ahora: en una base recién sembrada (CI) el tarifario y los precios son de hace segundos.
+    const creado = new Date();
     const s = solicitud([[E, 1, "49.90"]], { envio: "10.00", total: "59.90" });
     const r = await crearPedidoWeb(tokenId, randomUUID(), s, { ahora: creado });
     expect(r.estado).toBe(201);
