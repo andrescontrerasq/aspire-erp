@@ -1,0 +1,40 @@
+/**
+ * Correo transaccional (docs/modulos/correo.md, entrega 5.3): interfaz con adaptadores Resend
+ * (producción) y archivo (local y CI), política de reintentos y plantillas. Sin base de datos:
+ * la cola `correo` y el worker llegan en otras entregas. El simulador está en `@aspire/correo/simulador`.
+ */
+export { crearProveedorArchivo, type ConfigArchivo } from "./archivo";
+export { proveedorCorreoDesdeEntorno, type ModoCorreo } from "./entorno";
+export { enmascararDocumento } from "./formato";
+export {
+  alertaTienda,
+  armarCorreo,
+  comprobante,
+  listoParaRecoger,
+  pedidoCancelado,
+  pedidoConfirmado,
+  pedidoDespachado,
+  recordatorioRecojo,
+  type CorreoArmado,
+  type DatosAlertaTienda,
+  type DatosComprobante,
+  type DatosCorreo,
+  type DatosPedidoCancelado,
+  type DatosPedidoConfirmado,
+  type DatosPedidoDespachado,
+  type DatosRecojo,
+  type DatosRecordatorioRecojo,
+  type EntregaPedido,
+  type LineaPedido,
+  type MotivoCancelacion,
+  type TipoCorreo,
+} from "./plantillas";
+export { crearProveedorResend, type ConfigResend } from "./resend";
+export { siguienteIntento, type DecisionReintento } from "./reintentos";
+export {
+  ErrorPermanente,
+  ErrorTemporal,
+  type CorreoEnviado,
+  type CorreoParaEnviar,
+  type ProveedorCorreo,
+} from "./tipos";
