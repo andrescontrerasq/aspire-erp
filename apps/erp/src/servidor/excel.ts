@@ -7,12 +7,14 @@ import {
   ErrorDeNegocio,
   type CategoriaArbol,
   type Celda,
+  type CeldaReporte,
   type CeldaCostos,
   type GrupoConTallas,
+  type HojaReporte,
 } from "@aspire/core";
 import { readSheet } from "read-excel-file/universal";
 import { verificarTamanoZip } from "./zip";
-import writeExcelFile, { type SheetData } from "write-excel-file/node";
+import writeExcelFile, { type Cell, type SheetData } from "write-excel-file/node";
 
 export const HOJA_PRODUCTOS = "Productos";
 /** Un archivo de 2 000 filas pesa unos 150 KB: 1 MB deja margen sin abrir la puerta a abusos. */
@@ -274,6 +276,55 @@ export function cabecerasPlantillaCostos(numeroToma: string) {
   return {
     "Content-Type": TIPO_XLSX,
     "Content-Disposition": `attachment; filename="${nombre}"`,
+    "Cache-Control": "no-store",
+  } as const;
+}
+
+// ── Reportes de Análisis ────────────────────────────────────────────────────
+
+const fechaLima = new Intl.DateTimeFormat("es-PE", {
+  timeZone: "America/Lima",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+/** Una celda de reporte de `core` como celda de Excel: soles y % como número con formato. */
+function celdaDeReporte(c: CeldaReporte, encabezado: boolean): Cell {
+  if (c === null) return null;
+  if (typeof c === "string") return encabezado ? { value: c, ...negrita } : { value: c };
+  if (typeof c === "number") return { value: c, type: Number };
+  // El texto decimal de `core` pasa a número solo para que Excel pueda sumar y ordenar.
+  if ("soles" in c) return { value: Number(c.soles), type: Number, format: "#,##0.00" };
+  if ("pct" in c)
+    return c.pct === null ? null : { value: Number(c.pct), type: Number, format: "0.0" };
+  return c.fecha ? { value: fechaLima.format(c.fecha) } : null;
+}
+
+/** El Excel de un reporte, con los mismos números que la pantalla (analisis.md, sección 3). */
+export async function generarReporteExcel(hojas: readonly HojaReporte[]): Promise<Buffer> {
+  return writeExcelFile(
+    hojas.map((h) => {
+      // La primera fila que tiene más de una celda de texto es el encabezado.
+      const indiceEncabezado = h.filas.findIndex(
+        (f) => f.length > 2 && f.every((c) => typeof c === "string"),
+      );
+      const columnas = Math.max(...h.filas.map((f) => f.length), 1);
+      return {
+        sheet: h.nombre,
+        data: h.filas.map((f, i) =>
+          f.length === 0 ? [null] : f.map((c) => celdaDeReporte(c, i === indiceEncabezado)),
+        ),
+        columns: Array.from({ length: columnas }, (_, i) => ({ width: i === 0 ? 34 : 16 })),
+      };
+    }),
+  ).toBuffer();
+}
+
+export function cabecerasReporte(nombre: string) {
+  return {
+    "Content-Type": TIPO_XLSX,
+    "Content-Disposition": `attachment; filename="${nombre.replace(/[^\w-]/g, "")}.xlsx"`,
     "Cache-Control": "no-store",
   } as const;
 }

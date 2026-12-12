@@ -203,7 +203,9 @@ describe("tomarLote (sección 4.5)", () => {
     const ea = await encolarPrecio(a);
     const eb = await encolarPrecio(b);
     const ec = await encolarPrecio(c);
-    const lote = await tomarLote({ entidades: [c, a, b] });
+    // Un segundo de margen: el último evento pudo encolarse en el mismo milisegundo que `ahora`
+    // y quedar «en el futuro» por los microsegundos de now() (ver «dos workers a la vez»).
+    const lote = await tomarLote({ entidades: [c, a, b], ahora: new Date(Date.now() + 1000) });
     expect(lote.map((e) => e.id)).toEqual([ea.id, eb.id, ec.id]);
   });
 
@@ -211,8 +213,9 @@ describe("tomarLote (sección 4.5)", () => {
     const entidades = Array.from({ length: 5 }, entidadNueva);
     for (const e of entidades) await encolarPrecio(e);
 
-    const primero = await tomarLote({ entidades, limite: 2 });
-    const segundo = await tomarLote({ entidades, limite: 10 });
+    const ahora = new Date(Date.now() + 1000);
+    const primero = await tomarLote({ entidades, limite: 2, ahora });
+    const segundo = await tomarLote({ entidades, limite: 10, ahora });
     expect(primero).toHaveLength(2);
     expect(segundo).toHaveLength(3);
     const ids = [...primero, ...segundo].map((e) => e.id);
