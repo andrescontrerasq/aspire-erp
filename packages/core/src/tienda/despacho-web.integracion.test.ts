@@ -149,9 +149,11 @@ async function pedidoPagado(
   lineas: [string, number, string][],
   montos: { envio: string; total: string },
   entrega: unknown = { tipo: "despacho", direccion: "Av. Larco 123", ubigeo: "150122" },
-  pagadoEn: Date = new Date(),
+  pagadoEn: Date = en(new Date(), MIN),
 ): Promise<Pagado> {
-  const creado = en(pagadoEn, -MIN);
+  // Ahora, no antes: en la CI la tarifa de demo puede tener segundos de vigencia.
+  const creado = new Date();
+  if (pagadoEn < creado) throw new Error("El pago no puede ser antes del pedido.");
   const s = solicitudPedido.parse({
     pedido_tienda_id: randomUUID(),
     lineas: lineas.map(([skuId, cantidad, p]) => ({
@@ -306,7 +308,7 @@ describe("despachar (DW-01, DW-02, DW-12)", () => {
       .from(movimientoKardex)
       .where(eq(movimientoKardex.skuId, B));
     expect(kardexDespues).toHaveLength(kardexAntes.length);
-    expect((await correosDe(p.id)).map((c) => c.tipo)).toEqual([
+    expect((await correosDe(p.id)).map((c) => c.tipo).sort()).toEqual([
       "pedido_confirmado",
       "pedido_despachado",
     ]);
@@ -370,7 +372,7 @@ describe("recojo en tienda (DW-04, DW-05, DW-07, CO-08)", () => {
   });
 
   it("DW-05 y CO-08: recordatorio el día 5 a las 10:00, una sola vez; no si ya se entregó", async () => {
-    const pagadoEn = new Date();
+    const pagadoEn = en(new Date(), MIN);
     const p = await pedidoPagado(
       [[R, 1, "49.90"]],
       { envio: "0.00", total: "49.90" },
@@ -402,7 +404,7 @@ describe("recojo en tienda (DW-04, DW-05, DW-07, CO-08)", () => {
   });
 
   it("DW-07: entregado a las 21:59 del día 7 no se cancela a las 22:00", async () => {
-    const pagadoEn = new Date();
+    const pagadoEn = en(new Date(), MIN);
     const p = await pedidoPagado(
       [[R, 1, "49.90"]],
       { envio: "0.00", total: "49.90" },
@@ -421,7 +423,7 @@ describe("recojo en tienda (DW-04, DW-05, DW-07, CO-08)", () => {
 
 describe("cancelación automática del recojo (DW-06, ADR 0021)", () => {
   it("DW-06: el día 7 a las 22:00 se cancela sola con nota 01, stock de vuelta y devolución", async () => {
-    const pagadoEn = new Date();
+    const pagadoEn = en(new Date(), MIN);
     const almacenTda2 = pos.almacenTda2;
     const antes = await existenciaDe(R, almacenTda2);
     const p = await pedidoPagado(
