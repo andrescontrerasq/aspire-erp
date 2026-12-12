@@ -13,6 +13,7 @@ import { esUnicoDuplicado } from "../errores/bd";
 import { encolarEvento } from "../tienda/servicio-outbox";
 import {
   cotizarEnvio,
+  destinoPorNombre,
   nombreDeDestino,
   tarifaVigente,
   textoPlazo,
@@ -92,6 +93,64 @@ export async function cotizarEnvioActual(
 ): Promise<CotizacionEnvio> {
   const ahora = entrada.ahora ?? new Date();
   return cotizarEnvio({ ...entrada, ahora }, await leerTarifario(db));
+}
+
+export type SugerenciaEnvio =
+  | { tipo: "no_reconocido" }
+  | { tipo: "sin_cobertura"; destino: string; mensaje: string }
+  | {
+      tipo: "tarifa";
+      destino: string;
+      zona: string;
+      /** La tarifa de la zona (sin nada gratis). */
+      bruto: string;
+      /** Lo que se precarga: la tarifa, o 0.00 si el envío es gratis por monto. */
+      costo: string;
+      motivo: "tarifa" | "monto";
+      plazo: string;
+      envioGratisDesde: string | null;
+    };
+
+/**
+ * La tarifa del tarifario para el distrito que escribió la vendedora online (E2): el
+ * formulario la precarga y ella puede escribir otro monto. El cupón de envío gratis lo
+ * aplica la cotización del pedido, no esta función.
+ */
+export async function sugerirEnvioChat(
+  actor: Actor,
+  entrada: { distrito: string; totalProductos: string },
+  ahora: Date = new Date(),
+): Promise<SugerenciaEnvio> {
+  autorizarVer(actor, ahora);
+  const e = z
+    .object({ distrito: z.string().max(80), totalProductos: z.string().trim().regex(MONTO) })
+    .parse(entrada);
+  const destino = destinoPorNombre(e.distrito);
+  if (!destino) return { tipo: "no_reconocido" };
+  const zonas = await leerTarifario();
+  try {
+    const c = cotizarEnvio(
+      { entrega: "despacho", destino, totalProductos: e.totalProductos, ahora },
+      zonas,
+    );
+    const zona = zonas.find((x) => x.id === c.zona?.id);
+    const vigente = zona ? tarifaVigente(zona.tarifas, ahora) : null;
+    return {
+      tipo: "tarifa",
+      destino: nombreDeDestino(destino),
+      zona: c.zona?.nombre ?? "",
+      bruto: c.bruto,
+      costo: c.costo,
+      motivo: c.motivo === "monto" ? "monto" : "tarifa",
+      plazo: c.plazo?.texto ?? "",
+      envioGratisDesde: vigente?.envioGratisDesde ?? null,
+    };
+  } catch (error) {
+    if (error instanceof ErrorDeNegocio && error.codigo === "ENVIO_SIN_COBERTURA") {
+      return { tipo: "sin_cobertura", destino: nombreDeDestino(destino), mensaje: error.message };
+    }
+    throw error;
+  }
 }
 
 export interface ZonaParaVer {

@@ -1,6 +1,12 @@
 "use client";
 
-import { MOTIVOS_DESCUENTO, type MotivoDescuento } from "@aspire/core/cliente";
+import {
+  MOTIVOS_DESCUENTO,
+  comparar,
+  destinosDeTipo,
+  monto,
+  type MotivoDescuento,
+} from "@aspire/core/cliente";
 import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { useActionState, useEffect, useState } from "react";
@@ -14,6 +20,7 @@ import {
   accionBuscarSkuPedido,
   accionCotizarPedido,
   accionDisponiblePedido,
+  accionSugerirEnvio,
   type ResultadoCotizacion,
 } from "./acciones";
 import { BuscadorProductos, descripcionDeSku } from "./buscador-productos";
@@ -102,6 +109,9 @@ export function FormularioPedido({
   const [direccion, setDireccion] = useState(inicial?.direccion ?? "");
   const [distrito, setDistrito] = useState(inicial?.distrito ?? "");
   const [costoEnvio, setCostoEnvio] = useState(inicial?.costoEnvio ?? "0");
+  // El envío se precarga del tarifario (E2) hasta que la vendedora escribe otro monto. Un pedido
+  // que se edita conserva el monto guardado hasta que se cambie el distrito.
+  const [envioManual, setEnvioManual] = useState(inicial !== undefined);
   const [lineas, setLineas] = useState<LineaForm[]>(inicial?.lineas ?? []);
   const [cupon, setCupon] = useState<string | null>(inicial?.cupon ?? null);
   const [codigoCupon, setCodigoCupon] = useState("");
@@ -229,6 +239,29 @@ export function FormularioPedido({
   const lineaCotizada = (skuId: string) =>
     cotizado?.cotizado?.lineas.find((l) => l.skuId === skuId);
   const requiereAprobacion = cotizado?.cotizado?.lineas.some((l) => l.requiereAprobacion) ?? false;
+
+  // Tarifa del tarifario para el distrito escrito, con el total de productos ya con cupón.
+  const [sugerencia, setSugerencia] = useState<Awaited<
+    ReturnType<typeof accionSugerirEnvio>
+  > | null>(null);
+  const totalProductos = cotizado?.cotizado?.totales.productos ?? "0.00";
+  const distritoBuscado = entrega === "despacho" ? distrito.trim() : "";
+  useEffect(() => {
+    if (distritoBuscado === "") return;
+    let vigente = true;
+    const t = setTimeout(() => {
+      void accionSugerirEnvio({ distrito: distritoBuscado, totalProductos }).then((s) => {
+        if (!vigente) return;
+        setSugerencia(s);
+        if (s.tipo === "tarifa" && !envioManual) setCostoEnvio(s.costo);
+      });
+    }, 400);
+    return () => {
+      vigente = false;
+      clearTimeout(t);
+    };
+  }, [distritoBuscado, totalProductos, envioManual]);
+  const sugerenciaVisible = distritoBuscado === "" ? null : sugerencia;
 
   /** Aplica el cupón solo si la cotización con él sale bien; si no, muestra el error de `core`. */
   async function aplicarCupon() {
@@ -367,15 +400,32 @@ export function FormularioPedido({
                     id="distrito"
                     value={distrito}
                     maxLength={80}
+                    list="destinos-envio"
+                    autoComplete="off"
                     onChange={(e) => {
                       setDistrito(e.currentTarget.value);
+                      setEnvioManual(false);
+                    }}
+                  />
+                  <datalist id="destinos-envio">
+                    {DESTINOS.map((d) => (
+                      <option key={d.codigo} value={d.nombre} />
+                    ))}
+                  </datalist>
+                  <SugerenciaDeEnvio
+                    sugerencia={sugerenciaVisible}
+                    manual={envioManual}
+                    costoEscrito={envioEfectivo}
+                    onUsar={(costo) => {
+                      setCostoEnvio(costo);
+                      setEnvioManual(false);
                     }}
                   />
                 </Campo>
                 <Campo
                   id="envio"
                   etiqueta="Costo de envío (con IGV)"
-                  ayuda="Va como línea del comprobante."
+                  ayuda="Va como línea del comprobante. Se precarga del tarifario; puedes escribir otro monto (bulto grande, motorizado especial)."
                 >
                   <Input
                     id="envio"
@@ -384,6 +434,7 @@ export function FormularioPedido({
                     maxLength={12}
                     onChange={(e) => {
                       setCostoEnvio(e.currentTarget.value);
+                      setEnvioManual(true);
                     }}
                   />
                 </Campo>
@@ -742,5 +793,70 @@ export function FormularioPedido({
         </p>
       )}
     </form>
+  );
+}
+
+// Distritos de Lima y Callao, departamentos y «Lima provincias», para sugerir al escribir.
+const DESTINOS = [...destinosDeTipo("lima_callao"), ...destinosDeTipo("provincias")];
+
+/** Si dos montos escritos son iguales («10» y «10.00»); uno ilegible cuenta como distinto. */
+function mismoMonto(a: string, b: string): boolean {
+  try {
+    return comparar(monto(a.replace(",", ".")), monto(b)) === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Lo que dice el tarifario del distrito escrito (envios.md, E2). */
+function SugerenciaDeEnvio({
+  sugerencia,
+  manual,
+  costoEscrito,
+  onUsar,
+}: {
+  sugerencia: Awaited<ReturnType<typeof accionSugerirEnvio>> | null;
+  manual: boolean;
+  costoEscrito: string;
+  onUsar: (costo: string) => void;
+}) {
+  if (!sugerencia || sugerencia.tipo === "no_reconocido") {
+    return sugerencia ? (
+      <p className="text-xs text-muted-foreground" data-testid="sugerencia-envio">
+        No está en el tarifario: escribe el envío a mano.
+      </p>
+    ) : null;
+  }
+  if (sugerencia.tipo === "sin_cobertura") {
+    return (
+      <p className="text-xs text-destructive" data-testid="sugerencia-envio">
+        {sugerencia.mensaje}. Si igual se despacha, escribe el envío a mano.
+      </p>
+    );
+  }
+  const distinto = manual && !mismoMonto(costoEscrito, sugerencia.costo);
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="sugerencia-envio">
+      {sugerencia.zona}: {formatoSoles(sugerencia.bruto)} · {sugerencia.plazo}
+      {sugerencia.motivo === "monto"
+        ? ` · gratis por pasar de ${formatoSoles(sugerencia.envioGratisDesde ?? "0")}`
+        : sugerencia.envioGratisDesde
+          ? ` · gratis desde ${formatoSoles(sugerencia.envioGratisDesde)}`
+          : ""}
+      {distinto && (
+        <>
+          {" "}
+          <button
+            type="button"
+            className="font-semibold text-aspire-indigo hover:underline"
+            onClick={() => {
+              onUsar(sugerencia.costo);
+            }}
+          >
+            Usar {formatoSoles(sugerencia.costo)}
+          </button>
+        </>
+      )}
+    </p>
   );
 }

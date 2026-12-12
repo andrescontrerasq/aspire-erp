@@ -5,6 +5,8 @@ import {
   type ZonaEnvio,
   cotizarEnvio,
   destinoDeUbigeo,
+  destinoPorNombre,
+  destinosDeTipo,
   estadoRecojo,
   textoPlazo,
   validarAgregarDestino,
@@ -365,5 +367,56 @@ describe("4.6 Plazo de recojo (pago el lunes 2026-12-14 a las 15:00)", () => {
   it("EN-35 día 8 → vencido", () => {
     expect(estadoRecojo(pago, lima("2026-12-22T00:00:00"), true)).toBe("vencido");
     expect(estadoRecojo(pago, lima("2026-12-22T00:00:00"), false)).toBe("vencido");
+  });
+});
+
+describe("Destino escrito a mano (pedido por chat, E2)", () => {
+  it("reconoce distritos sin importar tildes ni mayúsculas", () => {
+    expect(destinoPorNombre("  jesus   MARIA ")).toBe("150113");
+    expect(destinoPorNombre("Miraflores")).toBe("150122");
+    expect(destinoPorNombre("Surco")).toBe("150140");
+  });
+
+  it("Lima y Callao escritos solos son el distrito, no el departamento", () => {
+    expect(destinoPorNombre("Lima")).toBe("150101");
+    expect(destinoPorNombre("Callao")).toBe("070101");
+  });
+
+  it("una provincia de Lima va a «Lima provincias» y un departamento por su código", () => {
+    expect(destinoPorNombre("Cañete")).toBe("LIMA_PROV");
+    expect(destinoPorNombre("huaral")).toBe("LIMA_PROV");
+    expect(destinoPorNombre("Arequipa")).toBe("04");
+    expect(destinoPorNombre("San Martín")).toBe("22");
+  });
+
+  it("lo que no reconoce queda para escribir a mano", () => {
+    expect(destinoPorNombre("Urb. Los Álamos")).toBeNull();
+    expect(destinoPorNombre("")).toBeNull();
+  });
+
+  it("cotiza con el código de destino igual que con el ubigeo", () => {
+    const porCodigo = (destino: string, total: string) =>
+      cotizarEnvio({ entrega: "despacho", destino, totalProductos: total, ahora: AHORA }, ZONAS);
+    expect(porCodigo("150122", "100.00")).toEqual(despacho("150122", "100.00"));
+    expect(porCodigo("LIMA_PROV", "50.00")).toEqual(despacho("150501", "50.00"));
+    expect(porCodigo("150122", "199.00").motivo).toBe("monto");
+    expect(rechazo(() => porCodigo("15", "10.00")).codigo).toBe("ENVIO_DESTINO_INVALIDO");
+    expect(rechazo(() => porCodigo("25", "10.00")).codigo).toBe("ENVIO_SIN_COBERTURA");
+  });
+});
+
+describe("Destinos que puede agrupar una zona", () => {
+  it("lima_callao: los 50 distritos de Lima y Callao", () => {
+    const d = destinosDeTipo("lima_callao");
+    expect(d).toHaveLength(50);
+    expect(d[0]?.nombre).toBe("Ancón");
+  });
+
+  it("provincias: 23 departamentos sin Lima ni Callao, más «Lima provincias»", () => {
+    const d = destinosDeTipo("provincias");
+    expect(d).toHaveLength(24);
+    expect(d.map((x) => x.codigo)).toContain("LIMA_PROV");
+    expect(d.map((x) => x.codigo)).not.toContain("15");
+    expect(d.map((x) => x.codigo)).not.toContain("07");
   });
 });
