@@ -84,6 +84,7 @@ Datos de `pedido-web.md` sección 4 (SKU A, B, C, cupones y envío). Horas en Li
 | PG-12 | Segundo aviso aprobado, de otra transacción, para un pedido ya `pagado` **(int)** | Devolución completa de la segunda transacción; aviso al `admin`; la venta no cambia |
 | PG-13 | Aviso aprobado y la tarea que vence reservas, a la vez **(int)** | Termina en uno de los dos caminos válidos (pagado, o vencido y luego PG-08/PG-09); nunca venta sin reserva ni reserva sin pedido |
 | PG-14 | Aviso con el correo y el nombre del titular **(int)** | `pago_pasarela` no los guarda; el registro del worker y de la API no los contiene |
+| PG-16 | Aviso aprobado para un pedido `cancelado` por `cancelado_erp`, `recojo_vencido` o `pago_tardio_sin_stock` (ya cobrado y devuelto) | No se mueve dinero: queda «pago a revisar» con aviso al `admin`, que decide si lo devuelve (P18) |
 | PG-15 | `GET /v1/pedidos/PW-000001` tras PG-03 **(API)** | `{ estado: "pagado", comprobante: "B004-00000001" }`; sin cliente, costos ni almacén |
 
 ### 5.2 Comprobante y ficha
@@ -178,3 +179,4 @@ Orden: 5.1a y 5.3 (paquete y plantillas) en paralelo → 5.1b (única migración
 - 2026-12-12: borrador con casos PG-01 a PG-15, CW-01 a CW-10, DW-01 a DW-12 y propuestas P1 a P17, para aprobar.
 - 2026-12-12: Andrés pasa la guía del formulario incrustado de Izipay (REST V4). Sección 3 ajustada a ella (llaves, `CreatePayment`, firma del IPN con la contraseña y del navegador con la clave HMAC) y propuesta P17. Se usa «Izipay online» (formulario incrustado) en la web; el link de pago queda como posible extra para el chat.
 - 2026-12-12: **Andrés aprueba** los casos y las propuestas P1 a P17 tal cual.
+- 2026-12-12 (entrega 5.1a): **Andrés decide** el caso PG-16 (P18): un cobro aprobado que llega para un pedido ya cancelado y devuelto **no se devuelve solo**; queda «pago a revisar» para el `admin`.
