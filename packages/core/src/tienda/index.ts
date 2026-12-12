@@ -50,3 +50,4 @@ export {
   type ResultadoRegistroReconciliacion,
 } from "./servicio-reconciliacion";
 export * from "./servicio-bandeja-web";
+export * from "./pago-web";
