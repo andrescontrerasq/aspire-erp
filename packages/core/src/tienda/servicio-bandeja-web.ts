@@ -10,6 +10,7 @@ import { aTexto, monto, restar, sumar } from "../dinero";
 import { destinoDeUbigeo, nombreDeDestino } from "../envios/reglas";
 import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
 import { leerSkusParaVenta } from "../ventas/servicio-lineas";
+import type { MotivoCancelacionWeb } from "./pedido-web";
 import {
   listarPedidos,
   type FiltrosPedidos,
@@ -169,7 +170,7 @@ export interface DetallePedidoWeb {
   total: string;
   venceEn: Date;
   createdAt: Date;
-  motivoCancelacion: "abandono" | "pago_rechazado" | null;
+  motivoCancelacion: MotivoCancelacionWeb | null;
   canceladoEn: Date | null;
 }
 

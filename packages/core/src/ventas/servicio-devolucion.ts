@@ -87,7 +87,8 @@ export interface VentaParaDevolver {
   ventaId: string;
   localId: string;
   /** Medios con que se pagó (vigentes, sin nota de crédito): para el reembolso por falla. */
-  medios: Exclude<MedioPago, "nota_credito">[];
+  /** Por donde puede volver el dinero en caja. El reembolso por la pasarela llega en la 5.2a. */
+  medios: Exclude<MedioPago, "nota_credito" | "pasarela">[];
   estado: "completada" | "anulada";
   fecha: Date;
   comprobante: string;
@@ -95,7 +96,7 @@ export interface VentaParaDevolver {
   clienteNombre: string;
   lineas: LineaParaDevolver[];
   /** `tienda` es una venta de caja; las demás (`whatsapp`, `instagram`, `telefono`) son pedidos por chat. */
-  canal: "tienda" | "whatsapp" | "instagram" | "telefono";
+  canal: "tienda" | "whatsapp" | "instagram" | "telefono" | "web";
   /** El pedido de una venta por chat: solo se devuelve uno `despachado`, y el plazo corre desde ahí. */
   pedido: { estado: string; despachadoEn: Date | null } | null;
   /** La línea del envío de una venta por chat, si todavía no se devolvió (solo por falla). */
@@ -376,7 +377,10 @@ export async function buscarVentaParaDevolver(
     localId: fila.localId,
     medios: pagos
       .map((p) => p.medio)
-      .filter((m): m is Exclude<MedioPago, "nota_credito"> => m !== "nota_credito"),
+      .filter(
+        (m): m is Exclude<MedioPago, "nota_credito" | "pasarela"> =>
+          m !== "nota_credito" && m !== "pasarela",
+      ),
     estado: fila.estado,
     fecha: fila.fecha,
     comprobante: `${entrada.serie}-${String(entrada.correlativo)}`,

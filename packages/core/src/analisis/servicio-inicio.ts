@@ -60,7 +60,8 @@ const puede = (actor: Actor, accion: Accion, ahora: Date) =>
 
 interface FilaVenta extends VentaParaIndicador {
   localId: string;
-  vendedoraId: string;
+  /** Nula en la venta web (ADR 0021). */
+  vendedoraId: string | null;
 }
 interface FilaNota extends NotaParaIndicador {
   localId: string | null;

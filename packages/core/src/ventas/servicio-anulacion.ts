@@ -98,10 +98,11 @@ async function datosDeVenta(db: Ejecutor, ventaId: string, equipo: CajaDelEquipo
     .select({ localId: venta.localId, cobradaPor: venta.createdBy })
     .from(venta)
     .where(eq(venta.id, ventaId));
-  if (!fila || fila.localId !== equipo.localId) {
+  // Una venta sin quién la cobró es de la tienda web (ADR 0021): nunca es de esta caja.
+  if (!fila || fila.localId !== equipo.localId || fila.cobradaPor === null) {
     throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No se encontró la venta en esta tienda.");
   }
-  return fila;
+  return { localId: fila.localId, cobradaPor: fila.cobradaPor };
 }
 
 /**

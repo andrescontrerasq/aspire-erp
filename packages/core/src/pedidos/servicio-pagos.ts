@@ -266,11 +266,12 @@ async function registrarPagoDelPedido(
     throw error;
   }
 
-  // Venta del local virtual: sin caja ni turno, con el almacén del pedido.
+  // Venta del local virtual del chat: sin caja ni turno, con el almacén del pedido. La tienda web
+  // tiene su propio local virtual (`canal_virtual = 'web'`, pago-web.md P9).
   const [virtual] = await tx
     .select({ id: local.id })
     .from(local)
-    .where(and(eq(local.tipo, "virtual"), eq(local.activo, true)))
+    .where(and(eq(local.canalVirtual, "chat"), eq(local.activo, true)))
     .limit(1);
   if (!virtual) {
     throw new ErrorDeNegocio("SIN_SERIE", "No hay un local virtual para las ventas por chat.");

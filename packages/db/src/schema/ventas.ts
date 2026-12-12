@@ -13,7 +13,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { AFECTACIONES_IGV, sku, UNIDADES_MEDIDA } from "./catalogo";
-import { cliente, TIPOS_DOCUMENTO_IDENTIDAD } from "./clientes";
+import { cliente } from "./clientes";
 import {
   costo,
   dinero,
@@ -22,6 +22,7 @@ import {
   idPrimario,
   marcaTiempo,
   numeroLegible,
+  TIPOS_DOCUMENTO_IDENTIDAD,
   tiempos,
 } from "./comunes";
 import { almacen, caja, local, serie } from "./organizacion";
@@ -40,10 +41,12 @@ export const MEDIOS_PAGO = [
   "tarjeta",
   "transferencia",
   "nota_credito",
+  /** Cobro de la tienda web por la pasarela (pago-web.md, P8): no entra al arqueo. */
+  "pasarela",
 ] as const;
 /** Los medios que se cuentan en el arqueo y con los que se reembolsa una falla. */
 export const MEDIOS_ARQUEO = ["efectivo", "yape", "plin", "tarjeta", "transferencia"] as const;
-export const CANALES_VENTA = ["tienda", "whatsapp", "instagram", "telefono"] as const;
+export const CANALES_VENTA = ["tienda", "whatsapp", "instagram", "telefono", "web"] as const;
 /** Los canales de mensaje: sin turno ni caja (docs/modulos/pedidos-mensaje.md, secciones 9 y 11). */
 export const CANALES_MENSAJE = ["whatsapp", "instagram", "telefono"] as const;
 /** Una línea es un producto (con SKU, costo y kardex) o un servicio, como el envío (unidad `ZZ`). */
@@ -228,9 +231,8 @@ export const venta = erp.table(
     clienteId: uuid("cliente_id")
       .notNull()
       .references(() => cliente.id),
-    vendedoraId: uuid("vendedora_id")
-      .notNull()
-      .references(() => usuario.id),
+    /** Nulo solo en la venta web: la confirma la pasarela, sin persona (ADR 0021). */
+    vendedoraId: uuid("vendedora_id").references(() => usuario.id),
     canal: text("canal", { enum: CANALES_VENTA }).notNull().default("tienda"),
     tipoComprobante: char("tipo_comprobante", {
       length: 2,
@@ -245,13 +247,19 @@ export const venta = erp.table(
     descuentoTotal: dinero("descuento_total").notNull().default("0"),
     ...montos(),
     ...tiempos(),
-    createdBy: creadoPor(),
+    createdBy: refUsuario("created_by"),
   },
   (t) => [
     check("venta_canal_valido", enLista("canal", CANALES_VENTA)),
     check(
       "venta_turno_segun_canal",
       sql`(${t.canal} = 'tienda') = (${t.turnoCajaId} IS NOT NULL AND ${t.cajaId} IS NOT NULL)`,
+    ),
+    // La venta web no tiene quién atendió ni quién cobró (ADR 0021); las demás, siempre.
+    check(
+      "venta_usuarios_segun_canal",
+      sql`CASE WHEN ${t.canal} = 'web' THEN ${t.vendedoraId} IS NULL AND ${t.createdBy} IS NULL
+        ELSE ${t.vendedoraId} IS NOT NULL AND ${t.createdBy} IS NOT NULL END`,
     ),
     check("venta_tipo_comprobante_valido", enLista("tipo_comprobante", TIPOS_COMPROBANTE_VENTA)),
     check("venta_estado_valido", enLista("estado", ESTADOS_VENTA)),
@@ -381,7 +389,7 @@ export const ventaPago = erp.table(
     reemplazadoEn: marcaTiempo("reemplazado_en"),
     aprobacionId: uuid("aprobacion_id").references((): AnyPgColumn => aprobacion.id),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
-    createdBy: creadoPor(),
+    createdBy: refUsuario("created_by"),
   },
   (t) => [
     check("venta_pago_medio_valido", enLista("medio_pago", MEDIOS_PAGO)),
@@ -397,6 +405,11 @@ export const ventaPago = erp.table(
         ELSE btrim(coalesce(${t.numeroOperacion}, '')) <> '' AND ${t.comprobanteId} IS NULL
           AND ${t.montoRecibido} IS NULL AND ${t.vuelto} IS NULL
       END`,
+    ),
+    // Solo el cobro por la pasarela no tiene quién lo registró (ADR 0021).
+    check(
+      "venta_pago_creado_por_segun_medio",
+      sql`${t.createdBy} IS NOT NULL OR ${t.medioPago} = 'pasarela'`,
     ),
     check(
       "venta_pago_reemplazo_aprobado",
@@ -667,7 +680,7 @@ export const comprobante = erp.table(
     /** La venta se anuló: se da de baja en el paso 8 (resumen diario o comunicación de baja). */
     porDarDeBaja: boolean("por_dar_de_baja").notNull().default(false),
     ...tiempos(),
-    createdBy: creadoPor(),
+    createdBy: refUsuario("created_by"),
   },
   (t) => [
     unique("comprobante_serie_correlativo").on(t.serieId, t.correlativo),
@@ -678,6 +691,12 @@ export const comprobante = erp.table(
       .on(t.devolucionId)
       .where(sql`${t.devolucionId} IS NOT NULL`),
     check("comprobante_tipo_valido", enLista("tipo_documento", TIPOS_COMPROBANTE)),
+    // Sin usuario solo el comprobante de una venta (la venta web, ADR 0021): la nota de crédito
+    // siempre tiene quién la emitió.
+    check(
+      "comprobante_creado_por",
+      sql`${t.createdBy} IS NOT NULL OR ${t.ventaId} IS NOT NULL`,
+    ),
     check("comprobante_estado_sunat_valido", enLista("estado_sunat", ESTADOS_SUNAT)),
     check(
       "comprobante_cliente_tipo_valido",

@@ -27,6 +27,9 @@ const MOTIVO_ENVIO = {
 const MOTIVO_CANCELACION = {
   abandono: "la clienta no completó el pago",
   pago_rechazado: "la pasarela rechazó el pago",
+  pago_tardio_sin_stock: "el pago llegó tarde y ya no había stock (se devolvió)",
+  recojo_vencido: "no se recogió en 7 días",
+  cancelado_erp: "se canceló desde el ERP",
 } as const;
 
 function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {

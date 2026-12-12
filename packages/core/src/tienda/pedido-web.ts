@@ -27,8 +27,17 @@ export const ESTADOS_PEDIDO_WEB = [
 ] as const;
 export type EstadoPedidoWeb = (typeof ESTADOS_PEDIDO_WEB)[number];
 
-export const MOTIVOS_CANCELACION_WEB = ["abandono", "pago_rechazado"] as const;
+export const MOTIVOS_CANCELACION_WEB = [
+  "abandono",
+  "pago_rechazado",
+  // Desde el pago (pago-web.md, sección 7): ya hubo un cobro.
+  "pago_tardio_sin_stock",
+  "recojo_vencido",
+  "cancelado_erp",
+] as const;
 export type MotivoCancelacionWeb = (typeof MOTIVOS_CANCELACION_WEB)[number];
+/** Los que manda la tienda al cancelar un pedido sin pagar (pedido-web.md, regla 12). */
+export type MotivoCancelacionTienda = Extract<MotivoCancelacionWeb, "abandono" | "pago_rechazado">;
 
 /** Una línea del pedido web con lo que el cupón necesita saber. */
 export interface LineaPedidoWeb extends LineaParaCupon {

@@ -102,7 +102,12 @@ const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
   ],
   // POST /v1/pedidos y /cancelar (pedido-web.md): nunca nombre, documento, correo, teléfono ni
   // dirección, aunque los inserta.
-  "erp.pedido_web": ["id", "numero", "pedido_tienda_id", "estado", "vence_en"],
+  // + `venta_id` desde la 0040 (pago-web.md, sección 7): enlazar el número del comprobante.
+  "erp.pedido_web": ["id", "numero", "pedido_tienda_id", "estado", "vence_en", "venta_id"],
+  // El aviso de pago guardado (pago-web.md, sección 7): sin monto, tarjeta ni transacción.
+  "erp.pago_pasarela": ["id", "estado", "resultado"],
+  // GET /v1/pedidos/{id}: solo el número del comprobante (sin cliente ni montos).
+  "erp.comprobante": ["venta_id", "serie", "correlativo"],
   "erp.cupon_uso": [
     "id",
     "cupon_id",
@@ -278,7 +283,10 @@ describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => 
     "erp.movimiento_kardex",
     "erp.venta",
     "erp.venta_linea",
+    "erp.venta_pago",
     "erp.cliente",
+    // La cola de correo lleva el correo de la clienta (correo.md, sección 5).
+    "erp.correo",
     "erp.usuario",
     "erp.proveedor",
     "erp.orden_compra",
@@ -305,6 +313,21 @@ describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => 
 
 /** Lo único que la API escribe, por columna (pedido-web.md, sección 6; tienda.md 8.1). */
 const INSERTA: Record<string, string[]> = {
+  // El aviso con firma válida (pago-web.md, sección 7). Sin `tipo` (siempre `cobro`), ni
+  // resultado, ni quién lo resolvió: la API no pide devoluciones ni procesa el pago.
+  "erp.pago_pasarela": [
+    "proveedor",
+    "pedido_web_id",
+    "transaccion_id",
+    "estado",
+    "monto",
+    "moneda",
+    "marca_tarjeta",
+    "ultimos_digitos",
+    "recibido_en",
+    "created_at",
+    "updated_at",
+  ],
   "erp.reconciliacion_web": [
     "corrio_en",
     "dif_disponibilidad",
@@ -479,6 +502,32 @@ describe("solo escribe el pedido web, su reserva, el uso del cupón y lo de ante
     expect(await codigoDeRechazo("delete from erp.token_servicio where false")).toBe(SIN_PERMISO);
     expect(
       await codigoDeRechazo("update erp.token_servicio set ultimo_uso_en = now() where false"),
+    ).toBeUndefined();
+  });
+
+  it("pago_pasarela: no pide devoluciones ni cambia un aviso guardado (pago-web.md, sección 7)", async () => {
+    const pedir = `insert into erp.pago_pasarela (proveedor, pedido_web_id, tipo, transaccion_id,
+      estado, monto, moneda) select 'simulador', id, 'devolucion', 't', 'pendiente', 1, 'PEN'
+      from erp.pedido_web where false`;
+    expect(await codigoDeRechazo(pedir)).toBe(SIN_PERMISO);
+    for (const texto of [
+      "update erp.pago_pasarela set estado = 'aprobado' where false",
+      "update erp.pago_pasarela set resultado = 'pagado' where false",
+      "delete from erp.pago_pasarela where false",
+      "select monto from erp.pago_pasarela limit 1",
+      "select transaccion_id from erp.pago_pasarela limit 1",
+      "insert into erp.correo (tipo, entidad, entidad_id, para) select 'pedido_confirmado', 'pedido_web', id, 'x@y.pe' from erp.pedido_web where false",
+      "insert into erp.venta_pago (venta_id, medio_pago, monto, numero_operacion) select id, 'pasarela', 1, 't' from erp.venta where false",
+      "select total from erp.comprobante limit 1",
+      "select cliente_nombre from erp.comprobante limit 1",
+    ]) {
+      expect(await codigoDeRechazo(texto), texto).toBe(SIN_PERMISO);
+    }
+    // Un cobro sí, por columna y sin elegir el tipo.
+    expect(
+      await codigoDeRechazo(`insert into erp.pago_pasarela (proveedor, pedido_web_id,
+        transaccion_id, estado, monto, moneda) select 'simulador', id, 't', 'aprobado', 1, 'PEN'
+        from erp.pedido_web where false on conflict do nothing returning id`),
     ).toBeUndefined();
   });
 

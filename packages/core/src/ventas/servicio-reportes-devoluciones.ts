@@ -346,7 +346,8 @@ export async function listarDevoluciones(
       notaCorrelativo: nota.correlativo,
       origSerie: original.serie,
       origCorrelativo: original.correlativo,
-      vendedora: vende.name,
+      // La venta web no tiene vendedora (ADR 0021).
+      vendedora: sql<string>`coalesce(${vende.name}, 'Tienda web')`,
       registro: registra.name,
       motivo: devolucion.motivo,
       reembolsoMedio: devolucion.reembolsoMedioPago,
@@ -361,7 +362,7 @@ export async function listarDevoluciones(
     .innerJoin(venta, eq(venta.id, devolucion.ventaId))
     .innerJoin(local, eq(local.id, venta.localId))
     .innerJoin(sku, eq(sku.id, ventaLinea.skuId))
-    .innerJoin(vende, eq(vende.id, venta.vendedoraId))
+    .leftJoin(vende, eq(vende.id, venta.vendedoraId))
     .innerJoin(registra, eq(registra.id, devolucion.createdBy))
     .leftJoin(nota, and(eq(nota.devolucionId, devolucion.id), eq(nota.tipoDocumento, "07")))
     .leftJoin(original, eq(original.id, nota.comprobanteReferenciaId))

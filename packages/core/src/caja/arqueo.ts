@@ -73,7 +73,10 @@ export function calcularEsperado(turno: DatosTurno): {
   for (const pago of turno.pagos) {
     if (pago.ventaAnulada) continue;
     if (pago.medio === "nota_credito") pagadoConNotas = sumar(pagadoConNotas, monto(pago.monto));
-    else esperado[pago.medio] = sumar(esperado[pago.medio], monto(pago.monto));
+    // La pasarela es de la tienda web: nunca entra a una caja ni a su arqueo (pago-web.md, P8).
+    else if (pago.medio !== "pasarela") {
+      esperado[pago.medio] = sumar(esperado[pago.medio], monto(pago.monto));
+    }
   }
   for (const mov of turno.movimientos) {
     const valor = monto(mov.monto);
