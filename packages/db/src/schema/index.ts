@@ -8,6 +8,7 @@ export * from "./cupones";
 export * from "./envios";
 export * from "./inventario";
 export * from "./organizacion";
+export * from "./pedido-web";
 export * from "./pedidos";
 export * from "./tienda";
 export * from "./usuarios";

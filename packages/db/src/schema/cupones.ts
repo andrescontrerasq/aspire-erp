@@ -1,8 +1,18 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  text,
+  uniqueIndex,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
 import { categoria, marca } from "./catalogo";
 import { cliente } from "./clientes";
 import { dinero, enLista, erp, idPrimario, marcaTiempo, tiempos } from "./comunes";
+import { pedidoWeb } from "./pedido-web";
 import { pedidoMensaje } from "./pedidos";
 import { usuario } from "./usuarios";
 import { venta } from "./ventas";
@@ -115,6 +125,8 @@ export const cuponUso = erp.table(
     clienteId: uuid("cliente_id").references(() => cliente.id),
     ventaId: uuid("venta_id").references(() => venta.id),
     pedidoMensajeId: uuid("pedido_mensaje_id").references(() => pedidoMensaje.id),
+    /** El pedido web que reservó el uso (pedido-web.md, migración 0039). */
+    pedidoWebId: uuid("pedido_web_id").references((): AnyPgColumn => pedidoWeb.id),
     estado: text("estado", { enum: ESTADOS_USO_CUPON }).notNull(),
     /** Obligatorio si está reservado: el uso vence con la reserva del pedido. */
     venceEn: marcaTiempo("vence_en"),
@@ -143,5 +155,6 @@ export const cuponUso = erp.table(
     index("cupon_uso_cupon_documento").on(t.cuponId, t.tipoDocumento, t.numeroDocumento),
     index("cupon_uso_venta").on(t.ventaId),
     index("cupon_uso_pedido").on(t.pedidoMensajeId),
+    index("cupon_uso_pedido_web").on(t.pedidoWebId),
   ],
 );

@@ -19,6 +19,7 @@ import {
   LIMITE_INSTANTANEA,
   paginaInstantanea,
   registrarReconciliacion,
+  errorRegistrable,
 } from "@aspire/core";
 import { pingBaseDatos } from "@aspire/db";
 import { Hono, type Context, type Next } from "hono";
@@ -315,9 +316,14 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     if (esErrorDeNegocio(error) && error.codigo === "CLAVE_REUTILIZADA") {
       return fallo(409, "clave_reutilizada", error.message);
     }
-    // Solo el tipo del error: el mensaje podría traer datos.
+    // Sin el mensaje ni los parámetros: podrían traer datos personales (PW-45). Queda el tipo y,
+    // si es de la base, el código, la tabla y la restricción.
     dep.registrar(
-      JSON.stringify({ id: c.get("idSolicitud"), error: error.name, ruta: c.req.path }),
+      JSON.stringify({
+        id: c.get("idSolicitud"),
+        error: errorRegistrable(error),
+        ruta: c.req.path,
+      }),
     );
     return fallo(500, "error_interno", "No se pudo procesar la solicitud.");
   });

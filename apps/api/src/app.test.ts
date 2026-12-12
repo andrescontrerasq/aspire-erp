@@ -1,5 +1,6 @@
 import { esquemaEvento } from "@aspire/contratos";
 import { ErrorDeNegocio } from "@aspire/core";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { describe, expect, it, vi } from "vitest";
 import { crearApp, LIMITES, type Dependencias } from "./app";
 
@@ -165,6 +166,31 @@ describe("POST /v1/disponibilidad", () => {
       mensaje: "No se pudo procesar la solicitud.",
     });
     expect(registros.join("\n")).not.toContain("12345678");
+  });
+
+  it("PW-45: un error de la base se registra con su código y tabla, sin el DNI ni el teléfono", async () => {
+    const causa = Object.assign(new Error("duplicate key value violates unique constraint"), {
+      severity: "ERROR",
+      code: "23505",
+      table_name: "pedido_web",
+      detail: "Key (numero_documento)=(45678912) already exists.",
+    });
+    const { app, registros } = dependencias({
+      consultarDisponibilidad: () =>
+        Promise.reject(
+          new DrizzleQueryError(
+            "insert into erp.pedido_web values ($1, $2)",
+            ["45678912", "987654321"],
+            causa,
+          ),
+        ),
+    });
+    expect((await disponibilidad(app)).status).toBe(500);
+    const texto = registros.join("\n");
+    expect(texto).toContain("23505");
+    expect(texto).toContain("pedido_web");
+    expect(texto).not.toContain("45678912");
+    expect(texto).not.toContain("987654321");
   });
 });
 

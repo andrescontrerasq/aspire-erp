@@ -10,6 +10,7 @@ import { registrarAuditoria, type Ejecutor } from "../auditoria";
 import { aTexto, monto, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
+import { insertarPorColumna } from "../errores/insertar-por-columna";
 import { validarQueNoSeaQuienPide } from "../ventas/descuentos";
 import type { AfectacionIgvVenta } from "../ventas/montos";
 import {
@@ -663,6 +664,7 @@ export interface UsoARegistrar {
   clienteId: string | null;
   ventaId?: string;
   pedidoMensajeId?: string;
+  pedidoWebId?: string;
   /** `consumido` en caja (en el cobro) y en la web al pagar; `reservado` al enviar a pago. */
   estado: "consumido" | "reservado";
   /** Obligatorio si es reservado: el vencimiento de la reserva del pedido. */
@@ -677,25 +679,31 @@ export async function registrarUsoCupon(tx: Tx, uso: UsoARegistrar): Promise<str
   if (uso.estado === "reservado" && uso.venceEn === undefined) {
     throw new Error("Un uso reservado necesita su vencimiento.");
   }
-  const [fila] = await tx
-    .insert(cuponUso)
-    .values({
-      cuponId: uso.cuponId,
-      canal: uso.canal,
-      tipoDocumento: uso.documento?.tipo.trim() ?? null,
-      numeroDocumento: uso.documento?.numero.trim() ?? null,
-      clienteId: uso.clienteId,
-      ventaId: uso.ventaId ?? null,
-      pedidoMensajeId: uso.pedidoMensajeId ?? null,
-      estado: uso.estado,
-      venceEn: uso.estado === "reservado" ? (uso.venceEn ?? null) : null,
-      consumidoEn: uso.estado === "consumido" ? uso.ahora : null,
-      descuentoTotal: uso.descuentoTotal,
-      createdBy: uso.actorId,
-    })
-    .returning({ id: cuponUso.id });
+  // Por columna: la API de la tienda también registra usos (pedido web) y no elige id ni fechas.
+  const [fila] = await insertarPorColumna(
+    tx,
+    cuponUso,
+    [
+      {
+        cuponId: uso.cuponId,
+        canal: uso.canal,
+        tipoDocumento: uso.documento?.tipo.trim() ?? null,
+        numeroDocumento: uso.documento?.numero.trim() ?? null,
+        clienteId: uso.clienteId,
+        ventaId: uso.ventaId ?? null,
+        pedidoMensajeId: uso.pedidoMensajeId ?? null,
+        pedidoWebId: uso.pedidoWebId ?? null,
+        estado: uso.estado,
+        venceEn: uso.estado === "reservado" ? (uso.venceEn ?? null) : null,
+        consumidoEn: uso.estado === "consumido" ? uso.ahora : null,
+        descuentoTotal: uso.descuentoTotal,
+        createdBy: uso.actorId,
+      },
+    ],
+    ["id"],
+  );
   if (!fila) throw new Error("No se pudo registrar el uso del cupón.");
-  return fila.id;
+  return String(fila.id);
 }
 
 /**
@@ -724,6 +732,19 @@ export async function liberarUsoDePedido(
     .update(cuponUso)
     .set({ estado: "liberado", liberadoEn: ahora })
     .where(and(eq(cuponUso.pedidoMensajeId, pedidoMensajeId), eq(cuponUso.estado, "reservado")));
+}
+
+/** Si el pedido web vence o se cancela, su uso se libera (pedido-web.md, regla 6 y 12). */
+export async function liberarUsoDePedidoWeb(
+  tx: Tx,
+  pedidoWebIds: readonly string[],
+  ahora: Date,
+): Promise<void> {
+  if (pedidoWebIds.length === 0) return;
+  await tx
+    .update(cuponUso)
+    .set({ estado: "liberado", liberadoEn: ahora })
+    .where(and(inArray(cuponUso.pedidoWebId, [...pedidoWebIds]), eq(cuponUso.estado, "reservado")));
 }
 
 /**
