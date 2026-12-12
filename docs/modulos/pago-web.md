@@ -1,6 +1,6 @@
 # Módulo: pago, comprobante y despacho del pedido web (entregas 5.1 y 5.2)
 
-**Estado:** **borrador para aprobar** (2026-12-12). Casos de la sección 5 y propuestas P1 a P16 de la sección 9.
+**Estado:** **borrador para aprobar** (2026-12-12). Casos de la sección 5 y propuestas P1 a P17 de la sección 9.
 **Roadmap:** `roadmap-maestro.md`, sección 6.5, entregas 5.1 y 5.2. **Terminado cuando:** un pedido web se paga (primero con el simulador; luego en el modo de pruebas de Izipay, carril local), emite su boleta o factura con la serie de la tienda web, entra al despacho del almacén que lo reservó y un recojo no retirado se cancela solo al día 7 con nota de crédito y devolución por la pasarela.
 **Relacionadas:** `tienda.md` (5.5 pago, 6 cliente, 10.3 y 10.4 entrega, 11b permisos), `pedido-web.md` (crear, cancelar, PW2), `pedidos-mensaje.md` (secciones 7, 9 y 14: pago tardío, venta del local virtual, cancelar pagado), `facturacion.md` (cola del comprobante), `correo.md` (5.3, los correos que salen de aquí).
 
@@ -29,16 +29,28 @@ La clienta paga con tarjeta (o con lo que ofrezca Izipay) en la tienda web. **El
 5. El **worker** procesa el aviso en segundos con el rol de la app: confirma el pago (sección 4), lo rechaza o lo devuelve.
 6. La tienda consulta **`GET /v1/pedidos/{id}`** (estado y número de comprobante, sin datos personales) para mostrar «Pago confirmado».
 
-La documentación de Izipay que se revisó en público (API REST V4 de Lyra, en la que se basa Izipay) usa `formToken`, la respuesta del navegador `kr-answer` con `kr-hash` (HMAC-SHA256 con la llave HMAC) y el IPN firmado con la contraseña. **Se confirma con la documentación y las credenciales que entregue Andrés.** Por eso el código vive detrás de una interfaz:
+**Lo que dice Izipay** (formulario incrustado, API REST V4; guía que pasó Andrés el 2026-12-12, `secure.micuentaweb.pe/doc/es-PE/rest/V4.0/javascript/guide/presentation.html`, y su ejemplo oficial `github.com/izipay-pe/Embedded-PaymentForm-NodeJS`):
+| Tema | Izipay | Nuestra decisión |
+|---|---|---|
+| Credenciales | Del Back Office Vendedor: usuario (identificador de la tienda), contraseña de prueba o producción, llave pública y clave HMAC-SHA-256 | `IZIPAY_USUARIO`, `IZIPAY_CLAVE`, `IZIPAY_LLAVE_PUBLICA`, `IZIPAY_CLAVE_HMAC` solo en el `.env` del ERP. A la tienda solo le llega la llave pública (es pública por diseño) |
+| Crear el formulario | `POST https://api.micuentaweb.pe/api-payment/V4/Charge/CreatePayment` con `Authorization: Basic usuario:contraseña`; cuerpo `amount` (en céntimos), `currency`, `orderId`, `customer` | Lo llama el ERP (P3) con el total del pedido convertido a céntimos **sin `float`** (S/ 289.80 → 28980) y `orderId = PW-000001`. Devuelve el `formToken` |
+| Mostrar el formulario | Script `kr-payment-form.min.js` con `kr-public-key` y un `div.kr-embedded` con `kr-form-token` | Lo hace la tienda (Aspire-Shop) con lo que le da el ERP |
+| Retorno del navegador | `POST` a `kr-post-url-success` con `kr-answer` (JSON) y `kr-hash` = HMAC-SHA-256 de `kr-answer` **con la clave HMAC** | La tienda lo recibe y lo reenvía tal cual al ERP (`/pago/confirmar`); el ERP verifica |
+| IPN | `POST` de servidor a servidor con `kr-answer` y `kr-hash` = HMAC-SHA-256 de `kr-answer` **con la contraseña**; la URL se configura en el Back Office («URL de notificación al final del pago»); espera `200` | Llega a `POST /v1/pasarela/aviso` (P1). Comparación de firma en tiempo constante |
+| Resultado | `orderStatus` `PAID` o `UNPAID`; `orderDetails.orderId`; `transactions[0].uuid`, `amount`, `currency` | `transaccion_id` = `uuid`; el pedido se busca por `orderId`; `PAID` = aprobado, `UNPAID` = rechazado |
+| Pruebas | Tarjetas de prueba y barra de depuración en modo prueba | Carril local (5.1d) |
+| Devolución | No viene en el ejemplo | **Se confirma con las credenciales de prueba** (la API V4 tiene una operación de anulación o reembolso por `uuid`). Si no admite devolución parcial, aplica la salida de P15 |
+
+Por eso el código vive detrás de una interfaz:
 
 ```
 interface Pasarela {
-  crearFormulario(orden, montoCentimos, moneda): { formToken, llavePublica }
-  verificarAviso(cuerpoCrudo, cabeceras): AvisoVerificado | FirmaInvalida
+  crearFormulario(orden, montoCentimos, moneda, correo): { formToken, llavePublica }
+  verificarAviso(campos, origen: "ipn" | "navegador"): AvisoVerificado | FirmaInvalida
   devolver(transaccionId, montoCentimos): DevolucionPedida | ErrorPasarela
 }
 ```
-Con dos implementaciones: **simulador** (pruebas, desarrollo y la CI; firma con una llave de prueba) e **Izipay** (carril local con las credenciales de prueba; producción). Variables nuevas: `PASARELA=simulador|izipay`, `IZIPAY_USUARIO`, `IZIPAY_CLAVE`, `IZIPAY_LLAVE_HMAC`, `IZIPAY_LLAVE_PUBLICA`, `IZIPAY_URL` (solo en el `.env`, nunca en logs).
+Con dos implementaciones: **simulador** (pruebas, desarrollo y la CI; firma con llaves de prueba con el mismo esquema que Izipay) e **Izipay** (carril local con las credenciales de prueba; producción). Variables: `PASARELA=simulador|izipay` y las cuatro de Izipay de la tabla (nunca en logs). Ninguna dependencia nueva: `fetch` y `node:crypto`.
 
 ## 4. Reglas
 1. **Firma primero.** Un aviso sin firma válida no se guarda ni se procesa: `401` y un registro con la ruta y la hora, sin el cuerpo.
@@ -146,6 +158,7 @@ Una sola migración para la ola 5, genérica para cualquier pasarela (P16):
 14. **P14. Si la pasarela no devuelve tras 3 intentos**, el `admin` la hace en el panel de Izipay y la marca hecha con su número. **Propuesta: sí.**
 15. **P15. Devolución en tienda de algo comprado en la web:** la clienta elige **reembolso a su tarjeta por la pasarela** o **saldo de nota** (como en caja). **Propuesta: sí.** Si Izipay no permite devoluciones parciales, se usa el saldo de nota o efectivo, y se vuelve a preguntar.
 16. **P16. Una sola migración (0040) genérica**, sin columnas propias de Izipay; lo propio de Izipay va en su adaptador. **Propuesta: sí.** La fila de migraciones no corre (la ola 6 sigue con 0041 y 0042).
+17. **P17. Qué datos de la clienta van a Izipay:** solo el **correo** (Izipay lo usa para su constancia y antifraude), no el documento, el teléfono ni la dirección. **Propuesta: sí** (Ley 29733: lo mínimo). Si Izipay exige más para 3-D Secure, se vuelve a preguntar.
 
 ## 10. Entregas
 | Entrega | Qué | Modelo | Migración |
@@ -162,4 +175,5 @@ Una sola migración para la ola 5, genérica para cualquier pasarela (P16):
 Orden: 5.1a y 5.3 (paquete y plantillas) en paralelo → 5.1b (única migración) → 5.1c y 5.2a en paralelo → 5.2b. La 5.1d espera la documentación y las credenciales.
 
 ## 11. Revisión
-- 2026-12-12: borrador con casos PG-01 a PG-15, CW-01 a CW-10, DW-01 a DW-12 y propuestas P1 a P16, para aprobar.
+- 2026-12-12: borrador con casos PG-01 a PG-15, CW-01 a CW-10, DW-01 a DW-12 y propuestas P1 a P17, para aprobar.
+- 2026-12-12: Andrés pasa la guía del formulario incrustado de Izipay (REST V4). Sección 3 ajustada a ella (llaves, `CreatePayment`, firma del IPN con la contraseña y del navegador con la clave HMAC) y propuesta P17. Se usa «Izipay online» (formulario incrustado) en la web; el link de pago queda como posible extra para el chat.
