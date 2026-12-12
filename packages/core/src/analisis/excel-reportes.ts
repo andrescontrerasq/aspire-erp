@@ -2,6 +2,7 @@
 // mismos números que la pantalla, porque salen del mismo resultado (CT-07). Solo arma filas;
 // el archivo lo escribe la app.
 import type { ReporteCurvaTallas, ReporteMargen, ReporteStockParado } from "./servicio-reportes";
+import type { CanalAnalisis, FilaRotacion, ReporteAbc, ReporteRotacion } from "./servicio-rotacion";
 
 /** Una celda: texto, unidades, soles (texto con 2 decimales), % (texto con 1) o fecha. */
 export type CeldaReporte =
@@ -57,6 +58,13 @@ export function hojasStockParado(r: ReporteStockParado): HojaReporte[] {
           ["Valor parado", soles(r.total.parado)],
           ["Inventario a costo", soles(r.total.inventario)],
           ["% del inventario", pct(r.total.porcentaje)],
+        ]
+      : []),
+    ...(r.comparado
+      ? [
+          [`Valor parado al cierre del ${r.comparado.al}`, soles(r.comparado.parado)],
+          ["Diferencia", soles(r.comparado.diferencia)],
+          ["Diferencia %", pct(r.comparado.porcentaje)],
         ]
       : []),
     [],
@@ -199,6 +207,107 @@ export function hojasCurvaTallas(r: ReporteCurvaTallas): HojaReporte[] {
             t.agotadaConDemanda ? "Sí" : null,
           ]),
         ),
+      ],
+    },
+  ];
+}
+
+const NOMBRE_CANAL: Record<CanalAnalisis, string> = {
+  todos: "Todos los canales",
+  caja: "Caja",
+  chat: "Chat",
+  web: "Web",
+};
+
+export function hojasRotacion(r: ReporteRotacion): HojaReporte[] {
+  const grupo = {
+    producto: "Producto",
+    sku: "SKU",
+    categoria: "Categoría",
+    marca: "Marca",
+    tienda: "Tienda",
+  }[r.agrupar];
+  const fila = (f: FilaRotacion): CeldaReporte[] => [
+    f.nombre,
+    ...(r.agrupar === "sku" ? [f.detalle] : []),
+    f.unidades,
+    soles(f.ventaNeta),
+    soles(f.costoVendido),
+    soles(f.inventarioPromedio),
+    soles(f.valorCierre),
+    f.rotacion === null ? "—" : Number(f.rotacion),
+    f.coberturaDias === "sin_ventas" ? "Sin ventas" : f.coberturaDias,
+    soles(f.margen),
+    f.gmroi === null ? "—" : Number(f.gmroi),
+  ];
+  return [
+    {
+      nombre: "Rotación",
+      filas: [
+        [`Del ${r.desde} al ${r.hasta} (${String(r.dias)} días) · ${NOMBRE_CANAL[r.canal]}`],
+        [
+          grupo,
+          ...(r.agrupar === "sku" ? ["Producto"] : []),
+          "Unidades vendidas",
+          "Venta neta (sin IGV)",
+          "Costo de lo vendido",
+          "Inventario promedio (a costo)",
+          "Inventario al cierre (a costo)",
+          "Rotación (veces)",
+          "Cobertura (días)",
+          "Margen",
+          "GMROI",
+        ],
+        ...r.filas.map(fila),
+        fila(r.total),
+      ],
+    },
+  ];
+}
+
+const NOMBRE_CLASE = { A: "A", B: "B", C: "C", sin_ventas: "Sin ventas" } as const;
+
+export function hojasAbc(r: ReporteAbc): HojaReporte[] {
+  const conStock = r.filas.some((f) => f.existencia !== null);
+  const porSku = r.nivel === "sku";
+  return [
+    {
+      nombre: "ABC",
+      filas: [
+        [`Del ${r.desde} al ${r.hasta} · ${NOMBRE_CANAL[r.canal]}`],
+        ["Clase", "Ítems", "Venta neta (sin IGV)", "% de la venta"],
+        ...r.resumen.map((c) => [
+          NOMBRE_CLASE[c.clase],
+          c.items,
+          soles(c.ventaNeta),
+          pct(c.participacion),
+        ]),
+        ["Total", r.filas.length, soles(r.ventaTotal), null],
+        [],
+        [
+          "Clase",
+          porSku ? "SKU" : "Código",
+          porSku ? "Producto" : "Nombre",
+          "Categoría",
+          "Marca",
+          "Unidades vendidas",
+          "Venta neta (sin IGV)",
+          "% de la venta",
+          "% acumulado antes",
+          ...(conStock ? ["Existencia"] : []),
+        ],
+        ...r.filas.map((f) => [
+          NOMBRE_CLASE[f.clase],
+          f.codigo,
+          porSku ? f.detalle : f.nombre,
+          f.categoria,
+          f.marca,
+          f.unidades,
+          soles(f.ventaNeta),
+          pct(f.participacion),
+          pct(f.acumuladoAntes),
+          ...(conStock ? [f.existencia] : []),
+        ]),
       ],
     },
   ];

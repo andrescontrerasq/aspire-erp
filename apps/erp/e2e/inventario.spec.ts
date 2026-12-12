@@ -33,7 +33,7 @@ test("admin: stock por almacén, kardex con costos y valorización", async ({ pa
   await ingresarComo(page, "admin");
   const codigoSku = await productoConStock(page);
 
-  await menu(page).getByRole("link", { name: "Stock" }).click();
+  await menu(page).getByRole("link", { name: "Stock", exact: true }).click();
   await page.getByLabel("Buscar").fill(codigoSku);
   await page.getByRole("button", { name: "Buscar" }).click();
   const fila = page.getByTestId(`stock-${codigoSku}`);
@@ -82,7 +82,7 @@ test("vendedora: ve el stock de todas las tiendas, sin costos ni valorización",
 
 test("contador: no ve stock ni kardex", async ({ page }) => {
   await ingresarComo(page, "contador");
-  await expect(menu(page).getByRole("link", { name: "Stock" })).toHaveCount(0);
+  await expect(menu(page).getByRole("link", { name: "Stock", exact: true })).toHaveCount(0);
   await page.goto("/inventario/stock");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
   await page.goto("/inventario/kardex");

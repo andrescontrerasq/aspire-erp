@@ -224,3 +224,10 @@ Hoy = jueves 2026-12-10, hora de Lima. N = 90. Montos de venta sin IGV.
 4. **R4. Periodo por defecto: últimos 90 días**, como la curva de tallas. **Propuesta: sí.**
 5. **R5. GMROI y stock parado comparado entran ahora** (pendientes de la 3.3). **Propuesta: sí**, usan la misma reconstrucción del kardex.
 6. **R6. Permisos:** rotación, cobertura y GMROI con `reportes.margen` (`admin`, `operaciones`, `gerente`; muestran costos); ABC con `reportes.ventas` (también la `encargada` de su tienda y el `contador`; no muestra costos). **Propuesta: sí.** Sin acción nueva.
+
+### 11.5 Notas de implementación (entrega 4.3, 2026-12-12)
+- **Canal:** «web» es una venta enlazada a un `pedido_web` (el cobro web, ola 5, crea esa venta); «chat», una de WhatsApp, Instagram o teléfono; «caja», una del POS. Una devolución cuenta en el canal de su venta original y en la tienda del almacén al que volvió.
+- **Stock parado comparado:** el valor parado al cierre del día de hace N días (60, 90 o 120, el mismo plazo del filtro), con el saldo, el primer ingreso y la última venta de ese momento (SP-21). Solo con `costos.ver`.
+- **Filtro de categoría:** una categoría padre incluye sus hijas.
+- **ABC sin `reportes.stock`** (el `contador`): ve la clase y la venta, sin la columna de existencia.
+- Rotación y GMROI de una tienda usan el inventario de sus almacenes normales; el tránsito no cuenta (11.1).
