@@ -4,6 +4,9 @@ Regla: mientras la tienda **no esté publicada**, los cambios se hacen sobre `es
 **Desde la publicación, un cambio incompatible (campo nuevo obligatorio, campo quitado o con
 otro significado) sube el número de `esquema`** y la tienda acepta los dos durante la transición.
 
+## 2026-12-12 · `esquema: 1` (sin publicar)
+- Pago del pedido web (`pago-web.md`, sección 8): `respuestaFormularioPago` (`POST /v1/pedidos/{id}/pago`, sin cuerpo: `{ form_token, llave_publica, monto }`), `solicitudConfirmarPago` y `respuestaConfirmarPago` (`POST /v1/pedidos/{id}/pago/confirmar`: los campos `kr-*` del navegador tal cual → `{ estado: procesando | pagado | rechazado }`) y `respuestaEstadoPedido` (`GET /v1/pedidos/{id}` → `{ numero, estado, comprobante?, despacho? }`). Errores nuevos de `errorApi`: `pedido_vencido`, `pedido_cancelado` y `firma_invalida`; `pedido_pagado` también responde al formulario de un pedido pagado. **Avisar en `Aspire-Shop`** (`pnpm contrato:sincronizar`).
+
 ## 2026-12-11 · `esquema: 1` (sin publicar)
 - `producto.en_liquidacion` (booleano): la casilla «En liquidación» del producto (`cupones.md` P1). Un cupón nunca aplica a un producto en liquidación; la tienda lo usa para excluirlo del cupón. El ERP la envía siempre y reemite el producto publicado al marcarla o desmarcarla. Un evento sin el campo (guardado antes del cambio) vale `false`. **Avisar en `Aspire-Shop`** (`pnpm contrato:sincronizar`).
 
