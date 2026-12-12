@@ -387,10 +387,7 @@ export const movimientoKardex = erp.table(
     check("kardex_costo_no_negativo", sql`${t.costoUnitario} >= 0`),
     check("kardex_saldo_no_negativo", sql`${t.saldoCantidad} >= 0`),
     // Sin usuario solo la salida de una venta (la venta web, ADR 0021).
-    check(
-      "kardex_creado_por",
-      sql`${t.createdBy} IS NOT NULL OR ${t.ventaLineaId} IS NOT NULL`,
-    ),
+    check("kardex_creado_por", sql`${t.createdBy} IS NOT NULL OR ${t.ventaLineaId} IS NOT NULL`),
     check(
       "kardex_un_solo_origen",
       sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}, ${t.recepcionLineaId}, ${t.ventaLineaId}, ${t.devolucionLineaId}) = 1`,

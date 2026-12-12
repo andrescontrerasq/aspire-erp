@@ -330,7 +330,9 @@ export function Cobro({
                   <Selector
                     id={`${base}-medio-${String(f.id)}`}
                     value={f.medio}
-                    onChange={(e) => cambiar(f.id, { medio: e.target.value as PagoDigitado["medio"] })}
+                    onChange={(e) =>
+                      cambiar(f.id, { medio: e.target.value as PagoDigitado["medio"] })
+                    }
                   >
                     {MEDIOS.map((m) => (
                       <option key={m} value={m}>

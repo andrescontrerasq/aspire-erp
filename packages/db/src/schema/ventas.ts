@@ -693,10 +693,7 @@ export const comprobante = erp.table(
     check("comprobante_tipo_valido", enLista("tipo_documento", TIPOS_COMPROBANTE)),
     // Sin usuario solo el comprobante de una venta (la venta web, ADR 0021): la nota de crédito
     // siempre tiene quién la emitió.
-    check(
-      "comprobante_creado_por",
-      sql`${t.createdBy} IS NOT NULL OR ${t.ventaId} IS NOT NULL`,
-    ),
+    check("comprobante_creado_por", sql`${t.createdBy} IS NOT NULL OR ${t.ventaId} IS NOT NULL`),
     check("comprobante_estado_sunat_valido", enLista("estado_sunat", ESTADOS_SUNAT)),
     check(
       "comprobante_cliente_tipo_valido",

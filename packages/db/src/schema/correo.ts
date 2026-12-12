@@ -59,10 +59,7 @@ export const correo = erp.table(
     ),
     // Mientras no sale, tiene a quién mandarlo.
     check("correo_pendiente_con_destino", sql`${t.estado} <> 'pendiente' OR ${t.para} IS NOT NULL`),
-    check(
-      "correo_enviado_completo",
-      sql`(${t.estado} = 'enviado') = (${t.enviadoEn} IS NOT NULL)`,
-    ),
+    check("correo_enviado_completo", sql`(${t.estado} = 'enviado') = (${t.enviadoEn} IS NOT NULL)`),
     // Un aviso a la clienta sale una sola vez por pedido (regla 3, CO-06).
     uniqueIndex("correo_uno_por_tipo_y_pedido")
       .on(t.tipo, t.entidadId)
