@@ -4,7 +4,7 @@
 import { cerrarDb, leerUrlApi, obtenerDb } from "@aspire/db";
 import { crearTokenServicio, desactivarTokenServicio } from "@aspire/core";
 import { sql } from "drizzle-orm";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { crearApp } from "./app";
 
@@ -81,5 +81,63 @@ describe("con el rol aspire_api y un token real", () => {
     };
     recorrer(cuerpo);
     for (const k of claves) expect(k).not.toMatch(/costo|margen|valor_unitario|proveedor/);
+  });
+});
+
+describe("pedido web por HTTP (pedido-web.md; el flujo completo se prueba en core)", () => {
+  const pedido = (pedidoTiendaId: string) => ({
+    pedido_tienda_id: pedidoTiendaId,
+    lineas: [
+      {
+        sku_id: "00000000-0000-4000-8000-000000000000",
+        cantidad: 1,
+        precio_unitario_esperado: "10.00",
+      },
+    ],
+    cliente: {
+      tipo_documento: "dni",
+      numero_documento: "45678912",
+      nombre: "Lucía Prueba",
+      correo: "lucia@example.com",
+      telefono: "987654321",
+      cliente_web_id: randomUUID(),
+      consentimiento: { aceptado: true, en: "2026-12-01T15:00:00.000Z" },
+    },
+    comprobante: { tipo: "boleta" },
+    entrega: { tipo: "despacho", direccion: "Av. Larco 123", ubigeo: "150122" },
+    costo_envio_esperado: "10.00",
+    total_esperado: "20.00",
+  });
+
+  it("un SKU que no existe es 422 sku_no_disponible, y el reintento con la misma clave igual", async () => {
+    const clave = randomUUID();
+    const cuerpo = JSON.stringify(pedido(randomUUID()));
+    const pedir = () =>
+      app.request("/v1/pedidos", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "idempotency-key": clave,
+        },
+        body: cuerpo,
+      });
+    const primera = await pedir();
+    expect(primera.status).toBe(422);
+    const json = await primera.json();
+    expect(json).toMatchObject({ error: "sku_no_disponible" });
+    const segunda = await pedir();
+    expect(segunda.status).toBe(422);
+    expect(await segunda.json()).toEqual(json);
+  });
+
+  it("cancelar un pedido que no existe es 404", async () => {
+    const r = await app.request("/v1/pedidos/PW-999999/cancelar", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ motivo: "abandono" }),
+    });
+    expect(r.status).toBe(404);
+    expect(await r.json()).toMatchObject({ error: "no_encontrado" });
   });
 });

@@ -11,6 +11,47 @@ const HASH = "c".repeat(64);
 const RECONC = "00000000-0000-4000-8000-0000000000c1";
 const BYTES_FOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
+const CLAVE = "00000000-0000-4000-8000-0000000000b1";
+const CREADO = {
+  estado: 201 as const,
+  cuerpo: {
+    pedido_id: "PW-000001",
+    vence_en: "2026-12-12T15:30:00.000Z",
+    lineas: [
+      {
+        sku_id: SKU,
+        cantidad: 1,
+        precio_unitario: "89.90",
+        descuento: "0.00",
+        total: "89.90",
+        participa_cupon: false,
+      },
+    ],
+    descuento: "0.00",
+    envio: "10.00",
+    motivo_envio: "tarifa" as const,
+    cupon_aplicado: false,
+    total: "99.90",
+  },
+};
+const PEDIDO = {
+  pedido_tienda_id: "00000000-0000-4000-8000-0000000000d1",
+  lineas: [{ sku_id: SKU, cantidad: 1, precio_unitario_esperado: "89.90" }],
+  cliente: {
+    tipo_documento: "dni",
+    numero_documento: "45678912",
+    nombre: "Lucía Prueba",
+    correo: "lucia@example.com",
+    telefono: "987654321",
+    cliente_web_id: "00000000-0000-4000-8000-0000000000e9",
+    consentimiento: { aceptado: true, en: "2026-12-01T15:00:00.000Z" },
+  },
+  comprobante: { tipo: "boleta" },
+  entrega: { tipo: "despacho", direccion: "Av. Larco 123", ubigeo: "150122" },
+  costo_envio_esperado: "10.00",
+  total_esperado: "99.90",
+};
+
 function dependencias(extra: Partial<Dependencias> = {}) {
   const registros: string[] = [];
   const dep: Dependencias = {
@@ -40,6 +81,10 @@ function dependencias(extra: Partial<Dependencias> = {}) {
     ),
     registrarReconciliacion: vi.fn(() =>
       Promise.resolve({ id: RECONC, estado: "registrado" as const }),
+    ),
+    crearPedido: vi.fn(() => Promise.resolve(CREADO)),
+    cancelarPedido: vi.fn((numero: string) =>
+      Promise.resolve({ pedidoId: numero, estado: "cancelado" as const }),
     ),
     ping: () => Promise.resolve(),
     ahoraMs: () => 1_000,
@@ -92,7 +137,7 @@ describe("POST /v1/disponibilidad", () => {
       lineas: [{ sku_id: SKU, precio: "59.90", nivel: "disponible" }],
       cabe_en_un_almacen: true,
     });
-    expect(dep.consultarDisponibilidad).toHaveBeenCalledWith([{ skuId: SKU, cantidad: 2 }]);
+    expect(dep.consultarDisponibilidad).toHaveBeenCalledWith([{ skuId: SKU, cantidad: 2 }], {});
     expect(r.headers.get("cache-control")).toBe("no-store");
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
     expect(r.headers.get("x-request-id")).toBeTruthy();
@@ -461,5 +506,237 @@ describe("POST /v1/envio/cotizacion", () => {
       expect((await cotizar(app, despacho)).status).toBe(200);
     }
     expect((await cotizar(app, despacho)).status).toBe(429);
+  });
+});
+
+describe("POST /v1/pedidos (pedido-web.md, reglas 1 y 8)", () => {
+  const pedir = (
+    app: ReturnType<typeof dependencias>["app"],
+    clave: string | null = CLAVE,
+    cuerpo: unknown = PEDIDO,
+  ) =>
+    app.request("/v1/pedidos", {
+      method: "POST",
+      headers: clave ? { ...cabeceras, "idempotency-key": clave } : cabeceras,
+      body: JSON.stringify(cuerpo),
+    });
+
+  it("201 con el contrato; pasa el token, la clave y el cuerpo a core", async () => {
+    const { app, dep } = dependencias();
+    const r = await pedir(app);
+    expect(r.status).toBe(201);
+    expect(await r.json()).toEqual(CREADO.cuerpo);
+    expect(dep.crearPedido).toHaveBeenCalledWith(
+      "tok-1",
+      CLAVE,
+      expect.objectContaining({ pedido_tienda_id: PEDIDO.pedido_tienda_id }),
+    );
+  });
+
+  it("sin Idempotency-Key o con una que no es UUID: 422 y no llama a core", async () => {
+    const { app, dep } = dependencias();
+    for (const clave of [null, "no-es-uuid"]) {
+      const r = await pedir(app, clave);
+      expect(r.status).toBe(422);
+      expect(await r.json()).toMatchObject({ error: "solicitud_invalida" });
+    }
+    expect(dep.crearPedido).not.toHaveBeenCalled();
+  });
+
+  it("cuerpo inválido (11 unidades de un SKU): 422 y no llama a core", async () => {
+    const { app, dep } = dependencias();
+    const r = await pedir(app, CLAVE, {
+      ...PEDIDO,
+      lineas: [{ sku_id: SKU, cantidad: 11, precio_unitario_esperado: "89.90" }],
+    });
+    expect(r.status).toBe(422);
+    expect(dep.crearPedido).not.toHaveBeenCalled();
+  });
+
+  it("las respuestas de negocio de core salen con su estado y por el contrato", async () => {
+    const { app } = dependencias({
+      crearPedido: () =>
+        Promise.resolve({
+          estado: 409 as const,
+          cuerpo: {
+            error: "pedido_ya_existe" as const,
+            mensaje: "Ese pedido ya existe.",
+            detalle: { pedido_id: "PW-000001" },
+          },
+        }),
+    });
+    const r = await pedir(app);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({
+      error: "pedido_ya_existe",
+      mensaje: "Ese pedido ya existe.",
+      detalle: { pedido_id: "PW-000001" },
+    });
+  });
+
+  it("PW7: 20 pedidos por minuto por token; el 21 es 429", async () => {
+    const { app } = dependencias();
+    for (let i = 0; i < 20; i++) expect((await pedir(app)).status).toBe(201);
+    const r = await pedir(app);
+    expect(r.status).toBe(429);
+    expect(r.headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("PW-45: el registro no trae el DNI, el nombre ni el teléfono del cuerpo", async () => {
+    const { app, registros } = dependencias();
+    await pedir(app);
+    const texto = registros.join("\n");
+    expect(texto).not.toContain("45678912");
+    expect(texto).not.toContain("987654321");
+    expect(texto).not.toContain("Lucía");
+  });
+});
+
+describe("POST /v1/pedidos/{id}/cancelar (regla 12)", () => {
+  const cancelar = (app: ReturnType<typeof dependencias>["app"], id: string, cuerpo: unknown) =>
+    app.request(`/v1/pedidos/${id}/cancelar`, {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify(cuerpo),
+    });
+
+  it("PW-40: 200 con el estado que devuelve core", async () => {
+    const { app, dep } = dependencias();
+    const r = await cancelar(app, "PW-000001", { motivo: "abandono" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ pedido_id: "PW-000001", estado: "cancelado" });
+    expect(dep.cancelarPedido).toHaveBeenCalledWith("PW-000001", "abandono");
+  });
+
+  it("PW-42: un vencido responde vencido", async () => {
+    const { app } = dependencias({
+      cancelarPedido: () => Promise.resolve({ pedidoId: "PW-000002", estado: "vencido" as const }),
+    });
+    expect(await (await cancelar(app, "PW-000002", { motivo: "abandono" })).json()).toEqual({
+      pedido_id: "PW-000002",
+      estado: "vencido",
+    });
+  });
+
+  it("PW-43: un pagado es 409 pedido_pagado", async () => {
+    const { app } = dependencias({
+      cancelarPedido: () =>
+        Promise.reject(new ErrorDeNegocio("PEDIDO_PAGADO", "Este pedido ya se pagó.")),
+    });
+    const r = await cancelar(app, "PW-000003", { motivo: "pago_rechazado" });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ error: "pedido_pagado" });
+  });
+
+  it("PW-44: uno que no existe, o un id con otro formato, es 404", async () => {
+    const { app, dep } = dependencias({
+      cancelarPedido: vi.fn(() =>
+        Promise.reject(new ErrorDeNegocio("PEDIDO_NO_EXISTE", "No existe.")),
+      ),
+    });
+    expect((await cancelar(app, "PW-999999", { motivo: "abandono" })).status).toBe(404);
+    const otro = await cancelar(app, "123", { motivo: "abandono" });
+    expect(otro.status).toBe(404);
+    expect(await otro.json()).toMatchObject({ error: "no_encontrado" });
+    expect(dep.cancelarPedido).toHaveBeenCalledTimes(1);
+  });
+
+  it("un motivo que no existe es 422", async () => {
+    const { app } = dependencias();
+    expect((await cancelar(app, "PW-000001", { motivo: "otro" })).status).toBe(422);
+  });
+});
+
+describe("POST /v1/disponibilidad con cupón (pedido-web.md 7.6)", () => {
+  it("pasa el código y el documento a core y devuelve el descuento por línea y el del cupón", async () => {
+    const { app, dep } = dependencias({
+      consultarDisponibilidad: vi.fn(() =>
+        Promise.resolve({
+          lineas: [
+            {
+              skuId: SKU,
+              precio: "199.90",
+              nivel: "disponible" as const,
+              descuento: "19.99",
+              participaCupon: true,
+            },
+          ],
+          cabeEnUnAlmacen: true,
+          cupon: { tipo: "descuento" as const, descuento: "19.99" },
+        }),
+      ),
+    });
+    const r = await disponibilidad(
+      app,
+      JSON.stringify({
+        lineas: [{ sku_id: SKU, cantidad: 1 }],
+        cupon: "VERANO10",
+        documento: { tipo_documento: "dni", numero_documento: "45678912" },
+      }),
+    );
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      lineas: [
+        {
+          sku_id: SKU,
+          precio: "199.90",
+          nivel: "disponible",
+          descuento: "19.99",
+          participa_cupon: true,
+        },
+      ],
+      cabe_en_un_almacen: true,
+      cupon: { tipo: "descuento", descuento: "19.99" },
+    });
+    expect(dep.consultarDisponibilidad).toHaveBeenCalledWith([{ skuId: SKU, cantidad: 1 }], {
+      cupon: { codigo: "VERANO10", documento: { tipo: "1", numero: "45678912" } },
+    });
+  });
+
+  it("sin documento pasa documento null; sin cupón, nada", async () => {
+    const { app, dep } = dependencias();
+    await disponibilidad(
+      app,
+      JSON.stringify({ lineas: [{ sku_id: SKU, cantidad: 1 }], cupon: "VERANO10" }),
+    );
+    await disponibilidad(app);
+    expect(dep.consultarDisponibilidad).toHaveBeenNthCalledWith(1, [{ skuId: SKU, cantidad: 1 }], {
+      cupon: { codigo: "VERANO10", documento: null },
+    });
+    expect(dep.consultarDisponibilidad).toHaveBeenNthCalledWith(
+      2,
+      [{ skuId: SKU, cantidad: 2 }],
+      {},
+    );
+  });
+
+  it("un cupón que no vale es 422 cupon_invalido con el motivo", async () => {
+    const { app } = dependencias({
+      consultarDisponibilidad: () =>
+        Promise.reject(new ErrorDeNegocio("CUPON_VENCIDO", "Este cupón ya venció")),
+    });
+    const r = await disponibilidad(
+      app,
+      JSON.stringify({ lineas: [{ sku_id: SKU, cantidad: 1 }], cupon: "VIEJO" }),
+    );
+    expect(r.status).toBe(422);
+    expect(await r.json()).toEqual({
+      error: "cupon_invalido",
+      mensaje: "Este cupón ya venció",
+      detalle: { motivo: "CUPON_VENCIDO" },
+    });
+  });
+
+  it("el documento sin cupón es 422 solicitud_invalida", async () => {
+    const { app, dep } = dependencias();
+    const r = await disponibilidad(
+      app,
+      JSON.stringify({
+        lineas: [{ sku_id: SKU, cantidad: 1 }],
+        documento: { tipo_documento: "dni", numero_documento: "45678912" },
+      }),
+    );
+    expect(r.status).toBe(422);
+    expect(dep.consultarDisponibilidad).not.toHaveBeenCalled();
   });
 });
