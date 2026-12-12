@@ -1,0 +1,142 @@
+// Cola del correo transaccional (docs/modulos/correo.md, aprobada el 2026-12-12): listas y reglas
+// puras. El cuerpo no se guarda (regla 5): se arma al enviar con los datos del pedido, aquí, y la
+// plantilla de `@aspire/correo` lo convierte en HTML y texto.
+import type { DatosCorreo, LineaPedido } from "@aspire/correo";
+import { aTexto, monto, restar, sumar } from "../dinero";
+import { cancelacionRecojoEn } from "./pago-web";
+
+// Repiten las de @aspire/db (correo.ts; listas-db.test.ts lo revisa).
+export const TIPOS_CORREO = [
+  "pedido_confirmado",
+  "comprobante",
+  "pedido_despachado",
+  "listo_para_recoger",
+  "recordatorio_recojo",
+  "pedido_cancelado",
+  "alerta_tienda",
+] as const;
+export type TipoCorreoCola = (typeof TIPOS_CORREO)[number];
+export const ESTADOS_CORREO = ["pendiente", "enviado", "fallido"] as const;
+export type EstadoCorreo = (typeof ESTADOS_CORREO)[number];
+
+/** Los correos a la clienta del pedido web (las alertas van al equipo). */
+export type TipoCorreoPedido = Exclude<TipoCorreoCola, "alerta_tienda">;
+
+/**
+ * Lo que la clienta lee sobre el horario del local de recojo. El ERP aún no guarda el horario de
+ * cada tienda: se dice sin inventar horas (pendiente de confirmar con Andrés, entrega 5.1b).
+ */
+export const HORARIO_RECOJO = "El horario de atención de la tienda";
+
+/**
+ * En cuántos días ve la clienta la devolución a su tarjeta (correo «pedido cancelado»). Depende
+ * de su banco; pendiente de confirmar con Izipay (entrega 5.1d).
+ */
+export const DIAS_DEVOLUCION_PASARELA = 15;
+
+/** El pedido como lo lee el worker al enviar un correo. Sin costos ni almacén. */
+export interface PedidoParaCorreo {
+  numero: string;
+  nombre: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  entrega: "despacho" | "recojo";
+  direccion: string | null;
+  referencia: string | null;
+  /** El local de recojo (nombre y dirección). */
+  local: { nombre: string; direccion: string } | null;
+  lineas: (LineaPedido & { descuento: string })[];
+  costoEnvio: string;
+  descuentoEnvio: string;
+  total: string;
+  pagadoEn: Date | null;
+  motivoCancelacion: string | null;
+}
+
+const MOTIVOS_CORREO = {
+  pago_tardio_sin_stock: "pago_tardio_sin_stock",
+  recojo_vencido: "recojo_vencido",
+  cancelado_erp: "cancelado_desde_erp",
+} as const;
+
+/**
+ * Los datos de la plantilla de cada correo de la clienta, a partir del pedido. Lanza si el tipo
+ * no tiene lo que necesita (un recojo sin local, un cancelado sin motivo de cobro).
+ */
+export function datosCorreoPedido(tipo: TipoCorreoPedido, p: PedidoParaCorreo): DatosCorreo {
+  const recojo = () => {
+    if (!p.local || !p.pagadoEn) {
+      throw new Error(`El correo ${tipo} necesita el local de recojo y la hora del pago.`);
+    }
+    return {
+      nombre: p.nombre,
+      numero: p.numero,
+      local: p.local.nombre,
+      direccion: p.local.direccion,
+      horario: HORARIO_RECOJO,
+      fechaLimite: cancelacionRecojoEn(p.pagadoEn),
+    };
+  };
+  switch (tipo) {
+    case "pedido_confirmado": {
+      const descuento = sumar(monto("0"), ...p.lineas.map((l) => monto(l.descuento)));
+      const envio = restar(monto(p.costoEnvio), monto(p.descuentoEnvio));
+      return {
+        tipo,
+        datos: {
+          nombre: p.nombre,
+          numero: p.numero,
+          lineas: p.lineas.map((l) => ({
+            nombre: l.nombre,
+            talla: l.talla,
+            color: l.color,
+            cantidad: l.cantidad,
+            precioUnitario: l.precioUnitario,
+            total: l.total,
+          })),
+          descuento: aTexto(descuento),
+          envio: aTexto(envio),
+          total: p.total,
+          entrega:
+            p.entrega === "despacho"
+              ? {
+                  tipo: "domicilio",
+                  direccion: [p.direccion, p.referencia].filter(Boolean).join(" · "),
+                }
+              : {
+                  tipo: "recojo",
+                  local: p.local?.nombre ?? "",
+                  direccion: p.local?.direccion ?? "",
+                  horario: HORARIO_RECOJO,
+                },
+          documento: { tipo: p.tipoDocumento, numero: p.numeroDocumento },
+        },
+      };
+    }
+    case "listo_para_recoger":
+      return { tipo, datos: recojo() };
+    case "recordatorio_recojo":
+      return { tipo, datos: recojo() };
+    case "pedido_cancelado": {
+      const motivo =
+        p.motivoCancelacion && p.motivoCancelacion in MOTIVOS_CORREO
+          ? MOTIVOS_CORREO[p.motivoCancelacion as keyof typeof MOTIVOS_CORREO]
+          : null;
+      if (!motivo) throw new Error("El correo de cancelación es solo para un pedido ya cobrado.");
+      return {
+        tipo,
+        datos: {
+          nombre: p.nombre,
+          numero: p.numero,
+          motivo,
+          montoDevuelto: p.total,
+          diasDevolucion: DIAS_DEVOLUCION_PASARELA,
+        },
+      };
+    }
+    case "comprobante":
+    case "pedido_despachado":
+      // Llegan con la 5.2 (despacho) y con el comprobante aceptado (CO-07).
+      throw new Error(`El correo ${tipo} aún no se arma desde el pedido.`);
+  }
+}

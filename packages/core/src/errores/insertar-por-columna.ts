@@ -15,6 +15,7 @@ export async function insertarPorColumna<T extends PgTable>(
   tabla: T,
   filas: readonly Partial<T["$inferInsert"]>[],
   devolver: readonly (keyof T["_"]["columns"] & string)[] = [],
+  opciones: { ignorarDuplicado?: boolean } = {},
 ): Promise<Record<string, unknown>[]> {
   const primera = filas[0];
   if (!primera) return [];
@@ -53,8 +54,11 @@ export async function insertarPorColumna<T extends PgTable>(
           sql`, `,
         )}`
       : sql``;
+  // Sin columnas de conflicto: PostgreSQL pediría permiso de SELECT sobre ellas, y el rol de la API
+  // no lo tiene. Una fila repetida no se inserta ni se devuelve.
+  const conflicto = opciones.ignorarDuplicado ? sql` on conflict do nothing` : sql``;
   const resultado = await tx.execute(
-    sql`insert into ${nombreTabla} (${nombres}) values ${valores}${retorno}`,
+    sql`insert into ${nombreTabla} (${nombres}) values ${valores}${conflicto}${retorno}`,
   );
   return Array.from(resultado as Iterable<Record<string, unknown>>);
 }

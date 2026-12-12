@@ -13,7 +13,9 @@
   "dependencies": {
     "@aspire/contratos": "workspace:*",
     "@aspire/core": "workspace:*",
+    "@aspire/correo": "workspace:*",
     "@aspire/db": "workspace:*",
+    "@aspire/pasarela": "workspace:*",
     "@aspire/sunat": "workspace:*",
     "pg-boss": "catalog:",
     "zod": "catalog:"

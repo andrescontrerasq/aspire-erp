@@ -20,7 +20,9 @@
   },
   "dependencies": {
     "@aspire/contratos": "workspace:*",
+    "@aspire/correo": "workspace:*",
     "@aspire/db": "workspace:*",
+    "@aspire/pasarela": "workspace:*",
     "aws4fetch": "catalog:",
     "better-auth": "catalog:",
     "decimal.js": "catalog:",
