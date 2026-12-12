@@ -139,7 +139,10 @@ ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_recojo_vencido_por_pas
           AND "erp"."devolucion"."tipo" = 'total'));--> statement-breakpoint
 ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_motivo_valido" CHECK (motivo IN ('cambio', 'falla', 'cancelacion', 'recojo_vencido'));--> statement-breakpoint
 ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_condiciones" CHECK ("erp"."devolucion"."condiciones_confirmadas" OR "erp"."devolucion"."motivo" IN ('falla', 'cancelacion', 'recojo_vencido'));--> statement-breakpoint
-ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_reembolso_solo_falla" CHECK ("erp"."devolucion"."reembolso_medio_pago" IS NULL OR "erp"."devolucion"."motivo" IN ('falla', 'cancelacion', 'recojo_vencido'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_pasarela_sin_turno" CHECK ("erp"."devolucion"."reembolso_medio_pago" IS NULL OR "erp"."devolucion"."reembolso_medio_pago" <> 'pasarela'
+        OR "erp"."devolucion"."turno_caja_id" IS NULL);--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_reembolso_solo_falla" CHECK ("erp"."devolucion"."reembolso_medio_pago" IS NULL OR "erp"."devolucion"."reembolso_medio_pago" = 'pasarela'
+        OR "erp"."devolucion"."motivo" IN ('falla', 'cancelacion', 'recojo_vencido'));--> statement-breakpoint
 ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_cancelacion_reembolsada" CHECK ("erp"."devolucion"."motivo" <> 'cancelacion'
         OR ("erp"."devolucion"."reembolso_medio_pago" IN ('yape', 'plin', 'pasarela') AND "erp"."devolucion"."turno_caja_id" IS NULL
           AND "erp"."devolucion"."tipo" = 'total'));--> statement-breakpoint

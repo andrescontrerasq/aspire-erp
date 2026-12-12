@@ -12,6 +12,7 @@ import {
 import { cerrarDb, leerUrlApi, obtenerDb } from "@aspire/db";
 import {
   registroAuditoria as auditoria,
+  caja,
   cliente,
   clienteContactoHistorial,
   comprobante,
@@ -44,7 +45,7 @@ import { crearCliente } from "../clientes/servicio-ficha";
 import { crearCupon, type EntradaCupon } from "../cupones";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
 import { esRucValido } from "../maestros/validaciones";
-import { actorDemo } from "../pruebas/integracion";
+import { actorDemo, almacenDeLocal } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { crearProveedorDePrueba } from "../pruebas/proveedor";
 import { procesarComprobante } from "../facturacion/servicio-envio";
@@ -1421,5 +1422,247 @@ describe("ADR 0021: devolución, nota y reingreso sin usuario solo en el recojo 
         db.update(devolucion).set({ createdBy: admin.id }).where(eq(devolucion.id, devolucionId)),
       ),
     ).toMatch(/permission denied/);
+  });
+
+  describe("DW-11 y P15: devolución en tienda de una venta web, por la pasarela o con saldo", () => {
+    let ventaDespachada = "";
+    let transaccionDespachada = "";
+    let almacenTda1 = "";
+    let cajaTda1 = "";
+
+    /** Devolución parcial de 1 B en TDA1, como la B2d-2: con su usuario, sin turno en la fila. */
+    async function devolverB(
+      tx: Tx,
+      ventaId: string,
+      reembolso: Partial<typeof devolucion.$inferInsert>,
+    ) {
+      const [lineaB] = await tx
+        .select()
+        .from(ventaLinea)
+        .where(and(eq(ventaLinea.ventaId, ventaId), eq(ventaLinea.skuId, B)));
+      if (!lineaB) throw new Error("Falta la línea de B.");
+      const id = await insertarDevolucion(tx, ventaId, {
+        motivo: "cambio",
+        createdBy: vendedora.id,
+        almacenId: almacenTda1,
+        tipo: "parcial",
+        condicionesConfirmadas: true,
+        baseImponible: lineaB.baseImponible,
+        igv: lineaB.igv,
+        total: lineaB.total,
+        ...reembolso,
+      });
+      return { id, lineaB };
+    }
+
+    beforeAll(async () => {
+      const creado = new Date();
+      const p = await crearPedido(
+        [
+          [A, 1, "199.90"],
+          [B, 1, "89.90"],
+        ],
+        { envio: "0.00", total: "289.80" },
+        creado,
+      );
+      const r = await pagar(p, en(creado, MIN));
+      expect(r.resultado).toBe("pagado");
+      ventaDespachada = (await leerPedido(p.id)).ventaId ?? "";
+      transaccionDespachada = r.transaccionId;
+      almacenTda1 = await almacenDeLocal("TDA1");
+      const [c] = await obtenerDb()
+        .select({ id: caja.id })
+        .from(caja)
+        .innerJoin(local, eq(local.id, caja.localId))
+        .where(eq(local.codigo, "TDA1"))
+        .limit(1);
+      cajaTda1 = c?.id ?? "";
+      expect(cajaTda1).not.toBe("");
+    });
+
+    it("DW-11: 1 B en TDA1 con reembolso de 89.90 por la pasarela: la base lo acepta", async () => {
+      const db = obtenerDb();
+      const devolucionId = await db.transaction(async (tx) => {
+        const { id, lineaB } = await devolverB(tx, ventaDespachada, {
+          reembolsoMedioPago: "pasarela",
+          reembolsoMonto: "89.90",
+          reembolsoNumeroOperacion: transaccionDespachada,
+          turnoCajaId: null,
+          saldoVenceEn: null,
+        });
+        const devolucionLineaId = randomUUID();
+        await tx.insert(devolucionLinea).values({
+          id: devolucionLineaId,
+          devolucionId: id,
+          ventaLineaId: lineaB.id,
+          cantidad: 1,
+          costoUnitario: lineaB.costoUnitario,
+          baseImponible: lineaB.baseImponible,
+          igv: lineaB.igv,
+          total: lineaB.total,
+        });
+        // La nota 07 con la serie de la caja de TDA1, como la B2d-2.
+        const [original] = await tx
+          .select()
+          .from(comprobante)
+          .where(eq(comprobante.ventaId, ventaDespachada));
+        if (!original) throw new Error("Falta el comprobante.");
+        const numero = await tomarCorrelativo(tx, {
+          cajaId: cajaTda1,
+          tipo: "07",
+          letra: "B",
+          ahora: new Date(),
+        });
+        await tx.insert(comprobante).values({
+          tipoDocumento: "07",
+          serieId: numero.serieId,
+          serie: numero.serie,
+          correlativo: numero.correlativo,
+          fechaEmision: diaEnLima(new Date()),
+          devolucionId: id,
+          comprobanteReferenciaId: original.id,
+          motivoNota: "07",
+          clienteTipoDocumento: original.clienteTipoDocumento,
+          clienteNumeroDocumento: original.clienteNumeroDocumento,
+          clienteNombre: original.clienteNombre,
+          clienteDireccion: original.clienteDireccion,
+          baseImponible: lineaB.baseImponible,
+          igv: lineaB.igv,
+          total: lineaB.total,
+          createdBy: vendedora.id,
+        });
+        // La prenda entra al almacén de TDA1, al costo de la venta.
+        const existencias = await bloquearExistencias(tx, [{ almacenId: almacenTda1, skuId: B }]);
+        await registrarMovimientos(tx, {
+          actorId: vendedora.id,
+          existencias,
+          movimientos: [
+            {
+              almacenId: almacenTda1,
+              skuId: B,
+              pedido: {
+                tipo: "ingreso_devolucion" as const,
+                cantidad: 1,
+                costoUnitario: lineaB.costoUnitario,
+              },
+              origen: { devolucionLineaId },
+            },
+          ],
+        });
+        return id;
+      });
+      const [d] = await db.select().from(devolucion).where(eq(devolucion.id, devolucionId));
+      expect(d).toMatchObject({
+        motivo: "cambio",
+        tipo: "parcial",
+        almacenId: almacenTda1,
+        total: "89.90",
+        reembolsoMedioPago: "pasarela",
+        reembolsoMonto: "89.90",
+        reembolsoNumeroOperacion: transaccionDespachada,
+        turnoCajaId: null,
+        saldoVenceEn: null,
+        createdBy: vendedora.id,
+      });
+      const [nota] = await db
+        .select()
+        .from(comprobante)
+        .where(eq(comprobante.devolucionId, devolucionId));
+      expect(nota).toMatchObject({ tipoDocumento: "07", serie: "B001", motivoNota: "07" });
+    });
+
+    it("el reembolso por la pasarela no sale de un turno ni es otro monto que el devuelto", async () => {
+      const db = obtenerDb();
+      // El turno en que se cobró la venta de caja: uno real y abierto.
+      const [conTurno] = await db
+        .select({ turnoCajaId: venta.turnoCajaId })
+        .from(venta)
+        .where(eq(venta.id, ventaCaja));
+      const base = {
+        reembolsoMedioPago: "pasarela",
+        reembolsoNumeroOperacion: transaccionDespachada,
+        saldoVenceEn: null,
+      } as const;
+      expect(conTurno?.turnoCajaId).toBeTruthy();
+      expect(
+        await rechazo(
+          db.transaction((tx) =>
+            devolverB(tx, ventaDespachada, {
+              ...base,
+              reembolsoMonto: "89.90",
+              turnoCajaId: conTurno?.turnoCajaId ?? null,
+            }),
+          ),
+        ),
+      ).toBe("devolucion_pasarela_sin_turno");
+      expect(
+        await rechazo(
+          db.transaction((tx) =>
+            devolverB(tx, ventaDespachada, { ...base, reembolsoMonto: "50.00", turnoCajaId: null }),
+          ),
+        ),
+      ).toBe("devolucion_reembolso_o_saldo");
+      // Un cambio de una venta web no se devuelve por Yape: solo la pasarela es a elección.
+      expect(
+        await rechazo(
+          db.transaction((tx) =>
+            devolverB(tx, ventaDespachada, {
+              reembolsoMedioPago: "yape",
+              reembolsoMonto: "89.90",
+              reembolsoNumeroOperacion: "YP-1",
+              turnoCajaId: null,
+              saldoVenceEn: null,
+            }),
+          ),
+        ),
+      ).toBe("devolucion_reembolso_solo_falla");
+    });
+
+    it("la misma devolución por la pasarela sobre una venta de caja: la rechaza la base", async () => {
+      const [v] = await obtenerDb().select().from(venta).where(eq(venta.id, ventaCaja));
+      if (!v) throw new Error("Falta la venta de caja.");
+      expect(
+        await rechazo(
+          obtenerDb().transaction((tx) =>
+            insertarDevolucion(tx, ventaCaja, {
+              motivo: "cambio",
+              createdBy: vendedora.id,
+              almacenId: almacenTda1,
+              tipo: "parcial",
+              condicionesConfirmadas: true,
+              baseImponible: v.baseImponible,
+              igv: v.igv,
+              total: v.total,
+              reembolsoMedioPago: "pasarela",
+              reembolsoMonto: v.total,
+              reembolsoNumeroOperacion: "TX-CAJA",
+              turnoCajaId: null,
+              saldoVenceEn: null,
+            }),
+          ),
+        ),
+      ).toBe("devolucion_pasarela_solo_web");
+    });
+
+    it("la de la venta web con saldo de nota: aceptada como siempre", async () => {
+      // Solo la cabecera: se revisa y se deshace (la devolución de B ya se hizo por la pasarela).
+      const deshacer = new Error("deshacer");
+      await expect(
+        obtenerDb().transaction(async (tx) => {
+          const { id } = await devolverB(tx, ventaDespachada, {
+            saldoVenceEn: en(new Date(), 15 * 24 * 60 * MIN),
+          });
+          const [d] = await tx.select().from(devolucion).where(eq(devolucion.id, id));
+          expect(d).toMatchObject({
+            motivo: "cambio",
+            reembolsoMedioPago: null,
+            reembolsoMonto: null,
+            turnoCajaId: null,
+          });
+          expect(d?.saldoVenceEn).not.toBeNull();
+          throw deshacer;
+        }),
+      ).rejects.toBe(deshacer);
+    });
   });
 });

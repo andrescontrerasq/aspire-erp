@@ -13558,7 +13558,11 @@
         },
         "devolucion_reembolso_solo_falla": {
           "name": "devolucion_reembolso_solo_falla",
-          "value": "\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NULL OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion', 'recojo_vencido')"
+          "value": "\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NULL OR \"erp\".\"devolucion\".\"reembolso_medio_pago\" = 'pasarela'\n        OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion', 'recojo_vencido')"
+        },
+        "devolucion_pasarela_sin_turno": {
+          "name": "devolucion_pasarela_sin_turno",
+          "value": "\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NULL OR \"erp\".\"devolucion\".\"reembolso_medio_pago\" <> 'pasarela'\n        OR \"erp\".\"devolucion\".\"turno_caja_id\" IS NULL"
         },
         "devolucion_reembolso_o_saldo": {
           "name": "devolucion_reembolso_o_saldo",

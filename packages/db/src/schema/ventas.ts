@@ -532,7 +532,8 @@ export const aprobacion = erp.table(
 
 /**
  * Devolución parcial o total con nota de crédito. El dinero no se devuelve: queda como saldo
- * (vence en `saldo_vence_en`), salvo por falla, el único motivo con reembolso.
+ * (vence en `saldo_vence_en`), salvo por falla, al cancelar un pedido pagado o, en una venta web,
+ * por la pasarela si la clienta lo elige (pago-web.md, P15).
  */
 export const devolucion = erp.table(
   "devolucion",
@@ -550,7 +551,7 @@ export const devolucion = erp.table(
     tipo: text("tipo", { enum: TIPOS_DEVOLUCION }).notNull(),
     /** Sin uso, con etiquetas, en su empaque y con comprobante. Obligatorio salvo falla. */
     condicionesConfirmadas: boolean("condiciones_confirmadas").notNull().default(false),
-    /** Nulo si se reembolsó (falla). */
+    /** Nulo si se reembolsó (falla, cancelación o, en una venta web, la pasarela). */
     saldoVenceEn: marcaTiempo("saldo_vence_en"),
     reembolsoMedioPago: text("reembolso_medio_pago", { enum: MEDIOS_REEMBOLSO }),
     reembolsoMonto: dinero("reembolso_monto"),
@@ -577,9 +578,19 @@ export const devolucion = erp.table(
     ),
     check("devolucion_total_positivo", sql`${t.total} > 0`),
     check("devolucion_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    // El dinero vuelve solo por falla o al cancelar; en una venta web, además, a elección de la
+    // clienta por la pasarela (pago-web.md, P15 y DW-11; el trigger exige que la venta sea web).
     check(
       "devolucion_reembolso_solo_falla",
-      sql`${t.reembolsoMedioPago} IS NULL OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
+      sql`${t.reembolsoMedioPago} IS NULL OR ${t.reembolsoMedioPago} = 'pasarela'
+        OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
+    ),
+    // La pasarela devuelve a la tarjeta, no desde una caja: nunca es salida de un turno ni entra a
+    // su arqueo, aunque la devolución se registre en una tienda (DW-11).
+    check(
+      "devolucion_pasarela_sin_turno",
+      sql`${t.reembolsoMedioPago} IS NULL OR ${t.reembolsoMedioPago} <> 'pasarela'
+        OR ${t.turnoCajaId} IS NULL`,
     ),
     // O se reembolsa (entero) o queda saldo, nunca las dos cosas ni ninguna.
     check(
