@@ -3,13 +3,23 @@
 // ven los de su tienda (salen de su almacén o se recogen ahí); los roles con `pedidos.ver` en
 // todos los locales, todos. Los datos de la clienta son personales (Ley 29733): solo en el detalle.
 import { obtenerDb } from "@aspire/db";
-import { almacen, cupon, local, pedidoWeb, pedidoWebLinea, sku } from "@aspire/db/schema";
+import {
+  almacen,
+  comprobante,
+  cupon,
+  local,
+  pedidoWeb,
+  pedidoWebLinea,
+  sku,
+  usuario,
+} from "@aspire/db/schema";
 import { aliasedTable, and, desc, eq, inArray, or, type SQL } from "drizzle-orm";
 import { autorizar, ErrorNoAutorizado, localesPermitidos, type Actor } from "../acceso";
 import { aTexto, monto, restar, sumar } from "../dinero";
 import { destinoDeUbigeo, nombreDeDestino } from "../envios/reglas";
 import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
 import { leerSkusParaVenta } from "../ventas/servicio-lineas";
+import { cancelacionRecojoEn, recordatorioRecojoEn } from "./pago-web";
 import type { MotivoCancelacionWeb } from "./pedido-web";
 import {
   listarPedidos,
@@ -128,6 +138,8 @@ export async function listarBandeja(
     .slice(0, 200);
 }
 
+type EstadoSunatWeb = typeof comprobante.$inferSelect.estadoSunat;
+
 export interface DetallePedidoWeb {
   id: string;
   numero: string;
@@ -149,7 +161,11 @@ export interface DetallePedidoWeb {
   /** El distrito (Lima y Callao) o el departamento del ubigeo, para leerlo sin el código. */
   destino: string | null;
   localRecojoNombre: string | null;
+  /** El local de recojo (solo recojo): quién entrega y dónde se ve el aviso. */
+  localRecojoId: string | null;
   almacenOrigenNombre: string;
+  /** De qué local sale el pedido y si es una tienda o el central: decide quién lo despacha. */
+  origen: { localId: string | null; tipoLocal: string | null };
   cupon: { codigo: string } | null;
   lineas: {
     skuId: string;
@@ -172,6 +188,34 @@ export interface DetallePedidoWeb {
   createdAt: Date;
   motivoCancelacion: MotivoCancelacionWeb | null;
   canceladoEn: Date | null;
+  /** Desde que se confirmó el pago por la pasarela; nulo si aún no se paga. */
+  pago: { pagadoEn: Date } | null;
+  /** El comprobante de la venta y las notas de crédito que lo corrigen. */
+  comprobante: {
+    id: string;
+    numero: string;
+    tipo: "01" | "03";
+    estadoSunat: EstadoSunatWeb;
+    porDarDeBaja: boolean;
+    notasDeCredito: {
+      id: string;
+      numero: string;
+      estadoSunat: EstadoSunatWeb;
+      porDarDeBaja: boolean;
+    }[];
+  } | null;
+  /** Cuándo y quién lo despachó (o entregó el recojo), y el courier y la guía de un despacho. */
+  despacho: {
+    courier: string | null;
+    guia: string | null;
+    despachadoPorNombre: string | null;
+    despachadoEn: Date;
+  } | null;
+  /**
+   * Un recojo pagado: cuándo se cancela solo (22:00 del día 7) y cuándo sale el recordatorio
+   * (día 5); `recordatorioEnviadoEn` es nulo hasta que el worker lo manda.
+   */
+  recojo: { cancelaEn: Date; recordatorioEn: Date; recordatorioEnviadoEn: Date | null } | null;
 }
 
 /** El detalle de un pedido web, solo lectura (PW9). Lo autoriza el servidor (PW-51 a PW-53). */
@@ -188,6 +232,7 @@ export async function obtenerPedidoWeb(
       localOrigenId: almacen.localId,
       almacenNombre: almacen.nombre,
       localOrigenNombre: localOrigen.nombre,
+      localOrigenTipo: localOrigen.tipo,
       localRecojoNombre: localRecojo.nombre,
       cuponCodigo: cupon.codigo,
     })
@@ -233,6 +278,26 @@ export async function obtenerPedidoWeb(
     descripcion: skus.get(l.skuId)?.descripcion ?? l.codigoSku,
   }));
   const x = p.pedido;
+  const [original] = x.ventaId
+    ? await db.select().from(comprobante).where(eq(comprobante.ventaId, x.ventaId))
+    : [];
+  const notas = original
+    ? await db
+        .select()
+        .from(comprobante)
+        .where(
+          and(
+            eq(comprobante.tipoDocumento, "07"),
+            eq(comprobante.comprobanteReferenciaId, original.id),
+          ),
+        )
+        .orderBy(comprobante.correlativo)
+    : [];
+  const [quien] = x.despachadoPor
+    ? await db.select({ nombre: usuario.name }).from(usuario).where(eq(usuario.id, x.despachadoPor))
+    : [];
+  const numeroDe = (c: { serie: string; correlativo: number }) =>
+    `${c.serie}-${String(c.correlativo)}`;
   return {
     id: x.id,
     numero: x.numero,
@@ -253,9 +318,11 @@ export async function obtenerPedidoWeb(
     ubigeo: x.ubigeo,
     destino: x.ubigeo ? nombreDelUbigeo(x.ubigeo) : null,
     localRecojoNombre: p.localRecojoNombre,
+    localRecojoId: x.localRecojoId,
     almacenOrigenNombre: p.localOrigenNombre
       ? `${p.almacenNombre} (${p.localOrigenNombre})`
       : p.almacenNombre,
+    origen: { localId: p.localOrigenId, tipoLocal: p.localOrigenTipo },
     cupon: p.cuponCodigo ? { codigo: p.cuponCodigo } : null,
     lineas,
     totalProductos: aTexto(sumar(monto("0"), ...lineas.map((l) => monto(l.total)))),
@@ -268,5 +335,37 @@ export async function obtenerPedidoWeb(
     createdAt: x.createdAt,
     motivoCancelacion: x.motivoCancelacion,
     canceladoEn: x.canceladoEn,
+    pago: x.pagadoEn ? { pagadoEn: x.pagadoEn } : null,
+    comprobante: original
+      ? {
+          id: original.id,
+          numero: numeroDe(original),
+          tipo: original.tipoDocumento as "01" | "03",
+          estadoSunat: original.estadoSunat,
+          porDarDeBaja: original.porDarDeBaja,
+          notasDeCredito: notas.map((n) => ({
+            id: n.id,
+            numero: numeroDe(n),
+            estadoSunat: n.estadoSunat,
+            porDarDeBaja: n.porDarDeBaja,
+          })),
+        }
+      : null,
+    despacho: x.despachadoEn
+      ? {
+          courier: x.courier,
+          guia: x.guiaCourier,
+          despachadoPorNombre: quien?.nombre ?? null,
+          despachadoEn: x.despachadoEn,
+        }
+      : null,
+    recojo:
+      x.entrega === "recojo" && x.pagadoEn
+        ? {
+            cancelaEn: cancelacionRecojoEn(x.pagadoEn),
+            recordatorioEn: recordatorioRecojoEn(x.pagadoEn),
+            recordatorioEnviadoEn: x.recordatorioRecojoEn,
+          }
+        : null,
   };
 }

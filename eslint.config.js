@@ -62,4 +62,10 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // Las e2e del pedido web crean el pedido con el rol de la API y lo pagan con el de la app,
+    // como en producción: solo cambian de conexión (`cerrarDb`, `leerUrlApi`); no leen tablas.
+    files: ["apps/erp/e2e/pedido-web.ts"],
+    rules: { "no-restricted-imports": "off" },
+  },
 ]);

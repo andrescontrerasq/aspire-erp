@@ -27,6 +27,9 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@aspire/contratos": "workspace:*",
+    "@aspire/db": "workspace:*",
+    "@aspire/pasarela": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/postcss": "catalog:",
     "@types/node": "catalog:",

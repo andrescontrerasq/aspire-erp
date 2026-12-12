@@ -1,0 +1,128 @@
+// Un pedido web ya pagado, armado como en producción (docs/modulos/pago-web.md, 5.3): lo crea la
+// API (rol `aspire_api`) y lo paga el worker (rol de la app), con el simulador de la pasarela.
+// Las e2e no levantan la API ni el worker: se llama a las mismas funciones de `core`.
+import { solicitudPedido } from "@aspire/contratos";
+import { cerrarDb, leerUrlApi } from "@aspire/db";
+import { crearSimulador } from "@aspire/pasarela/simulador";
+import {
+  cargarStockDePrueba,
+  crearPedidoWeb,
+  crearTokenServicio,
+  listarPedidosWeb,
+  listarLocales,
+  obtenerProducto,
+  desactivarTokenServicio,
+  procesarAvisoPago,
+  publicarEnWeb,
+  registrarAvisoPasarela,
+} from "@aspire/core";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { actorDe, crearProductoConCore } from "./ayudas";
+import { USUARIOS_E2E } from "./preparar";
+
+const urlApp = process.env.DATABASE_URL;
+const sim = crearSimulador();
+
+async function comoApp() {
+  await cerrarDb();
+  process.env.DATABASE_URL = urlApp;
+}
+async function comoApi() {
+  await cerrarDb();
+  process.env.DATABASE_URL = leerUrlApi();
+}
+
+export interface PedidoWebPagado {
+  id: string;
+  numero: string;
+}
+
+/** Un token de servicio por spec: se desactiva al terminar. */
+export function tokenDeLaSpec() {
+  const nombre = `e2e-pw-${randomBytes(4).toString("hex")}`;
+  let id: string | null = null;
+  return {
+    async crear(): Promise<string> {
+      id ??= (await crearTokenServicio({ nombre })).id;
+      return id;
+    },
+    async desactivar(): Promise<void> {
+      if (id) await desactivarTokenServicio(nombre);
+      await comoApp();
+    },
+  };
+}
+
+/**
+ * Crea un pedido web de un producto (S/ 89.90, con IGV) cuyo stock está solo en `desde`, y lo paga:
+ * así sale de ese local. Despacho a Miraflores (envío S/ 10.00) o recojo en `desde` (una tienda).
+ */
+export async function pedidoWebPagado(
+  tokenId: string,
+  opciones: { desde: "TDA1" | "TDA2" | "CEN"; entrega: "despacho" | "recojo" },
+): Promise<PedidoWebPagado> {
+  const admin = await actorDe("admin");
+  const { id: productoId, codigo } = await crearProductoConCore({
+    tallas: ["M"],
+    colores: ["Azul"],
+    precio: "89.90",
+  });
+  await publicarEnWeb(admin, productoId, true, null);
+  const skuProducto = (await obtenerProducto(admin, productoId)).skus[0];
+  if (!skuProducto) throw new Error("Falta el SKU.");
+  await cargarStockDePrueba({
+    codigoSku: skuProducto.codigoSku,
+    codigoLocal: opciones.desde,
+    cantidad: 5,
+    costo: "40.00",
+    creadoPor: USUARIOS_E2E.operaciones.usuario,
+    aprobadoPor: USUARIOS_E2E.admin.usuario,
+  });
+  const local = (await listarLocales(admin)).find((l) => l.codigo === opciones.desde);
+  if (!local) throw new Error(`Falta el local ${opciones.desde}.`);
+  const recojo = opciones.entrega === "recojo";
+  const envio = recojo ? "0.00" : "10.00";
+  const total = recojo ? "89.90" : "99.90";
+  const creado = new Date();
+  const pagadoEn = new Date(creado.getTime() + 60_000);
+  const s = solicitudPedido.parse({
+    pedido_tienda_id: randomUUID(),
+    lineas: [{ sku_id: skuProducto.id, cantidad: 1, precio_unitario_esperado: "89.90" }],
+    cliente: {
+      tipo_documento: "dni",
+      numero_documento: String(randomInt(10_000_000, 99_999_999)),
+      nombre: `Rosa ${codigo}`,
+      correo: "rosa@example.com",
+      telefono: "987654321",
+      cliente_web_id: randomUUID(),
+      consentimiento: { aceptado: true, en: "2026-12-01T15:00:00.000Z" },
+    },
+    comprobante: { tipo: "boleta" },
+    entrega: recojo
+      ? { tipo: "recojo", local_id: local.id }
+      : { tipo: "despacho", direccion: "Av. Larco 123", ubigeo: "150122" },
+    costo_envio_esperado: envio,
+    total_esperado: total,
+  });
+  await comoApi();
+  const r = await crearPedidoWeb(tokenId, randomUUID(), s, { ahora: creado });
+  await comoApp();
+  if (r.estado !== 201) throw new Error(`No se creó el pedido: ${JSON.stringify(r)}`);
+  const numero = r.cuerpo.pedido_id;
+  const campos = sim.avisoDe(numero, {
+    origen: "ipn",
+    montoCentimos: Math.round(Number(total) * 100),
+    transaccionId: randomUUID().replaceAll("-", ""),
+  });
+  const v = sim.pasarela.verificarAviso(campos, "ipn");
+  if (v.tipo !== "verificado") throw new Error("Firma inválida en el simulador.");
+  await comoApi();
+  const aviso = await registrarAvisoPasarela("izipay", v, { ahora: pagadoEn });
+  await comoApp();
+  if (aviso.tipo !== "registrado") throw new Error("El aviso no se guardó.");
+  const resultado = await procesarAvisoPago(aviso.id, { ahora: pagadoEn });
+  if (resultado !== "pagado") throw new Error(`El pago quedó «${resultado}».`);
+  const p = (await listarPedidosWeb(admin)).find((x) => x.numero === numero);
+  if (!p) throw new Error("Falta el pedido.");
+  return { id: p.id, numero };
+}

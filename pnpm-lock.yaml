@@ -384,6 +384,15 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      '@aspire/contratos':
+        specifier: workspace:*
+        version: link:../../packages/contratos
+      '@aspire/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@aspire/pasarela':
+        specifier: workspace:*
+        version: link:../../packages/pasarela
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.1

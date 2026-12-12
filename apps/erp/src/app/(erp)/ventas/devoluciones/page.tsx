@@ -126,10 +126,12 @@ export default async function PaginaDevoluciones({
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Motivo</span>
-          <Selector name="motivo" defaultValue={filtros.motivo ?? ""} className="w-36">
+          <Selector name="motivo" defaultValue={filtros.motivo ?? ""} className="w-44">
             <option value="">Todos</option>
             <option value="cambio">Cambio</option>
             <option value="falla">Falla</option>
+            <option value="cancelacion">Cancelación</option>
+            <option value="recojo_vencido">Recojo no retirado</option>
           </Selector>
         </label>
         <label className="flex flex-col gap-1 text-sm">
