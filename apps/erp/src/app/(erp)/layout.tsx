@@ -45,6 +45,15 @@ const MODULOS: ModuloMenu[] = [
     id: "analisis",
     titulo: "Análisis",
     items: [
+      { href: "/analisis/margen", etiqueta: "Margen real", accion: "reportes.margen" },
+      { href: "/analisis/stock-parado", etiqueta: "Stock parado", accion: "reportes.stock" },
+      {
+        href: "/analisis/curva-tallas",
+        etiqueta: "Curva de tallas",
+        accion: "reportes.stock",
+        // Pide también `reportes.ventas` (compras tiene stock pero no ventas).
+        visible: (actor) => puedeEnAlgunLocal(actor, "reportes.ventas"),
+      },
       { href: "/ventas/turnos", etiqueta: "Turnos", accion: "reportes.ventas" },
       { href: "/ventas/saldos-notas", etiqueta: "Saldos de notas", accion: "reportes.ventas" },
       { href: "/inventario/valorizacion", etiqueta: "Valorización", accion: "costos.ver" },

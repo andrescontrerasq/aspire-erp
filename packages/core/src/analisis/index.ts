@@ -3,3 +3,5 @@
 export * from "./indicadores";
 export * from "./reportes";
 export * from "./servicio-inicio";
+export * from "./servicio-reportes";
+export * from "./excel-reportes";

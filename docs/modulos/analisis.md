@@ -153,6 +153,13 @@ Hoy = jueves 2026-12-10, hora de Lima. N = 90. Montos de venta sin IGV.
 - Margen: línea con descuento exacto y un céntimo por encima; devolución parcial y total; cambio de talla; costo 0; redondeo (la suma de las líneas coincide con el total del grupo).
 - Curva: producto con menos de 10 unidades; talla agotada con demanda; todas las ventas en una sola talla.
 
+**Agregado al implementar las entregas 3 y 4 (2026-12-11):**
+- Pantallas en «Análisis»: Margen real (`/analisis/margen`), Stock parado (`/analisis/stock-parado`) y Curva de tallas (`/analisis/curva-tallas`), con filtros en la URL y «Descargar Excel» con los mismos filtros. El Excel se arma con el mismo resultado que la pantalla (`excel-reportes.ts`; CT-07 lo prueba).
+- Periodos por defecto: margen, del 1 del mes a hoy; curva, los últimos 90 días. El margen se compara con el periodo anterior de igual duración.
+- Stock parado se mide **hoy** sobre los almacenes de tienda y el central (no el de tránsito). **Queda pendiente** la comparación de lo parado con el periodo anterior (pide reconstruir el kardex a otra fecha) y GMROI (segunda etapa).
+- «Descuentos por persona» agrupa por quien vendió. Las ventas bajo costo muestran quién aprobó y el motivo del descuento de la línea.
+- La curva suma colores y almacenes por talla; el costo de la talla es valor ÷ existencia (6 decimales).
+
 ## 9. Preguntas para Andrés (se responden en «Revisión»; propuestas del 2026-12-11)
 1. **A1. Plazo de «parado» (N).** **Propuesta:** 90 días por defecto, con 60 y 120 para elegir en el filtro (SP-01, SP-02: con 90 días justos ya es parado).
 2. **A2. ¿Una venta de remate cuenta como venta?** **Propuesta: sí**, cualquier salida por venta reinicia el contador, aunque luego se devuelva: el reporte pregunta si se mueve, no a qué precio (eso lo dice el margen).
