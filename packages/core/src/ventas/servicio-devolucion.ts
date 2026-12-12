@@ -588,271 +588,265 @@ export async function registrarDevolucion(
     ? await aprobadorConPin(actor, equipo.localId, entrada.aprobacion ?? null, ahora, ip)
     : null;
 
-  return db
-    .transaction(async (tx) => {
-      const turno = await exigirTurnoParaVender(tx, equipo.cajaId, ahora);
+  return db.transaction(async (tx) => {
+    const turno = await exigirTurnoParaVender(tx, equipo.cajaId, ahora);
 
-      // La venta se bloquea: dos devoluciones de la misma venta se esperan.
-      const [vendida] = await tx
-        .select({
-          id: venta.id,
-          localId: venta.localId,
-          canal: venta.canal,
-          almacenId: venta.almacenId,
-          estado: venta.estado,
-          fecha: venta.fecha,
-        })
-        .from(venta)
-        .where(eq(venta.id, entrada.ventaId))
-        .for("update");
-      if (!vendida) {
-        throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No se encontró la venta.");
-      }
-      // Una venta por chat (del local virtual) se devuelve en la tienda de la caja (sección 14).
-      if (vendida.canal === "tienda" && vendida.localId !== equipo.localId) {
-        throw new ErrorDeNegocio(
-          "DEVOLUCION_OTRA_TIENDA",
-          "La devolución se hace en la tienda donde se compró.",
-        );
-      }
-      if (vendida.estado === "anulada") {
-        throw new ErrorDeNegocio("VENTA_ANULADA", "Esta venta está anulada: no tiene devolución.");
-      }
-
-      const original = await comprobanteDeVenta(tx, vendida.id);
-      const lineasVendidas = await leerLineasVendidas(tx, vendida.id, original.id);
-      const fechaPlazo = await fechaParaElPlazo(tx, vendida);
-      const envio = vendida.canal === "tienda" ? null : await lineaDeEnvio(tx, vendida.id);
-      if (entrada.incluirEnvio && !envio) {
-        throw new ErrorDeNegocio(
-          "ENVIO_NO_DISPONIBLE",
-          "Esta venta no tiene un envío por devolver.",
-        );
-      }
-      // La mercadería vuelve al almacén de la tienda donde se devuelve (en una venta por chat).
-      const almacenReingreso = vendida.canal === "tienda" ? vendida.almacenId : equipo.almacenId;
-      const calculada = calcularDevolucion({
-        fechaVenta: fechaPlazo,
-        lineasVendidas: lineasVendidas.map(aLineaVendida),
-        pedido: entrada.lineas,
-        motivo: entrada.motivo,
-        condicionesConfirmadas: entrada.condicionesConfirmadas,
-        ahora,
-      });
-
-      const reembolso = entrada.reembolso ?? null;
-      // DW-11: el reembolso por la pasarela vuelve a la transacción del cobro de la venta web.
-      let cobroWeb: Awaited<ReturnType<typeof cobroDeLaVentaWeb>> = null;
-      if (reembolso?.medio === "pasarela") {
-        cobroWeb = vendida.canal === "web" ? await cobroDeLaVentaWeb(tx, vendida.id) : null;
-        if (!cobroWeb) {
-          throw new ErrorDeNegocio(
-            "MEDIO_REEMBOLSO_INVALIDO",
-            "Solo una venta web cobrada por la pasarela se reembolsa por ella.",
-          );
-        }
-      }
-      if (reembolso) {
-        const pagos = await tx
-          .select({ medio: ventaPago.medioPago })
-          .from(ventaPago)
-          .where(and(eq(ventaPago.ventaId, vendida.id), isNull(ventaPago.reemplazadoEn)));
-        validarReembolso({
-          motivo: entrada.motivo,
-          medio: reembolso.medio,
-          mediosDeLaVenta: pagos.map((p) => p.medio),
-          numeroOperacion: reembolso.numeroOperacion ?? null,
-        });
-        // El dinero de una venta por chat nunca pasó por esta caja: solo vuelve por el medio con
-        // que se pagó (Yape o Plin), no en efectivo del turno.
-        if (vendida.canal !== "tienda" && !pagos.some((p) => p.medio === reembolso.medio)) {
-          throw new ErrorDeNegocio(
-            "MEDIO_REEMBOLSO_INVALIDO",
-            "Una venta por chat se reembolsa por el mismo medio con que se pagó.",
-          );
-        }
-      }
-
-      const montos = conEnvio(calculada, envio, entrada.incluirEnvio === true);
-      // Migración 0041: varias devoluciones parciales por la pasarela, sin pasar lo cobrado. La base
-      // lo vuelve a comprobar con el cobro bloqueado (trigger `pago_pasarela_devolucion_tope`).
-      if (cobroWeb && comparar(monto(montos.total), cobroWeb.porDevolver) > 0) {
-        throw new ErrorDeNegocio("REEMBOLSO_PASARELA_EXCEDE_COBRO", MENSAJE_EXCEDE_COBRO);
-      }
-      const porId = new Map(lineasVendidas.map((l) => [l.ventaLineaId, l]));
-      const existencias = await bloquearExistencias(
-        tx,
-        calculada.lineas.map((l) => ({
-          almacenId: almacenReingreso,
-          skuId: exigir(
-            porId.get(l.ventaLineaId)?.skuId,
-            "Una línea devuelta no es de esta venta.",
-          ),
-        })),
+    // La venta se bloquea: dos devoluciones de la misma venta se esperan.
+    const [vendida] = await tx
+      .select({
+        id: venta.id,
+        localId: venta.localId,
+        canal: venta.canal,
+        almacenId: venta.almacenId,
+        estado: venta.estado,
+        fecha: venta.fecha,
+      })
+      .from(venta)
+      .where(eq(venta.id, entrada.ventaId))
+      .for("update");
+    if (!vendida) {
+      throw new ErrorDeNegocio("VENTA_NO_ENCONTRADA", "No se encontró la venta.");
+    }
+    // Una venta por chat (del local virtual) se devuelve en la tienda de la caja (sección 14).
+    if (vendida.canal === "tienda" && vendida.localId !== equipo.localId) {
+      throw new ErrorDeNegocio(
+        "DEVOLUCION_OTRA_TIENDA",
+        "La devolución se hace en la tienda donde se compró.",
       );
-      const numero = await tomarCorrelativo(tx, {
-        cajaId: equipo.cajaId,
-        tipo: "07",
-        letra: original.tipoDocumento === "01" ? "F" : "B",
-        ahora,
-      });
+    }
+    if (vendida.estado === "anulada") {
+      throw new ErrorDeNegocio("VENTA_ANULADA", "Esta venta está anulada: no tiene devolución.");
+    }
 
-      const devolucionId = randomUUID();
-      const reembolsoMedio = reembolso?.medio ?? null;
-      const [creada] = await tx
-        .insert(devolucion)
-        .values({
-          id: devolucionId,
-          ventaId: vendida.id,
-          almacenId: almacenReingreso,
-          fecha: ahora,
-          motivo: entrada.motivo,
-          tipo: montos.tipo,
-          condicionesConfirmadas: entrada.condicionesConfirmadas,
-          saldoVenceEn: reembolso ? null : calculada.saldoVenceEn,
-          reembolsoMedioPago: reembolsoMedio,
-          reembolsoMonto: reembolso ? montos.total : null,
-          reembolsoNumeroOperacion: cobroWeb
-            ? cobroWeb.transaccionId
-            : reembolso && reembolsoMedio !== "efectivo"
-              ? (reembolso.numeroOperacion ?? null)
-              : null,
-          // El reembolso de una venta por chat no pasó por esta caja: no entra a su arqueo.
-          turnoCajaId: reembolso && vendida.canal === "tienda" ? turno.id : null,
-          baseImponible: montos.baseImponible,
-          igv: montos.igv,
-          total: montos.total,
-          createdBy: actor.id,
-        })
-        .returning({ numero: devolucion.numero });
-      if (!creada) throw new Error("No se creó la devolución.");
+    const original = await comprobanteDeVenta(tx, vendida.id);
+    const lineasVendidas = await leerLineasVendidas(tx, vendida.id, original.id);
+    const fechaPlazo = await fechaParaElPlazo(tx, vendida);
+    const envio = vendida.canal === "tienda" ? null : await lineaDeEnvio(tx, vendida.id);
+    if (entrada.incluirEnvio && !envio) {
+      throw new ErrorDeNegocio("ENVIO_NO_DISPONIBLE", "Esta venta no tiene un envío por devolver.");
+    }
+    // La mercadería vuelve al almacén de la tienda donde se devuelve (en una venta por chat).
+    const almacenReingreso = vendida.canal === "tienda" ? vendida.almacenId : equipo.almacenId;
+    const calculada = calcularDevolucion({
+      fechaVenta: fechaPlazo,
+      lineasVendidas: lineasVendidas.map(aLineaVendida),
+      pedido: entrada.lineas,
+      motivo: entrada.motivo,
+      condicionesConfirmadas: entrada.condicionesConfirmadas,
+      ahora,
+    });
 
-      let aprobacionId: string | null = null;
-      if (aprobador) {
-        const [aprobada] = await tx
-          .insert(aprobacion)
-          .values({
-            tipo: "devolucion",
-            estado: "aprobada",
-            canal: "pin",
-            cajaId: equipo.cajaId,
-            solicitadoPor: actor.id,
-            aprobadoPor: aprobador.id,
-            motivo: entrada.motivo,
-            ventaId: vendida.id,
-            respondidaEn: ahora,
-            fecha: ahora,
-          })
-          .returning({ id: aprobacion.id });
-        if (!aprobada) throw new Error("No se creó la aprobación.");
-        aprobacionId = aprobada.id;
+    const reembolso = entrada.reembolso ?? null;
+    // DW-11: el reembolso por la pasarela vuelve a la transacción del cobro de la venta web.
+    let cobroWeb: Awaited<ReturnType<typeof cobroDeLaVentaWeb>> = null;
+    if (reembolso?.medio === "pasarela") {
+      cobroWeb = vendida.canal === "web" ? await cobroDeLaVentaWeb(tx, vendida.id) : null;
+      if (!cobroWeb) {
+        throw new ErrorDeNegocio(
+          "MEDIO_REEMBOLSO_INVALIDO",
+          "Solo una venta web cobrada por la pasarela se reembolsa por ella.",
+        );
       }
+    }
+    if (reembolso) {
+      const pagos = await tx
+        .select({ medio: ventaPago.medioPago })
+        .from(ventaPago)
+        .where(and(eq(ventaPago.ventaId, vendida.id), isNull(ventaPago.reemplazadoEn)));
+      validarReembolso({
+        motivo: entrada.motivo,
+        medio: reembolso.medio,
+        mediosDeLaVenta: pagos.map((p) => p.medio),
+        numeroOperacion: reembolso.numeroOperacion ?? null,
+      });
+      // El dinero de una venta por chat nunca pasó por esta caja: solo vuelve por el medio con
+      // que se pagó (Yape o Plin), no en efectivo del turno.
+      if (vendida.canal !== "tienda" && !pagos.some((p) => p.medio === reembolso.medio)) {
+        throw new ErrorDeNegocio(
+          "MEDIO_REEMBOLSO_INVALIDO",
+          "Una venta por chat se reembolsa por el mismo medio con que se pagó.",
+        );
+      }
+    }
 
-      const lineaIds = calculada.lineas.map(() => randomUUID());
-      await tx.insert(devolucionLinea).values([
-        ...calculada.lineas.map((l, i) => ({
-          id: lineaIds[i],
-          devolucionId,
-          ventaLineaId: l.ventaLineaId,
-          cantidad: l.cantidad,
-          costoUnitario: l.costoUnitario,
-          baseImponible: l.baseImponible,
-          igv: l.igv,
-          total: l.total,
-          createdAt: ahora,
-        })),
-        ...(entrada.incluirEnvio && envio
-          ? [
-              {
-                devolucionId,
-                ventaLineaId: envio.ventaLineaId,
-                cantidad: 1,
-                costoUnitario: envio.costoUnitario,
-                baseImponible: envio.baseImponible,
-                igv: envio.igv,
-                total: envio.total,
-                createdAt: ahora,
-              },
-            ]
-          : []),
-      ]);
+    const montos = conEnvio(calculada, envio, entrada.incluirEnvio === true);
+    // Migración 0041: varias devoluciones parciales por la pasarela, sin pasar lo cobrado. La base
+    // lo vuelve a comprobar con el cobro bloqueado (trigger `pago_pasarela_devolucion_tope`).
+    if (cobroWeb && comparar(monto(montos.total), cobroWeb.porDevolver) > 0) {
+      throw new ErrorDeNegocio("REEMBOLSO_PASARELA_EXCEDE_COBRO", MENSAJE_EXCEDE_COBRO);
+    }
+    const porId = new Map(lineasVendidas.map((l) => [l.ventaLineaId, l]));
+    const existencias = await bloquearExistencias(
+      tx,
+      calculada.lineas.map((l) => ({
+        almacenId: almacenReingreso,
+        skuId: exigir(porId.get(l.ventaLineaId)?.skuId, "Una línea devuelta no es de esta venta."),
+      })),
+    );
+    const numero = await tomarCorrelativo(tx, {
+      cajaId: equipo.cajaId,
+      tipo: "07",
+      letra: original.tipoDocumento === "01" ? "F" : "B",
+      ahora,
+    });
 
-      const notaCreditoId = randomUUID();
-      await tx.insert(comprobante).values({
-        id: notaCreditoId,
-        tipoDocumento: "07",
-        serieId: numero.serieId,
-        serie: numero.serie,
-        correlativo: numero.correlativo,
-        fechaEmision: diaEnLima(ahora),
-        devolucionId,
-        comprobanteReferenciaId: original.id,
-        motivoNota: montos.motivoNota,
-        clienteTipoDocumento: original.clienteTipoDocumento,
-        clienteNumeroDocumento: original.clienteNumeroDocumento,
-        clienteNombre: original.clienteNombre,
-        clienteDireccion: original.clienteDireccion,
+    const devolucionId = randomUUID();
+    const reembolsoMedio = reembolso?.medio ?? null;
+    const [creada] = await tx
+      .insert(devolucion)
+      .values({
+        id: devolucionId,
+        ventaId: vendida.id,
+        almacenId: almacenReingreso,
+        fecha: ahora,
+        motivo: entrada.motivo,
+        tipo: montos.tipo,
+        condicionesConfirmadas: entrada.condicionesConfirmadas,
+        saldoVenceEn: reembolso ? null : calculada.saldoVenceEn,
+        reembolsoMedioPago: reembolsoMedio,
+        reembolsoMonto: reembolso ? montos.total : null,
+        reembolsoNumeroOperacion: cobroWeb
+          ? cobroWeb.transaccionId
+          : reembolso && reembolsoMedio !== "efectivo"
+            ? (reembolso.numeroOperacion ?? null)
+            : null,
+        // El reembolso de una venta por chat no pasó por esta caja: no entra a su arqueo.
+        turnoCajaId: reembolso && vendida.canal === "tienda" ? turno.id : null,
         baseImponible: montos.baseImponible,
         igv: montos.igv,
         total: montos.total,
         createdBy: actor.id,
-      });
-      const lineaDeEnvioOriginal =
-        entrada.incluirEnvio && envio
-          ? (
-              await tx
-                .select()
-                .from(comprobanteLinea)
-                .where(
-                  and(
-                    eq(comprobanteLinea.comprobanteId, original.id),
-                    isNull(comprobanteLinea.skuId),
-                  ),
-                )
-            )[0]
-          : undefined;
-      await tx.insert(comprobanteLinea).values([
-        ...calculada.lineas.map((l) => {
-          const vendidaLinea = porId.get(l.ventaLineaId);
-          if (!vendidaLinea) throw new Error("Línea devuelta sin línea de venta.");
-          return {
-            comprobanteId: notaCreditoId,
-            skuId: vendidaLinea.skuId,
-            descripcion: vendidaLinea.descripcion,
-            unidadMedida: vendidaLinea.unidadMedida,
-            cantidad: l.cantidad,
-            valorUnitario: vendidaLinea.valorUnitario,
-            precioUnitario: vendidaLinea.precioUnitario,
-            afectacionIgv: vendidaLinea.afectacionIgv,
-            baseImponible: l.baseImponible,
-            igv: l.igv,
-            total: l.total,
-            createdAt: ahora,
-          };
-        }),
-        ...(lineaDeEnvioOriginal
-          ? [
-              {
-                comprobanteId: notaCreditoId,
-                skuId: null,
-                descripcion: lineaDeEnvioOriginal.descripcion,
-                unidadMedida: lineaDeEnvioOriginal.unidadMedida,
-                cantidad: lineaDeEnvioOriginal.cantidad,
-                valorUnitario: lineaDeEnvioOriginal.valorUnitario,
-                precioUnitario: lineaDeEnvioOriginal.precioUnitario,
-                afectacionIgv: lineaDeEnvioOriginal.afectacionIgv,
-                baseImponible: lineaDeEnvioOriginal.baseImponible,
-                igv: lineaDeEnvioOriginal.igv,
-                total: lineaDeEnvioOriginal.total,
-                createdAt: ahora,
-              },
-            ]
-          : []),
-      ]);
+      })
+      .returning({ numero: devolucion.numero });
+    if (!creada) throw new Error("No se creó la devolución.");
 
-      // DW-11 y regla 9: la devolución por la pasarela se pide en la misma transacción, por lo
-      // devuelto (una parcial de 89.90 son 8990 céntimos del cobro); la manda el worker.
-      if (cobroWeb) {
+    let aprobacionId: string | null = null;
+    if (aprobador) {
+      const [aprobada] = await tx
+        .insert(aprobacion)
+        .values({
+          tipo: "devolucion",
+          estado: "aprobada",
+          canal: "pin",
+          cajaId: equipo.cajaId,
+          solicitadoPor: actor.id,
+          aprobadoPor: aprobador.id,
+          motivo: entrada.motivo,
+          ventaId: vendida.id,
+          respondidaEn: ahora,
+          fecha: ahora,
+        })
+        .returning({ id: aprobacion.id });
+      if (!aprobada) throw new Error("No se creó la aprobación.");
+      aprobacionId = aprobada.id;
+    }
+
+    const lineaIds = calculada.lineas.map(() => randomUUID());
+    await tx.insert(devolucionLinea).values([
+      ...calculada.lineas.map((l, i) => ({
+        id: lineaIds[i],
+        devolucionId,
+        ventaLineaId: l.ventaLineaId,
+        cantidad: l.cantidad,
+        costoUnitario: l.costoUnitario,
+        baseImponible: l.baseImponible,
+        igv: l.igv,
+        total: l.total,
+        createdAt: ahora,
+      })),
+      ...(entrada.incluirEnvio && envio
+        ? [
+            {
+              devolucionId,
+              ventaLineaId: envio.ventaLineaId,
+              cantidad: 1,
+              costoUnitario: envio.costoUnitario,
+              baseImponible: envio.baseImponible,
+              igv: envio.igv,
+              total: envio.total,
+              createdAt: ahora,
+            },
+          ]
+        : []),
+    ]);
+
+    const notaCreditoId = randomUUID();
+    await tx.insert(comprobante).values({
+      id: notaCreditoId,
+      tipoDocumento: "07",
+      serieId: numero.serieId,
+      serie: numero.serie,
+      correlativo: numero.correlativo,
+      fechaEmision: diaEnLima(ahora),
+      devolucionId,
+      comprobanteReferenciaId: original.id,
+      motivoNota: montos.motivoNota,
+      clienteTipoDocumento: original.clienteTipoDocumento,
+      clienteNumeroDocumento: original.clienteNumeroDocumento,
+      clienteNombre: original.clienteNombre,
+      clienteDireccion: original.clienteDireccion,
+      baseImponible: montos.baseImponible,
+      igv: montos.igv,
+      total: montos.total,
+      createdBy: actor.id,
+    });
+    const lineaDeEnvioOriginal =
+      entrada.incluirEnvio && envio
+        ? (
+            await tx
+              .select()
+              .from(comprobanteLinea)
+              .where(
+                and(
+                  eq(comprobanteLinea.comprobanteId, original.id),
+                  isNull(comprobanteLinea.skuId),
+                ),
+              )
+          )[0]
+        : undefined;
+    await tx.insert(comprobanteLinea).values([
+      ...calculada.lineas.map((l) => {
+        const vendidaLinea = porId.get(l.ventaLineaId);
+        if (!vendidaLinea) throw new Error("Línea devuelta sin línea de venta.");
+        return {
+          comprobanteId: notaCreditoId,
+          skuId: vendidaLinea.skuId,
+          descripcion: vendidaLinea.descripcion,
+          unidadMedida: vendidaLinea.unidadMedida,
+          cantidad: l.cantidad,
+          valorUnitario: vendidaLinea.valorUnitario,
+          precioUnitario: vendidaLinea.precioUnitario,
+          afectacionIgv: vendidaLinea.afectacionIgv,
+          baseImponible: l.baseImponible,
+          igv: l.igv,
+          total: l.total,
+          createdAt: ahora,
+        };
+      }),
+      ...(lineaDeEnvioOriginal
+        ? [
+            {
+              comprobanteId: notaCreditoId,
+              skuId: null,
+              descripcion: lineaDeEnvioOriginal.descripcion,
+              unidadMedida: lineaDeEnvioOriginal.unidadMedida,
+              cantidad: lineaDeEnvioOriginal.cantidad,
+              valorUnitario: lineaDeEnvioOriginal.valorUnitario,
+              precioUnitario: lineaDeEnvioOriginal.precioUnitario,
+              afectacionIgv: lineaDeEnvioOriginal.afectacionIgv,
+              baseImponible: lineaDeEnvioOriginal.baseImponible,
+              igv: lineaDeEnvioOriginal.igv,
+              total: lineaDeEnvioOriginal.total,
+              createdAt: ahora,
+            },
+          ]
+        : []),
+    ]);
+
+    // DW-11 y regla 9: la devolución por la pasarela se pide en la misma transacción, por lo
+    // devuelto (una parcial de 89.90 son 8990 céntimos del cobro); la manda el worker.
+    if (cobroWeb) {
+      try {
         await tx.insert(pagoPasarela).values({
           proveedor: cobroWeb.proveedor,
           pedidoWebId: cobroWeb.pedidoWebId,
@@ -866,67 +860,65 @@ export async function registrarDevolucion(
           createdAt: ahora,
           updatedAt: ahora,
         });
+      } catch (error) {
+        // Otra devolución del mismo cobro se confirmó mientras esta esperaba su candado: la
+        // transacción se deshace entera (ni nota ni reingreso).
+        if (esRestriccionViolada(error, "pago_pasarela_devolucion_tope")) {
+          throw new ErrorDeNegocio("REEMBOLSO_PASARELA_EXCEDE_COBRO", MENSAJE_EXCEDE_COBRO);
+        }
+        throw error;
       }
+    }
 
-      // Reingresa al costo de la venta, no al promedio de hoy (pos.md, sección 9).
-      await registrarMovimientos(tx, {
-        actorId: actor.id,
-        existencias,
-        fecha: ahora,
-        movimientos: calculada.lineas.map((l, i) => ({
-          almacenId: almacenReingreso,
-          skuId: exigir(
-            porId.get(l.ventaLineaId)?.skuId,
-            "Una línea devuelta no es de esta venta.",
-          ),
-          pedido: {
-            tipo: "ingreso_devolucion",
-            cantidad: l.cantidad,
-            costoUnitario: l.costoUnitario,
-          },
-          origen: {
-            devolucionLineaId: exigir(lineaIds[i], "Falta el id de una línea de la devolución."),
-          },
-        })),
-      });
-
-      await registrarAuditoria(tx, {
-        usuarioId: aprobador?.id ?? actor.id,
-        accion: "crear",
-        entidad: "devolucion",
-        entidadId: devolucionId,
-        despues: {
-          venta: `${original.serie}-${String(original.correlativo)}`,
-          notaCredito: `${numero.serie}-${String(numero.correlativo)}`,
-          motivo: entrada.motivo,
-          tipo: montos.tipo,
-          total: montos.total,
-          reembolso: reembolsoMedio,
-          ...(aprobador ? { solicitadoPor: actor.id, aprobacionId } : {}),
-          lineas: calculada.lineas.map((l) => ({
-            ventaLineaId: l.ventaLineaId,
-            cantidad: l.cantidad,
-          })),
+    // Reingresa al costo de la venta, no al promedio de hoy (pos.md, sección 9).
+    await registrarMovimientos(tx, {
+      actorId: actor.id,
+      existencias,
+      fecha: ahora,
+      movimientos: calculada.lineas.map((l, i) => ({
+        almacenId: almacenReingreso,
+        skuId: exigir(porId.get(l.ventaLineaId)?.skuId, "Una línea devuelta no es de esta venta."),
+        pedido: {
+          tipo: "ingreso_devolucion",
+          cantidad: l.cantidad,
+          costoUnitario: l.costoUnitario,
         },
-        ip,
-      });
+        origen: {
+          devolucionLineaId: exigir(lineaIds[i], "Falta el id de una línea de la devolución."),
+        },
+      })),
+    });
 
-      return {
-        devolucionId,
-        numero: creada.numero,
-        notaCreditoId,
-        serie: numero.serie,
-        correlativo: numero.correlativo,
+    await registrarAuditoria(tx, {
+      usuarioId: aprobador?.id ?? actor.id,
+      accion: "crear",
+      entidad: "devolucion",
+      entidadId: devolucionId,
+      despues: {
+        venta: `${original.serie}-${String(original.correlativo)}`,
+        notaCredito: `${numero.serie}-${String(numero.correlativo)}`,
+        motivo: entrada.motivo,
         tipo: montos.tipo,
         total: montos.total,
-        saldoVenceEn: reembolso ? null : calculada.saldoVenceEn,
-      };
-    })
-    .catch((error: unknown) => {
-      // Otra devolución del mismo cobro se confirmó mientras esta esperaba el candado del cobro.
-      if (esRestriccionViolada(error, "pago_pasarela_devolucion_tope")) {
-        throw new ErrorDeNegocio("REEMBOLSO_PASARELA_EXCEDE_COBRO", MENSAJE_EXCEDE_COBRO);
-      }
-      throw error;
+        reembolso: reembolsoMedio,
+        ...(aprobador ? { solicitadoPor: actor.id, aprobacionId } : {}),
+        lineas: calculada.lineas.map((l) => ({
+          ventaLineaId: l.ventaLineaId,
+          cantidad: l.cantidad,
+        })),
+      },
+      ip,
     });
+
+    return {
+      devolucionId,
+      numero: creada.numero,
+      notaCreditoId,
+      serie: numero.serie,
+      correlativo: numero.correlativo,
+      tipo: montos.tipo,
+      total: montos.total,
+      saldoVenceEn: reembolso ? null : calculada.saldoVenceEn,
+    };
+  });
 }
