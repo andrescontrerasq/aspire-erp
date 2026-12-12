@@ -68,11 +68,17 @@ CREATE TABLE "erp"."pago_pasarela" (
 --> statement-breakpoint
 ALTER TABLE "erp"."venta" DROP CONSTRAINT "venta_canal_valido";--> statement-breakpoint
 ALTER TABLE "erp"."venta_pago" DROP CONSTRAINT "venta_pago_medio_valido";--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" DROP CONSTRAINT "devolucion_motivo_valido";--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" DROP CONSTRAINT "devolucion_condiciones";--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" DROP CONSTRAINT "devolucion_reembolso_solo_falla";--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" DROP CONSTRAINT "devolucion_cancelacion_reembolsada";--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" DROP CONSTRAINT "devolucion_reembolso_medio_valido";--> statement-breakpoint
 ALTER TABLE "erp"."movimiento_kardex" ALTER COLUMN "created_by" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "erp"."comprobante" ALTER COLUMN "created_by" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "erp"."venta" ALTER COLUMN "vendedora_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "erp"."venta" ALTER COLUMN "created_by" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "erp"."venta_pago" ALTER COLUMN "created_by" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ALTER COLUMN "created_by" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "erp"."cliente" ADD COLUMN "cliente_web_id" uuid;--> statement-breakpoint
 ALTER TABLE "erp"."cliente_contacto_historial" ADD COLUMN "pedido_web_id" uuid;--> statement-breakpoint
 ALTER TABLE "erp"."local" ADD COLUMN "canal_virtual" text;--> statement-breakpoint
@@ -108,7 +114,7 @@ CREATE INDEX "pedido_web_despachado_por" ON "erp"."pedido_web" USING btree ("des
 CREATE INDEX "pedido_web_cancelado_por" ON "erp"."pedido_web" USING btree ("cancelado_por");--> statement-breakpoint
 CREATE INDEX "pedido_web_devolucion" ON "erp"."pedido_web" USING btree ("devolucion_id");--> statement-breakpoint
 ALTER TABLE "erp"."cliente_contacto_historial" ADD CONSTRAINT "cliente_contacto_pedido_web_solo_web" CHECK ("erp"."cliente_contacto_historial"."pedido_web_id" IS NULL OR "erp"."cliente_contacto_historial"."origen" = 'web');--> statement-breakpoint
-ALTER TABLE "erp"."movimiento_kardex" ADD CONSTRAINT "kardex_creado_por" CHECK ("erp"."movimiento_kardex"."created_by" IS NOT NULL OR "erp"."movimiento_kardex"."venta_linea_id" IS NOT NULL);--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" ADD CONSTRAINT "kardex_creado_por" CHECK ("erp"."movimiento_kardex"."created_by" IS NOT NULL OR "erp"."movimiento_kardex"."venta_linea_id" IS NOT NULL OR "erp"."movimiento_kardex"."devolucion_linea_id" IS NOT NULL);--> statement-breakpoint
 ALTER TABLE "erp"."local" ADD CONSTRAINT "local_canal_virtual_segun_tipo" CHECK (("erp"."local"."tipo" = 'virtual') = ("erp"."local"."canal_virtual" IS NOT NULL)
         AND ("erp"."local"."canal_virtual" IS NULL OR canal_virtual IN ('chat', 'web')));--> statement-breakpoint
 ALTER TABLE "erp"."pedido_web" ADD CONSTRAINT "pedido_web_motivo_cancelacion_valido" CHECK ("erp"."pedido_web"."motivo_cancelacion" IS NULL OR motivo_cancelacion IN ('abandono', 'pago_rechazado', 'pago_tardio_sin_stock', 'recojo_vencido', 'cancelado_erp'));--> statement-breakpoint
@@ -121,12 +127,96 @@ ALTER TABLE "erp"."pedido_web" ADD CONSTRAINT "pedido_web_despacho_completo" CHE
 ALTER TABLE "erp"."pedido_web" ADD CONSTRAINT "pedido_web_motivo_segun_cobro" CHECK ("erp"."pedido_web"."motivo_cancelacion" IS NULL
         OR ("erp"."pedido_web"."motivo_cancelacion" IN ('recojo_vencido', 'cancelado_erp')) = ("erp"."pedido_web"."venta_id" IS NOT NULL));--> statement-breakpoint
 ALTER TABLE "erp"."pedido_web" ADD CONSTRAINT "pedido_web_cancelado_por_erp" CHECK ("erp"."pedido_web"."cancelado_por" IS NULL OR "erp"."pedido_web"."motivo_cancelacion" = 'cancelado_erp');--> statement-breakpoint
-ALTER TABLE "erp"."comprobante" ADD CONSTRAINT "comprobante_creado_por" CHECK ("erp"."comprobante"."created_by" IS NOT NULL OR "erp"."comprobante"."venta_id" IS NOT NULL);--> statement-breakpoint
+ALTER TABLE "erp"."comprobante" ADD CONSTRAINT "comprobante_creado_por" CHECK ("erp"."comprobante"."created_by" IS NOT NULL OR "erp"."comprobante"."venta_id" IS NOT NULL OR "erp"."comprobante"."devolucion_id" IS NOT NULL);--> statement-breakpoint
 ALTER TABLE "erp"."venta" ADD CONSTRAINT "venta_usuarios_segun_canal" CHECK (CASE WHEN "erp"."venta"."canal" = 'web' THEN "erp"."venta"."vendedora_id" IS NULL AND "erp"."venta"."created_by" IS NULL
         ELSE "erp"."venta"."vendedora_id" IS NOT NULL AND "erp"."venta"."created_by" IS NOT NULL END);--> statement-breakpoint
 ALTER TABLE "erp"."venta" ADD CONSTRAINT "venta_canal_valido" CHECK (canal IN ('tienda', 'whatsapp', 'instagram', 'telefono', 'web'));--> statement-breakpoint
 ALTER TABLE "erp"."venta_pago" ADD CONSTRAINT "venta_pago_creado_por_segun_medio" CHECK ("erp"."venta_pago"."created_by" IS NOT NULL OR "erp"."venta_pago"."medio_pago" = 'pasarela');--> statement-breakpoint
 ALTER TABLE "erp"."venta_pago" ADD CONSTRAINT "venta_pago_medio_valido" CHECK (medio_pago IN ('efectivo', 'yape', 'plin', 'tarjeta', 'transferencia', 'nota_credito', 'pasarela'));;--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_creado_por_segun_motivo" CHECK (("erp"."devolucion"."created_by" IS NULL) = ("erp"."devolucion"."motivo" = 'recojo_vencido'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_recojo_vencido_por_pasarela" CHECK ("erp"."devolucion"."motivo" <> 'recojo_vencido'
+        OR ("erp"."devolucion"."reembolso_medio_pago" = 'pasarela' AND "erp"."devolucion"."turno_caja_id" IS NULL
+          AND "erp"."devolucion"."tipo" = 'total'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_motivo_valido" CHECK (motivo IN ('cambio', 'falla', 'cancelacion', 'recojo_vencido'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_condiciones" CHECK ("erp"."devolucion"."condiciones_confirmadas" OR "erp"."devolucion"."motivo" IN ('falla', 'cancelacion', 'recojo_vencido'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_reembolso_solo_falla" CHECK ("erp"."devolucion"."reembolso_medio_pago" IS NULL OR "erp"."devolucion"."motivo" IN ('falla', 'cancelacion', 'recojo_vencido'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_cancelacion_reembolsada" CHECK ("erp"."devolucion"."motivo" <> 'cancelacion'
+        OR ("erp"."devolucion"."reembolso_medio_pago" IN ('yape', 'plin', 'pasarela') AND "erp"."devolucion"."turno_caja_id" IS NULL
+          AND "erp"."devolucion"."tipo" = 'total'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_reembolso_medio_valido" CHECK ("erp"."devolucion"."reembolso_medio_pago" IS NULL OR reembolso_medio_pago IN ('efectivo', 'yape', 'plin', 'tarjeta', 'transferencia', 'pasarela'));--> statement-breakpoint
+-- ADR 0021, extendida a la cancelación automática del recojo (pago-web.md, DW-06). La devolución
+-- `recojo_vencido` es la única sin usuario (CHECK `devolucion_creado_por_segun_motivo`); este
+-- trigger exige que su venta sea web, igual que todo reembolso por la pasarela.
+CREATE FUNCTION "erp"."devolucion_validar"() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  canal_venta text;
+BEGIN
+  IF NEW.motivo = 'recojo_vencido' OR NEW.reembolso_medio_pago = 'pasarela' THEN
+    SELECT canal INTO canal_venta FROM "erp"."venta" WHERE id = NEW.venta_id;
+    IF canal_venta IS DISTINCT FROM 'web' THEN
+      RAISE EXCEPTION 'El recojo vencido y el reembolso por la pasarela son solo de una venta web'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'devolucion_pasarela_solo_web';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "devolucion_validar"
+  BEFORE INSERT ON "erp"."devolucion"
+  FOR EACH ROW EXECUTE FUNCTION "erp"."devolucion_validar"();
+--> statement-breakpoint
+-- La devolución no se edita (ningún servicio la actualiza): así su motivo y quién la registró,
+-- de los que dependen la nota de crédito y el reingreso, no cambian después.
+REVOKE UPDATE ON "erp"."devolucion" FROM aspire_app;
+--> statement-breakpoint
+-- La nota de crédito va sin usuario si y solo si su devolución es la cancelación automática del
+-- recojo; la de una devolución de caja o de una cancelación manual siempre lleva quién la emitió.
+CREATE FUNCTION "erp"."comprobante_validar_creado_por"() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  motivo_devolucion text;
+BEGIN
+  IF NEW.devolucion_id IS NOT NULL THEN
+    SELECT motivo INTO motivo_devolucion FROM "erp"."devolucion" WHERE id = NEW.devolucion_id;
+    IF (NEW.created_by IS NULL) IS DISTINCT FROM (motivo_devolucion = 'recojo_vencido') THEN
+      RAISE EXCEPTION 'La nota de crédito va sin usuario solo en la cancelación automática del recojo'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'comprobante_creado_por';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "comprobante_validar_creado_por"
+  BEFORE INSERT ON "erp"."comprobante"
+  FOR EACH ROW EXECUTE FUNCTION "erp"."comprobante_validar_creado_por"();
+--> statement-breakpoint
+-- El reingreso de una devolución va sin usuario si y solo si es la cancelación automática del
+-- recojo. El kardex no se edita (0007): basta con validarlo al insertar.
+CREATE FUNCTION "erp"."kardex_validar_creado_por"() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  motivo_devolucion text;
+BEGIN
+  IF NEW.devolucion_linea_id IS NOT NULL THEN
+    SELECT d.motivo INTO motivo_devolucion
+      FROM "erp"."devolucion_linea" dl JOIN "erp"."devolucion" d ON d.id = dl.devolucion_id
+      WHERE dl.id = NEW.devolucion_linea_id;
+    IF (NEW.created_by IS NULL) IS DISTINCT FROM (motivo_devolucion = 'recojo_vencido') THEN
+      RAISE EXCEPTION 'El reingreso va sin usuario solo en la cancelación automática del recojo'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'kardex_creado_por';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "kardex_validar_creado_por"
+  BEFORE INSERT ON "erp"."movimiento_kardex"
+  FOR EACH ROW EXECUTE FUNCTION "erp"."kardex_validar_creado_por"();
+--> statement-breakpoint
 -- Lo que se cobró y lo que se pidió devolver no cambia: aspire_app (privilegios por defecto de la
 -- 0015) solo actualiza el estado del procesamiento y de la devolución.
 REVOKE UPDATE ON "erp"."pago_pasarela" FROM aspire_app;

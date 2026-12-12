@@ -46,6 +46,11 @@ export const MEDIOS_PAGO = [
 ] as const;
 /** Los medios que se cuentan en el arqueo y con los que se reembolsa una falla. */
 export const MEDIOS_ARQUEO = ["efectivo", "yape", "plin", "tarjeta", "transferencia"] as const;
+/**
+ * Con qué se devuelve el dinero de una devolución: los del arqueo y, solo en una venta web, la
+ * pasarela (pago-web.md, regla 9; un trigger de la 0040 lo verifica).
+ */
+export const MEDIOS_REEMBOLSO = [...MEDIOS_ARQUEO, "pasarela"] as const;
 export const CANALES_VENTA = ["tienda", "whatsapp", "instagram", "telefono", "web"] as const;
 /** Los canales de mensaje: sin turno ni caja (docs/modulos/pedidos-mensaje.md, secciones 9 y 11). */
 export const CANALES_MENSAJE = ["whatsapp", "instagram", "telefono"] as const;
@@ -73,8 +78,12 @@ export const TIPOS_APROBACION = [
 ] as const;
 export const ESTADOS_APROBACION = ["pendiente", "aprobada", "rechazada", "vencida"] as const;
 export const CANALES_APROBACION = ["pin", "remota"] as const;
-/** `cancelacion`: un pedido por chat pagado que no salió (pedidos-mensaje.md, sección 14). */
-export const MOTIVOS_DEVOLUCION = ["cambio", "falla", "cancelacion"] as const;
+/**
+ * `cancelacion`: un pedido pagado que no salió, cancelado por una persona (pedidos-mensaje.md,
+ * sección 14; pago-web.md, DW-08). `recojo_vencido`: la cancelación automática de un pedido web
+ * que no se recogió a tiempo (pago-web.md, DW-06); la hace el worker, sin usuario (ADR 0021).
+ */
+export const MOTIVOS_DEVOLUCION = ["cambio", "falla", "cancelacion", "recojo_vencido"] as const;
 export const TIPOS_DEVOLUCION = ["parcial", "total"] as const;
 /** Catálogo SUNAT 01: factura, boleta y nota de crédito. */
 export const TIPOS_COMPROBANTE = ["01", "03", "07"] as const;
@@ -543,28 +552,34 @@ export const devolucion = erp.table(
     condicionesConfirmadas: boolean("condiciones_confirmadas").notNull().default(false),
     /** Nulo si se reembolsó (falla). */
     saldoVenceEn: marcaTiempo("saldo_vence_en"),
-    reembolsoMedioPago: text("reembolso_medio_pago", { enum: MEDIOS_ARQUEO }),
+    reembolsoMedioPago: text("reembolso_medio_pago", { enum: MEDIOS_REEMBOLSO }),
     reembolsoMonto: dinero("reembolso_monto"),
     reembolsoNumeroOperacion: text("reembolso_numero_operacion"),
     /** El turno del que sale el reembolso (egreso del arqueo). */
     turnoCajaId: uuid("turno_caja_id").references(() => turnoCaja.id),
     ...montos(),
     ...tiempos(),
-    /** Quién la registró. */
-    createdBy: creadoPor(),
+    /** Quién la registró. Nulo solo en la cancelación automática del recojo (ADR 0021). */
+    createdBy: refUsuario("created_by"),
   },
   (t) => [
     check("devolucion_motivo_valido", enLista("motivo", MOTIVOS_DEVOLUCION)),
     check("devolucion_tipo_valido", enLista("tipo", TIPOS_DEVOLUCION)),
+    // Sin usuario si y solo si es la cancelación automática del recojo (ADR 0021); que su venta sea
+    // web lo verifica el trigger `devolucion_validar` de la 0040.
+    check(
+      "devolucion_creado_por_segun_motivo",
+      sql`(${t.createdBy} IS NULL) = (${t.motivo} = 'recojo_vencido')`,
+    ),
     check(
       "devolucion_condiciones",
-      sql`${t.condicionesConfirmadas} OR ${t.motivo} IN ('falla', 'cancelacion')`,
+      sql`${t.condicionesConfirmadas} OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
     ),
     check("devolucion_total_positivo", sql`${t.total} > 0`),
     check("devolucion_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
     check(
       "devolucion_reembolso_solo_falla",
-      sql`${t.reembolsoMedioPago} IS NULL OR ${t.motivo} IN ('falla', 'cancelacion')`,
+      sql`${t.reembolsoMedioPago} IS NULL OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
     ),
     // O se reembolsa (entero) o queda saldo, nunca las dos cosas ni ninguna.
     check(
@@ -577,16 +592,26 @@ export const devolucion = erp.table(
           AND (${t.reembolsoMedioPago} = 'efectivo') = (${t.reembolsoNumeroOperacion} IS NULL)
       END`,
     ),
-    // Cancelar un pedido por chat siempre devuelve el dinero (Yape o Plin, fuera del arqueo).
+    // Cancelar un pedido pagado siempre devuelve el dinero, fuera del arqueo: Yape o Plin en el
+    // chat; la pasarela en la web (pago-web.md, DW-08; el trigger exige que la venta sea web).
     check(
       "devolucion_cancelacion_reembolsada",
       sql`${t.motivo} <> 'cancelacion'
-        OR (${t.reembolsoMedioPago} IN ('yape', 'plin') AND ${t.turnoCajaId} IS NULL
+        OR (${t.reembolsoMedioPago} IN ('yape', 'plin', 'pasarela') AND ${t.turnoCajaId} IS NULL
+          AND ${t.tipo} = 'total')`,
+    ),
+    // El recojo vencido se devuelve entero por la pasarela, sin caja (pago-web.md, DW-06). El
+    // número de operación es la transacción del cobro; la de la devolución queda en
+    // `pago_pasarela.operacion_devolucion`.
+    check(
+      "devolucion_recojo_vencido_por_pasarela",
+      sql`${t.motivo} <> 'recojo_vencido'
+        OR (${t.reembolsoMedioPago} = 'pasarela' AND ${t.turnoCajaId} IS NULL
           AND ${t.tipo} = 'total')`,
     ),
     check(
       "devolucion_reembolso_medio_valido",
-      sql`${t.reembolsoMedioPago} IS NULL OR ${enLista("reembolso_medio_pago", MEDIOS_ARQUEO)}`,
+      sql`${t.reembolsoMedioPago} IS NULL OR ${enLista("reembolso_medio_pago", MEDIOS_REEMBOLSO)}`,
     ),
     index("devolucion_venta").on(t.ventaId),
     index("devolucion_turno").on(t.turnoCajaId),
@@ -691,9 +716,13 @@ export const comprobante = erp.table(
       .on(t.devolucionId)
       .where(sql`${t.devolucionId} IS NOT NULL`),
     check("comprobante_tipo_valido", enLista("tipo_documento", TIPOS_COMPROBANTE)),
-    // Sin usuario solo el comprobante de una venta (la venta web, ADR 0021): la nota de crédito
-    // siempre tiene quién la emitió.
-    check("comprobante_creado_por", sql`${t.createdBy} IS NOT NULL OR ${t.ventaId} IS NOT NULL`),
+    // Sin usuario solo el comprobante de una venta (la venta web) o la nota de crédito de una
+    // devolución; el trigger `comprobante_validar_creado_por` de la 0040 exige que esa devolución
+    // sea la cancelación automática del recojo (ADR 0021).
+    check(
+      "comprobante_creado_por",
+      sql`${t.createdBy} IS NOT NULL OR ${t.ventaId} IS NOT NULL OR ${t.devolucionId} IS NOT NULL`,
+    ),
     check("comprobante_estado_sunat_valido", enLista("estado_sunat", ESTADOS_SUNAT)),
     check(
       "comprobante_cliente_tipo_valido",

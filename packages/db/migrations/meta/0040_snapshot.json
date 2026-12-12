@@ -6416,7 +6416,7 @@
         },
         "kardex_creado_por": {
           "name": "kardex_creado_por",
-          "value": "\"erp\".\"movimiento_kardex\".\"created_by\" IS NOT NULL OR \"erp\".\"movimiento_kardex\".\"venta_linea_id\" IS NOT NULL"
+          "value": "\"erp\".\"movimiento_kardex\".\"created_by\" IS NOT NULL OR \"erp\".\"movimiento_kardex\".\"venta_linea_id\" IS NOT NULL OR \"erp\".\"movimiento_kardex\".\"devolucion_linea_id\" IS NOT NULL"
         },
         "kardex_un_solo_origen": {
           "name": "kardex_un_solo_origen",
@@ -13063,7 +13063,7 @@
         },
         "comprobante_creado_por": {
           "name": "comprobante_creado_por",
-          "value": "\"erp\".\"comprobante\".\"created_by\" IS NOT NULL OR \"erp\".\"comprobante\".\"venta_id\" IS NOT NULL"
+          "value": "\"erp\".\"comprobante\".\"created_by\" IS NOT NULL OR \"erp\".\"comprobante\".\"venta_id\" IS NOT NULL OR \"erp\".\"comprobante\".\"devolucion_id\" IS NOT NULL"
         },
         "comprobante_estado_sunat_valido": {
           "name": "comprobante_estado_sunat_valido",
@@ -13412,7 +13412,7 @@
           "name": "created_by",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         }
       },
       "indexes": {
@@ -13534,15 +13534,19 @@
       "checkConstraints": {
         "devolucion_motivo_valido": {
           "name": "devolucion_motivo_valido",
-          "value": "motivo IN ('cambio', 'falla', 'cancelacion')"
+          "value": "motivo IN ('cambio', 'falla', 'cancelacion', 'recojo_vencido')"
         },
         "devolucion_tipo_valido": {
           "name": "devolucion_tipo_valido",
           "value": "tipo IN ('parcial', 'total')"
         },
+        "devolucion_creado_por_segun_motivo": {
+          "name": "devolucion_creado_por_segun_motivo",
+          "value": "(\"erp\".\"devolucion\".\"created_by\" IS NULL) = (\"erp\".\"devolucion\".\"motivo\" = 'recojo_vencido')"
+        },
         "devolucion_condiciones": {
           "name": "devolucion_condiciones",
-          "value": "\"erp\".\"devolucion\".\"condiciones_confirmadas\" OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion')"
+          "value": "\"erp\".\"devolucion\".\"condiciones_confirmadas\" OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion', 'recojo_vencido')"
         },
         "devolucion_total_positivo": {
           "name": "devolucion_total_positivo",
@@ -13554,7 +13558,7 @@
         },
         "devolucion_reembolso_solo_falla": {
           "name": "devolucion_reembolso_solo_falla",
-          "value": "\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NULL OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion')"
+          "value": "\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NULL OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion', 'recojo_vencido')"
         },
         "devolucion_reembolso_o_saldo": {
           "name": "devolucion_reembolso_o_saldo",
@@ -13562,11 +13566,15 @@
         },
         "devolucion_cancelacion_reembolsada": {
           "name": "devolucion_cancelacion_reembolsada",
-          "value": "\"erp\".\"devolucion\".\"motivo\" <> 'cancelacion'\n        OR (\"erp\".\"devolucion\".\"reembolso_medio_pago\" IN ('yape', 'plin') AND \"erp\".\"devolucion\".\"turno_caja_id\" IS NULL\n          AND \"erp\".\"devolucion\".\"tipo\" = 'total')"
+          "value": "\"erp\".\"devolucion\".\"motivo\" <> 'cancelacion'\n        OR (\"erp\".\"devolucion\".\"reembolso_medio_pago\" IN ('yape', 'plin', 'pasarela') AND \"erp\".\"devolucion\".\"turno_caja_id\" IS NULL\n          AND \"erp\".\"devolucion\".\"tipo\" = 'total')"
+        },
+        "devolucion_recojo_vencido_por_pasarela": {
+          "name": "devolucion_recojo_vencido_por_pasarela",
+          "value": "\"erp\".\"devolucion\".\"motivo\" <> 'recojo_vencido'\n        OR (\"erp\".\"devolucion\".\"reembolso_medio_pago\" = 'pasarela' AND \"erp\".\"devolucion\".\"turno_caja_id\" IS NULL\n          AND \"erp\".\"devolucion\".\"tipo\" = 'total')"
         },
         "devolucion_reembolso_medio_valido": {
           "name": "devolucion_reembolso_medio_valido",
-          "value": "\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NULL OR reembolso_medio_pago IN ('efectivo', 'yape', 'plin', 'tarjeta', 'transferencia')"
+          "value": "\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NULL OR reembolso_medio_pago IN ('efectivo', 'yape', 'plin', 'tarjeta', 'transferencia', 'pasarela')"
         }
       },
       "isRLSEnabled": false

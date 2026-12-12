@@ -15,8 +15,11 @@ import {
   cliente,
   clienteContactoHistorial,
   comprobante,
+  comprobanteLinea,
   correo,
   cuponUso,
+  devolucion,
+  devolucionLinea,
   local,
   movimientoKardex,
   outbox,
@@ -42,9 +45,13 @@ import { crearCupon, type EntradaCupon } from "../cupones";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
 import { esRucValido } from "../maestros/validaciones";
 import { actorDemo } from "../pruebas/integracion";
-import { prepararPos } from "../pruebas/pos";
+import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { crearProveedorDePrueba } from "../pruebas/proveedor";
 import { procesarComprobante } from "../facturacion/servicio-envio";
+import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
+import { diaEnLima } from "../acceso/vigencia";
+import { tomarCorrelativo, tomarCorrelativoDeLocal } from "../ventas/servicio-correlativo";
+import { registrarVenta } from "../ventas/servicio-venta";
 import { encolarCorreoPedido } from "./servicio-correo";
 import { borrarDestinatariosVencidos, enviarCorreosPendientes } from "./servicio-correo";
 import {
@@ -68,6 +75,7 @@ const sufijo = randomBytes(3).toString("hex").toUpperCase();
 const nombreToken = `pago-web-${sufijo.toLowerCase()}`;
 const sim = crearSimulador();
 let admin: ActorConDatos;
+let vendedora: ActorConDatos;
 let tokenId = "";
 const usadas = new Set<string>();
 let A = ""; // 199.90, costo 110.00
@@ -332,7 +340,7 @@ function proveedorQueAnota(soloId?: string) {
 }
 
 beforeAll(async () => {
-  ({ admin } = await prepararPos("it.pago"));
+  ({ admin, vendedora } = await prepararPos("it.pago"));
   tokenId = (await crearTokenServicio({ nombre: nombreToken })).id;
   const [f] = await obtenerDb()
     .select({ id: local.id })
@@ -1066,5 +1074,352 @@ describe("devoluciones por la pasarela (DW-09, P14)", () => {
     ).rejects.toMatchObject({ codigo: "DEVOLUCION_YA_RESUELTA" });
     // La venta del primer cobro no cambia.
     expect(await leerPedido(p.id)).toMatchObject({ estado: "pagado" });
+  });
+});
+
+// ADR 0021, extendida el 2026-12-12 a la cancelación automática del recojo (DW-06): la base deja
+// sin usuario la devolución, su nota de crédito y el reingreso solo si la devolución es
+// `recojo_vencido` de una venta web. El servicio que la hace es de la 5.2a; aquí se inserta igual
+// que lo hace `cancelarPedidoPagado` (pedidos-mensaje.md, sección 14).
+describe("ADR 0021: devolución, nota y reingreso sin usuario solo en el recojo vencido", () => {
+  type Tx = Parameters<Parameters<ReturnType<typeof obtenerDb>["transaction"]>[0]>[0];
+  let ventaWeb = "";
+  let transaccionWeb = "";
+  let ventaCaja = "";
+
+  /** La restricción o el trigger que rechazó la operación (o `undefined` si pasó). */
+  async function rechazo(promesa: Promise<unknown>): Promise<string | undefined> {
+    try {
+      await promesa;
+      return undefined;
+    } catch (error) {
+      let actual: unknown = error;
+      while (actual instanceof Error) {
+        const datos = actual as { constraint_name?: string; code?: string; message: string };
+        if (datos.constraint_name) return datos.constraint_name;
+        if (datos.code === "42501") return datos.message;
+        actual = actual.cause;
+      }
+      return String(error);
+    }
+  }
+
+  /** Cabecera de una devolución total de la venta, como la arma core. */
+  async function insertarDevolucion(
+    tx: Tx,
+    ventaId: string,
+    datos: Pick<typeof devolucion.$inferInsert, "motivo" | "createdBy"> &
+      Partial<typeof devolucion.$inferInsert>,
+  ): Promise<string> {
+    const [v] = await tx.select().from(venta).where(eq(venta.id, ventaId));
+    if (!v) throw new Error("Falta la venta.");
+    const id = randomUUID();
+    await tx.insert(devolucion).values({
+      id,
+      ventaId,
+      almacenId: v.almacenId,
+      tipo: "total",
+      condicionesConfirmadas: false,
+      baseImponible: v.baseImponible,
+      igv: v.igv,
+      total: v.total,
+      ...datos,
+    });
+    return id;
+  }
+
+  /** Las líneas de la devolución (todas las de la venta); devuelve sus ids por línea de venta. */
+  async function insertarLineas(tx: Tx, ventaId: string, devolucionId: string) {
+    const lineas = await tx.select().from(ventaLinea).where(eq(ventaLinea.ventaId, ventaId));
+    const ids = lineas.map(() => randomUUID());
+    await tx.insert(devolucionLinea).values(
+      lineas.map((l, i) => ({
+        id: ids[i],
+        devolucionId,
+        ventaLineaId: l.id,
+        cantidad: l.cantidad,
+        costoUnitario: l.costoUnitario,
+        baseImponible: l.baseImponible,
+        igv: l.igv,
+        total: l.total,
+      })),
+    );
+    return lineas.map((l, i) => ({ linea: l, devolucionLineaId: ids[i] ?? "" }));
+  }
+
+  /** La nota de crédito 01 por el total de la venta, con la serie de la caja o del local. */
+  async function insertarNota(
+    tx: Tx,
+    ventaId: string,
+    devolucionId: string,
+    createdBy: string | null,
+  ): Promise<string> {
+    const [v] = await tx.select().from(venta).where(eq(venta.id, ventaId));
+    const [original] = await tx.select().from(comprobante).where(eq(comprobante.ventaId, ventaId));
+    if (!v || !original) throw new Error("Falta la venta o su comprobante.");
+    const ahora = new Date();
+    const numero = v.cajaId
+      ? await tomarCorrelativo(tx, { cajaId: v.cajaId, tipo: "07", letra: "B", ahora })
+      : await tomarCorrelativoDeLocal(tx, { localId: v.localId, tipo: "07", letra: "B", ahora });
+    const id = randomUUID();
+    await tx.insert(comprobante).values({
+      id,
+      tipoDocumento: "07",
+      serieId: numero.serieId,
+      serie: numero.serie,
+      correlativo: numero.correlativo,
+      fechaEmision: diaEnLima(ahora),
+      devolucionId,
+      comprobanteReferenciaId: original.id,
+      motivoNota: "01",
+      clienteTipoDocumento: original.clienteTipoDocumento,
+      clienteNumeroDocumento: original.clienteNumeroDocumento,
+      clienteNombre: original.clienteNombre,
+      clienteDireccion: original.clienteDireccion,
+      baseImponible: v.baseImponible,
+      igv: v.igv,
+      total: v.total,
+      createdBy,
+    });
+    const lineas = await tx
+      .select()
+      .from(comprobanteLinea)
+      .where(eq(comprobanteLinea.comprobanteId, original.id));
+    await tx.insert(comprobanteLinea).values(
+      lineas.map((l) => ({
+        comprobanteId: id,
+        skuId: l.skuId,
+        descripcion: l.descripcion,
+        unidadMedida: l.unidadMedida,
+        cantidad: l.cantidad,
+        valorUnitario: l.valorUnitario,
+        precioUnitario: l.precioUnitario,
+        afectacionIgv: l.afectacionIgv,
+        baseImponible: l.baseImponible,
+        igv: l.igv,
+        total: l.total,
+      })),
+    );
+    return id;
+  }
+
+  /** El stock de vuelta al costo de la venta, con quien lo registra (nulo: el worker). */
+  async function reingresar(
+    tx: Tx,
+    ventaId: string,
+    lineas: Awaited<ReturnType<typeof insertarLineas>>,
+    actorId: string | null,
+  ) {
+    const [v] = await tx.select().from(venta).where(eq(venta.id, ventaId));
+    if (!v) throw new Error("Falta la venta.");
+    const conSku = lineas.flatMap(({ linea, devolucionLineaId }) =>
+      linea.skuId ? [{ skuId: linea.skuId, linea, devolucionLineaId }] : [],
+    );
+    const existencias = await bloquearExistencias(
+      tx,
+      conSku.map((l) => ({ almacenId: v.almacenId, skuId: l.skuId })),
+    );
+    await registrarMovimientos(tx, {
+      actorId,
+      existencias,
+      movimientos: conSku.map((l) => ({
+        almacenId: v.almacenId,
+        skuId: l.skuId,
+        pedido: {
+          tipo: "ingreso_devolucion" as const,
+          cantidad: l.linea.cantidad,
+          costoUnitario: l.linea.costoUnitario,
+        },
+        origen: { devolucionLineaId: l.devolucionLineaId },
+      })),
+    });
+  }
+
+  /** La devolución `recojo_vencido` de la venta web, como la registrará el worker. */
+  const recojoVencido = {
+    motivo: "recojo_vencido",
+    createdBy: null,
+    reembolsoMedioPago: "pasarela",
+    turnoCajaId: null,
+    saldoVenceEn: null,
+  } as const;
+
+  beforeAll(async () => {
+    const creado = new Date();
+    const p = await crearPedido([[B, 1, "89.90"]], { envio: "0.00", total: "89.90" }, creado, {
+      entrega: { tipo: "recojo", local_id: tda2 },
+    });
+    const r = await pagar(p, en(creado, MIN));
+    expect(r.resultado).toBe("pagado");
+    ventaWeb = (await leerPedido(p.id)).ventaId ?? "";
+    transaccionWeb = r.transaccionId;
+
+    const { token } = await cajaLista();
+    const skuCaja = await skuConStock({ precio: "59.90", stock: 5, costo: "20.00" });
+    ventaCaja = (await registrarVenta(vendedora, token, ventaSimple(skuCaja, 1, "59.90"), null))
+      .ventaId;
+  });
+
+  it("devolución de caja sin usuario: la rechaza la base", async () => {
+    const db = obtenerDb();
+    // Un cambio con saldo (el caso normal de caja) sin quién lo registró.
+    expect(
+      await rechazo(
+        db.transaction((tx) =>
+          insertarDevolucion(tx, ventaCaja, {
+            motivo: "cambio",
+            createdBy: null,
+            condicionesConfirmadas: true,
+            saldoVenceEn: en(new Date(), 15 * 24 * 60 * MIN),
+          }),
+        ),
+      ),
+    ).toBe("devolucion_creado_por_segun_motivo");
+    // Una venta de caja no se cancela como recojo vencido ni se reembolsa por la pasarela.
+    expect(
+      await rechazo(
+        db.transaction((tx) =>
+          insertarDevolucion(tx, ventaCaja, {
+            ...recojoVencido,
+            reembolsoMonto: "59.90",
+            reembolsoNumeroOperacion: "TX-CAJA",
+          }),
+        ),
+      ),
+    ).toBe("devolucion_pasarela_solo_web");
+  });
+
+  it("nota de crédito y reingreso de una devolución de caja sin usuario: los rechaza la base", async () => {
+    const db = obtenerDb();
+    const cambio = (tx: Tx) =>
+      insertarDevolucion(tx, ventaCaja, {
+        motivo: "cambio",
+        createdBy: vendedora.id,
+        condicionesConfirmadas: true,
+        saldoVenceEn: en(new Date(), 15 * 24 * 60 * MIN),
+      });
+    expect(
+      await rechazo(
+        db.transaction(async (tx) => {
+          const id = await cambio(tx);
+          await insertarLineas(tx, ventaCaja, id);
+          await insertarNota(tx, ventaCaja, id, null);
+        }),
+      ),
+    ).toBe("comprobante_creado_por");
+    expect(
+      await rechazo(
+        db.transaction(async (tx) => {
+          const id = await cambio(tx);
+          const lineas = await insertarLineas(tx, ventaCaja, id);
+          await insertarNota(tx, ventaCaja, id, vendedora.id);
+          await reingresar(tx, ventaCaja, lineas, null);
+        }),
+      ),
+    ).toBe("kardex_creado_por");
+    // Con su usuario, la misma devolución pasa (la prueba no deja nada: se deshace).
+    const deshacer = new Error("deshacer");
+    await expect(
+      db.transaction(async (tx) => {
+        const id = await cambio(tx);
+        const lineas = await insertarLineas(tx, ventaCaja, id);
+        await insertarNota(tx, ventaCaja, id, vendedora.id);
+        await reingresar(tx, ventaCaja, lineas, vendedora.id);
+        throw deshacer;
+      }),
+    ).rejects.toBe(deshacer);
+  });
+
+  it("DW-08: la cancelación manual de un pedido web siempre lleva su usuario", async () => {
+    const db = obtenerDb();
+    expect(
+      await rechazo(
+        db.transaction((tx) =>
+          insertarDevolucion(tx, ventaWeb, {
+            ...recojoVencido,
+            motivo: "cancelacion",
+            reembolsoMonto: "89.90",
+            reembolsoNumeroOperacion: transaccionWeb,
+          }),
+        ),
+      ),
+    ).toBe("devolucion_creado_por_segun_motivo");
+    // Y el recojo vencido nunca lleva usuario: es del worker.
+    expect(
+      await rechazo(
+        db.transaction((tx) =>
+          insertarDevolucion(tx, ventaWeb, {
+            ...recojoVencido,
+            createdBy: admin.id,
+            reembolsoMonto: "89.90",
+            reembolsoNumeroOperacion: transaccionWeb,
+          }),
+        ),
+      ),
+    ).toBe("devolucion_creado_por_segun_motivo");
+    // El recojo vencido se devuelve por la pasarela, no por Yape.
+    expect(
+      await rechazo(
+        db.transaction((tx) =>
+          insertarDevolucion(tx, ventaWeb, {
+            ...recojoVencido,
+            reembolsoMedioPago: "yape",
+            reembolsoMonto: "89.90",
+            reembolsoNumeroOperacion: "YP-1",
+          }),
+        ),
+      ),
+    ).toBe("devolucion_recojo_vencido_por_pasarela");
+  });
+
+  it("DW-06: la cancelación automática del recojo pasa sin usuario: devolución, nota y reingreso", async () => {
+    const db = obtenerDb();
+    const [antes] = await db
+      .select({ almacenId: venta.almacenId })
+      .from(venta)
+      .where(eq(venta.id, ventaWeb));
+    const devolucionId = await db.transaction(async (tx) => {
+      const id = await insertarDevolucion(tx, ventaWeb, {
+        ...recojoVencido,
+        reembolsoMonto: "89.90",
+        reembolsoNumeroOperacion: transaccionWeb,
+      });
+      const lineas = await insertarLineas(tx, ventaWeb, id);
+      await insertarNota(tx, ventaWeb, id, null);
+      await reingresar(tx, ventaWeb, lineas, null);
+      return id;
+    });
+    const [d] = await db.select().from(devolucion).where(eq(devolucion.id, devolucionId));
+    expect(d).toMatchObject({
+      motivo: "recojo_vencido",
+      createdBy: null,
+      reembolsoMedioPago: "pasarela",
+      reembolsoMonto: "89.90",
+      turnoCajaId: null,
+    });
+    const [nota] = await db
+      .select()
+      .from(comprobante)
+      .where(eq(comprobante.devolucionId, devolucionId));
+    expect(nota).toMatchObject({ tipoDocumento: "07", serie: "B004", createdBy: null });
+    const reingresos = await db
+      .select()
+      .from(movimientoKardex)
+      .innerJoin(devolucionLinea, eq(devolucionLinea.id, movimientoKardex.devolucionLineaId))
+      .where(eq(devolucionLinea.devolucionId, devolucionId));
+    expect(reingresos.map((r) => r.movimiento_kardex)).toEqual([
+      expect.objectContaining({
+        tipo: "ingreso_devolucion",
+        cantidad: 1,
+        almacenId: antes?.almacenId,
+        createdBy: null,
+      }),
+    ]);
+    // Quién la registró y su motivo no cambian después: la app no edita devoluciones.
+    expect(
+      await rechazo(
+        db.update(devolucion).set({ createdBy: admin.id }).where(eq(devolucion.id, devolucionId)),
+      ),
+    ).toMatch(/permission denied/);
   });
 });

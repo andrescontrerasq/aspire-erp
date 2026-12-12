@@ -180,3 +180,4 @@ Orden: 5.1a y 5.3 (paquete y plantillas) en paralelo → 5.1b (única migración
 - 2026-12-12: Andrés pasa la guía del formulario incrustado de Izipay (REST V4). Sección 3 ajustada a ella (llaves, `CreatePayment`, firma del IPN con la contraseña y del navegador con la clave HMAC) y propuesta P17. Se usa «Izipay online» (formulario incrustado) en la web; el link de pago queda como posible extra para el chat.
 - 2026-12-12: **Andrés aprueba** los casos y las propuestas P1 a P17 tal cual.
 - 2026-12-12 (entrega 5.1a): **Andrés decide** el caso PG-16 (P18): un cobro aprobado que llega para un pedido ya cancelado y devuelto **no se devuelve solo**; queda «pago a revisar» para el `admin`.
+- 2026-12-12: Andrés acepta la ADR 0021 (venta web sin usuario), extendida a la cancelación automática del recojo.
