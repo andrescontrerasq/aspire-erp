@@ -1,6 +1,8 @@
 import { esquemaEvento } from "@aspire/contratos";
 import { ErrorDeNegocio } from "@aspire/core";
+import { crearSimulador, LLAVES_SIMULADOR } from "@aspire/pasarela/simulador";
 import { DrizzleQueryError } from "drizzle-orm/errors";
+import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { crearApp, LIMITES, type Dependencias } from "./app";
 
@@ -54,6 +56,7 @@ const PEDIDO = {
 
 function dependencias(extra: Partial<Dependencias> = {}) {
   const registros: string[] = [];
+  const sim = crearSimulador();
   const dep: Dependencias = {
     autenticar: vi.fn((t: string) =>
       Promise.resolve(t === TOKEN ? { id: "tok-1", nombre: "tienda" } : null),
@@ -86,12 +89,25 @@ function dependencias(extra: Partial<Dependencias> = {}) {
     cancelarPedido: vi.fn((numero: string) =>
       Promise.resolve({ pedidoId: numero, estado: "cancelado" as const }),
     ),
+    pasarela: () => sim.pasarela,
+    pedidoParaPago: vi.fn((numero: string) =>
+      Promise.resolve({
+        tipo: "pedir" as const,
+        numero,
+        total: "289.80",
+        correo: "lucia@example.com",
+      }),
+    ),
+    registrarAviso: vi.fn(() => Promise.resolve({ tipo: "registrado" as const, id: "cobro-1" })),
+    estadoPedido: vi.fn((numero: string) =>
+      Promise.resolve({ numero, estado: "esperando_pago" as const, comprobante: null }),
+    ),
     ping: () => Promise.resolve(),
     ahoraMs: () => 1_000,
     registrar: (l) => registros.push(l),
     ...extra,
   };
-  return { app: crearApp(dep), dep, registros };
+  return { app: crearApp(dep), dep, registros, sim };
 }
 
 const cabeceras = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
@@ -738,5 +754,316 @@ describe("POST /v1/disponibilidad con cupón (pedido-web.md 7.6)", () => {
     );
     expect(r.status).toBe(422);
     expect(dep.consultarDisponibilidad).not.toHaveBeenCalled();
+  });
+});
+
+// ── Pago del pedido web (docs/modulos/pago-web.md, secciones 3, 4 y 8) ─────────────────────────
+
+describe("POST /v1/pedidos/{id}/pago (PG-01, PG-02)", () => {
+  const pedirPago = (app: ReturnType<typeof dependencias>["app"], cuerpo?: string) =>
+    app.request("/v1/pedidos/PW-000001/pago", {
+      method: "POST",
+      headers: cabeceras,
+      ...(cuerpo === undefined ? {} : { body: cuerpo }),
+    });
+
+  it("PG-01: la pasarela recibe 28980 céntimos en PEN con la orden y solo el correo", async () => {
+    const { app, sim } = dependencias();
+    const r = await pedirPago(app);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      form_token: "sim-PW-000001-1",
+      llave_publica: "simulador:llave-publica-de-prueba",
+      monto: "289.80",
+    });
+    expect(sim.formularios).toEqual([
+      {
+        orden: "PW-000001",
+        montoCentimos: 28980,
+        moneda: "PEN",
+        correo: "lucia@example.com",
+        formToken: "sim-PW-000001-1",
+      },
+    ]);
+  });
+
+  it("PG-01: si la tienda manda un monto, se ignora", async () => {
+    const { app, sim } = dependencias();
+    const r = await pedirPago(app, JSON.stringify({ monto: "1.00", amount: 100 }));
+    expect(r.status).toBe(200);
+    expect(sim.formularios[0]?.montoCentimos).toBe(28980);
+    expect(await r.json()).toMatchObject({ monto: "289.80" });
+  });
+
+  it.each(["pedido_vencido", "pedido_cancelado", "pedido_pagado"] as const)(
+    "PG-02: %s responde 409 y no pide formulario",
+    async (error) => {
+      const { app, sim } = dependencias({
+        pedidoParaPago: vi.fn(() => Promise.resolve({ tipo: "rechazar" as const, error })),
+      });
+      const r = await pedirPago(app);
+      expect(r.status).toBe(409);
+      expect(await r.json()).toMatchObject({ error });
+      expect(sim.formularios).toHaveLength(0);
+    },
+  );
+
+  it("pasa la hora de la API a core (el vencimiento se evalúa con ella)", async () => {
+    const { app, dep } = dependencias();
+    await pedirPago(app);
+    expect(dep.pedidoParaPago).toHaveBeenCalledWith("PW-000001", { ahora: new Date(1_000) });
+  });
+
+  it("un número con otro formato es 404 sin llamar a core; sin token, 401", async () => {
+    const { app, dep } = dependencias();
+    const r = await app.request("/v1/pedidos/PW-1/pago", { method: "POST", headers: cabeceras });
+    expect(r.status).toBe(404);
+    const sinToken = await app.request("/v1/pedidos/PW-000001/pago", { method: "POST" });
+    expect(sinToken.status).toBe(401);
+    expect(dep.pedidoParaPago).not.toHaveBeenCalled();
+  });
+
+  it("si la pasarela falla, 502 y el registro solo lleva el código del error", async () => {
+    const { app, sim, registros } = dependencias();
+    sim.fijarModo("error_5xx");
+    const r = await pedirPago(app);
+    expect(r.status).toBe(502);
+    expect(registros.join("\n")).toContain('"codigo":"http"');
+    expect(registros.join("\n")).not.toContain("lucia@example.com");
+  });
+});
+
+describe("POST /v1/pedidos/{id}/pago/confirmar (respaldo del navegador)", () => {
+  const confirmar = (app: ReturnType<typeof dependencias>["app"], cuerpo: unknown) =>
+    app.request("/v1/pedidos/PW-000001/pago/confirmar", {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify(cuerpo),
+    });
+
+  it("verifica con la clave del navegador y registra el aviso: procesando", async () => {
+    const { app, dep, sim } = dependencias();
+    const campos = sim.avisoDe("PW-000001", {
+      origen: "navegador",
+      montoCentimos: 28980,
+      transaccionId: "tx1",
+    });
+    const r = await confirmar(app, campos);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ estado: "procesando" });
+    expect(dep.registrarAviso).toHaveBeenCalledWith(
+      "simulador",
+      expect.objectContaining({
+        orden: "PW-000001",
+        transaccionId: "tx1",
+        montoCentimos: 28980,
+        estado: "aprobado",
+      }),
+    );
+  });
+
+  it("PG-04: repetido (la IPN llegó antes) responde 200 igual; pagado si ya se confirmó", async () => {
+    const { app, sim } = dependencias({
+      registrarAviso: vi.fn(() => Promise.resolve({ tipo: "repetido" as const })),
+      estadoPedido: vi.fn((numero: string) =>
+        Promise.resolve({ numero, estado: "pagado" as const, comprobante: "B004-00000001" }),
+      ),
+    });
+    const campos = sim.avisoDe("PW-000001", { origen: "navegador", montoCentimos: 28980 });
+    const r = await confirmar(app, campos);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ estado: "pagado" });
+  });
+
+  it("un pago rechazado responde rechazado (la clienta puede reintentar, P4)", async () => {
+    const { app, sim } = dependencias();
+    const campos = sim.avisoDe("PW-000001", {
+      origen: "navegador",
+      montoCentimos: 28980,
+      estado: "UNPAID",
+    });
+    expect(await (await confirmar(app, campos)).json()).toEqual({ estado: "rechazado" });
+  });
+
+  it("PG-05: firma de la IPN (otra llave) o un byte cambiado → 422 firma_invalida, nada guardado", async () => {
+    const { app, dep, sim } = dependencias();
+    const deIpn = sim.avisoDe("PW-000001", { origen: "ipn", montoCentimos: 28980 });
+    const navegador = sim.avisoDe("PW-000001", { origen: "navegador", montoCentimos: 28980 });
+    const cambiado = {
+      ...navegador,
+      "kr-answer": navegador["kr-answer"].replace("28980", "28981"),
+    };
+    for (const campos of [{ ...deIpn, "kr-hash-key": "sha256_hmac" }, cambiado]) {
+      const r = await confirmar(app, campos);
+      expect(r.status).toBe(422);
+      expect(await r.json()).toMatchObject({ error: "firma_invalida" });
+    }
+    expect(dep.registrarAviso).not.toHaveBeenCalled();
+  });
+
+  it("la respuesta firmada de otro pedido es 422 y no se guarda", async () => {
+    const { app, dep, sim } = dependencias();
+    const campos = sim.avisoDe("PW-000002", { origen: "navegador", montoCentimos: 28980 });
+    const r = await confirmar(app, campos);
+    expect(r.status).toBe(422);
+    expect(dep.registrarAviso).not.toHaveBeenCalled();
+  });
+
+  it("un campo de más (un monto) es 422 solicitud_invalida", async () => {
+    const { app, sim } = dependencias();
+    const campos = sim.avisoDe("PW-000001", { origen: "navegador", montoCentimos: 28980 });
+    const r = await confirmar(app, { ...campos, monto: "1.00" });
+    expect(r.status).toBe(422);
+    expect(await r.json()).toMatchObject({ error: "solicitud_invalida" });
+  });
+});
+
+describe("POST /v1/pasarela/aviso (IPN, sin token)", () => {
+  const formulario = (campos: Record<string, string>) => new URLSearchParams(campos).toString();
+  const avisar = (
+    app: ReturnType<typeof dependencias>["app"],
+    cuerpo: string,
+    tipo = "application/x-www-form-urlencoded",
+    extra: Record<string, string> = {},
+  ) =>
+    app.request("/v1/pasarela/aviso", {
+      method: "POST",
+      headers: { "content-type": tipo, ...extra },
+      body: cuerpo,
+    });
+
+  it("acepta el formulario de Izipay sin token de servicio y registra el aviso: 200", async () => {
+    const { app, dep, sim } = dependencias();
+    const campos = sim.avisoDe("PW-000001", { origen: "ipn", montoCentimos: 28980 });
+    const r = await avisar(app, formulario(campos));
+    expect(r.status).toBe(200);
+    expect(dep.autenticar).not.toHaveBeenCalled();
+    expect(dep.registrarAviso).toHaveBeenCalledOnce();
+  });
+
+  it("también acepta JSON", async () => {
+    const { app, sim } = dependencias();
+    const campos = sim.avisoDe("PW-000001", { origen: "ipn", montoCentimos: 28980 });
+    expect((await avisar(app, JSON.stringify(campos), "application/json")).status).toBe(200);
+  });
+
+  it("PG-04: un aviso repetido responde 200", async () => {
+    const { app, sim } = dependencias({
+      registrarAviso: vi.fn(() => Promise.resolve({ tipo: "repetido" as const })),
+    });
+    const campos = sim.avisoDe("PW-000001", { origen: "ipn", montoCentimos: 28980 });
+    expect((await avisar(app, formulario(campos))).status).toBe(200);
+  });
+
+  it("PG-05: un byte cambiado o la firma del navegador → 401, nada guardado, sin el cuerpo en el registro", async () => {
+    const { app, dep, sim, registros } = dependencias();
+    const ipn = sim.avisoDe("PW-000001", { origen: "ipn", montoCentimos: 28980 });
+    const navegador = sim.avisoDe("PW-000001", { origen: "navegador", montoCentimos: 28980 });
+    for (const campos of [
+      { ...ipn, "kr-answer": ipn["kr-answer"].replace("28980", "28981") },
+      { ...navegador, "kr-hash-key": "password" },
+    ]) {
+      const r = await avisar(app, formulario(campos));
+      expect(r.status).toBe(401);
+      expect(await r.json()).toMatchObject({ error: "firma_invalida" });
+    }
+    expect(dep.registrarAviso).not.toHaveBeenCalled();
+    const log = registros.join("\n");
+    expect(log).toContain('"ruta":"/v1/pasarela/aviso"');
+    expect(log).toContain('"estado":401');
+    expect(log).not.toContain("kr-answer");
+    expect(log).not.toContain("orderStatus");
+  });
+
+  it("PG-14: el registro no lleva el kr-answer, el correo, el nombre ni la tarjeta", async () => {
+    const { app, sim, registros } = dependencias();
+    const campos = sim.avisoDe("PW-000001", { origen: "ipn", montoCentimos: 28980 });
+    expect((await avisar(app, formulario(campos))).status).toBe(200);
+    const log = registros.join("\n");
+    for (const dato of [
+      "clienta@ejemplo.pe",
+      "Titular",
+      "TITULAR",
+      "497010",
+      "0055",
+      "orderStatus",
+    ]) {
+      expect(log).not.toContain(dato);
+    }
+  });
+
+  it("sin kr-answer o kr-hash, o con otro tipo de contenido: 422", async () => {
+    const { app, dep } = dependencias();
+    expect((await avisar(app, formulario({ "kr-answer": "{}" }))).status).toBe(422);
+    expect((await avisar(app, "kr-answer=x&kr-hash=y", "text/plain")).status).toBe(422);
+    expect(dep.registrarAviso).not.toHaveBeenCalled();
+  });
+
+  it("un aviso firmado de un pedido que no existe es 404", async () => {
+    const { app, sim } = dependencias({
+      registrarAviso: vi.fn(() => Promise.resolve({ tipo: "pedido_no_existe" as const })),
+    });
+    const campos = sim.avisoDe("PW-000009", { origen: "ipn", montoCentimos: 100 });
+    expect((await avisar(app, formulario(campos))).status).toBe(404);
+  });
+
+  it("un aviso firmado que no se puede leer es 422 y el registro no lleva su contenido", async () => {
+    const { app, registros } = dependencias();
+    const answer = '{"orderStatus":"RARO","correo":"x@y.pe"}';
+    const hash = createHmac("sha256", LLAVES_SIMULADOR.contrasena).update(answer).digest("hex");
+    const r = await avisar(
+      app,
+      formulario({ "kr-answer": answer, "kr-hash": hash, "kr-hash-key": "password" }),
+    );
+    expect(r.status).toBe(422);
+    expect(registros.join("\n")).not.toContain("x@y.pe");
+  });
+
+  it("cuerpo de más de 64 KB: 413", async () => {
+    const { app } = dependencias();
+    const r = await avisar(app, `kr-answer=${"a".repeat(70 * 1024)}&kr-hash=b`);
+    expect(r.status).toBe(413);
+  });
+
+  it("límite propio por IP de origen (la última de X-Forwarded-For)", async () => {
+    const { app, sim } = dependencias();
+    const campos = formulario(sim.avisoDe("PW-000001", { origen: "ipn", montoCentimos: 28980 }));
+    const desde = (ip: string) => ({ "x-forwarded-for": `1.1.1.1, ${ip}` });
+    for (let i = 0; i < LIMITES.aviso.porMinutoPorIp; i++) {
+      expect((await avisar(app, campos, undefined, desde("2.2.2.2"))).status).toBe(200);
+    }
+    const r = await avisar(app, campos, undefined, desde("2.2.2.2"));
+    expect(r.status).toBe(429);
+    expect((await avisar(app, campos, undefined, desde("3.3.3.3"))).status).toBe(200);
+  });
+});
+
+describe("GET /v1/pedidos/{id} (PG-15)", () => {
+  it("estado y comprobante, sin cliente, montos ni almacén", async () => {
+    const { app } = dependencias({
+      estadoPedido: vi.fn((numero: string) =>
+        Promise.resolve({ numero, estado: "pagado" as const, comprobante: "B004-00000001" }),
+      ),
+    });
+    const r = await app.request("/v1/pedidos/PW-000001", { headers: cabeceras });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      numero: "PW-000001",
+      estado: "pagado",
+      comprobante: "B004-00000001",
+    });
+  });
+
+  it("sin comprobante aún, no lo trae; sin token, 401; un pedido que no existe, 404", async () => {
+    const { app } = dependencias();
+    const r = await app.request("/v1/pedidos/PW-000001", { headers: cabeceras });
+    expect(await r.json()).toEqual({ numero: "PW-000001", estado: "esperando_pago" });
+    expect((await app.request("/v1/pedidos/PW-000001")).status).toBe(401);
+    const { app: otra } = dependencias({
+      estadoPedido: vi.fn(() =>
+        Promise.reject(new ErrorDeNegocio("PEDIDO_NO_EXISTE", "Ese pedido no existe.")),
+      ),
+    });
+    expect((await otra.request("/v1/pedidos/PW-000009", { headers: cabeceras })).status).toBe(404);
   });
 });
