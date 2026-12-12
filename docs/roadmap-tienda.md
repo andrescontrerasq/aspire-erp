@@ -28,6 +28,11 @@ La decisión formal (alternativas descartadas, consecuencias) se registra en una
 
 Al inicio, el mismo VPS con Docker Compose y Caddy: ERP restringido (IP o VPN), web pública, dos bases en contenedores, redes separadas, bases sin puertos abiertos, límites de memoria y CPU por contenedor, CDN delante de la web. La web pasa a otro servidor cuando haya tráfico real, sin cambiar código.
 
+**Pago web (agregado el 2026-12-12, entrega 5.1c, `pago-web.md` sección 11):**
+- **Caddy publica a internet solo `POST /v1/pasarela/aviso`** de `apps/api` (el aviso de Izipay, que se autentica por su firma). El resto de `apps/api` sigue abierto solo a la red de la tienda. Caddy debe poner la IP real al final de `X-Forwarded-For` (lo hace `reverse_proxy` por defecto): el límite de esa ruta es por IP. En el Back Office de Izipay, la «URL de notificación al final del pago» apunta a esa ruta.
+- `apps/api` necesita `PASARELA` (y, con `izipay`, las cuatro `IZIPAY_*`), igual que el worker; sin `PASARELA` usa el simulador, que se niega en producción.
+- **`Aspire-Shop` debe correr `pnpm contrato:sincronizar`**: rutas `POST /v1/pedidos/{id}/pago`, `POST /v1/pedidos/{id}/pago/confirmar` y `GET /v1/pedidos/{id}`, y errores `pedido_vencido`, `pedido_cancelado` y `firma_invalida` (`packages/contratos/CHANGELOG.md`).
+
 ## Pista ERP
 
 | Etapa | Qué | Terminada cuando |
