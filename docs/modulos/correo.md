@@ -1,6 +1,6 @@
 # Módulo: correo transaccional (entrega 5.3)
 
-**Estado:** **borrador para aprobar** (2026-12-12). Casos de la sección 4 y propuestas C1 a C7 de la sección 7.
+**Estado:** **aprobada por Andrés el 2026-12-12** (casos de la sección 4 y propuestas C1 a C7 tal cual).
 **Roadmap:** `roadmap-maestro.md`, sección 6.5, entrega 5.3, y decisión 3 (Resend, subdominio `notificaciones.`). **Terminado cuando:** el worker envía cada correo de la sección 2 una sola vez, con reintentos, y en local los deja en una carpeta para verlos.
 **Relacionadas:** `pago-web.md` (de dónde salen los correos del pedido), `tienda.md` 8 y 8.1 (alertas de eventos y reconciliación, punto 29), `facturacion.md` (enlace al PDF del comprobante).
 
@@ -65,3 +65,4 @@ Sin permisos nuevos de usuario. La lista de correos fallidos y reenviar uno: `ad
 
 ## 8. Revisión
 - 2026-12-12: borrador con casos CO-01 a CO-12 y propuestas C1 a C7, para aprobar.
+- 2026-12-12: **Andrés aprueba** los casos y las propuestas C1 a C7 tal cual.

@@ -252,7 +252,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.5 Ola 5 · Pago y despacho
 
-**Specs (2026-12-12, por aprobar):** `docs/modulos/pago-web.md` (5.1 y 5.2; una sola migración 0040, genérica para la pasarela) y `docs/modulos/correo.md` (5.3).
+**Specs (aprobadas por Andrés el 2026-12-12):** `docs/modulos/pago-web.md` (5.1 y 5.2; una sola migración 0040, genérica para la pasarela) y `docs/modulos/correo.md` (5.3).
 
 **5.1 Pago con Izipay** (migración 0040; decisión 2)
 - Subtareas: Haiku resume la documentación de Izipay que entregue Andrés; Opus interfaz de pasarela con simulador; verificación del aviso de pago firmado, idempotente; pago con reserva vencida igual que el chat (`tienda.md` punto 9); devolución por la pasarela; Opus conexión con las credenciales de prueba (carril local).

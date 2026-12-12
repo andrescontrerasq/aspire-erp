@@ -1,6 +1,6 @@
 # Módulo: pago, comprobante y despacho del pedido web (entregas 5.1 y 5.2)
 
-**Estado:** **borrador para aprobar** (2026-12-12). Casos de la sección 5 y propuestas P1 a P17 de la sección 9.
+**Estado:** **aprobada por Andrés el 2026-12-12** (casos de la sección 5 y propuestas P1 a P17 tal cual).
 **Roadmap:** `roadmap-maestro.md`, sección 6.5, entregas 5.1 y 5.2. **Terminado cuando:** un pedido web se paga (primero con el simulador; luego en el modo de pruebas de Izipay, carril local), emite su boleta o factura con la serie de la tienda web, entra al despacho del almacén que lo reservó y un recojo no retirado se cancela solo al día 7 con nota de crédito y devolución por la pasarela.
 **Relacionadas:** `tienda.md` (5.5 pago, 6 cliente, 10.3 y 10.4 entrega, 11b permisos), `pedido-web.md` (crear, cancelar, PW2), `pedidos-mensaje.md` (secciones 7, 9 y 14: pago tardío, venta del local virtual, cancelar pagado), `facturacion.md` (cola del comprobante), `correo.md` (5.3, los correos que salen de aquí).
 
@@ -177,3 +177,4 @@ Orden: 5.1a y 5.3 (paquete y plantillas) en paralelo → 5.1b (única migración
 ## 11. Revisión
 - 2026-12-12: borrador con casos PG-01 a PG-15, CW-01 a CW-10, DW-01 a DW-12 y propuestas P1 a P17, para aprobar.
 - 2026-12-12: Andrés pasa la guía del formulario incrustado de Izipay (REST V4). Sección 3 ajustada a ella (llaves, `CreatePayment`, firma del IPN con la contraseña y del navegador con la clave HMAC) y propuesta P17. Se usa «Izipay online» (formulario incrustado) en la web; el link de pago queda como posible extra para el chat.
+- 2026-12-12: **Andrés aprueba** los casos y las propuestas P1 a P17 tal cual.
