@@ -45,7 +45,7 @@ import { crearCliente } from "../clientes/servicio-ficha";
 import { crearCupon, type EntradaCupon } from "../cupones";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
 import { esRucValido } from "../maestros/validaciones";
-import { actorDemo, almacenDeLocal } from "../pruebas/integracion";
+import { actorDemo, almacenDeLocal, codigoDe } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { crearProveedorDePrueba } from "../pruebas/proveedor";
 import { procesarComprobante } from "../facturacion/servicio-envio";
@@ -61,7 +61,9 @@ import {
   marcarDevolucionHechaAMano,
   procesarAvisoPago,
   registrarAvisoPasarela,
+  resolverPagoARevisar,
 } from "./servicio-pago-web";
+import { avisosPedidosWeb } from "./servicio-avisos-web";
 import { cancelarPedidoWeb, crearPedidoWeb, vencerPedidosWeb } from "./servicio-pedido-web";
 import { crearTokenServicio, desactivarTokenServicio } from "./servicio-tokens";
 
@@ -605,6 +607,133 @@ describe("rechazos y montos que no cuadran", () => {
   });
 });
 
+/** El código de PostgreSQL de un error (o de su causa). */
+async function codigoPg(promesa: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await promesa;
+    return undefined;
+  } catch (error) {
+    const causa = (error as { cause?: { code?: string } }).cause ?? (error as { code?: string });
+    return causa.code;
+  }
+}
+
+// Migración 0041, ajuste 3 (pago-web.md, sección 11, 2026-12-12): el admin cierra un cobro «a
+// revisar» sin devolverlo, con un motivo obligatorio.
+describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
+  it("el admin lo cierra con motivo: quién, cuándo y por qué, auditoría, y deja de avisar", async () => {
+    const creado = new Date();
+    const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
+    const r = await pagar(p, en(creado, MIN), { montoCentimos: 9980 });
+    expect(r.resultado).toBe("a_revisar");
+    const cobroId = r.id ?? "";
+    const antes = (await avisosPedidosWeb(admin))?.pagosARevisar ?? 0;
+    expect(antes).toBeGreaterThanOrEqual(1);
+
+    const gerente = await actorDemo("demo.gerente");
+    await expect(
+      resolverPagoARevisar(gerente, cobroId, "Conciliado a mano", null),
+    ).rejects.toBeInstanceOf(ErrorNoAutorizado);
+    for (const motivo of ["", "   ", "x".repeat(301)]) {
+      expect(await codigoDe(resolverPagoARevisar(admin, cobroId, motivo, null)), motivo).toBe(
+        "MOTIVO_RESOLUCION_INVALIDO",
+      );
+    }
+
+    const ahora = en(creado, 5 * MIN);
+    await resolverPagoARevisar(
+      admin,
+      cobroId,
+      "  Era un cobro válido conciliado a mano  ",
+      "127.0.0.1",
+      { ahora },
+    );
+    const cobros = await cobrosDe(p.id);
+    // El cobro no cambia (monto, estado, resultado); no se pide devolución.
+    expect(cobros).toEqual([
+      expect.objectContaining({
+        id: cobroId,
+        tipo: "cobro",
+        estado: "aprobado",
+        resultado: "a_revisar",
+        monto: "99.80",
+        resueltoPor: admin.id,
+        resueltoEn: ahora,
+        motivoResolucion: "Era un cobro válido conciliado a mano",
+      }),
+    ]);
+    const auditorias = await obtenerDb()
+      .select({ usuarioId: auditoria.usuarioId, accion: auditoria.accion })
+      .from(auditoria)
+      .where(and(eq(auditoria.entidad, "pago_pasarela"), eq(auditoria.entidadId, cobroId)));
+    expect(auditorias).toContainEqual({ usuarioId: admin.id, accion: "modificar" });
+    expect((await avisosPedidosWeb(admin))?.pagosARevisar ?? 0).toBe(antes - 1);
+
+    expect(await codigoDe(resolverPagoARevisar(admin, cobroId, "Otra vez", null))).toBe(
+      "COBRO_YA_RESUELTO",
+    );
+  });
+
+  it("solo un cobro «a revisar»: ni uno pagado, ni una devolución", async () => {
+    const creado = new Date();
+    const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
+    const pagado = await pagar(p, en(creado, MIN));
+    expect(pagado.resultado).toBe("pagado");
+    expect(await codigoDe(resolverPagoARevisar(admin, pagado.id ?? "", "No va", null))).toBe(
+      "COBRO_NO_A_REVISAR",
+    );
+    expect((await pagar(p, en(creado, 2 * MIN))).resultado).toBe("doble");
+    const devolucionDoble = (await cobrosDe(p.id)).find((c) => c.tipo === "devolucion");
+    expect(
+      await codigoDe(resolverPagoARevisar(admin, devolucionDoble?.id ?? "", "No va", null)),
+    ).toBe("COBRO_NO_EXISTE");
+    expect(await codigoDe(resolverPagoARevisar(admin, randomUUID(), "No va", null))).toBe(
+      "COBRO_NO_EXISTE",
+    );
+  });
+
+  it("la base no admite quién resolvió en un cobro que no está «a revisar», ni sin motivo o fecha", async () => {
+    const creado = new Date();
+    const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
+    const pagado = await pagar(p, en(creado, MIN));
+    const revisar = await pagar(p, en(creado, 2 * MIN), { montoCentimos: 100 });
+    expect(revisar.resultado).toBe("a_revisar");
+    const CHECK = "23514";
+    expect(
+      await codigoPg(
+        obtenerDb()
+          .update(pagoPasarela)
+          .set({ resueltoPor: admin.id, resueltoEn: new Date(), motivoResolucion: "x" })
+          .where(eq(pagoPasarela.id, pagado.id ?? "")),
+      ),
+    ).toBe(CHECK);
+    for (const cambios of [
+      { resueltoPor: admin.id, resueltoEn: new Date() },
+      { resueltoPor: admin.id, motivoResolucion: "Sin fecha" },
+      { resueltoPor: admin.id, resueltoEn: new Date(), motivoResolucion: "  " },
+    ]) {
+      expect(
+        await codigoPg(
+          obtenerDb()
+            .update(pagoPasarela)
+            .set(cambios)
+            .where(eq(pagoPasarela.id, revisar.id ?? "")),
+        ),
+        JSON.stringify(cambios),
+      ).toBe(CHECK);
+    }
+    // La app no cambia el monto de un cobro (solo quién, cuándo y por qué).
+    expect(
+      await codigoPg(
+        obtenerDb()
+          .update(pagoPasarela)
+          .set({ monto: "1.00" })
+          .where(eq(pagoPasarela.id, revisar.id ?? "")),
+      ),
+    ).toBe("42501");
+  });
+});
+
 describe("pagos tardíos (PG-08, PG-09, PG-10, PG-11, PG-16)", () => {
   it("PG-08: reserva vencida y el stock sigue libre: se reserva de nuevo y se confirma", async () => {
     const creado = new Date();
@@ -1069,6 +1198,8 @@ describe("devoluciones por la pasarela (DW-09, P14)", () => {
       estado: "hecha_a_mano",
       operacionDevolucion: "OP-778899",
       resueltoPor: admin.id,
+      resueltoEn: expect.any(Date) as Date,
+      motivoResolucion: null,
     });
     await expect(
       marcarDevolucionHechaAMano(admin, devolucion?.id ?? "", "OP-2", null),

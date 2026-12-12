@@ -5,6 +5,7 @@ Regla: mientras la tienda **no esté publicada**, los cambios se hacen sobre `es
 otro significado) sube el número de `esquema`** y la tienda acepta los dos durante la transición.
 
 ## 2026-12-12 · `esquema: 1` (sin publicar)
+- Sin cambio de esquema (migración 0041): `GET /v1/pedidos/{id}` ya envía `despacho: { courier, guia }` cuando el pedido salió a domicilio, y `POST /v1/pedidos/{id}/pago` funciona contra la base.
 - Pago del pedido web (`pago-web.md`, sección 8): `respuestaFormularioPago` (`POST /v1/pedidos/{id}/pago`, sin cuerpo: `{ form_token, llave_publica, monto }`), `solicitudConfirmarPago` y `respuestaConfirmarPago` (`POST /v1/pedidos/{id}/pago/confirmar`: los campos `kr-*` del navegador tal cual → `{ estado: procesando | pagado | rechazado }`) y `respuestaEstadoPedido` (`GET /v1/pedidos/{id}` → `{ numero, estado, comprobante?, despacho? }`). Errores nuevos de `errorApi`: `pedido_vencido`, `pedido_cancelado` y `firma_invalida`; `pedido_pagado` también responde al formulario de un pedido pagado. **Avisar en `Aspire-Shop`** (`pnpm contrato:sincronizar`).
 
 ## 2026-12-11 · `esquema: 1` (sin publicar)

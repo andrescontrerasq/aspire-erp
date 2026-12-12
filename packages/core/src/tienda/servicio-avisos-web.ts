@@ -8,7 +8,7 @@
 // Sin datos de la clienta: solo cuántos.
 import { obtenerDb } from "@aspire/db";
 import { almacen, local, pagoPasarela, pedidoWeb } from "@aspire/db/schema";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { localesPermitidos, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 
 export interface PorDespacharWeb {
@@ -23,7 +23,7 @@ export interface PorDespacharWeb {
 
 export interface AvisosPedidosWeb {
   porDespachar: PorDespacharWeb[];
-  /** Cobros «a revisar» sin devolución pedida (P5, P18). Nulo si no le toca. */
+  /** Cobros «a revisar» sin devolución pedida ni cerrados por el admin (P5, P18, 0041). */
   pagosARevisar: number | null;
   /** Devoluciones por la pasarela que fallaron tres veces (DW-09, P14). Nulo si no le toca. */
   devolucionesFallidas: number | null;
@@ -91,7 +91,8 @@ export async function avisosPedidosWeb(
   let pagosARevisar: number | null = null;
   let devolucionesFallidas: number | null = null;
   if (resolver) {
-    // Un cobro «a revisar» deja de avisar cuando se pide su devolución (misma transacción).
+    // Un cobro «a revisar» deja de avisar cuando se pide su devolución (misma transacción) o
+    // cuando el admin lo cierra sin devolver (0041, `resuelto_por`).
     const [revisar] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(pagoPasarela)
@@ -99,6 +100,7 @@ export async function avisosPedidosWeb(
         and(
           eq(pagoPasarela.tipo, "cobro"),
           eq(pagoPasarela.resultado, "a_revisar"),
+          isNull(pagoPasarela.resueltoPor),
           sql`not exists (
             select 1 from "erp"."pago_pasarela" "dev"
             where "dev"."tipo" = 'devolucion'

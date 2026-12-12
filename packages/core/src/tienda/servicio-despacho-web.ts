@@ -406,8 +406,9 @@ async function anularPedidoPagado(
     ),
   });
 
-  // Regla 9: la devolución por la pasarela se pide en la misma transacción. Sin `onConflict`:
-  // si ya hubiera una para esta transacción, mejor que falle a que no se pida.
+  // Regla 9: la devolución por la pasarela se pide en la misma transacción, enlazada a su
+  // devolución de origen (0041). Sin `onConflict`: si algo ya se devolvió de este cobro, el tope de
+  // la base la rechaza, y mejor que falle a que no se pida.
   const [pedida] = await tx
     .insert(pagoPasarela)
     .values({
@@ -415,6 +416,7 @@ async function anularPedidoPagado(
       pedidoWebId: p.id,
       tipo: "devolucion",
       transaccionId: cobro.transaccionId,
+      devolucionId,
       estado: "pendiente",
       monto: vendida.total,
       moneda: cobro.moneda,
