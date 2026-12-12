@@ -4,11 +4,8 @@
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
-  categoria,
-  color,
   devolucion,
   devolucionLinea,
-  local,
   marca,
   movimientoKardex,
   producto,
@@ -20,15 +17,24 @@ import {
 } from "@aspire/db/schema";
 import { and, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import {
-  autorizar,
-  localesPermitidos,
-  puedeEnAlgunLocal,
-  type Accion,
-  type Actor,
-} from "../acceso/permisos";
+import { puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { rangoLima } from "../auditoria/consulta";
+import {
+  alcanceDe,
+  codigosDeLocales,
+  datosDeSkus,
+  exigir,
+  fecha,
+  idOpcional,
+  localesConsultados,
+  nombresDeCategorias,
+  periodos,
+  saldosActuales,
+  sumarDias,
+  type Alcance,
+  type Periodo,
+} from "./consultas-comunes";
 import {
   absoluto,
   aTexto,
@@ -49,112 +55,7 @@ import {
   type MargenDeGrupo,
   type SkuEnAlmacen,
 } from "./reportes";
-
-type Alcance = "todos" | readonly string[];
-
-/** Los locales que el actor ve con todas las acciones a la vez (la intersección). */
-function alcanceDe(actor: Actor, acciones: readonly Accion[], ahora: Date): Alcance {
-  let alcance: Alcance = "todos";
-  for (const accion of acciones) {
-    const propio = localesPermitidos(actor, accion, ahora);
-    if (alcance === "todos") alcance = propio;
-    else if (propio !== "todos") {
-      const permitidos: readonly string[] = propio;
-      alcance = alcance.filter((l) => permitidos.includes(l));
-    }
-  }
-  return alcance;
-}
-
-/** Exige cada acción en algún local; si falta una, el error de siempre. */
-function exigir(actor: Actor, acciones: readonly Accion[], ahora: Date): void {
-  for (const accion of acciones) {
-    if (!puedeEnAlgunLocal(actor, accion, ahora)) autorizar(actor, accion, { ahora });
-  }
-}
-
-/** El local elegido, si está en el alcance; si no, todos los del alcance. */
-function localesConsultados(alcance: Alcance, localId: string | null): Alcance {
-  if (!localId) return alcance;
-  if (alcance === "todos" || alcance.includes(localId)) return [localId];
-  return [];
-}
-
-const fecha = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .nullable()
-  .catch(null);
-const idOpcional = z.uuid().nullable().catch(null);
-
-/** Nombre de cada categoría con su padre («Fútbol > Camisetas»). */
-async function nombresDeCategorias(): Promise<Map<string, string>> {
-  const filas = await obtenerDb()
-    .select({ id: categoria.id, nombre: categoria.nombre, padreId: categoria.padreId })
-    .from(categoria);
-  const porId = new Map(filas.map((f) => [f.id, f]));
-  return new Map(
-    filas.map((f) => {
-      const padre = f.padreId ? porId.get(f.padreId) : undefined;
-      return [f.id, padre ? `${padre.nombre} > ${f.nombre}` : f.nombre];
-    }),
-  );
-}
-
-/** Saldo actual (último movimiento) de cada SKU en cada almacén normal de los locales dados. */
-async function saldosActuales(locales: Alcance) {
-  if (locales !== "todos" && locales.length === 0) return [];
-  return obtenerDb()
-    .selectDistinctOn([movimientoKardex.almacenId, movimientoKardex.skuId], {
-      almacenId: movimientoKardex.almacenId,
-      skuId: movimientoKardex.skuId,
-      localId: almacen.localId,
-      cantidad: movimientoKardex.saldoCantidad,
-      costoPromedio: movimientoKardex.saldoCostoPromedio,
-    })
-    .from(movimientoKardex)
-    .innerJoin(almacen, eq(almacen.id, movimientoKardex.almacenId))
-    .where(
-      and(
-        eq(almacen.tipo, "normal"),
-        locales === "todos" ? undefined : inArray(almacen.localId, [...locales]),
-      ),
-    )
-    .orderBy(
-      movimientoKardex.almacenId,
-      movimientoKardex.skuId,
-      desc(movimientoKardex.fecha),
-      desc(movimientoKardex.id),
-    );
-}
-
-async function datosDeSkus(ids: readonly string[]) {
-  if (ids.length === 0) return new Map<string, never>();
-  const filas = await obtenerDb()
-    .select({
-      id: sku.id,
-      codigoSku: sku.codigoSku,
-      productoId: producto.id,
-      producto: producto.nombre,
-      categoriaId: producto.categoriaId,
-      marca: marca.nombre,
-      talla: talla.nombre,
-      tallaOrden: talla.orden,
-      color: color.nombre,
-    })
-    .from(sku)
-    .innerJoin(producto, eq(producto.id, sku.productoId))
-    .leftJoin(marca, eq(marca.id, producto.marcaId))
-    .leftJoin(talla, eq(talla.id, sku.tallaId))
-    .leftJoin(color, eq(color.id, sku.colorId))
-    .where(inArray(sku.id, [...ids]));
-  return new Map(filas.map((f) => [f.id, f]));
-}
-
-async function codigosDeLocales(): Promise<Map<string, string>> {
-  const filas = await obtenerDb().select({ id: local.id, codigo: local.codigo }).from(local);
-  return new Map(filas.map((f) => [f.id, f.codigo]));
-}
+import { stockParadoComparado } from "./rotacion";
 
 // ═════════════════════════════════════════════════ Stock parado (sección 4)
 
@@ -208,6 +109,17 @@ export interface ReporteStockParado {
   porTienda: GrupoStockParado[];
   /** Existencias negativas: no deberían existir; no se suman (sección 4, casos de borde). */
   erroresDeDatos: number;
+  /**
+   * El valor parado de hoy frente al del cierre de hace N días, con la misma regla (SP-20 y
+   * SP-21; sección 11.1). Nulo sin `costos.ver`.
+   */
+  comparado: {
+    /** Fecha de Lima: el valor es el del cierre de ese día. */
+    al: string;
+    parado: string;
+    diferencia: string;
+    porcentaje: string | null;
+  } | null;
   locales: { id: string; codigo: string }[];
 }
 
@@ -372,8 +284,84 @@ export async function reporteStockParado(
     porMarca: agrupar(filas, (f) => f.marca ?? "Sin marca", conCostos),
     porTienda: agrupar(filas, (f) => f.local, conCostos),
     erroresDeDatos: resultado.erroresDeDatos.length,
+    comparado: conCostos
+      ? await paradoComparado(consultados, filtros.dias, resultado.totalParado, ahora)
+      : null,
     locales: localesVisibles,
   };
+}
+
+/**
+ * El stock parado al cierre del día de hace N días, con la misma regla de hoy (SP-21): el saldo,
+ * el primer ingreso y la última venta de entonces.
+ */
+async function paradoComparado(
+  locales: Alcance,
+  dias: number,
+  paradoHoy: string,
+  ahora: Date,
+): Promise<NonNullable<ReporteStockParado["comparado"]>> {
+  const al = sumarDias(diaEnLima(ahora), -dias);
+  const instante = rangoLima(al, al).hasta ?? ahora;
+  const items: SkuEnAlmacen[] = [];
+  if (locales === "todos" || locales.length > 0) {
+    const db = obtenerDb();
+    const enLocales = and(
+      eq(almacen.tipo, "normal"),
+      lt(movimientoKardex.fecha, instante),
+      locales === "todos" ? undefined : inArray(almacen.localId, [...locales]),
+    );
+    const [saldos, fechas] = await Promise.all([
+      db
+        .selectDistinctOn([movimientoKardex.almacenId, movimientoKardex.skuId], {
+          almacenId: movimientoKardex.almacenId,
+          skuId: movimientoKardex.skuId,
+          cantidad: movimientoKardex.saldoCantidad,
+          costoPromedio: movimientoKardex.saldoCostoPromedio,
+        })
+        .from(movimientoKardex)
+        .innerJoin(almacen, eq(almacen.id, movimientoKardex.almacenId))
+        .where(enLocales)
+        .orderBy(
+          movimientoKardex.almacenId,
+          movimientoKardex.skuId,
+          desc(movimientoKardex.fecha),
+          desc(movimientoKardex.id),
+        ),
+      db
+        .select({
+          almacenId: movimientoKardex.almacenId,
+          skuId: movimientoKardex.skuId,
+          primerIngreso:
+            sql`min(${movimientoKardex.fecha}) filter (where ${inArray(movimientoKardex.tipo, [...INGRESOS])})`.mapWith(
+              movimientoKardex.fecha,
+            ),
+          ultimaVenta:
+            sql`max(${movimientoKardex.fecha}) filter (where ${eq(movimientoKardex.tipo, "salida_venta")})`.mapWith(
+              movimientoKardex.fecha,
+            ),
+        })
+        .from(movimientoKardex)
+        .innerJoin(almacen, eq(almacen.id, movimientoKardex.almacenId))
+        .where(enLocales)
+        .groupBy(movimientoKardex.almacenId, movimientoKardex.skuId),
+    ]);
+    const fechasDe = new Map(fechas.map((f) => [`${f.almacenId}:${f.skuId}`, f]));
+    for (const s of saldos) {
+      const f = fechasDe.get(`${s.almacenId}:${s.skuId}`);
+      items.push({
+        skuId: s.skuId,
+        almacenId: s.almacenId,
+        existencia: s.cantidad,
+        costoPromedio: s.costoPromedio,
+        primerIngreso: f?.primerIngreso ?? null,
+        ultimaVenta: f?.ultimaVenta ?? null,
+      });
+    }
+  }
+  // Un milisegundo antes de la medianoche: los días se cuentan desde ese día de Lima.
+  const entonces = stockParado(items, new Date(instante.getTime() - 1), dias).totalParado;
+  return { al, parado: entonces, ...stockParadoComparado(paradoHoy, entonces) };
 }
 
 // ═════════════════════════════════════════════════ Margen real (sección 5)
@@ -392,49 +380,6 @@ export const esquemaFiltrosMargen = esquemaFiltrosPeriodo.extend({
   agrupar: z.enum(AGRUPACIONES_MARGEN).catch("categoria"),
 });
 export type FiltrosMargen = Partial<z.input<typeof esquemaFiltrosMargen>>;
-
-interface Periodo {
-  desde: string;
-  hasta: string;
-  /** Instantes: `inicio` incluido, `fin` excluido. */
-  inicio: Date;
-  fin: Date;
-}
-
-const DIA_MS = 86_400_000;
-
-function sumarDias(fechaLima: string, dias: number): string {
-  const d = new Date(`${fechaLima}T00:00:00Z`);
-  return new Date(d.getTime() + dias * DIA_MS).toISOString().slice(0, 10);
-}
-
-/** El periodo pedido (por defecto, del 1 del mes a hoy) y el anterior de igual duración. */
-function periodos(
-  desdePedido: string | null,
-  hastaPedido: string | null,
-  ahora: Date,
-  diasPorDefecto: number | "mes",
-): { actual: Periodo; anterior: Periodo } {
-  const hoy = diaEnLima(ahora);
-  let hasta = hastaPedido && hastaPedido < hoy ? hastaPedido : hoy;
-  let desde =
-    desdePedido ??
-    (diasPorDefecto === "mes" ? `${hoy.slice(0, 8)}01` : sumarDias(hasta, 1 - diasPorDefecto));
-  if (desde > hasta) [desde, hasta] = [hasta, desde];
-  const dias = Math.round(
-    (new Date(`${hasta}T00:00:00Z`).getTime() - new Date(`${desde}T00:00:00Z`).getTime()) / DIA_MS,
-  );
-  const aPeriodo = (d: string, h: string): Periodo => {
-    const r = rangoLima(d, h);
-    if (!r.desde || !r.hasta) throw new Error("Rango sin fechas.");
-    return { desde: d, hasta: h, inicio: r.desde, fin: r.hasta };
-  };
-  const hastaAnterior = sumarDias(desde, -1);
-  return {
-    actual: aPeriodo(desde, hasta),
-    anterior: aPeriodo(sumarDias(hastaAnterior, -dias), hastaAnterior),
-  };
-}
 
 interface LineaLeida extends LineaMargen {
   productoId: string | null;

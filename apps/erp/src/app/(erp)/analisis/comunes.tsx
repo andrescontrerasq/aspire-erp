@@ -117,3 +117,44 @@ const diaLima = new Intl.DateTimeFormat("es-PE", {
 export function formatoDia(f: Date | null): string {
   return f ? diaLima.format(f) : "—";
 }
+
+/** Un filtro de lista: «Todas» (vacío) y las opciones dadas. */
+export function SelectorOpciones({
+  nombre,
+  etiqueta,
+  opciones,
+  valor,
+  vacio,
+}: {
+  nombre: string;
+  etiqueta: string;
+  opciones: readonly { id: string; nombre: string }[];
+  valor: string | null;
+  /** El texto de la opción vacía; sin él, no hay opción vacía. */
+  vacio?: string;
+}) {
+  return (
+    <CampoFiltro etiqueta={etiqueta}>
+      <select
+        name={nombre}
+        defaultValue={valor ?? ""}
+        className="h-10 max-w-56 rounded-md border bg-background px-3 text-sm"
+      >
+        {vacio !== undefined && <option value="">{vacio}</option>}
+        {opciones.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.nombre}
+          </option>
+        ))}
+      </select>
+    </CampoFiltro>
+  );
+}
+
+/** Los canales de venta de los reportes (analisis.md, 11.1). */
+export const OPCIONES_CANAL = [
+  { id: "todos", nombre: "Todos" },
+  { id: "caja", nombre: "Caja" },
+  { id: "chat", nombre: "Chat" },
+  { id: "web", nombre: "Web" },
+] as const;

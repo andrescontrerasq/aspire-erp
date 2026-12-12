@@ -7,6 +7,7 @@ import {
 } from "@aspire/core";
 import type { Metadata } from "next";
 import { formatoCosto, formatoSoles } from "@/componentes/formatos";
+import { formatoFecha } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import {
@@ -73,7 +74,23 @@ export default async function PaginaStockParado({
           <Cifra
             titulo="Dinero parado"
             valor={formatoSoles(r.total.parado)}
-            nota={`${formatoPct(r.total.porcentaje)} del inventario a costo (${formatoSoles(r.total.inventario)})`}
+            nota={
+              <>
+                {formatoPct(r.total.porcentaje)} del inventario a costo (
+                {formatoSoles(r.total.inventario)}).
+                {r.comparado && (
+                  <span className="block" data-testid="parado-comparado">
+                    Al cierre del {formatoFecha(r.comparado.al)}: {formatoSoles(r.comparado.parado)}{" "}
+                    ({r.comparado.diferencia.startsWith("-") ? "" : "+"}
+                    {formatoSoles(r.comparado.diferencia)}
+                    {r.comparado.porcentaje === null
+                      ? ""
+                      : `, ${r.comparado.porcentaje.startsWith("-") ? "" : "+"}${r.comparado.porcentaje} %`}
+                    ).
+                  </span>
+                )}
+              </>
+            }
             testId="valor-parado"
             tono="alerta"
           />
