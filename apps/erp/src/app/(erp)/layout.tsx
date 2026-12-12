@@ -134,6 +134,7 @@ const MODULOS: ModuloMenu[] = [
         etiqueta: "Liberación de compras",
         accion: "maestros.gestionar",
       },
+      { href: "/maestros/envios", etiqueta: "Envíos", accion: "envios.gestionar" },
       { href: "/auditoria", etiqueta: "Auditoría", accion: "auditoria.ver" },
     ],
   },
