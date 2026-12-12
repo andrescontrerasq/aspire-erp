@@ -36,12 +36,46 @@ async function codigoDeRechazo(texto: string): Promise<string | undefined> {
 }
 
 /** Tablas que la API lee completas (todas sus columnas). */
-const TABLAS_COMPLETAS = ["erp.outbox", "erp.token_servicio"];
+const TABLAS_COMPLETAS = [
+  "erp.outbox",
+  "erp.token_servicio",
+  // POST /v1/pedidos (pedido-web.md, sección 6): la clave y la respuesta guardada de cada reintento.
+  "erp.clave_idempotencia",
+  // Validar el cupón del pedido web (cupones.md): sus reglas, sin datos de clientes.
+  "erp.cupon",
+];
+
+/**
+ * Las únicas columnas «sensibles» que la API lee, y por qué (pedido-web.md, sección 6):
+ * - el costo promedio, para que un cupón no deje una línea bajo costo sin aprobación de `admin`
+ *   (tienda.md 9.3); nunca sale en una respuesta (PW-30, prueba de `sin-costos`);
+ * - el documento de los usos de un cupón, para contar los usos por DNI o RUC (usos por documento).
+ * Las demás coinciden solo por el nombre: la clave de idempotencia (la manda la tienda, no es un
+ * secreto) y las reglas del cupón (si se aprobó bajo costo y cuántos usos por documento).
+ */
+const SENSIBLES_PERMITIDAS = [
+  "erp.clave_idempotencia.clave",
+  "erp.cupon.aprobado_bajo_costo_en",
+  "erp.cupon.aprobado_bajo_costo_por",
+  "erp.cupon.usos_por_documento",
+  "erp.cupon_uso.numero_documento",
+  "erp.cupon_uso.tipo_documento",
+  "erp.existencia.costo_promedio",
+];
 
 /** Tablas de las que la API lee solo algunas columnas: lo que necesitan sus dos rutas. */
 const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
   "erp.sku": ["id", "producto_id", "activo"],
-  "erp.producto": ["id", "publicado_web", "activo"],
+  "erp.producto": [
+    "id",
+    "publicado_web",
+    "activo",
+    // Alcance del cupón y líneas en liquidación (cupones.md).
+    "categoria_id",
+    "marca_id",
+    "en_liquidacion",
+  ],
+  "erp.categoria": ["id", "padre_id"],
   // GET /v1/fotos/{id} (catalogo.md 13.7): sin quién la subió.
   "erp.producto_foto": [
     "id",
@@ -53,10 +87,32 @@ const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
   ],
   "erp.precio": ["sku_id", "lista_precio_id", "cantidad_minima", "precio", "vigente_hasta"],
   "erp.lista_precio": ["id", "tipo", "activo"],
-  "erp.existencia": ["almacen_id", "sku_id", "cantidad"],
+  "erp.existencia": ["almacen_id", "sku_id", "cantidad", "costo_promedio"],
   "erp.almacen": ["id", "local_id", "tipo"],
   "erp.local": ["id", "tipo"],
-  "erp.reserva_stock": ["almacen_id", "sku_id", "cantidad", "estado", "vence_en"],
+  "erp.reserva_stock": [
+    "id",
+    "origen",
+    "origen_id",
+    "almacen_id",
+    "sku_id",
+    "cantidad",
+    "estado",
+    "vence_en",
+  ],
+  // POST /v1/pedidos y /cancelar (pedido-web.md): nunca nombre, documento, correo, teléfono ni
+  // dirección, aunque los inserta.
+  "erp.pedido_web": ["id", "numero", "pedido_tienda_id", "estado", "vence_en"],
+  "erp.cupon_uso": [
+    "id",
+    "cupon_id",
+    "estado",
+    "vence_en",
+    "tipo_documento",
+    "numero_documento",
+    "pedido_mensaje_id",
+    "pedido_web_id",
+  ],
   "erp.empresa": ["unidades_guardadas_web"],
   // POST /v1/reconciliacion (tienda.md 8.1): lo justo para reconocer un reintento; nunca quién lo vio.
   "erp.reconciliacion_web": [
@@ -188,16 +244,34 @@ describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => 
     const legibles = (await columnasConPermisos()).filter(
       (c) => c.leer && sensibles.test(c.columna),
     );
-    expect(legibles.map((c) => `${c.tabla}.${c.columna}`)).toEqual([]);
+    expect(legibles.map((c) => `${c.tabla}.${c.columna}`)).toEqual(SENSIBLES_PERMITIDAS);
   });
 
-  it("de la existencia lee la cantidad, no el costo promedio", async () => {
+  it("de la existencia lee la cantidad y el costo promedio, nada más", async () => {
     expect(await codigoDeRechazo("select cantidad from erp.existencia limit 1")).toBeUndefined();
-    expect(await codigoDeRechazo("select costo_promedio from erp.existencia limit 1")).toBe(
-      SIN_PERMISO,
-    );
-    // `select *` pide todas las columnas: tampoco pasa.
+    expect(
+      await codigoDeRechazo("select costo_promedio from erp.existencia limit 1"),
+    ).toBeUndefined();
+    // `select *` pide todas las columnas: no pasa.
     expect(await codigoDeRechazo("select * from erp.existencia limit 1")).toBe(SIN_PERMISO);
+  });
+
+  it("PW-29: del pedido web no lee nombre, documento, correo, teléfono ni dirección", async () => {
+    for (const columna of [
+      "nombre",
+      "numero_documento",
+      "correo",
+      "telefono",
+      "direccion",
+      "referencia",
+      "razon_social",
+      "total",
+    ]) {
+      expect(await codigoDeRechazo(`select ${columna} from erp.pedido_web limit 1`), columna).toBe(
+        SIN_PERMISO,
+      );
+    }
+    expect(await codigoDeRechazo("select * from erp.pedido_web_linea limit 1")).toBe(SIN_PERMISO);
   });
 
   it.each([
@@ -229,8 +303,115 @@ describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => 
   });
 });
 
-describe("no escribe nada, salvo anotar el último uso de un token y el informe de la reconciliación", () => {
-  it("no tiene INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES ni TRIGGER en ninguna tabla", async () => {
+/** Lo único que la API escribe, por columna (pedido-web.md, sección 6; tienda.md 8.1). */
+const INSERTA: Record<string, string[]> = {
+  "erp.reconciliacion_web": [
+    "corrio_en",
+    "dif_disponibilidad",
+    "dif_precio",
+    "dif_producto",
+    "dif_tarifa_envio",
+    "fecha",
+    "token_id",
+  ],
+  // Sin id, número, estado, cliente ni venta: el pedido nace «esperando pago» y sin ficha (PW2).
+  "erp.pedido_web": [
+    "pedido_tienda_id",
+    "token_id",
+    "tipo_documento",
+    "numero_documento",
+    "nombre",
+    "correo",
+    "telefono",
+    "cliente_web_id",
+    "consentimiento_en",
+    "tipo_comprobante",
+    "razon_social",
+    "entrega",
+    "local_recojo_id",
+    "direccion",
+    "referencia",
+    "ubigeo",
+    "almacen_origen_id",
+    "costo_envio",
+    "descuento_envio",
+    "motivo_envio",
+    "cupon_id",
+    "total",
+    "vence_en",
+    "created_at",
+    "updated_at",
+  ],
+  "erp.pedido_web_linea": [
+    "pedido_id",
+    "sku_id",
+    "cantidad",
+    "precio_unitario",
+    "descuento",
+    "cupon_id",
+    "afectacion_igv",
+    "valor_unitario",
+    "base_imponible",
+    "igv",
+    "total",
+    "created_at",
+  ],
+  "erp.clave_idempotencia": [
+    "token_id",
+    "clave",
+    "ruta",
+    "hash_cuerpo",
+    "estado_http",
+    "respuesta",
+    "creada_en",
+    "vence_en",
+  ],
+  // Sin estado: la reserva nace activa.
+  "erp.reserva_stock": [
+    "origen",
+    "origen_id",
+    "sku_id",
+    "almacen_id",
+    "cantidad",
+    "vence_en",
+    "created_at",
+    "updated_at",
+  ],
+  "erp.cupon_uso": [
+    "cupon_id",
+    "canal",
+    "tipo_documento",
+    "numero_documento",
+    "cliente_id",
+    "venta_id",
+    "pedido_mensaje_id",
+    "pedido_web_id",
+    "estado",
+    "vence_en",
+    "consumido_en",
+    "descuento_total",
+    "created_by",
+  ],
+};
+
+/** Lo único que la API actualiza: el último uso del token y cancelar o vencer su pedido. */
+const ACTUALIZA = [
+  "erp.token_servicio.ultimo_uso_en",
+  "erp.pedido_web.estado",
+  "erp.pedido_web.motivo_cancelacion",
+  "erp.pedido_web.cancelado_en",
+  "erp.pedido_web.niveles_pendientes",
+  "erp.pedido_web.updated_at",
+  "erp.reserva_stock.estado",
+  "erp.reserva_stock.updated_at",
+  "erp.cupon_uso.estado",
+  "erp.cupon_uso.liberado_en",
+  // Solo para el candado FOR UPDATE del cupón (PostgreSQL lo exige); la API no lo cambia.
+  "erp.cupon.updated_at",
+];
+
+describe("solo escribe el pedido web, su reserva, el uso del cupón y lo de antes", () => {
+  it("no tiene UPDATE, DELETE, TRUNCATE, REFERENCES ni TRIGGER en ninguna tabla; INSERT solo en las claves", async () => {
     const filas = await obtenerDb().execute<{ tabla: string; privilegio: string }>(sql`
       select n.nspname || '.' || c.relname as tabla, p.privilegio
       from pg_class c
@@ -239,17 +420,30 @@ describe("no escribe nada, salvo anotar el último uso de un token y el informe 
           as p(privilegio)
       where n.nspname in ('erp', 'auditoria') and c.relkind = 'r'
         and has_table_privilege(current_user, c.oid, p.privilegio)`);
-    expect([...filas]).toEqual([]);
+    // Todas las columnas de la clave de idempotencia las pone la API.
+    expect([...filas]).toEqual([{ tabla: "erp.clave_idempotencia", privilegio: "INSERT" }]);
   });
 
-  it("la única columna que puede actualizar es token_servicio.ultimo_uso_en", async () => {
+  it("solo actualiza las columnas permitidas", async () => {
     const escribibles = (await columnasConPermisos()).filter((c) => c.escribir);
-    expect(escribibles.map((c) => `${c.tabla}.${c.columna}`)).toEqual([
-      "erp.token_servicio.ultimo_uso_en",
-    ]);
+    expect(escribibles.map((c) => `${c.tabla}.${c.columna}`).sort()).toEqual([...ACTUALIZA].sort());
   });
 
-  it("solo inserta el informe de la reconciliación, por columna y sin «visto»", async () => {
+  it("no puede cambiar ni borrar las líneas del pedido web ni la clave guardada", async () => {
+    for (const texto of [
+      "update erp.pedido_web_linea set cantidad = 1 where false",
+      "delete from erp.pedido_web_linea where false",
+      "update erp.clave_idempotencia set respuesta = '{}' where false",
+      "delete from erp.clave_idempotencia where false",
+      "delete from erp.pedido_web where false",
+      "update erp.pedido_web set total = 0 where false",
+      "update erp.pedido_web set venta_id = null where false",
+    ]) {
+      expect(await codigoDeRechazo(texto), texto).toBe(SIN_PERMISO);
+    }
+  });
+
+  it("solo inserta las columnas permitidas (el informe de la reconciliación, sin «visto»)", async () => {
     const filas = await obtenerDb().execute<{ columna: string }>(sql`
       select n.nspname || '.' || c.relname || '.' || a.attname as columna
       from pg_attribute a
@@ -258,17 +452,10 @@ describe("no escribe nada, salvo anotar el último uso de un token y el informe 
       where n.nspname in ('erp', 'auditoria') and c.relkind = 'r' and a.attnum > 0
         and not a.attisdropped and has_column_privilege(current_user, c.oid, a.attnum, 'INSERT')
       order by 1`);
-    expect([...filas].map((f) => f.columna)).toEqual(
-      [
-        "corrio_en",
-        "dif_disponibilidad",
-        "dif_precio",
-        "dif_producto",
-        "dif_tarifa_envio",
-        "fecha",
-        "token_id",
-      ].map((c) => `erp.reconciliacion_web.${c}`),
+    const esperadas = Object.entries(INSERTA).flatMap(([tabla, cols]) =>
+      cols.map((c) => `${tabla}.${c}`),
     );
+    expect([...filas].map((f) => f.columna).sort()).toEqual(esperadas.sort());
     expect(
       await codigoDeRechazo("update erp.reconciliacion_web set dif_precio = 0 where false"),
     ).toBe(SIN_PERMISO);
@@ -303,14 +490,14 @@ describe("no escribe nada, salvo anotar el último uso de un token y el informe 
     expect(await codigoDeRechazo("update erp.precio set precio = 1 where false")).toBe(SIN_PERMISO);
   });
 
-  it("no usa ninguna secuencia (no puede sacar versiones de eventos)", async () => {
+  it("solo usa la secuencia del número de pedido web (no puede sacar versiones de eventos)", async () => {
     const filas = await obtenerDb().execute<{ secuencia: string }>(sql`
       select n.nspname || '.' || c.relname as secuencia
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('erp', 'auditoria') and c.relkind = 'S'
         and (has_sequence_privilege(current_user, c.oid, 'USAGE')
           or has_sequence_privilege(current_user, c.oid, 'UPDATE'))`);
-    expect([...filas]).toEqual([]);
+    expect([...filas]).toEqual([{ secuencia: "erp.pedido_web_numero_seq" }]);
     expect(await codigoDeRechazo("select nextval('erp.evento_version_seq')")).toBe(SIN_PERMISO);
   });
 });

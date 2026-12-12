@@ -28,3 +28,12 @@ export function exigir<T>(valor: T | null | undefined, mensaje: string): T {
   }
   return valor;
 }
+
+export {
+  errorRegistrable,
+  errorSeguro,
+  ErrorSeguro,
+  instalarConsolaSegura,
+  textoDeError,
+  type ErrorRegistrable,
+} from "./registro";

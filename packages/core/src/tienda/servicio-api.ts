@@ -16,6 +16,7 @@ import {
   sku,
 } from "@aspire/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { Tx } from "../catalogo/productos";
 import { ErrorDeNegocio } from "../errores";
 import { reservasActivasPorAlmacenSku } from "../pedidos/reservas";
 import {
@@ -44,6 +45,149 @@ export interface ResultadoDisponibilidad {
  * solo almacén. No reserva nada. Un SKU que no se vende por la web (no existe, inactivo, producto
  * sin publicar o sin precio base) es `SKU_NO_DISPONIBLE`.
  */
+/**
+ * Precio de lista base desde 1 unidad (punto 3) de cada SKU que se vende por la web. Un SKU que no
+ * existe, está inactivo, es de un producto sin publicar o no tiene precio base es
+ * `SKU_NO_DISPONIBLE`.
+ */
+export async function preciosWeb(tx: Tx, skuIds: readonly string[]): Promise<Map<string, string>> {
+  const vendibles = await tx
+    .select({ id: sku.id })
+    .from(sku)
+    .innerJoin(producto, eq(producto.id, sku.productoId))
+    .where(
+      and(
+        inArray(sku.id, [...skuIds]),
+        eq(sku.activo, true),
+        eq(producto.activo, true),
+        eq(producto.publicadoWeb, true),
+      ),
+    );
+  const precios = await tx
+    .select({ skuId: precio.skuId, precio: precio.precio })
+    .from(precio)
+    .innerJoin(listaPrecio, eq(listaPrecio.id, precio.listaPrecioId))
+    .where(
+      and(
+        inArray(precio.skuId, [...skuIds]),
+        eq(listaPrecio.tipo, "base"),
+        eq(precio.cantidadMinima, 1),
+        isNull(precio.vigenteHasta),
+      ),
+    );
+  const vendible = new Set(vendibles.map((v) => v.id));
+  const precioDe = new Map(precios.map((p) => [p.skuId, p.precio]));
+  for (const id of skuIds) {
+    if (!vendible.has(id) || !precioDe.has(id)) {
+      throw new ErrorDeNegocio("SKU_NO_DISPONIBLE", "Este producto no se vende por la web.");
+    }
+  }
+  return precioDe;
+}
+
+/** Un almacén que vende por la web, con el disponible y el costo promedio de cada SKU pedido. */
+export interface AlmacenWeb extends AlmacenParaPedido {
+  disponiblePorSku: Map<string, number>;
+  /** Sin IGV, 6 decimales. Solo se llena con `conCosto` (nunca sale de `core`). */
+  costoPorSku: Map<string, string>;
+}
+
+/** Los almacenes normales del central y de las tiendas (no el de tránsito ni el virtual). */
+export async function almacenesWeb(
+  tx: Tx,
+): Promise<{ almacenId: string; tipo: "central" | "tienda"; localId: string | null }[]> {
+  const filas = await tx
+    .select({ almacenId: almacen.id, localId: almacen.localId, tipoLocal: local.tipo })
+    .from(almacen)
+    .innerJoin(local, eq(local.id, almacen.localId))
+    .where(and(eq(almacen.tipo, "normal"), inArray(local.tipo, ["almacen", "tienda"])));
+  return filas.map((f) => ({
+    almacenId: f.almacenId,
+    localId: f.localId,
+    tipo: f.tipoLocal === "almacen" ? ("central" as const) : ("tienda" as const),
+  }));
+}
+
+/**
+ * Disponible (existencia − reservas activas) de los SKU en los almacenes que venden por la web.
+ * Con `conCosto` lee también el costo promedio (lo necesita el cupón para el bajo costo).
+ */
+export async function disponiblesWeb(
+  tx: Tx,
+  skuIds: readonly string[],
+  ahora: Date,
+  opciones: { conCosto?: boolean; almacenIds?: readonly string[] } = {},
+): Promise<AlmacenWeb[]> {
+  const reservas = await reservasActivasPorAlmacenSku(tx, skuIds, ahora);
+  const base = await almacenesWeb(tx);
+  const elegidos = opciones.almacenIds
+    ? base.filter((a) => opciones.almacenIds?.includes(a.almacenId))
+    : base;
+  const almacenes = new Map<string, AlmacenWeb>(
+    elegidos.map((a) => [
+      a.almacenId,
+      { almacenId: a.almacenId, tipo: a.tipo, disponiblePorSku: new Map(), costoPorSku: new Map() },
+    ]),
+  );
+  if (almacenes.size === 0 || skuIds.length === 0) return [...almacenes.values()];
+  const condicion = and(
+    inArray(existencia.skuId, [...skuIds]),
+    inArray(existencia.almacenId, [...almacenes.keys()]),
+  );
+  const filas = opciones.conCosto
+    ? await tx
+        .select({
+          almacenId: existencia.almacenId,
+          skuId: existencia.skuId,
+          cantidad: existencia.cantidad,
+          costo: existencia.costoPromedio,
+        })
+        .from(existencia)
+        .where(condicion)
+    : (
+        await tx
+          .select({
+            almacenId: existencia.almacenId,
+            skuId: existencia.skuId,
+            cantidad: existencia.cantidad,
+          })
+          .from(existencia)
+          .where(condicion)
+      ).map((f) => ({ ...f, costo: null }));
+  for (const f of filas) {
+    const a = almacenes.get(f.almacenId);
+    if (!a) continue;
+    const reservado = reservas.get(`${f.almacenId}:${f.skuId}`) ?? 0;
+    a.disponiblePorSku.set(f.skuId, Math.max(0, f.cantidad - reservado));
+    if (f.costo !== null) a.costoPorSku.set(f.skuId, f.costo);
+  }
+  return [...almacenes.values()];
+}
+
+/** El nivel web de cada SKU con los disponibles de todos los almacenes (sección 4.6). */
+export function nivelesWeb(
+  skuIds: readonly string[],
+  almacenes: readonly AlmacenParaPedido[],
+  unidadGuardada: number,
+): Map<string, NivelDisponibilidad> {
+  return new Map(
+    skuIds.map((skuId) => [
+      skuId,
+      nivelDeDisponible(
+        disponibleWeb(
+          almacenes.map((a) => ({ tipo: a.tipo, disponible: a.disponiblePorSku.get(skuId) ?? 0 })),
+          unidadGuardada,
+        ),
+      ),
+    ]),
+  );
+}
+
+/**
+ * Consulta para el carrito: precio vigente y nivel por línea, y si el pedido completo cabe en un
+ * solo almacén. No reserva nada. Un SKU que no se vende por la web (no existe, inactivo, producto
+ * sin publicar o sin precio base) es `SKU_NO_DISPONIBLE`.
+ */
 export async function consultarDisponibilidad(
   entrada: readonly LineaDePedido[],
   opciones: { ahora?: Date } = {},
@@ -53,85 +197,15 @@ export async function consultarDisponibilidad(
   const skuIds = pedido.map((l) => l.skuId);
 
   return obtenerDb().transaction(async (tx) => {
-    const vendibles = await tx
-      .select({ id: sku.id })
-      .from(sku)
-      .innerJoin(producto, eq(producto.id, sku.productoId))
-      .where(
-        and(
-          inArray(sku.id, skuIds),
-          eq(sku.activo, true),
-          eq(producto.activo, true),
-          eq(producto.publicadoWeb, true),
-        ),
-      );
-    const precios = await tx
-      .select({ skuId: precio.skuId, precio: precio.precio })
-      .from(precio)
-      .innerJoin(listaPrecio, eq(listaPrecio.id, precio.listaPrecioId))
-      .where(
-        and(
-          inArray(precio.skuId, skuIds),
-          eq(listaPrecio.tipo, "base"),
-          eq(precio.cantidadMinima, 1),
-          isNull(precio.vigenteHasta),
-        ),
-      );
-    const vendible = new Set(vendibles.map((v) => v.id));
-    const precioDe = new Map(precios.map((p) => [p.skuId, p.precio]));
-    for (const id of skuIds) {
-      if (!vendible.has(id) || !precioDe.has(id)) {
-        throw new ErrorDeNegocio("SKU_NO_DISPONIBLE", "Este producto no se vende por la web.");
-      }
-    }
-
+    const precioDe = await preciosWeb(tx, skuIds);
     const [empresaFila] = await tx.select({ unidades: empresa.unidadesGuardadasWeb }).from(empresa);
     const unidadGuardada = empresaFila?.unidades ?? 1;
-    const reservas = await reservasActivasPorAlmacenSku(tx, skuIds, ahora);
-    const filas = await tx
-      .select({
-        almacenId: existencia.almacenId,
-        skuId: existencia.skuId,
-        cantidad: existencia.cantidad,
-        tipoLocal: local.tipo,
-      })
-      .from(existencia)
-      .innerJoin(almacen, eq(almacen.id, existencia.almacenId))
-      .innerJoin(local, eq(local.id, almacen.localId))
-      // El almacén de tránsito y el local virtual no venden por la web.
-      .where(
-        and(
-          inArray(existencia.skuId, skuIds),
-          eq(almacen.tipo, "normal"),
-          inArray(local.tipo, ["almacen", "tienda"]),
-        ),
-      );
-
-    const almacenes = new Map<
-      string,
-      AlmacenParaPedido & { disponiblePorSku: Map<string, number> }
-    >();
-    for (const f of filas) {
-      const a = almacenes.get(f.almacenId) ?? {
-        almacenId: f.almacenId,
-        tipo: f.tipoLocal === "almacen" ? ("central" as const) : ("tienda" as const),
-        disponiblePorSku: new Map<string, number>(),
-      };
-      const reservado = reservas.get(`${f.almacenId}:${f.skuId}`) ?? 0;
-      a.disponiblePorSku.set(f.skuId, Math.max(0, f.cantidad - reservado));
-      almacenes.set(f.almacenId, a);
-    }
-    const lista = [...almacenes.values()];
-
+    const lista = await disponiblesWeb(tx, skuIds, ahora);
+    const niveles = nivelesWeb(skuIds, lista, unidadGuardada);
     const lineas = skuIds.map((skuId) => ({
       skuId,
       precio: precioDe.get(skuId) as string,
-      nivel: nivelDeDisponible(
-        disponibleWeb(
-          lista.map((a) => ({ tipo: a.tipo, disponible: a.disponiblePorSku.get(skuId) ?? 0 })),
-          unidadGuardada,
-        ),
-      ),
+      nivel: niveles.get(skuId) as NivelDisponibilidad,
     }));
     const origen = elegirOrigenDelPedido(pedido, lista, unidadGuardada);
     return { lineas, cabeEnUnAlmacen: origen.ok };

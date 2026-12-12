@@ -1,5 +1,9 @@
 import {
+  actualizarNivelesDePedidosWeb,
   depurar,
+  errorSeguro,
+  instalarConsolaSegura,
+  limpiarClavesIdempotencia,
   leerEstadoCola,
   limpiarFotosReemplazadas,
   obtenerAlmacenFotos,
@@ -9,6 +13,7 @@ import {
   procesarComprobante,
   registrarFalloDeEnvio,
   tomarLote,
+  vencerPedidosWeb,
   vencerReservas,
   type MotivoDetencion,
 } from "@aspire/core";
@@ -24,9 +29,30 @@ import {
 } from "./facturacion";
 import { COLAS_FOTOS, manejarLimpiarFotos } from "./fotos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
+import { COLAS_PEDIDOS_WEB, manejarPedidosWeb } from "./pedidos-web";
 import { iniciarDepuracion, iniciarPublicador, leerConfigTienda } from "./tienda";
 
 // Procesa trabajos en segundo plano: envío a SUNAT, guías de remisión y correos.
+
+// Antes que nada: ningún error llega a la consola con los parámetros de una consulta (DNI,
+// teléfono, dirección; pedido-web.md, regla 13 y PW-45). Incluye lo que imprime pg-boss.
+instalarConsolaSegura();
+
+/**
+ * Lo que un trabajo lanza, pg-boss lo guarda en la base (`pgboss.job.output`) y lo imprime: sale
+ * limpio. pg-boss reintenta igual según la cola.
+ */
+function seguro<A extends unknown[], R>(
+  trabajo: (...args: A) => Promise<R>,
+): (...args: A) => Promise<R> {
+  return async (...args: A) => {
+    try {
+      return await trabajo(...args);
+    } catch (error) {
+      throw errorSeguro(error);
+    }
+  };
+}
 
 // El esquema pgboss lo crea `pnpm db:roles` y es de aspire_app (ADR 0017): la app no puede crear
 // esquemas en la base, así que pg-boss no debe intentarlo.
@@ -61,6 +87,8 @@ await asegurarCola(COLAS_FACTURACION.emitir.name, COLAS_FACTURACION.emitir.optio
 await asegurarCola(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.conciliar.options);
 await asegurarCola(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.vencer.options);
 await asegurarCola(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.limpiar.options);
+await asegurarCola(COLAS_PEDIDOS_WEB.minuto.name, COLAS_PEDIDOS_WEB.minuto.options);
+await asegurarCola(COLAS_PEDIDOS_WEB.limpiarClaves.name, COLAS_PEDIDOS_WEB.limpiarClaves.options);
 
 const deps: DependenciasFacturacion = {
   cola: boss,
@@ -88,35 +116,77 @@ await boss.work<DatosEmitir>(
   // (Nubefact caído una mañana) se pone al día en minutos. Cada uno ocupa una conexión mientras
   // dura su llamada (candado de `procesarComprobante`); el pool de `@aspire/db` tiene 10.
   { pollingIntervalSeconds: 1, localConcurrency: 4 },
-  async (jobs: Job<DatosEmitir>[]) => {
+  seguro(async (jobs: Job<DatosEmitir>[]) => {
     for (const job of jobs) await manejarEmitir(deps, job.data);
-  },
+  }),
 );
 
-await boss.work(COLAS_FACTURACION.conciliar.name, async () => {
-  const encolados = await manejarConciliar(deps);
-  if (encolados > 0) console.info(`[worker] ${String(encolados)} comprobante(s) encolado(s).`);
-});
+await boss.work(
+  COLAS_FACTURACION.conciliar.name,
+  seguro(async () => {
+    const encolados = await manejarConciliar(deps);
+    if (encolados > 0) console.info(`[worker] ${String(encolados)} comprobante(s) encolado(s).`);
+  }),
+);
 await boss.schedule(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.cron);
 
 // Pedidos por mensaje: cada minuto vence las reservas que llegaron a su hora.
-await boss.work(COLAS_PEDIDOS.vencer.name, async () => {
-  const vencidos = await manejarVencerReservas({ vencer: () => vencerReservas() });
-  if (vencidos > 0) console.info(`[worker] ${String(vencidos)} pedido(s) por mensaje vencido(s).`);
-});
+await boss.work(
+  COLAS_PEDIDOS.vencer.name,
+  seguro(async () => {
+    const vencidos = await manejarVencerReservas({ vencer: () => vencerReservas() });
+    if (vencidos > 0) {
+      console.info(`[worker] ${String(vencidos)} pedido(s) por mensaje vencido(s).`);
+    }
+  }),
+);
 await boss.schedule(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.cron);
 
+// Pedidos web: cada minuto vence los que llegaron a su hora y pone al día la disponibilidad web
+// de los que creó o canceló la API; cada día borra las claves de idempotencia de más de 30 días.
+await boss.work(
+  COLAS_PEDIDOS_WEB.minuto.name,
+  seguro(async () => {
+    const { vencidos, niveles } = await manejarPedidosWeb({
+      vencer: () => vencerPedidosWeb(),
+      actualizarNiveles: () => actualizarNivelesDePedidosWeb(),
+    });
+    if (vencidos > 0) console.info(`[worker] ${String(vencidos)} pedido(s) web vencido(s).`);
+    if (niveles > 0) {
+      console.info(`[worker] disponibilidad web al día de ${String(niveles)} pedido(s) web.`);
+    }
+  }),
+);
+await boss.schedule(COLAS_PEDIDOS_WEB.minuto.name, COLAS_PEDIDOS_WEB.cronMinuto);
+
+await boss.work(
+  COLAS_PEDIDOS_WEB.limpiarClaves.name,
+  seguro(async () => {
+    const { claves } = await limpiarClavesIdempotencia();
+    if (claves > 0) console.info(`[worker] ${String(claves)} clave(s) de idempotencia borrada(s).`);
+  }),
+);
+await boss.schedule(
+  COLAS_PEDIDOS_WEB.limpiarClaves.name,
+  COLAS_PEDIDOS_WEB.cronLimpiarClaves,
+  undefined,
+  { tz: COLAS_PEDIDOS_WEB.zonaHoraria },
+);
+
 // Fotos de producto: cada día borra los archivos reemplazados o quitados hace más de 90 días.
-await boss.work(COLAS_FOTOS.limpiar.name, async () => {
-  const { archivosBorrados, filas } = await manejarLimpiarFotos({
-    limpiar: () => limpiarFotosReemplazadas(),
-  });
-  if (filas > 0) {
-    console.info(
-      `[worker] fotos: ${String(filas)} reemplazada(s) revisada(s), ${String(archivosBorrados)} borrada(s).`,
-    );
-  }
-});
+await boss.work(
+  COLAS_FOTOS.limpiar.name,
+  seguro(async () => {
+    const { archivosBorrados, filas } = await manejarLimpiarFotos({
+      limpiar: () => limpiarFotosReemplazadas(),
+    });
+    if (filas > 0) {
+      console.info(
+        `[worker] fotos: ${String(filas)} reemplazada(s) revisada(s), ${String(archivosBorrados)} borrada(s).`,
+      );
+    }
+  }),
+);
 await boss.schedule(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.cron, undefined, {
   tz: COLAS_FOTOS.zonaHoraria,
 });

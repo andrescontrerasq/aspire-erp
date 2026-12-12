@@ -168,3 +168,4 @@ Unidad guardada por tienda: 1. Envío: «Lima centro» (Miraflores `150122`) S/ 
 ## 11. Revisión
 - 2026-12-12: borrador con casos PW-01 a PW-53 y propuestas PW1 a PW10, para aprobar.
 - 2026-12-12: **Andrés aprueba** los casos y las propuestas PW1 a PW10 tal cual. PW2 cambia `tienda.md` sección 6: la ficha se busca o crea al confirmarse el pago.
+- 2026-12-12 (entrega 4.1c): **Andrés aprueba** que `aspire_api` lea, por columna, `existencia.costo_promedio` (para que el cupón no deje una línea bajo costo, `tienda.md` 9.3) y `cupon_uso.tipo_documento` y `numero_documento` (para contar los usos por documento). Hasta ahora la API no leía costos ni documentos; nada de eso sale en una respuesta (PW-30) y `rol-api.integracion.test.ts` fija la lista exacta. Se descartó una función cerrada de sí/no: deja adivinar el costo probando precios y protege poco más. La API inserta nombrando solo sus columnas (no elige id, número, estado, cliente ni venta).

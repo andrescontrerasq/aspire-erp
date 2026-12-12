@@ -2,6 +2,7 @@
 export * from "./reglas";
 export * from "./origen";
 export * from "./pedido-web";
+export * from "./servicio-pedido-web";
 export {
   consultarDisponibilidad,
   LIMITE_INSTANTANEA,

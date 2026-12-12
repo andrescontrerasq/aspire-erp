@@ -5,7 +5,12 @@
 //
 // Sin `FACTURACION_DESDE`, o antes de esa fecha, la caja no llama a Nubefact: el comprobante
 // queda `pendiente` y lo envía el worker cuando corresponda.
-import { procesarComprobante, type EstadoSunat, type ProveedorComprobantes } from "@aspire/core";
+import {
+  procesarComprobante,
+  textoDeError,
+  type EstadoSunat,
+  type ProveedorComprobantes,
+} from "@aspire/core";
 import { leerFacturacionDesde, proveedorDesdeEntorno } from "@aspire/sunat";
 
 export const TOPE_COBRO_MS = 5_000;
@@ -43,9 +48,10 @@ export async function emitirAlCobrar(comprobanteId: string): Promise<EstadoSunat
     });
     return r.estado;
   } catch (error) {
-    const motivo = error instanceof Error ? error.message : "error desconocido";
+    // Sin el mensaje: el de un error de la base trae los datos de la clienta (PW-45).
     console.error(
-      `[caja] no se pudo enviar el comprobante ${comprobanteId} al cobrar; lo hará el worker. ${motivo}`,
+      `[caja] no se pudo enviar el comprobante ${comprobanteId} al cobrar; lo hará el worker.`,
+      textoDeError(error),
     );
     return "pendiente";
   }

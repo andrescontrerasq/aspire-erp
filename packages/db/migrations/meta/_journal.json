@@ -274,6 +274,13 @@
       "when": 1797021755146,
       "tag": "0038_envios",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797045574508,
+      "tag": "0039_pedido_web",
+      "breakpoints": true
     }
   ]
 }

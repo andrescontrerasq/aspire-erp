@@ -76,6 +76,8 @@ async function tienePermisoDeColumna(tabla: string, columna: string): Promise<bo
 
 /** Lo único que core borra de verdad (migraciones 0015, 0024, 0025, 0026 y 0038; `outbox` solo lo viejo, lo acota su trigger). */
 const CON_DELETE = [
+  // Claves de idempotencia de la API vencidas (más de 30 días; pedido-web.md, PW-36).
+  "erp.clave_idempotencia",
   "erp.codigo_barras",
   "erp.orden_compra_linea",
   "erp.outbox",

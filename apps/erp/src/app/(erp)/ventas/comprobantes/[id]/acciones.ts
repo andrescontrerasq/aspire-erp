@@ -24,7 +24,10 @@ export async function accionReintentar(comprobanteId: string): Promise<Resultado
     proveedor = proveedorDeFacturacion();
   } catch (error) {
     // El mensaje nombra la variable que falta, nunca su valor: va al registro, no a la pantalla.
-    console.error("[comprobantes] reintento sin configuración de Nubefact:", error);
+    console.error(
+      "[comprobantes] reintento sin configuración de Nubefact:",
+      error instanceof Error ? error.message : String(error),
+    );
     return { error: "El servidor no tiene configurado Nubefact (NUBEFACT_*): avisa a soporte." };
   }
   let mensaje = "";

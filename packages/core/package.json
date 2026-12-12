@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./cliente": "./src/cliente.ts"
+    "./cliente": "./src/cliente.ts",
+    "./registro": "./src/errores/registro.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

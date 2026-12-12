@@ -1,0 +1,258 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  char,
+  check,
+  index,
+  integer,
+  jsonb,
+  primaryKey,
+  text,
+  unique,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
+import { AFECTACIONES_IGV, sku } from "./catalogo";
+import { cliente } from "./clientes";
+import {
+  costo,
+  dinero,
+  enLista,
+  erp,
+  idPrimario,
+  marcaTiempo,
+  numeroLegible,
+  tiempos,
+} from "./comunes";
+import { cupon } from "./cupones";
+import { almacen, local } from "./organizacion";
+import { tokenServicio } from "./tienda";
+import { TIPOS_COMPROBANTE_VENTA, venta } from "./ventas";
+
+// docs/modulos/pedido-web.md, sección 6 (migración 0039). Las listas repiten las de
+// @aspire/core (tienda/pedido-web.ts).
+
+export const ESTADOS_PEDIDO_WEB = [
+  "esperando_pago",
+  "pagado",
+  "despachado",
+  "vencido",
+  "cancelado",
+] as const;
+export const MOTIVOS_CANCELACION_WEB = ["abandono", "pago_rechazado"] as const;
+export const MOTIVOS_ENVIO_WEB = ["tarifa", "monto", "cupon", "recojo"] as const;
+/** Catálogo SUNAT 06 que admite la web: DNI, carné de extranjería y RUC (punto 10). */
+export const DOCUMENTOS_PEDIDO_WEB = ["1", "4", "6"] as const;
+
+export const pedidoWebNumeroSecuencia = erp.sequence("pedido_web_numero_seq", { startWith: 1 });
+
+const lleno = (columna: string) => sql.raw(`btrim(coalesce(${columna}, '')) <> ''`);
+
+/**
+ * Pedido que crea la tienda web por la API. Nace en `esperando_pago` con su reserva de 30 min.
+ * Guarda el documento y el contacto que llegaron: la ficha del cliente se busca o crea al pagar
+ * (PW2), así que `cliente_id` y `venta_id` quedan nulos hasta la ola 5. Datos personales
+ * (Ley 29733): el rol de la API los inserta pero no los lee.
+ */
+export const pedidoWeb = erp.table(
+  "pedido_web",
+  {
+    id: idPrimario(),
+    numero: numeroLegible("PW", "pedido_web_numero_seq"),
+    /** El id del pedido en la tienda: uno por pedido (PW6). */
+    pedidoTiendaId: uuid("pedido_tienda_id").notNull().unique(),
+    /** El token de servicio con que se creó. */
+    tokenId: uuid("token_id")
+      .notNull()
+      .references(() => tokenServicio.id),
+    estado: text("estado", { enum: ESTADOS_PEDIDO_WEB }).notNull().default("esperando_pago"),
+    tipoDocumento: char("tipo_documento", { length: 1, enum: DOCUMENTOS_PEDIDO_WEB }).notNull(),
+    numeroDocumento: text("numero_documento").notNull(),
+    nombre: text("nombre").notNull(),
+    correo: text("correo").notNull(),
+    telefono: text("telefono").notNull(),
+    /** La cuenta de la clienta en la tienda. */
+    clienteWebId: uuid("cliente_web_id").notNull(),
+    /** Cuándo aceptó el tratamiento de sus datos en la tienda (Ley 29733). */
+    consentimientoEn: marcaTiempo("consentimiento_en").notNull(),
+    tipoComprobante: char("tipo_comprobante", {
+      length: 2,
+      enum: TIPOS_COMPROBANTE_VENTA,
+    }).notNull(),
+    /** Solo factura. */
+    razonSocial: text("razon_social"),
+    entrega: text("entrega", { enum: ["despacho", "recojo"] }).notNull(),
+    localRecojoId: uuid("local_recojo_id").references(() => local.id),
+    direccion: text("direccion"),
+    referencia: text("referencia"),
+    /** Ubigeo INEI del distrito (solo despacho). */
+    ubigeo: char("ubigeo", { length: 6 }),
+    almacenOrigenId: uuid("almacen_origen_id")
+      .notNull()
+      .references(() => almacen.id),
+    /** Lo que costaría el envío sin nada gratis, con IGV. */
+    costoEnvio: dinero("costo_envio").notNull(),
+    /** Lo que se descontó del envío (por monto o por cupón). */
+    descuentoEnvio: dinero("descuento_envio").notNull(),
+    motivoEnvio: text("motivo_envio", { enum: MOTIVOS_ENVIO_WEB }).notNull(),
+    cuponId: uuid("cupon_id").references((): AnyPgColumn => cupon.id),
+    /** Productos con el cupón + envío que paga la clienta, con IGV. */
+    total: dinero("total").notNull(),
+    venceEn: marcaTiempo("vence_en").notNull(),
+    motivoCancelacion: text("motivo_cancelacion", { enum: MOTIVOS_CANCELACION_WEB }),
+    canceladoEn: marcaTiempo("cancelado_en"),
+    /** Desde el pago (ola 5). */
+    clienteId: uuid("cliente_id").references(() => cliente.id),
+    ventaId: uuid("venta_id").references(() => venta.id),
+    /**
+     * La reserva cambió y el nivel de sus SKU para la web aún no se recalculó. El rol de la API no
+     * emite eventos: lo hace la tarea del worker (cada minuto), que la vuelve a `false`.
+     */
+    nivelesPendientes: boolean("niveles_pendientes").notNull().default(true),
+    ...tiempos(),
+  },
+  (t) => [
+    check("pedido_web_estado_valido", enLista("estado", ESTADOS_PEDIDO_WEB)),
+    check("pedido_web_documento_valido", enLista("tipo_documento", DOCUMENTOS_PEDIDO_WEB)),
+    check(
+      "pedido_web_documento_formato",
+      sql`(${t.tipoDocumento} = '1' AND ${t.numeroDocumento} ~ '^[0-9]{8}$')
+        OR (${t.tipoDocumento} = '6' AND ${t.numeroDocumento} ~ '^[0-9]{11}$')
+        OR (${t.tipoDocumento} = '4' AND ${t.numeroDocumento} ~ '^[A-Za-z0-9]{9,12}$')`,
+    ),
+    check(
+      "pedido_web_tipo_comprobante_valido",
+      enLista("tipo_comprobante", TIPOS_COMPROBANTE_VENTA),
+    ),
+    check("pedido_web_entrega_valida", enLista("entrega", ["despacho", "recojo"])),
+    check("pedido_web_motivo_envio_valido", enLista("motivo_envio", MOTIVOS_ENVIO_WEB)),
+    check(
+      "pedido_web_contacto",
+      sql`btrim(${t.nombre}) <> '' AND btrim(${t.correo}) <> '' AND btrim(${t.telefono}) <> ''`,
+    ),
+    // Factura: RUC y razón social. Boleta: sin razón social.
+    check(
+      "pedido_web_factura_con_ruc",
+      sql`CASE ${t.tipoComprobante}
+        WHEN '01' THEN ${t.tipoDocumento} = '6' AND ${lleno("razon_social")}
+        ELSE ${t.razonSocial} IS NULL
+      END`,
+    ),
+    // Despacho: dirección y ubigeo, sin local. Recojo: local, sin dirección ni envío.
+    check(
+      "pedido_web_entrega_segun_tipo",
+      sql`CASE ${t.entrega}
+        WHEN 'despacho' THEN ${lleno("direccion")} AND ${t.ubigeo} ~ '^[0-9]{6}$'
+          AND ${t.localRecojoId} IS NULL AND ${t.motivoEnvio} <> 'recojo'
+        ELSE ${t.localRecojoId} IS NOT NULL AND ${t.direccion} IS NULL AND ${t.referencia} IS NULL
+          AND ${t.ubigeo} IS NULL AND ${t.costoEnvio} = 0 AND ${t.motivoEnvio} = 'recojo'
+      END`,
+    ),
+    // Con tarifa se cobra entera; gratis por monto o por cupón se descuenta toda; recojo, 0.
+    check(
+      "pedido_web_envio_coherente",
+      sql`${t.costoEnvio} >= 0
+        AND CASE ${t.motivoEnvio}
+          WHEN 'tarifa' THEN ${t.descuentoEnvio} = 0
+          WHEN 'recojo' THEN ${t.costoEnvio} = 0 AND ${t.descuentoEnvio} = 0
+          ELSE ${t.descuentoEnvio} = ${t.costoEnvio}
+        END
+        AND (${t.motivoEnvio} <> 'cupon' OR ${t.cuponId} IS NOT NULL)`,
+    ),
+    check("pedido_web_total_no_negativo", sql`${t.total} >= 0`),
+    check(
+      "pedido_web_cancelacion_completa",
+      sql`(${t.estado} = 'cancelado') = (${t.motivoCancelacion} IS NOT NULL)
+        AND (${t.estado} = 'cancelado') = (${t.canceladoEn} IS NOT NULL)`,
+    ),
+    check(
+      "pedido_web_venta_si_pagado",
+      sql`(${t.estado} IN ('pagado', 'despachado')) = (${t.ventaId} IS NOT NULL) OR ${t.estado} = 'cancelado'`,
+    ),
+    index("pedido_web_estado_vence").on(t.estado, t.venceEn),
+    index("pedido_web_niveles_pendientes")
+      .on(t.id)
+      .where(sql`${t.nivelesPendientes}`),
+    index("pedido_web_token").on(t.tokenId),
+    index("pedido_web_almacen_origen").on(t.almacenOrigenId),
+    index("pedido_web_local_recojo").on(t.localRecojoId),
+    index("pedido_web_cupon").on(t.cuponId),
+    index("pedido_web_cliente").on(t.clienteId),
+    index("pedido_web_venta").on(t.ventaId),
+  ],
+);
+
+/** Línea del pedido web. Se inserta con el pedido y no cambia. */
+export const pedidoWebLinea = erp.table(
+  "pedido_web_linea",
+  {
+    id: idPrimario(),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedidoWeb.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    cantidad: integer("cantidad").notNull(),
+    /** Precio de lista base desde 1 unidad, con IGV. */
+    precioUnitario: dinero("precio_unitario").notNull(),
+    descuento: dinero("descuento").notNull().default("0"),
+    /** El cupón que dio el descuento (nulo si no participa). */
+    cuponId: uuid("cupon_id").references((): AnyPgColumn => cupon.id),
+    afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV })
+      .notNull()
+      .default("10"),
+    valorUnitario: costo("valor_unitario").notNull(),
+    baseImponible: dinero("base_imponible").notNull(),
+    igv: dinero("igv").notNull(),
+    total: dinero("total").notNull(),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("pedido_web_linea_un_sku").on(t.pedidoId, t.skuId),
+    check("pedido_web_linea_cantidad", sql`${t.cantidad} BETWEEN 1 AND 10`),
+    check("pedido_web_linea_precio_positivo", sql`${t.precioUnitario} > 0`),
+    check("pedido_web_linea_descuento_no_negativo", sql`${t.descuento} >= 0`),
+    check(
+      "pedido_web_linea_descuento_con_cupon",
+      sql`(${t.descuento} > 0) = (${t.cuponId} IS NOT NULL)`,
+    ),
+    check("pedido_web_linea_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
+    check("pedido_web_linea_total_positivo", sql`${t.total} > 0`),
+    check(
+      "pedido_web_linea_montos_cuadran",
+      sql`${t.total} = ${t.baseImponible} + ${t.igv}
+        AND ${t.total} = ${t.precioUnitario} * ${t.cantidad} - ${t.descuento}`,
+    ),
+    index("pedido_web_linea_sku").on(t.skuId),
+    index("pedido_web_linea_cupon").on(t.cuponId),
+  ],
+);
+
+/**
+ * Respuesta guardada de una solicitud con `Idempotency-Key` (pedido-web.md, regla 8). La clave
+ * vale por token. La respuesta no lleva datos personales. Se borra a los 30 días (PW4).
+ */
+export const claveIdempotencia = erp.table(
+  "clave_idempotencia",
+  {
+    tokenId: uuid("token_id")
+      .notNull()
+      .references(() => tokenServicio.id),
+    clave: uuid("clave").notNull(),
+    ruta: text("ruta").notNull(),
+    /** SHA-256 en hexadecimal del cuerpo con las claves ordenadas. */
+    hashCuerpo: char("hash_cuerpo", { length: 64 }).notNull(),
+    estadoHttp: integer("estado_http").notNull(),
+    respuesta: jsonb("respuesta").notNull(),
+    creadaEn: marcaTiempo("creada_en").notNull().defaultNow(),
+    venceEn: marcaTiempo("vence_en").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "clave_idempotencia_pk", columns: [t.tokenId, t.clave] }),
+    check("clave_idempotencia_hash_formato", sql`${t.hashCuerpo} ~ '^[0-9a-f]{64}$'`),
+    check("clave_idempotencia_estado_valido", sql`${t.estadoHttp} IN (201, 409, 422)`),
+    check("clave_idempotencia_vence_despues", sql`${t.venceEn} > ${t.creadaEn}`),
+    index("clave_idempotencia_vence").on(t.venceEn),
+  ],
+);
