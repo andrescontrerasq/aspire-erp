@@ -92,7 +92,8 @@ test.describe("hoja de despacho", () => {
     await page.goto(`/hojas/despacho/${nuevo.id}`);
     await expect(page.getByTestId("hoja-no-disponible")).toBeVisible();
 
-    await ingresarComo(page, "vendedora");
+    // El contador no ve pedidos (la vendedora sí ve los de su tienda desde PW10).
+    await ingresarComo(page, "contador");
     await page.goto(`/hojas/despacho/${nuevo.id}`);
     await expect(page.getByTestId("sin-permiso")).toBeVisible();
   });
