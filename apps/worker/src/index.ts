@@ -1,6 +1,10 @@
 import {
   actualizarNivelesDePedidosWeb,
+  borrarDestinatariosVencidos,
   depurar,
+  enviarCorreosPendientes,
+  mandarDevolucionesPendientes,
+  procesarAvisosPendientes,
   errorSeguro,
   instalarConsolaSegura,
   limpiarClavesIdempotencia,
@@ -17,7 +21,9 @@ import {
   vencerReservas,
   type MotivoDetencion,
 } from "@aspire/core";
+import { proveedorCorreoDesdeEntorno } from "@aspire/correo";
 import { leerUrlBaseDatos } from "@aspire/db";
+import { pasarelaDesdeEntorno } from "@aspire/pasarela";
 import { leerFacturacionDesde, proveedorDesdeEntorno } from "@aspire/sunat";
 import { PgBoss, type Job } from "pg-boss";
 import {
@@ -29,6 +35,7 @@ import {
 } from "./facturacion";
 import { COLAS_FOTOS, manejarLimpiarFotos } from "./fotos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
+import { COLAS_PAGOS_WEB, INTERVALO_AVISOS_MS, manejarAvisos, repetirCada } from "./pagos-web";
 import { COLAS_PEDIDOS_WEB, manejarPedidosWeb } from "./pedidos-web";
 import { iniciarDepuracion, iniciarPublicador, leerConfigTienda } from "./tienda";
 
@@ -75,6 +82,14 @@ const creadosDesde = leerFacturacionDesde(process.env);
 // en el `outbox`. Con URL pero sin un secreto válido, falla al arrancar (nunca envía sin firmar).
 const configTienda = leerConfigTienda(process.env);
 
+// Pago web y correo (5.1b): falla al arrancar si la configuración no sirve. Sin `PASARELA`, el
+// simulador (que `pasarelaDesdeEntorno` niega en producción); sin `CORREO`, la carpeta local.
+const { pasarela, proveedor: proveedorPasarela } = pasarelaDesdeEntorno({
+  ...process.env,
+  PASARELA: process.env.PASARELA?.trim() || "simulador",
+});
+const { proveedor: proveedorCorreo, modo: modoCorreo } = proveedorCorreoDesdeEntorno(process.env);
+
 // Fotos de producto: falla al arrancar si falta su almacenamiento (en producción, R2).
 obtenerAlmacenFotos();
 
@@ -89,6 +104,9 @@ await asegurarCola(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.vencer.options);
 await asegurarCola(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.limpiar.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.minuto.name, COLAS_PEDIDOS_WEB.minuto.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.limpiarClaves.name, COLAS_PEDIDOS_WEB.limpiarClaves.options);
+await asegurarCola(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.devoluciones.options);
+await asegurarCola(COLAS_PAGOS_WEB.correos.name, COLAS_PAGOS_WEB.correos.options);
+await asegurarCola(COLAS_PAGOS_WEB.destinatarios.name, COLAS_PAGOS_WEB.destinatarios.options);
 
 const deps: DependenciasFacturacion = {
   cola: boss,
@@ -173,6 +191,46 @@ await boss.schedule(
   { tz: COLAS_PEDIDOS_WEB.zonaHoraria },
 );
 
+// Pago web: cada minuto pide a la pasarela las devoluciones pendientes (3 intentos y `fallida`).
+const registroInfo = (linea: string) => {
+  console.info(linea);
+};
+await boss.work(
+  COLAS_PAGOS_WEB.devoluciones.name,
+  seguro(async () => {
+    const r = await mandarDevolucionesPendientes(pasarela, { registro: registroInfo });
+    if (r.fallidas > 0) {
+      console.error(
+        `[alerta] ${String(r.fallidas)} devolución(es) web fallida(s): el admin las hace a mano.`,
+      );
+    }
+  }),
+);
+await boss.schedule(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.cronMinuto);
+
+// Correo: cada minuto manda los pendientes cuya hora llegó; cada día borra los destinatarios
+// de más de 180 días.
+await boss.work(
+  COLAS_PAGOS_WEB.correos.name,
+  seguro(async () => {
+    await enviarCorreosPendientes(proveedorCorreo, { registro: registroInfo });
+  }),
+);
+await boss.schedule(COLAS_PAGOS_WEB.correos.name, COLAS_PAGOS_WEB.cronMinuto);
+await boss.work(
+  COLAS_PAGOS_WEB.destinatarios.name,
+  seguro(async () => {
+    const { correos } = await borrarDestinatariosVencidos();
+    if (correos > 0) console.info(`[worker] destinatario borrado de ${String(correos)} correo(s).`);
+  }),
+);
+await boss.schedule(
+  COLAS_PAGOS_WEB.destinatarios.name,
+  COLAS_PAGOS_WEB.cronDestinatarios,
+  undefined,
+  { tz: COLAS_PAGOS_WEB.zonaHoraria },
+);
+
 // Fotos de producto: cada día borra los archivos reemplazados o quitados hace más de 90 días.
 await boss.work(
   COLAS_FOTOS.limpiar.name,
@@ -191,9 +249,27 @@ await boss.schedule(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.cron, undefined, {
   tz: COLAS_FOTOS.zonaHoraria,
 });
 
+// Avisos de la pasarela: cada pocos segundos, fuera de pg-boss (como el publicador de la tienda),
+// para que el pago se confirme en segundos y no en la revisión del minuto.
+const avisos = repetirCada(
+  () =>
+    manejarAvisos({
+      procesar: () => procesarAvisosPendientes(),
+      registro: (linea) => {
+        if (linea.startsWith("[alerta]")) console.error(linea);
+        else console.info(linea);
+      },
+    }),
+  INTERVALO_AVISOS_MS,
+  (error) => {
+    console.error("[worker] error al procesar avisos de pago:", errorSeguro(error));
+  },
+);
+
 console.info(
   `[worker] listo. Facturación con Nubefact (${modo}), comprobantes desde ${creadosDesde.toISOString()}.`,
 );
+console.info(`[worker] pago web con ${proveedorPasarela}; correo por ${modoCorreo}.`);
 
 let deteniendo = false;
 
@@ -201,6 +277,7 @@ async function detener(senal: NodeJS.Signals): Promise<void> {
   if (deteniendo) return;
   deteniendo = true;
   console.info(`[worker] ${senal} recibido, terminando trabajos en curso…`);
+  await avisos.detener();
   await boss.stop({ graceful: true });
   process.exit(0);
 }
