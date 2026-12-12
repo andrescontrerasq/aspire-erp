@@ -18,6 +18,8 @@ import {
 } from "@aspire/db/schema";
 import { and, asc, eq, isNotNull, lte } from "drizzle-orm";
 import type { Tx } from "../catalogo/productos";
+import { cotizarEnvioActual } from "../envios/servicio";
+import { ErrorDeNegocio } from "../errores";
 import { errorRegistrable } from "../errores/registro";
 import { datosCorreoPedido, type PedidoParaCorreo, type TipoCorreoPedido } from "./correo";
 
@@ -51,7 +53,7 @@ export async function encolarCorreoPedido(
 }
 
 /** El pedido con lo que necesita una plantilla: líneas con nombre, talla y color; el local. */
-async function leerPedidoParaCorreo(tx: Tx, pedidoWebId: string): Promise<PedidoParaCorreo> {
+export async function leerPedidoParaCorreo(tx: Tx, pedidoWebId: string): Promise<PedidoParaCorreo> {
   const [p] = await tx
     .select({
       numero: pedidoWeb.numero,
@@ -68,6 +70,10 @@ async function leerPedidoParaCorreo(tx: Tx, pedidoWebId: string): Promise<Pedido
       total: pedidoWeb.total,
       pagadoEn: pedidoWeb.pagadoEn,
       motivoCancelacion: pedidoWeb.motivoCancelacion,
+      ubigeo: pedidoWeb.ubigeo,
+      courier: pedidoWeb.courier,
+      guiaCourier: pedidoWeb.guiaCourier,
+      despachadoEn: pedidoWeb.despachadoEn,
     })
     .from(pedidoWeb)
     .leftJoin(local, eq(local.id, pedidoWeb.localRecojoId))
@@ -108,7 +114,35 @@ async function leerPedidoParaCorreo(tx: Tx, pedidoWebId: string): Promise<Pedido
     total: p.total,
     pagadoEn: p.pagadoEn,
     motivoCancelacion: p.motivoCancelacion,
+    despacho:
+      p.entrega === "despacho" && p.courier && p.guiaCourier
+        ? {
+            courier: p.courier,
+            guia: p.guiaCourier,
+            plazo: await plazoDeLaZona(tx, p.ubigeo, p.despachadoEn ?? new Date()),
+          }
+        : null,
   };
+}
+
+/** Lo que dice el correo si la zona ya no tiene tarifa vigente (no se inventa un plazo). */
+export const PLAZO_SIN_ZONA = "El plazo de tu zona de envío";
+
+/** El plazo de la zona del ubigeo según el tarifario del día del despacho (DW-01). */
+async function plazoDeLaZona(tx: Tx, ubigeo: string | null, dia: Date): Promise<string> {
+  if (!ubigeo) return PLAZO_SIN_ZONA;
+  try {
+    const c = await cotizarEnvioActual(
+      { entrega: "despacho", ubigeo, totalProductos: "0.00", ahora: dia },
+      tx,
+    );
+    return c.plazo?.texto ?? PLAZO_SIN_ZONA;
+  } catch (error) {
+    if (error instanceof ErrorDeNegocio && error.codigo === "ENVIO_SIN_COBERTURA") {
+      return PLAZO_SIN_ZONA;
+    }
+    throw error;
+  }
 }
 
 export interface ResultadoEnvioCorreos {

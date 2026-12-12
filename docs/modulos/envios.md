@@ -108,6 +108,8 @@ Los precios son múltiplos de S/ 0.10, pero en la web el cupón deja céntimos (
 | EN-34 | Lunes 21 a las 23:59:59 (día 7) | `vigente` (ya recordado). |
 | EN-35 | Martes 22 a las 00:00:00 | `vencido`. |
 
+**Reemplazado (2026-12-12, entrega 5.2a):** la hora exacta la fijó después la P12 de `pago-web.md` (aprobada el 2026-12-12): recordatorio el día 5 a las **10:00** y cancelación el día 7 a las **22:00**, no a las 00:00 del día 8. Los casos que valen son DW-05 a DW-07 (`recordatorioRecojoEn`, `cancelacionRecojoEn` y `recojoVencido` en `core/tienda/pago-web.ts`); `estadoRecojo` de `core/envios` se retiró con sus pruebas EN-32 a EN-35.
+
 ## 5. Permiso (**revisión manual**)
 | Acción | admin | operaciones | encargada | vendedora | ventas_online | gerente | contador | compras |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -155,3 +157,4 @@ Claves UUID, dinero en `numeric(14,2)`, fechas `timestamptz`, `created_at`, `upd
 ## 10. Revisión
 - 2026-12-11: borrador con casos, permiso, migración 0038 y preguntas E1 a E6.
 - 2026-12-11: **Andrés aprueba** los casos y todas las propuestas (E1 «Lima provincias», E2 el chat precarga la tarifa editable, E3 evento y ruta, E4 recojo de 7 días solo web, E5 la tarifa rige al guardar, E6 mínimo 1 día hábil).
+- 2026-12-12 (entrega 5.2a): los plazos del recojo de la sección 4.6 quedan reemplazados por la P12 de `pago-web.md` (día 5 a las 10:00 y día 7 a las 22:00); se retira `estadoRecojo`.
