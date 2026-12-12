@@ -17,6 +17,8 @@ import {
 } from "@aspire/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "../catalogo/productos";
+import { lineasParaCupon, validarCuponEnTransaccion } from "../cupones/servicio";
+import type { DocumentoCupon } from "../cupones/tipos";
 import { ErrorDeNegocio } from "../errores";
 import { reservasActivasPorAlmacenSku } from "../pedidos/reservas";
 import {
@@ -33,11 +35,23 @@ export interface LineaDisponibilidad {
   /** Precio con IGV desde 1 unidad, de la lista base (punto 3), como texto. */
   precio: string;
   nivel: NivelDisponibilidad;
+  /** Solo con cupón: el descuento de la línea (por todas sus unidades) y si participa. */
+  descuento?: string;
+  participaCupon?: boolean;
 }
 
 export interface ResultadoDisponibilidad {
   lineas: LineaDisponibilidad[];
   cabeEnUnAlmacen: boolean;
+  /** Solo con cupón. El envío gratis se aplica al crear el pedido, si el envío no es ya gratis. */
+  cupon?: { tipo: "descuento" | "envio_gratis"; descuento: string };
+}
+
+/** Un cupón para probar en el carrito (pedido-web.md, sección 7.6; tienda.md 9.4). */
+export interface CuponParaProbar {
+  codigo: string;
+  /** El documento de la clienta, si la tienda ya lo tiene; sin él no se mide el límite por documento. */
+  documento: DocumentoCupon | null;
 }
 
 /**
@@ -190,7 +204,7 @@ export function nivelesWeb(
  */
 export async function consultarDisponibilidad(
   entrada: readonly LineaDePedido[],
-  opciones: { ahora?: Date } = {},
+  opciones: { ahora?: Date; cupon?: CuponParaProbar } = {},
 ): Promise<ResultadoDisponibilidad> {
   const ahora = opciones.ahora ?? new Date();
   const pedido = agruparLineas(entrada);
@@ -208,7 +222,51 @@ export async function consultarDisponibilidad(
       nivel: niveles.get(skuId) as NivelDisponibilidad,
     }));
     const origen = elegirOrigenDelPedido(pedido, lista, unidadGuardada);
-    return { lineas, cabeEnUnAlmacen: origen.ok };
+    if (!opciones.cupon) return { lineas, cabeEnUnAlmacen: origen.ok };
+
+    // Con cupón: el mismo cálculo que al crear el pedido, sin reservar uso ni tomar su candado.
+    // El costo que decide el bajo costo es el del almacén de salida; sin uno, no se mide (el
+    // pedido igual no se podría crear). Un cupón que no vale es `CUPON_*` (422 cupon_invalido).
+    const almacenCosto = origen.ok ? origen.almacenId : "";
+    const paraCupon = await lineasParaCupon(
+      tx,
+      pedido.map((l) => ({
+        skuId: l.skuId,
+        cantidad: l.cantidad,
+        precioUnitario: precioDe.get(l.skuId) as string,
+        afectacionIgv: "10" as const,
+        almacenId: almacenCosto,
+        descuentoManual: null,
+      })),
+    );
+    const { cupon, resultado } = await validarCuponEnTransaccion(tx, {
+      codigo: opciones.cupon.codigo,
+      canal: "web",
+      ahora,
+      documento: opciones.cupon.documento,
+      lineas: paraCupon,
+      // El envío real se conoce al crear el pedido (con el destino): aquí un envío cualquiera
+      // solo deja revisar las reglas del cupón de envío gratis (vigencia, usos, mínimo).
+      envio: { entrega: "despacho", costo: "0.01" },
+      vistaPrevia: true,
+    });
+    if (cupon.tipo === "envio_gratis" || !resultado.aplicado) {
+      return {
+        lineas: lineas.map((l) => ({ ...l, descuento: "0.00", participaCupon: false })),
+        cabeEnUnAlmacen: origen.ok,
+        cupon: { tipo: "envio_gratis", descuento: "0.00" },
+      };
+    }
+    return {
+      lineas: lineas.map((l, i) => {
+        const r = resultado.lineas[i];
+        return r?.participa
+          ? { ...l, descuento: r.montos.descuento, participaCupon: true }
+          : { ...l, descuento: "0.00", participaCupon: false };
+      }),
+      cabeEnUnAlmacen: origen.ok,
+      cupon: { tipo: "descuento", descuento: resultado.descuentoTotal },
+    };
   });
 }
 

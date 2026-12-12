@@ -2,7 +2,14 @@
 // limita, valida con Zod y llama a `core/tienda`; no tiene reglas propias. Las respuestas se arman
 // con los esquemas estrictos de `@aspire/contratos`, nunca con filas de la base (sección 7).
 import {
+  ClaveIdempotencia,
+  errorApi,
+  NumeroPedidoWeb,
   paginaInstantanea as esquemaPagina,
+  respuestaCancelacion,
+  respuestaPedidoCreado,
+  solicitudCancelacion,
+  solicitudPedido,
   respuestaCotizacionEnvio,
   respuestaDisponibilidad,
   respuestaReconciliacion,
@@ -12,7 +19,9 @@ import {
 } from "@aspire/contratos";
 import {
   autenticarTokenServicio,
+  cancelarPedidoWeb,
   consultarDisponibilidad,
+  crearPedidoWeb,
   cotizarEnvioActual,
   esErrorDeNegocio,
   fotoParaTienda,
@@ -35,7 +44,16 @@ export const LIMITES = {
   // Fotos: la carga inicial de unas 500 tarda unos 5 minutos (catalogo.md 13.7).
   // Reconciliación: un informe por noche; el margen es para reintentos.
   // Envío: se cotiza al cambiar el distrito o el carrito, como la disponibilidad.
-  porMinuto: { disponibilidad: 60, instantanea: 10, fotos: 120, reconciliacion: 10, envio: 60 },
+  // Pedidos: 20 por minuto por token (pedido-web.md, PW7); cancelar, igual.
+  porMinuto: {
+    disponibilidad: 60,
+    instantanea: 10,
+    fotos: 120,
+    reconciliacion: 10,
+    envio: 60,
+    pedidos: 20,
+    cancelar: 20,
+  },
 } as const;
 
 export interface Dependencias {
@@ -45,6 +63,8 @@ export interface Dependencias {
   paginaInstantanea: typeof paginaInstantanea;
   fotoParaTienda: (id: string) => Promise<{ bytes: Uint8Array; hash: string } | null>;
   registrarReconciliacion: typeof registrarReconciliacion;
+  crearPedido: typeof crearPedidoWeb;
+  cancelarPedido: typeof cancelarPedidoWeb;
   ping: () => Promise<void>;
   /** Para las pruebas: hora en milisegundos. */
   ahoraMs: () => number;
@@ -59,6 +79,8 @@ export const dependenciasReales: Dependencias = {
   paginaInstantanea,
   fotoParaTienda: (id) => fotoParaTienda(id),
   registrarReconciliacion: (tokenId, informe) => registrarReconciliacion(tokenId, informe),
+  crearPedido: (tokenId, clave, solicitud) => crearPedidoWeb(tokenId, clave, solicitud),
+  cancelarPedido: (numero, motivo) => cancelarPedidoWeb(numero, motivo),
   ping: pingBaseDatos,
   ahoraMs: () => Date.now(),
   registrar: (linea) => console.log(linea),
@@ -74,6 +96,7 @@ type CodigoError =
   | "cuerpo_muy_grande"
   | "tiempo_agotado"
   | "no_encontrado"
+  | "pedido_pagado"
   | "error_interno";
 
 type Entorno = { Variables: { idSolicitud: string; tokenId: string } };
@@ -89,6 +112,9 @@ function fallo(
     headers: { "content-type": "application/json", ...cabeceras },
   });
 }
+
+/** Tipo de documento SUNAT del contrato al de la base (catálogo 06). */
+const DOCUMENTO_SUNAT = { dni: "1", ce: "4", ruc: "6" } as const;
 
 class TiempoAgotado extends Error {
   override readonly name = "TiempoAgotado";
@@ -181,15 +207,37 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     if (!entrada.success) {
       return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
     }
+    const { cupon, documento } = entrada.data;
     const r = await conTiempo(
       dep.consultarDisponibilidad(
         entrada.data.lineas.map((l) => ({ skuId: l.sku_id, cantidad: l.cantidad })),
+        cupon === undefined
+          ? {}
+          : {
+              cupon: {
+                codigo: cupon,
+                documento: documento
+                  ? {
+                      tipo: DOCUMENTO_SUNAT[documento.tipo_documento],
+                      numero: documento.numero_documento,
+                    }
+                  : null,
+              },
+            },
       ),
     );
     return c.json(
       respuestaDisponibilidad.parse({
-        lineas: r.lineas.map((l) => ({ sku_id: l.skuId, precio: l.precio, nivel: l.nivel })),
+        lineas: r.lineas.map((l) => ({
+          sku_id: l.skuId,
+          precio: l.precio,
+          nivel: l.nivel,
+          ...(l.descuento === undefined
+            ? {}
+            : { descuento: l.descuento, participa_cupon: l.participaCupon }),
+        })),
         cabe_en_un_almacen: r.cabeEnUnAlmacen,
+        ...(r.cupon ? { cupon: r.cupon } : {}),
       }),
     );
   });
@@ -293,6 +341,50 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     return c.json(respuestaReconciliacion.parse(r), r.estado === "registrado" ? 201 : 200);
   });
 
+  // Crear el pedido web y reservar su stock (pedido-web.md, reglas 1 a 11). La respuesta de negocio
+  // (201, 409 o 422) la decide `core`, que también guarda la clave de idempotencia; aquí solo se
+  // valida la cabecera y el cuerpo, y se pasa la respuesta por el contrato.
+  v1.post("/pedidos", ...protegida("pedidos"), async (c) => {
+    const clave = ClaveIdempotencia.safeParse(c.req.header("idempotency-key"));
+    if (!clave.success) {
+      return fallo(422, "solicitud_invalida", "Falta la cabecera Idempotency-Key o no es un UUID.");
+    }
+    let cuerpo: unknown;
+    try {
+      cuerpo = await c.req.json();
+    } catch {
+      return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
+    }
+    const entrada = solicitudPedido.safeParse(cuerpo);
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const r = await conTiempo(dep.crearPedido(c.get("tokenId"), clave.data, entrada.data));
+    if (r.estado === 201) return c.json(respuestaPedidoCreado.parse(r.cuerpo), 201);
+    return c.json(errorApi.parse(r.cuerpo), r.estado);
+  });
+
+  // La tienda cancela un pedido que no se pagó (regla 12). Cancelar dos veces responde igual; un
+  // vencido responde `vencido`; un pagado es 409 (se anula con nota de crédito, ola 5).
+  v1.post("/pedidos/:id/cancelar", ...protegida("cancelar"), async (c) => {
+    const numero = NumeroPedidoWeb.safeParse(c.req.param("id"));
+    if (!numero.success) {
+      return fallo(404, "no_encontrado", "No existe ese pedido.");
+    }
+    let cuerpo: unknown;
+    try {
+      cuerpo = await c.req.json();
+    } catch {
+      return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
+    }
+    const entrada = solicitudCancelacion.safeParse(cuerpo);
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const r = await conTiempo(dep.cancelarPedido(numero.data, entrada.data.motivo));
+    return c.json(respuestaCancelacion.parse({ pedido_id: r.pedidoId, estado: r.estado }));
+  });
+
   app.route("/v1", v1);
 
   app.notFound(() => fallo(404, "no_encontrado", "No existe esa ruta."));
@@ -312,6 +404,23 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     }
     if (esErrorDeNegocio(error) && error.codigo === "RECONCILIACION_INVALIDA") {
       return fallo(422, "solicitud_invalida", error.message);
+    }
+    // Un cupón que no vale al probarlo en el carrito (tienda.md 9.4): el motivo para la clienta.
+    if (esErrorDeNegocio(error) && error.codigo.startsWith("CUPON_")) {
+      return new Response(
+        JSON.stringify({
+          error: "cupon_invalido",
+          mensaje: error.message,
+          detalle: { motivo: error.codigo },
+        }),
+        { status: 422, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (esErrorDeNegocio(error) && error.codigo === "PEDIDO_NO_EXISTE") {
+      return fallo(404, "no_encontrado", "No existe ese pedido.");
+    }
+    if (esErrorDeNegocio(error) && error.codigo === "PEDIDO_PAGADO") {
+      return fallo(409, "pedido_pagado", "Este pedido ya se pagó: se anula con nota de crédito.");
     }
     if (esErrorDeNegocio(error) && error.codigo === "CLAVE_REUTILIZADA") {
       return fallo(409, "clave_reutilizada", error.message);

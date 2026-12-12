@@ -583,6 +583,12 @@ export interface PedidoDeCupon {
   envio: EnvioParaCupon | null;
   /** Al reabrir un pedido por chat, su propio uso no cuenta contra los límites. */
   excluirPedidoMensajeId?: string;
+  /**
+   * Para probar el cupón en el carrito de la web (`POST /v1/disponibilidad`, pedido-web.md 7.6):
+   * no toma el candado del cupón (no reserva nada) y, sin documento, no mide el límite por
+   * documento; eso se revisa al crear el pedido, con el documento de la clienta.
+   */
+  vistaPrevia?: boolean;
 }
 
 export interface CuponValidado {
@@ -620,7 +626,8 @@ export async function validarCuponEnTransaccion(
   pedido: PedidoDeCupon,
 ): Promise<CuponValidado> {
   const codigo = normalizarCodigoCupon(pedido.codigo);
-  const [fila] = await tx.select().from(cupon).where(eq(cupon.codigo, codigo)).for("update");
+  const consulta = tx.select().from(cupon).where(eq(cupon.codigo, codigo));
+  const [fila] = pedido.vistaPrevia ? await consulta : await consulta.for("update");
   const datos = fila ? filaACupon(fila) : null;
   const usos: UsoCupon[] = datos
     ? (
@@ -640,8 +647,9 @@ export async function validarCuponEnTransaccion(
           u.pedidoMensajeId !== pedido.excluirPedidoMensajeId,
       )
     : [];
+  const sinLimitePorDocumento = pedido.vistaPrevia === true && pedido.documento === null;
   validarUsoCupon({
-    cupon: datos,
+    cupon: datos && sinLimitePorDocumento ? { ...datos, usosPorDocumento: null } : datos,
     canal: pedido.canal,
     ahora: pedido.ahora,
     documento: pedido.documento,

@@ -116,6 +116,14 @@ Unidad guardada por tienda: 1. Envío: «Lima centro» (Miraflores `150122`) S/ 
 |---|---|---|
 | PW-45 | Un error de PostgreSQL al insertar un pedido con DNI 45678912 y teléfono 987654321 | El registro dice el código del error, la tabla y el id del pedido; no contiene «45678912» ni «987654321» (prueba en la API, el worker y el ERP) |
 
+### 4.7 Disponibilidad con cupón (sección 7.6; agregado en la entrega 4.1d, 2026-12-12)
+| N.º | Caso | Resultado |
+|---|---|---|
+| PW-54 | `POST /v1/disponibilidad` con 1 A y VERANO10, sin documento | `200`: A con `descuento` 19.99 y `participa_cupon` verdadero; `cupon` `{ tipo: descuento, descuento: 19.99 }`; **no** se registra ni reserva uso |
+| PW-55 | VERANO10 con el documento de quien ya lo usó; y el mismo sin documento | Con documento: `422 cupon_invalido` «Ya usaste este cupón». Sin documento: se calcula igual (el límite por documento se revisa al crear el pedido; propuesta PW11) |
+| PW-56 | ENVIOGRATIS con 1 C | `200`: `cupon` `{ tipo: envio_gratis, descuento: 0.00 }`, líneas con 0.00 y sin participar. El envío gratis se decide al crear el pedido (P7) |
+| PW-57 | CAJA5 en el carrito | `422 cupon_invalido` «Este cupón no vale en la tienda web» |
+
 ## 5. Permisos (**revisión manual**)
 - Crear y cancelar: solo el token de servicio de la tienda (no hay acción de usuario).
 - La bandeja usa `pedidos.ver` (sección 8). Hoy lo tienen `admin`, `operaciones`, `encargada` (L), `gerente` y `ventas_online`. `tienda.md` 11b ya aprobó darlo a la `vendedora` (L); se agrega en la 4.2 (propuesta PW10).
@@ -154,6 +162,8 @@ Unidad guardada por tienda: 1. Envío: «Lima centro» (Miraflores `150122`) S/ 
 8. **PW8. Línea que el cupón no cubre**: se dice «no participa de la promoción» sin el motivo, sea bajo costo, liquidación o fuera del alcance. **Propuesta: sí** (el motivo «bajo costo» dejaría adivinar el costo).
 9. **PW9. Bandeja sin acciones sobre pedidos web en esta ola.** **Propuesta: sí.** Cancelar desde el ERP un pedido que la clienta está pagando generaría cobros sin pedido; la reserva vence sola.
 10. **PW10. `pedidos.ver` para la `vendedora` de su tienda** (ya aprobado en `tienda.md` 11b para la web). **Propuesta:** que vea también los del chat de su tienda (recojos que tendrá que entregar), con la misma regla que la encargada.
+
+11. **PW11. Cupón en el carrito sin documento** (agregada 2026-12-12 con la 4.1d): se calcula el descuento sin medir el límite por documento, que se revisa al crear el pedido. **Propuesta: sí** (pedir el DNI en el carrito frena la compra y el ERP igual lo revisa al final).
 
 ## 10. Entregas
 | Entrega | Qué | Modelo | Migración |

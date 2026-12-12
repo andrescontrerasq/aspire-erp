@@ -605,3 +605,56 @@ describe("logs", () => {
     expect((error as Error).cause).toBeUndefined();
   });
 });
+
+describe("disponibilidad con cupón (sección 7.6; tienda.md 9.4)", () => {
+  const usosDe = async (codigo: string) => {
+    await comoApp();
+    const filas = await obtenerDb().execute<{ n: number }>(sql`
+      select count(*)::int as n from erp.cupon_uso u join erp.cupon c on c.id = u.cupon_id
+       where c.codigo = ${codigo.toUpperCase()}`);
+    await comoApi();
+    return filas[0]?.n ?? -1;
+  };
+
+  it("PW-54: VERANO10 en A sin documento: descuento 19.99 en la línea y en el cupón; no reserva uso", async () => {
+    const codigo = await cupon({ codigo: "PRUEBA" });
+    const r = await consultarDisponibilidad([{ skuId: A, cantidad: 1 }], {
+      cupon: { codigo, documento: null },
+    });
+    expect(r.lineas).toEqual([
+      expect.objectContaining({ skuId: A, descuento: "19.99", participaCupon: true }),
+    ]);
+    expect(r.cupon).toEqual({ tipo: "descuento", descuento: "19.99" });
+    expect(await usosDe(codigo)).toBe(0);
+  });
+
+  it("PW-55: con el documento de quien ya lo usó es CUPON_YA_USADO; sin documento, se calcula", async () => {
+    const codigo = await cupon({ codigo: "USADO" });
+    const s = solicitud([[A, 1, "199.90"]], { envio: "10.00", total: "189.91" }, { cupon: codigo });
+    expect((await crearPedidoWeb(tokenId, randomUUID(), s)).estado).toBe(201);
+    const documento = { tipo: "1", numero: s.cliente.numero_documento };
+    await expect(
+      consultarDisponibilidad([{ skuId: A, cantidad: 1 }], { cupon: { codigo, documento } }),
+    ).rejects.toMatchObject({ codigo: "CUPON_YA_USADO" });
+    const sin = await consultarDisponibilidad([{ skuId: A, cantidad: 1 }], {
+      cupon: { codigo, documento: null },
+    });
+    expect(sin.cupon).toEqual({ tipo: "descuento", descuento: "19.99" });
+  });
+
+  it("PW-56: un cupón de envío gratis responde su tipo, sin descuento en las líneas", async () => {
+    const codigo = await cupon({ codigo: "ENVIO", tipo: "envio_gratis", valor: null });
+    const r = await consultarDisponibilidad([{ skuId: C, cantidad: 1 }], {
+      cupon: { codigo, documento: null },
+    });
+    expect(r.cupon).toEqual({ tipo: "envio_gratis", descuento: "0.00" });
+    expect(r.lineas[0]).toMatchObject({ descuento: "0.00", participaCupon: false });
+  });
+
+  it("PW-57: un cupón solo de caja es CUPON_CANAL", async () => {
+    const codigo = await cupon({ codigo: "SOLOCAJA", canalWeb: false, canalTienda: true });
+    await expect(
+      consultarDisponibilidad([{ skuId: C, cantidad: 1 }], { cupon: { codigo, documento: null } }),
+    ).rejects.toMatchObject({ codigo: "CUPON_CANAL" });
+  });
+});
