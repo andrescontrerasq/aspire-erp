@@ -313,6 +313,9 @@ importers:
       '@aspire/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@aspire/pasarela':
+        specifier: workspace:*
+        version: link:../../packages/pasarela
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.23)

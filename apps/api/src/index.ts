@@ -15,7 +15,10 @@ const { PORT_API: puerto } = z
   .object({ PORT_API: z.coerce.number().int().default(3200) })
   .parse(process.env);
 
-const { crearApp } = await import("./app");
+const { crearApp, pasarelaDelEntorno } = await import("./app");
+// Las rutas de pago usan la pasarela de `PASARELA` (simulador por defecto, como el worker): falla
+// al arrancar si su configuración no sirve (el mensaje nombra la variable, nunca su valor).
+pasarelaDelEntorno();
 // GET /v1/fotos/{id} lee los archivos: falla al arrancar si falta su almacenamiento (R2).
 const { obtenerAlmacenFotos } = await import("@aspire/core");
 obtenerAlmacenFotos();

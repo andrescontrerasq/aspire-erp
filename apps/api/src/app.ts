@@ -7,8 +7,12 @@ import {
   NumeroPedidoWeb,
   paginaInstantanea as esquemaPagina,
   respuestaCancelacion,
+  respuestaConfirmarPago,
+  respuestaEstadoPedido,
+  respuestaFormularioPago,
   respuestaPedidoCreado,
   solicitudCancelacion,
+  solicitudConfirmarPago,
   solicitudPedido,
   respuestaCotizacionEnvio,
   respuestaDisponibilidad,
@@ -21,8 +25,12 @@ import {
   autenticarTokenServicio,
   cancelarPedidoWeb,
   consultarDisponibilidad,
+  aCentimos,
   crearPedidoWeb,
   cotizarEnvioActual,
+  estadoPedidoWeb,
+  pedidoParaPago,
+  registrarAvisoPasarela,
   esErrorDeNegocio,
   fotoParaTienda,
   LIMITE_INSTANTANEA,
@@ -31,6 +39,14 @@ import {
   errorRegistrable,
 } from "@aspire/core";
 import { pingBaseDatos } from "@aspire/db";
+import {
+  AvisoIlegible,
+  ErrorPasarela,
+  pasarelaDesdeEntorno,
+  type AvisoVerificado,
+  type CamposAviso,
+  type Pasarela,
+} from "@aspire/pasarela";
 import { Hono, type Context, type Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
@@ -53,7 +69,20 @@ export const LIMITES = {
     envio: 60,
     pedidos: 20,
     cancelar: 20,
+    // Pago (pago-web.md, sección 8): unos pocos intentos por pedido; el estado se consulta cada
+    // pocos segundos mientras la clienta ve «Procesando pago».
+    pago: 20,
+    confirmar: 30,
+    estado: 120,
   },
+  /**
+   * El aviso de la pasarela (`POST /v1/pasarela/aviso`): la única ruta sin token. Su límite es
+   * por IP de origen (la que Caddy pone al final de `X-Forwarded-For`) y su cuerpo puede ser más
+   * grande (el `kr-answer` de Izipay, codificado como formulario).
+   */
+  aviso: { porMinutoPorIp: 60, cuerpoMaximoBytes: 64 * 1024 },
+  /** La respuesta del navegador que reenvía la tienda trae el mismo `kr-answer`. */
+  cuerpoMaximoBytesPago: 64 * 1024,
 } as const;
 
 export interface Dependencias {
@@ -65,11 +94,30 @@ export interface Dependencias {
   registrarReconciliacion: typeof registrarReconciliacion;
   crearPedido: typeof crearPedidoWeb;
   cancelarPedido: typeof cancelarPedidoWeb;
+  /** La pasarela del entorno (`PASARELA`); se lee al primer uso. */
+  pasarela: () => Pasarela;
+  pedidoParaPago: typeof pedidoParaPago;
+  registrarAviso: typeof registrarAvisoPasarela;
+  estadoPedido: typeof estadoPedidoWeb;
   ping: () => Promise<void>;
   /** Para las pruebas: hora en milisegundos. */
   ahoraMs: () => number;
   /** Para las pruebas: dónde se escriben los registros. */
   registrar: (linea: string) => void;
+}
+
+let pasarelaReal: Pasarela | undefined;
+
+/**
+ * La pasarela según el entorno, como el worker: sin `PASARELA`, el simulador (que
+ * `pasarelaDesdeEntorno` niega en producción). `index.ts` la pide al arrancar para fallar pronto.
+ */
+export function pasarelaDelEntorno(): Pasarela {
+  pasarelaReal ??= pasarelaDesdeEntorno({
+    ...process.env,
+    PASARELA: process.env.PASARELA?.trim() || "simulador",
+  }).pasarela;
+  return pasarelaReal;
 }
 
 export const dependenciasReales: Dependencias = {
@@ -81,6 +129,11 @@ export const dependenciasReales: Dependencias = {
   registrarReconciliacion: (tokenId, informe) => registrarReconciliacion(tokenId, informe),
   crearPedido: (tokenId, clave, solicitud) => crearPedidoWeb(tokenId, clave, solicitud),
   cancelarPedido: (numero, motivo) => cancelarPedidoWeb(numero, motivo),
+  pasarela: pasarelaDelEntorno,
+  pedidoParaPago: (numero, opciones) => pedidoParaPago(numero, opciones),
+  registrarAviso: (proveedor, aviso, opciones) =>
+    registrarAvisoPasarela(proveedor, aviso, opciones),
+  estadoPedido: (numero) => estadoPedidoWeb(numero),
   ping: pingBaseDatos,
   ahoraMs: () => Date.now(),
   registrar: (linea) => console.log(linea),
@@ -97,12 +150,15 @@ type CodigoError =
   | "tiempo_agotado"
   | "no_encontrado"
   | "pedido_pagado"
+  | "pedido_vencido"
+  | "pedido_cancelado"
+  | "firma_invalida"
   | "error_interno";
 
 type Entorno = { Variables: { idSolicitud: string; tokenId: string } };
 
 function fallo(
-  estado: 400 | 401 | 404 | 409 | 413 | 422 | 429 | 500 | 504,
+  estado: 400 | 401 | 404 | 409 | 413 | 422 | 429 | 500 | 502 | 504,
   error: CodigoError,
   mensaje: string,
   cabeceras: Record<string, string> = {},
@@ -126,6 +182,56 @@ function conTiempo<T>(promesa: Promise<T>): Promise<T> {
     reloj = setTimeout(() => rechazar(new TiempoAgotado()), LIMITES.tiempoMaximoMs);
   });
   return Promise.race([promesa, limiteDeTiempo]).finally(() => clearTimeout(reloj));
+}
+
+const MENSAJE_PAGO = {
+  pedido_vencido: "La reserva del pedido venció: vuelve a armar el carrito.",
+  pedido_cancelado: "Este pedido se canceló.",
+  pedido_pagado: "Este pedido ya se pagó.",
+} as const;
+
+/** Lo que la tienda muestra tras reenviar la respuesta del navegador. */
+function estadoDelPago(
+  estadoPedido: string,
+  aviso: AvisoVerificado,
+): "procesando" | "pagado" | "rechazado" {
+  if (estadoPedido === "pagado" || estadoPedido === "despachado") return "pagado";
+  return aviso.estado === "aprobado" ? "procesando" : "rechazado";
+}
+
+/**
+ * IP de origen del aviso: la última de `X-Forwarded-For`, que pone Caddy (las anteriores las
+ * puede escribir cualquiera). Sin Caddy (desarrollo), todas comparten la misma ventana.
+ */
+function ipDeOrigen(c: Context): string {
+  const saltos = (c.req.header("x-forwarded-for") ?? "").split(",");
+  return saltos[saltos.length - 1]?.trim() || "directo";
+}
+
+const esquemaCamposAviso = z.object({
+  "kr-answer": z.string().min(1).max(LIMITES.aviso.cuerpoMaximoBytes),
+  "kr-hash": z.string().min(1).max(128),
+  "kr-hash-algorithm": z.string().max(32).optional(),
+  "kr-hash-key": z.string().max(32).optional(),
+  "kr-answer-type": z.string().max(64).optional(),
+});
+
+/**
+ * Los campos del aviso: Izipay los manda como formulario (`x-www-form-urlencoded`); también se
+ * acepta JSON. Solo se toman los `kr-*` conocidos; lo demás se descarta sin leerlo.
+ */
+async function leerCamposAviso(c: Context): Promise<CamposAviso | null> {
+  const tipo = c.req.header("content-type") ?? "";
+  let crudo: unknown;
+  try {
+    if (tipo.startsWith("application/x-www-form-urlencoded")) crudo = await c.req.parseBody();
+    else if (tipo.startsWith("application/json")) crudo = await c.req.json();
+    else return null;
+  } catch {
+    return null;
+  }
+  const r = esquemaCamposAviso.safeParse(crudo);
+  return r.success ? r.data : null;
 }
 
 export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> {
@@ -163,6 +269,50 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     }
   });
 
+  // ── Aviso de la pasarela (pago-web.md, P1 y reglas 1, 2 y 10) ──────────────────────────────
+  // La única ruta sin token: se autentica por la firma de la IPN (origen `ipn`). Se registra
+  // ANTES de `/v1` para que el token de servicio no la alcance (Hono corre los manejadores en el
+  // orden en que se registran y este responde sin pasar al siguiente). Caddy publica solo esta
+  // ruta a internet (pago-web.md, sección 8).
+  app.post(
+    "/v1/pasarela/aviso",
+    async (c, siguiente) => {
+      const r = limite.intentar(
+        `aviso:${ipDeOrigen(c)}`,
+        LIMITES.aviso.porMinutoPorIp,
+        dep.ahoraMs(),
+      );
+      if (!r.permitido) {
+        return fallo(429, "limite_excedido", "Demasiadas solicitudes: espera un momento.", {
+          "retry-after": String(r.reintentarEnSegundos),
+        });
+      }
+      return siguiente();
+    },
+    bodyLimit({
+      maxSize: LIMITES.aviso.cuerpoMaximoBytes,
+      onError: () => fallo(413, "cuerpo_muy_grande", "El cuerpo es demasiado grande."),
+    }),
+    async (c) => {
+      const campos = await leerCamposAviso(c);
+      if (!campos) return fallo(422, "solicitud_invalida", "El aviso no trae kr-answer y kr-hash.");
+      const pasarela = dep.pasarela();
+      // Firma primero (regla 1): con firma inválida no se guarda nada y el registro (el de todas
+      // las solicitudes) no lleva el cuerpo (PG-05).
+      const aviso = pasarela.verificarAviso(campos, "ipn");
+      if (aviso.tipo === "firma_invalida") {
+        return fallo(401, "firma_invalida", "La firma del aviso no es válida.");
+      }
+      const r = await conTiempo(dep.registrarAviso(pasarela.proveedor, aviso));
+      // Un aviso firmado de una orden que no existe: 404, para que la pasarela lo marque fallido
+      // en su panel y avise (nada se guarda; el registro lleva solo la ruta y el estado).
+      if (r.tipo === "pedido_no_existe")
+        return fallo(404, "no_encontrado", "No existe ese pedido.");
+      // Guardado o repetido (IPN reintentada o el respaldo del navegador): 200 (regla 2, PG-04).
+      return c.json({ estado: "recibido" });
+    },
+  );
+
   const v1 = new Hono<Entorno>();
 
   // 1) Token de servicio.
@@ -175,7 +325,10 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
   });
 
   // 2) Límite por token y ruta y 3) tamaño del cuerpo. El tiempo máximo (4) lo pone `conTiempo`.
-  const protegida = (ruta: keyof typeof LIMITES.porMinuto) =>
+  const protegida = (
+    ruta: keyof typeof LIMITES.porMinuto,
+    cuerpoMaximo: number = LIMITES.cuerpoMaximoBytes,
+  ) =>
     [
       async (c: Context<Entorno, string>, siguiente: Next) => {
         const r = limite.intentar(
@@ -191,7 +344,7 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
         return siguiente();
       },
       bodyLimit({
-        maxSize: LIMITES.cuerpoMaximoBytes,
+        maxSize: cuerpoMaximo,
         onError: () => fallo(413, "cuerpo_muy_grande", "El cuerpo es demasiado grande."),
       }),
     ] as const;
@@ -385,6 +538,93 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     return c.json(respuestaCancelacion.parse({ pedido_id: r.pedidoId, estado: r.estado }));
   });
 
+  // ── Pago del pedido web (pago-web.md, secciones 3 y 8) ──────────────────────────────────────
+
+  // El formulario de pago (PG-01, PG-02). Sin cuerpo: el monto sale del pedido guardado y lo que
+  // mande la tienda no se lee (P3). A la pasarela va solo el correo de la clienta (P17).
+  v1.post("/pedidos/:id/pago", ...protegida("pago", LIMITES.cuerpoMaximoBytesPago), async (c) => {
+    const numero = NumeroPedidoWeb.safeParse(c.req.param("id"));
+    if (!numero.success) return fallo(404, "no_encontrado", "No existe ese pedido.");
+    const pedido = await conTiempo(
+      dep.pedidoParaPago(numero.data, { ahora: new Date(dep.ahoraMs()) }),
+    );
+    if (pedido.tipo === "rechazar") return fallo(409, pedido.error, MENSAJE_PAGO[pedido.error]);
+    let formulario;
+    try {
+      formulario = await conTiempo(
+        dep.pasarela().crearFormulario({
+          orden: pedido.numero,
+          montoCentimos: aCentimos(pedido.total),
+          moneda: "PEN",
+          correo: pedido.correo,
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof ErrorPasarela)) throw error;
+      // El mensaje de ErrorPasarela no lleva llaves ni el correo; basta el código.
+      dep.registrar(
+        JSON.stringify({ id: c.get("idSolicitud"), error: "ErrorPasarela", codigo: error.codigo }),
+      );
+      return fallo(502, "error_interno", "La pasarela no respondió: intenta de nuevo.");
+    }
+    return c.json(
+      respuestaFormularioPago.parse({
+        form_token: formulario.formToken,
+        llave_publica: formulario.llavePublica,
+        monto: pedido.total,
+      }),
+    );
+  });
+
+  // Respaldo del aviso: la respuesta firmada del navegador que reenvía la tienda (P1). Se
+  // verifica con la clave HMAC (origen `navegador`) y llega al mismo registro que la IPN, sin
+  // duplicar (PG-04). La venta la crea el worker (P2).
+  v1.post(
+    "/pedidos/:id/pago/confirmar",
+    ...protegida("confirmar", LIMITES.cuerpoMaximoBytesPago),
+    async (c) => {
+      const numero = NumeroPedidoWeb.safeParse(c.req.param("id"));
+      if (!numero.success) return fallo(404, "no_encontrado", "No existe ese pedido.");
+      let cuerpo: unknown;
+      try {
+        cuerpo = await c.req.json();
+      } catch {
+        return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
+      }
+      const entrada = solicitudConfirmarPago.safeParse(cuerpo);
+      if (!entrada.success) {
+        return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+      }
+      const pasarela = dep.pasarela();
+      const aviso = pasarela.verificarAviso(entrada.data, "navegador");
+      if (aviso.tipo === "firma_invalida") {
+        return fallo(422, "firma_invalida", "La respuesta del pago no tiene una firma válida.");
+      }
+      if (aviso.orden !== numero.data) {
+        return fallo(422, "solicitud_invalida", "La respuesta del pago es de otro pedido.");
+      }
+      const r = await conTiempo(dep.registrarAviso(pasarela.proveedor, aviso));
+      if (r.tipo === "pedido_no_existe")
+        return fallo(404, "no_encontrado", "No existe ese pedido.");
+      const { estado } = await conTiempo(dep.estadoPedido(numero.data));
+      return c.json(respuestaConfirmarPago.parse({ estado: estadoDelPago(estado, aviso) }));
+    },
+  );
+
+  // Estado del pedido para la tienda (PG-15): sin cliente, montos, costos ni almacén.
+  v1.get("/pedidos/:id", ...protegida("estado"), async (c) => {
+    const numero = NumeroPedidoWeb.safeParse(c.req.param("id"));
+    if (!numero.success) return fallo(404, "no_encontrado", "No existe ese pedido.");
+    const p = await conTiempo(dep.estadoPedido(numero.data));
+    return c.json(
+      respuestaEstadoPedido.parse({
+        numero: p.numero,
+        estado: p.estado,
+        ...(p.comprobante ? { comprobante: p.comprobante } : {}),
+      }),
+    );
+  });
+
   app.route("/v1", v1);
 
   app.notFound(() => fallo(404, "no_encontrado", "No existe esa ruta."));
@@ -421,6 +661,17 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     }
     if (esErrorDeNegocio(error) && error.codigo === "PEDIDO_PAGADO") {
       return fallo(409, "pedido_pagado", "Este pedido ya se pagó: se anula con nota de crédito.");
+    }
+    // Un aviso con firma válida que no se puede leer o guardar: se registra solo el tipo, nunca
+    // el `kr-answer` (PG-14).
+    if (
+      error instanceof AvisoIlegible ||
+      (esErrorDeNegocio(error) && error.codigo === "AVISO_ILEGIBLE")
+    ) {
+      dep.registrar(
+        JSON.stringify({ id: c.get("idSolicitud"), error: "AvisoIlegible", ruta: c.req.path }),
+      );
+      return fallo(422, "solicitud_invalida", "El aviso de pago no se puede leer.");
     }
     if (esErrorDeNegocio(error) && error.codigo === "CLAVE_REUTILIZADA") {
       return fallo(409, "clave_reutilizada", error.message);

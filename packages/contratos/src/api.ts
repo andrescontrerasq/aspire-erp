@@ -227,8 +227,14 @@ export const errorApi = z.discriminatedUnion("error", [
     mensaje,
     detalle: z.strictObject({ pedido_id: NumeroPedidoWeb }),
   }),
-  // Un pedido pagado no se cancela por la API: se anula con nota de crédito.
+  // Un pedido pagado no se cancela por la API: se anula con nota de crédito. También responde a
+  // quien pide el formulario de pago de un pedido ya pagado (pago-web.md, PG-02).
   z.strictObject({ error: z.literal("pedido_pagado"), mensaje }),
+  // Pago (pago-web.md, sección 8): el formulario de un pedido que ya no espera el pago (PG-02).
+  z.strictObject({ error: z.literal("pedido_vencido"), mensaje }),
+  z.strictObject({ error: z.literal("pedido_cancelado"), mensaje }),
+  // La respuesta del navegador que reenvió la tienda no tiene la firma de la pasarela (PG-05).
+  z.strictObject({ error: z.literal("firma_invalida"), mensaje }),
   // Errores propios de la frontera (autenticación, límites y formato), sin detalle.
   z.strictObject({
     error: z.enum([
@@ -285,6 +291,64 @@ export const respuestaReconciliacion = z.strictObject({
   estado: z.enum(["registrado", "ya_registrado"]),
 });
 
+// ── Pago del pedido web (pago-web.md, sección 8) ────────────────────────────
+
+/**
+ * `POST /v1/pedidos/{id}/pago` no lleva cuerpo: el monto sale del pedido guardado (PG-01, P3). Si
+ * la tienda manda algo, se ignora. Responde lo que necesita el formulario incrustado.
+ */
+export const respuestaFormularioPago = z.strictObject({
+  /** `kr-form-token` del formulario incrustado. */
+  form_token: z.string().min(1).max(4096),
+  /** `kr-public-key`: pública por diseño. Las llaves privadas viven solo en el ERP. */
+  llave_publica: z.string().min(1).max(512),
+  /** El total del pedido, solo para mostrarlo: lo cobra la pasarela por el formulario. */
+  monto: Monto,
+});
+
+/**
+ * `POST /v1/pedidos/{id}/pago/confirmar`: la respuesta firmada que recibió el navegador
+ * (`kr-post-url-success`), reenviada tal cual. El ERP verifica `kr-hash` con la clave HMAC.
+ */
+export const solicitudConfirmarPago = z.strictObject({
+  "kr-answer": z
+    .string()
+    .min(1)
+    .max(32 * 1024),
+  "kr-hash": z.string().min(1).max(128),
+  "kr-hash-algorithm": z.string().min(1).max(32).optional(),
+  "kr-hash-key": z.string().min(1).max(32).optional(),
+  "kr-answer-type": z.string().min(1).max(64).optional(),
+});
+
+/**
+ * `procesando`: el pago llegó aprobado y el ERP lo confirma en segundos (consultar
+ * `GET /v1/pedidos/{id}`). `rechazado`: la clienta puede reintentar con otra tarjeta mientras la
+ * reserva siga vigente (P4). `pagado`: el pedido ya estaba pagado.
+ */
+export const respuestaConfirmarPago = z.strictObject({
+  estado: z.enum(["procesando", "pagado", "rechazado"]),
+});
+
+/** `GET /v1/pedidos/{id}` (PG-15): sin cliente, montos, costos ni almacén. */
+export const respuestaEstadoPedido = z.strictObject({
+  numero: NumeroPedidoWeb,
+  estado: z.enum(["esperando_pago", "pagado", "despachado", "vencido", "cancelado"]),
+  /** `B004-00000001`, cuando el pago se confirmó. */
+  comprobante: z
+    .string()
+    .regex(/^[BF][A-Z0-9]{3}-\d{8}$/)
+    .optional(),
+  /** Cuando el pedido salió con courier o motorizado. */
+  despacho: z
+    .strictObject({ courier: z.string().min(1).max(100), guia: z.string().min(1).max(100) })
+    .optional(),
+});
+
+export type RespuestaFormularioPago = z.infer<typeof respuestaFormularioPago>;
+export type SolicitudConfirmarPago = z.infer<typeof solicitudConfirmarPago>;
+export type RespuestaConfirmarPago = z.infer<typeof respuestaConfirmarPago>;
+export type RespuestaEstadoPedido = z.infer<typeof respuestaEstadoPedido>;
 export type SolicitudReconciliacion = z.infer<typeof solicitudReconciliacion>;
 export type SolicitudCotizacionEnvio = z.infer<typeof solicitudCotizacionEnvio>;
 export type RespuestaCotizacionEnvio = z.infer<typeof respuestaCotizacionEnvio>;

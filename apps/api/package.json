@@ -14,6 +14,7 @@
     "@aspire/contratos": "workspace:*",
     "@aspire/core": "workspace:*",
     "@aspire/db": "workspace:*",
+    "@aspire/pasarela": "workspace:*",
     "@hono/node-server": "catalog:",
     "hono": "catalog:",
     "zod": "catalog:"

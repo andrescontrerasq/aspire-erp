@@ -73,6 +73,13 @@ export {
   type ResultadoDevoluciones,
   type ResultadoRegistroAviso,
 } from "./servicio-pago-web";
+export * from "./pago-api";
+export {
+  estadoPedidoWeb,
+  pedidoParaPago,
+  type EstadoPedidoParaTienda,
+  type PedidoParaPago,
+} from "./servicio-pago-api";
 export {
   cancelarPedidoWebPagado,
   cancelarRecojosVencidos,
