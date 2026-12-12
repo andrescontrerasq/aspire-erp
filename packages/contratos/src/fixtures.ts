@@ -77,9 +77,7 @@ export const clienteDni = {
 export const entregaDespacho = {
   tipo: "despacho",
   direccion: "Av. Larco 123",
-  distrito: "Miraflores",
-  provincia: "Lima",
-  departamento: "Lima",
+  ubigeo: "150122",
 };
 export const pedidoBoleta = {
   pedido_tienda_id: UUID_A,

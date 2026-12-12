@@ -1,6 +1,7 @@
 // Frontera con la tienda virtual (docs/modulos/tienda.md): reglas puras (W1b1) y outbox (W1b2).
 export * from "./reglas";
 export * from "./origen";
+export * from "./pedido-web";
 export {
   consultarDisponibilidad,
   LIMITE_INSTANTANEA,

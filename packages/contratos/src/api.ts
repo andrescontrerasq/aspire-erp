@@ -7,22 +7,53 @@ import { esquemaEvento } from "./eventos";
 // (sección 7). Por eso el envío de una respuesta se llama `envio`, sin «costo».
 
 const MAX_LINEAS = 50;
+/** Máximo de unidades de un SKU en un pedido web (pedido-web.md, PW7). */
+export const MAX_UNIDADES_POR_SKU_WEB = 10;
 
 // ── POST /v1/disponibilidad ─────────────────────────────────────────────────
 
-export const solicitudDisponibilidad = z.strictObject({
-  lineas: z
-    .array(z.strictObject({ sku_id: Uuid, cantidad: z.number().int().positive() }))
-    .min(1)
-    .max(MAX_LINEAS),
-});
+const TipoDocumento = z.enum(["dni", "ce", "ruc"]);
+
+/** Código del cupón que escribió la clienta. */
+const CodigoCupon = z.string().min(1).max(40);
+
+// Con `cupon` (tienda.md 9.4; pedido-web.md sección 7, punto 6) devuelve el descuento que daría,
+// sin reservar uso. El documento es opcional: sin él no se revisan los usos por cliente.
+export const solicitudDisponibilidad = z
+  .strictObject({
+    lineas: z
+      .array(z.strictObject({ sku_id: Uuid, cantidad: z.number().int().positive() }))
+      .min(1)
+      .max(MAX_LINEAS),
+    cupon: CodigoCupon.optional(),
+    documento: z
+      .strictObject({ tipo_documento: TipoDocumento, numero_documento: z.string().min(1).max(15) })
+      .optional(),
+  })
+  .refine((s) => s.documento === undefined || s.cupon !== undefined, {
+    message: "El documento solo se manda con un cupón",
+    path: ["documento"],
+  });
 
 export const respuestaDisponibilidad = z.strictObject({
   lineas: z
-    .array(z.strictObject({ sku_id: Uuid, precio: Monto, nivel: NivelDisponibilidad }))
+    .array(
+      z.strictObject({
+        sku_id: Uuid,
+        precio: Monto,
+        nivel: NivelDisponibilidad,
+        /** Solo con cupón: el descuento de la línea y si participa (sin decir por qué no, PW8). */
+        descuento: Monto.optional(),
+        participa_cupon: z.boolean().optional(),
+      }),
+    )
     .max(MAX_LINEAS),
   /** Si el pedido completo cabe en un solo almacén (sin decir cuál ni cuánto hay). */
   cabe_en_un_almacen: z.boolean(),
+  /** Solo con cupón. `envio_gratis` se aplica al crear el pedido si el envío no es ya gratis. */
+  cupon: z
+    .strictObject({ tipo: z.enum(["descuento", "envio_gratis"]), descuento: Monto })
+    .optional(),
 });
 
 // ── POST /v1/pedidos ────────────────────────────────────────────────────────
@@ -62,12 +93,13 @@ const comprobante = z.discriminatedUnion("tipo", [
 ]);
 
 const entrega = z.discriminatedUnion("tipo", [
+  // Por ubigeo, el mismo con que se cotiza el envío (pedido-web.md, PW3).
   z.strictObject({
     tipo: z.literal("despacho"),
-    direccion: z.string().min(1),
-    distrito: z.string().min(1),
-    provincia: z.string().min(1),
-    departamento: z.string().min(1),
+    direccion: z.string().min(1).max(200),
+    referencia: z.string().min(1).max(200).optional(),
+    /** Ubigeo INEI del distrito (6 dígitos). */
+    ubigeo: z.string().regex(/^\d{6}$/),
   }),
   // En un recojo no viaja dirección: solo lo necesario (Ley 29733).
   z.strictObject({ tipo: z.literal("recojo"), local_id: Uuid }),
@@ -80,7 +112,7 @@ export const solicitudPedido = z
       .array(
         z.strictObject({
           sku_id: Uuid,
-          cantidad: z.number().int().positive(),
+          cantidad: z.number().int().positive().max(MAX_UNIDADES_POR_SKU_WEB),
           precio_unitario_esperado: Monto,
         }),
       )
@@ -89,7 +121,7 @@ export const solicitudPedido = z
     cliente,
     comprobante,
     entrega,
-    cupon: z.string().min(1).max(40).optional(),
+    cupon: CodigoCupon.optional(),
     /** Solo sirve para comparar: el ERP recalcula el envío (sección 5.3). */
     costo_envio_esperado: Monto,
     total_esperado: Monto,
@@ -108,12 +140,19 @@ export const respuestaPedidoCreado = z.strictObject({
         sku_id: Uuid,
         cantidad: z.number().int().positive(),
         precio_unitario: Monto,
+        descuento: Monto,
         total: Monto,
+        /** Falso = «no participa de la promoción», sin el motivo (PW8). */
+        participa_cupon: z.boolean(),
       }),
     )
     .max(MAX_LINEAS),
+  /** Lo que descuenta el cupón: productos y, si fue gratis por cupón, el envío. */
   descuento: Monto,
   envio: Monto,
+  motivo_envio: z.enum(["tarifa", "monto", "cupon", "recojo"]),
+  /** Falso si no hubo cupón o no se aplicó (el envío ya era gratis por monto). */
+  cupon_aplicado: z.boolean(),
   total: Monto,
 });
 
@@ -182,6 +221,14 @@ export const errorApi = z.discriminatedUnion("error", [
   // El destino no está en ninguna zona activa con tarifa (envios.md, regla 3).
   z.strictObject({ error: z.literal("envio_sin_cobertura"), mensaje }),
   z.strictObject({ error: z.literal("clave_reutilizada"), mensaje }),
+  // Ya hay un pedido con ese `pedido_tienda_id` (PW6).
+  z.strictObject({
+    error: z.literal("pedido_ya_existe"),
+    mensaje,
+    detalle: z.strictObject({ pedido_id: NumeroPedidoWeb }),
+  }),
+  // Un pedido pagado no se cancela por la API: se anula con nota de crédito.
+  z.strictObject({ error: z.literal("pedido_pagado"), mensaje }),
   // Errores propios de la frontera (autenticación, límites y formato), sin detalle.
   z.strictObject({
     error: z.enum([
@@ -200,9 +247,14 @@ export const errorApi = z.discriminatedUnion("error", [
 
 // ── POST /v1/pedidos/{id}/cancelar ──────────────────────────────────────────
 
+export const solicitudCancelacion = z.strictObject({
+  motivo: z.enum(["abandono", "pago_rechazado"]),
+});
+
+/** Un pedido que ya venció responde `vencido` y no cambia (pedido-web.md, regla 12). */
 export const respuestaCancelacion = z.strictObject({
   pedido_id: NumeroPedidoWeb,
-  estado: z.literal("cancelado"),
+  estado: z.enum(["cancelado", "vencido"]),
 });
 
 // ── GET /v1/catalogo/instantanea y POST /v1/reconciliacion (sección 8) ─────

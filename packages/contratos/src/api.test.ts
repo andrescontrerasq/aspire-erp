@@ -3,6 +3,7 @@ import {
   errorApi,
   paginaInstantanea,
   respuestaCancelacion,
+  solicitudCancelacion,
   respuestaCotizacionEnvio,
   respuestaDisponibilidad,
   respuestaPedidoCreado,
@@ -50,6 +51,17 @@ describe("POST /v1/disponibilidad (sección 5.2)", () => {
     );
   });
 
+  it("9.4: acepta un cupón, con documento opcional; el documento sin cupón no", () => {
+    const documento = { tipo_documento: "dni", numero_documento: "45678912" };
+    expect(solicitudDisponibilidad.safeParse({ lineas: [linea], cupon: "VERANO10" }).success).toBe(
+      true,
+    );
+    expect(
+      solicitudDisponibilidad.safeParse({ lineas: [linea], cupon: "VERANO10", documento }).success,
+    ).toBe(true);
+    expect(solicitudDisponibilidad.safeParse({ lineas: [linea], documento }).success).toBe(false);
+  });
+
   describe("respuesta", () => {
     const ok = {
       lineas: [{ sku_id: UUID_B, precio: "59.90", nivel: "disponible" }],
@@ -58,6 +70,27 @@ describe("POST /v1/disponibilidad (sección 5.2)", () => {
 
     it("acepta precio, nivel y si cabe en un solo almacén", () => {
       expect(respuestaDisponibilidad.safeParse(ok).success).toBe(true);
+    });
+
+    it("con cupón: descuento y si participa por línea, y el resumen del cupón", () => {
+      const conCupon = {
+        lineas: [
+          {
+            sku_id: UUID_B,
+            precio: "59.90",
+            nivel: "disponible",
+            descuento: "5.99",
+            participa_cupon: true,
+          },
+        ],
+        cabe_en_un_almacen: true,
+        cupon: { tipo: "descuento", descuento: "5.99" },
+      };
+      expect(respuestaDisponibilidad.safeParse(conCupon).success).toBe(true);
+      const conMotivo = { ...conCupon.lineas[0], motivo: "bajo_costo" };
+      expect(respuestaDisponibilidad.safeParse({ ...conCupon, lineas: [conMotivo] }).success).toBe(
+        false,
+      );
     });
 
     it("nunca devuelve cantidades ni de qué almacén saldría", () => {
@@ -92,8 +125,26 @@ describe("POST /v1/pedidos: solicitud (sección 5.3)", () => {
     expect(solicitudPedido.safeParse(mal).success).toBe(false);
   });
 
-  it("rechaza un despacho sin dirección o sin departamento", () => {
-    for (const falta of ["direccion", "distrito", "provincia", "departamento"] as const) {
+  it("acepta un despacho con referencia", () => {
+    const entrega = { ...entregaDespacho, referencia: "Frente al parque" };
+    expect(solicitudPedido.safeParse({ ...pedidoBoleta, entrega }).success).toBe(true);
+  });
+
+  it("PW3: el despacho va por ubigeo de 6 dígitos, no por distrito en texto", () => {
+    const enTexto = { ...entregaDespacho, distrito: "Miraflores" };
+    expect(solicitudPedido.safeParse({ ...pedidoBoleta, entrega: enTexto }).success).toBe(false);
+    const corto = { ...entregaDespacho, ubigeo: "1501" };
+    expect(solicitudPedido.safeParse({ ...pedidoBoleta, entrega: corto }).success).toBe(false);
+  });
+
+  it("PW7: hasta 10 unidades por línea", () => {
+    const linea = (cantidad: number) => [{ ...pedidoBoleta.lineas[0], cantidad }];
+    expect(solicitudPedido.safeParse({ ...pedidoBoleta, lineas: linea(10) }).success).toBe(true);
+    expect(solicitudPedido.safeParse({ ...pedidoBoleta, lineas: linea(11) }).success).toBe(false);
+  });
+
+  it("rechaza un despacho sin dirección o sin ubigeo", () => {
+    for (const falta of ["direccion", "ubigeo"] as const) {
       const incompleta = sin(entregaDespacho, falta);
       expect(solicitudPedido.safeParse({ ...pedidoBoleta, entrega: incompleta }).success).toBe(
         false,
@@ -196,9 +247,20 @@ describe("POST /v1/pedidos: respuesta 201", () => {
   const creado = {
     pedido_id: "PW-000001",
     vence_en: "2026-12-01T15:30:00.000Z",
-    lineas: [{ sku_id: UUID_B, cantidad: 2, precio_unitario: "59.90", total: "119.80" }],
+    lineas: [
+      {
+        sku_id: UUID_B,
+        cantidad: 2,
+        precio_unitario: "59.90",
+        descuento: "0.00",
+        total: "119.80",
+        participa_cupon: false,
+      },
+    ],
     descuento: "0.00",
     envio: "10.00",
+    motivo_envio: "tarifa",
+    cupon_aplicado: false,
     total: "129.80",
   };
 
@@ -211,6 +273,11 @@ describe("POST /v1/pedidos: respuesta 201", () => {
     expect(respuestaPedidoCreado.safeParse({ ...creado, pedido_id: "PM-000001" }).success).toBe(
       false,
     );
+  });
+
+  it("PW8: la línea dice si participa del cupón, nunca el motivo", () => {
+    const linea = { ...creado.lineas[0], motivo: "bajo_costo" };
+    expect(respuestaPedidoCreado.safeParse({ ...creado, lineas: [linea] }).success).toBe(false);
   });
 
   it("rechaza un campo de más", () => {
@@ -226,6 +293,7 @@ describe("errores de la API (sección 5.1 y 5.3)", () => {
     "precio_cambio",
     "sin_almacen_unico",
     "clave_reutilizada",
+    "pedido_pagado",
     "cupon_invalido",
     "sku_no_disponible",
     "no_autorizado",
@@ -259,6 +327,16 @@ describe("errores de la API (sección 5.1 y 5.3)", () => {
     expect(errorApi.safeParse(mal).success).toBe(false);
   });
 
+  it("PW-35: pedido_ya_existe trae el número del pedido que ya existe", () => {
+    const bien = {
+      error: "pedido_ya_existe",
+      mensaje: "Ese pedido ya existe",
+      detalle: { pedido_id: "PW-000001" },
+    };
+    expect(errorApi.safeParse(bien).success).toBe(true);
+    expect(errorApi.safeParse({ ...bien, detalle: undefined }).success).toBe(false);
+  });
+
   it("precio_cambio devuelve los montos vigentes", () => {
     const bien = {
       error: "precio_cambio",
@@ -276,6 +354,19 @@ describe("errores de la API (sección 5.1 y 5.3)", () => {
 });
 
 describe("POST /v1/pedidos/{id}/cancelar (sección 5.4)", () => {
+  it("pide el motivo: abandono o pago rechazado", () => {
+    expect(solicitudCancelacion.safeParse({ motivo: "abandono" }).success).toBe(true);
+    expect(solicitudCancelacion.safeParse({ motivo: "pago_rechazado" }).success).toBe(true);
+    expect(solicitudCancelacion.safeParse({ motivo: "otro" }).success).toBe(false);
+    expect(solicitudCancelacion.safeParse({}).success).toBe(false);
+  });
+
+  it("PW-42: un pedido vencido responde vencido", () => {
+    expect(
+      respuestaCancelacion.safeParse({ pedido_id: "PW-000001", estado: "vencido" }).success,
+    ).toBe(true);
+  });
+
   it("responde el pedido cancelado, igual si se cancela dos veces", () => {
     expect(
       respuestaCancelacion.safeParse({ pedido_id: "PW-000001", estado: "cancelado" }).success,
