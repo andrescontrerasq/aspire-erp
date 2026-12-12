@@ -73,3 +73,17 @@ export {
   type ResultadoDevoluciones,
   type ResultadoRegistroAviso,
 } from "./servicio-pago-web";
+export {
+  cancelarPedidoWebPagado,
+  cancelarRecojosVencidos,
+  despacharPedidoWeb,
+  entregarRecojoWeb,
+  recordarRecojosWeb,
+  type DatosDespachoWeb,
+  type PedidoWebCancelado,
+} from "./servicio-despacho-web";
+export {
+  avisosPedidosWeb,
+  type AvisosPedidosWeb,
+  type PorDespacharWeb,
+} from "./servicio-avisos-web";

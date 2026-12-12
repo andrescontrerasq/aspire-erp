@@ -95,6 +95,43 @@ describe("validarPagoConNota", () => {
 });
 
 describe("validarReembolso", () => {
+  // pago-web.md, DW-11 y P15: en una venta web la clienta elige la tarjeta (por la pasarela) o el
+  // saldo de nota, también si es un cambio. La transacción la pone el servidor.
+  it("DW-11: venta web, por la pasarela aunque sea un cambio y sin número de operación", () => {
+    for (const motivo of ["cambio", "falla"] as const) {
+      expect(() =>
+        validarReembolso({
+          motivo,
+          medio: "pasarela",
+          mediosDeLaVenta: ["pasarela"],
+          numeroOperacion: null,
+        }),
+      ).not.toThrow();
+    }
+  });
+
+  it("por la pasarela una venta que no se cobró por ella: rechazado", () => {
+    expect(() =>
+      validarReembolso({
+        motivo: "falla",
+        medio: "pasarela",
+        mediosDeLaVenta: ["efectivo", "tarjeta"],
+        numeroOperacion: "TX-1",
+      }),
+    ).toThrow(expect.objectContaining({ codigo: "MEDIO_REEMBOLSO_INVALIDO" }));
+  });
+
+  it("una venta web por falla no vuelve en efectivo del turno: solo por la pasarela", () => {
+    expect(() =>
+      validarReembolso({
+        motivo: "falla",
+        medio: "efectivo",
+        mediosDeLaVenta: ["pasarela"],
+        numeroOperacion: null,
+      }),
+    ).toThrow(expect.objectContaining({ codigo: "MEDIO_REEMBOLSO_INVALIDO" }));
+  });
+
   it("en efectivo sin motivo falla: rechazado", () => {
     expect(() =>
       validarReembolso({

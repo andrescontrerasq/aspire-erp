@@ -51,6 +51,8 @@ export interface PedidoParaCorreo {
   total: string;
   pagadoEn: Date | null;
   motivoCancelacion: string | null;
+  /** Solo si salió a domicilio: courier o motorizado, guía y el plazo de la zona (DW-01). */
+  despacho?: { courier: string; guia: string; plazo: string } | null;
 }
 
 const MOTIVOS_CORREO = {
@@ -134,9 +136,21 @@ export function datosCorreoPedido(tipo: TipoCorreoPedido, p: PedidoParaCorreo): 
         },
       };
     }
+    case "pedido_despachado": {
+      if (!p.despacho) throw new Error("El correo de despacho necesita el courier y la guía.");
+      return {
+        tipo,
+        datos: {
+          nombre: p.nombre,
+          numero: p.numero,
+          transportista: p.despacho.courier,
+          guia: p.despacho.guia,
+          plazo: p.despacho.plazo,
+        },
+      };
+    }
     case "comprobante":
-    case "pedido_despachado":
-      // Llegan con la 5.2 (despacho) y con el comprobante aceptado (CO-07).
+      // Llega con el comprobante aceptado (CO-07).
       throw new Error(`El correo ${tipo} aún no se arma desde el pedido.`);
   }
 }

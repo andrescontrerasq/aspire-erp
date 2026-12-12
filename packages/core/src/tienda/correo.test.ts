@@ -108,4 +108,45 @@ describe("datosCorreoPedido", () => {
       datosCorreoPedido("pedido_cancelado", { ...base, motivoCancelacion: "abandono" }),
     ).toThrow();
   });
+
+  it("DW-01: despachado lleva courier, guía y el plazo de la zona; sin costos ni documento", () => {
+    const d = datosCorreoPedido("pedido_despachado", {
+      ...base,
+      despacho: { courier: "Olva Courier", guia: "OL-123", plazo: "1 a 2 días hábiles" },
+    });
+    expect(d).toEqual({
+      tipo: "pedido_despachado",
+      datos: {
+        nombre: "Lucía Prueba",
+        numero: "PW-000005",
+        transportista: "Olva Courier",
+        guia: "OL-123",
+        plazo: "1 a 2 días hábiles",
+      },
+    });
+    const correo = armarCorreo(d);
+    expect(`${correo.html}${correo.texto}`).not.toMatch(/45678912|costo|almac/i);
+  });
+
+  it("un despacho sin courier ni guía no se arma", () => {
+    expect(() => datosCorreoPedido("pedido_despachado", base)).toThrow();
+  });
+
+  it("recordatorio del recojo (DW-05): la misma fecha límite del día 7 a las 22:00", () => {
+    const d = datosCorreoPedido("recordatorio_recojo", {
+      ...base,
+      entrega: "recojo",
+      direccion: null,
+      referencia: null,
+      local: { nombre: "Tienda 2", direccion: "Jr. Prueba 456" },
+    });
+    if (d.tipo !== "recordatorio_recojo") throw new Error("tipo");
+    expect(d.datos.fechaLimite.toISOString()).toBe("2026-12-22T03:00:00.000Z");
+  });
+
+  it("cancelado por recojo vencido (DW-06)", () => {
+    expect(
+      datosCorreoPedido("pedido_cancelado", { ...base, motivoCancelacion: "recojo_vencido" }),
+    ).toMatchObject({ datos: { motivo: "recojo_vencido", montoDevuelto: "189.91" } });
+  });
 });

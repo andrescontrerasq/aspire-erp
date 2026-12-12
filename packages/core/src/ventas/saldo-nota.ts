@@ -64,6 +64,18 @@ export function validarReembolso(datos: {
   mediosDeLaVenta: readonly MedioPago[];
   numeroOperacion: string | null;
 }): void {
+  const web = datos.mediosDeLaVenta.includes("pasarela");
+  if (datos.medio === "pasarela" || web) {
+    // DW-11 y P15: una venta web vuelve a la tarjeta por la pasarela (también en un cambio) o
+    // queda como saldo; su dinero nunca pasó por la caja. La transacción la pone el servidor.
+    if (datos.medio !== "pasarela" || !web) {
+      throw new ErrorDeNegocio(
+        "MEDIO_REEMBOLSO_INVALIDO",
+        "Una venta web se reembolsa a la tarjeta por la pasarela o queda como saldo.",
+      );
+    }
+    return;
+  }
   if (datos.motivo !== "falla") {
     throw new ErrorDeNegocio(
       "REEMBOLSO_SOLO_FALLA",

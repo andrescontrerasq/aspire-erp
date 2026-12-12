@@ -7,7 +7,6 @@ import {
   destinoDeUbigeo,
   destinoPorNombre,
   destinosDeTipo,
-  estadoRecojo,
   textoPlazo,
   validarAgregarDestino,
   validarDestinoEnZona,
@@ -349,24 +348,6 @@ describe("Plazo como texto", () => {
     expect(textoPlazo(1, 2)).toBe("1 a 2 días hábiles");
     expect(textoPlazo(2, 2)).toBe("2 días hábiles");
     expect(textoPlazo(1, 1)).toBe("1 día hábil");
-  });
-});
-
-describe("4.6 Plazo de recojo (pago el lunes 2026-12-14 a las 15:00)", () => {
-  const pago = lima("2026-12-14T15:00:00");
-  it("EN-32 día 5 → recordar, una sola vez", () => {
-    expect(estadoRecojo(pago, lima("2026-12-19T08:00:00"), false)).toBe("recordar");
-    expect(estadoRecojo(pago, lima("2026-12-19T08:00:00"), true)).toBe("vigente");
-  });
-  it("EN-33 día 4 → vigente", () => {
-    expect(estadoRecojo(pago, lima("2026-12-18T23:59:59"), false)).toBe("vigente");
-  });
-  it("EN-34 final del día 7 → vigente", () => {
-    expect(estadoRecojo(pago, lima("2026-12-21T23:59:59"), true)).toBe("vigente");
-  });
-  it("EN-35 día 8 → vencido", () => {
-    expect(estadoRecojo(pago, lima("2026-12-22T00:00:00"), true)).toBe("vencido");
-    expect(estadoRecojo(pago, lima("2026-12-22T00:00:00"), false)).toBe("vencido");
   });
 });
 

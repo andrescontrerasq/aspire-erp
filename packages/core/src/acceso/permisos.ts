@@ -118,6 +118,11 @@ const PERMISOS = {
   "pedidos.confirmar_pago": { admin: T, gerente: T },
   /** Despacho desde el almacén central (logística; hoy la cubre operaciones). */
   "pedidos.despachar": { admin: T, operaciones: T },
+  /**
+   * Despacha un pedido web que sale del almacén de su tienda (pago-web.md, sección 6, DW-02;
+   * tienda.md 11b). Solo del local del almacén de salida. **Revisión manual.**
+   */
+  "pedidos.despachar_tienda": { admin: T, encargada: L, vendedora: L },
   "pedidos.entregar_recojo": { admin: T, encargada: L, vendedora: L },
   "pedidos.cancelar": { admin: T, operaciones: T, encargada: L },
   /** Cancela un pedido ya pagado que no salió (nota de crédito y reembolso; sección 14). */

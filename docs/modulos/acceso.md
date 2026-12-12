@@ -101,6 +101,7 @@ Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la m
 | Tienda virtual | `tienda.eventos` (aviso de eventos fallidos y reenvío; `tienda.md` punto 29, 2026-12-10) | ✔ | ✔ | — | — | — | — | — |
 | Cupones | `cupones.gestionar` (crear, editar, desactivar y ver usos; `cupones.md` sección 5, 2026-12-09). Usar un cupón no pide esta acción; aprobar uno bajo costo usa `ventas.aprobar_bajo_costo` | ✔ | — | — | — | — | — | ✔ |
 | Envíos | `envios.gestionar` (zonas, destinos, tarifas y plazos; `envios.md` sección 5, 2026-12-11). Ver el tarifario no la pide | ✔ | — | — | — | — | — | — |
+| Pedidos web | `pedidos.despachar_tienda` (despachar un pedido web que sale del almacén de su tienda; `pago-web.md` sección 6 y DW-02, 2026-12-12). El del central sigue con `pedidos.despachar` (admin y operaciones) | ✔ | — | L | L | — | — | — |
 | Pagos web | `pagos_web.resolver` («pago a revisar» y devolución fallida por la pasarela; `pago-web.md` sección 6, 2026-12-12) | ✔ | — | — | — | — | — | — |
 | Reportes | `reportes.ventas` (montos, sin costos) | ✔ | ✔ | L | — | ✔ | — | ✔ |
 | | `reportes.margen` (con costos) | ✔ | ✔ | — | — | — | — | ✔ |
@@ -233,3 +234,5 @@ Decisión del 2026-12-09 (cupones, `docs/modulos/cupones.md`, sección 5; ya apr
 Decisión del 2026-12-11 (envíos, `docs/modulos/envios.md`, sección 5; ya aprobada en `tienda.md` 11b): acción nueva `envios.gestionar`, solo `admin`. Vive solo en `permisos.ts`.
 
 Decisión del 2026-12-12 (pago web, `docs/modulos/pago-web.md`, sección 6, aprobada): acción nueva `pagos_web.resolver`, solo `admin` (marcar hecha a mano una devolución que la pasarela no hizo, P14). Vive solo en `permisos.ts`.
+
+Decisión del 2026-12-12 (pago web, `docs/modulos/pago-web.md`, sección 6, aprobada; ya en `tienda.md` 11b): acción nueva `pedidos.despachar_tienda` para `admin` (todos), `encargada` (L) y `vendedora` (L). El servicio la pide solo cuando el almacén de salida del pedido web es de una tienda, con el local de ese almacén; si sale del central pide `pedidos.despachar`. Por eso `operaciones` no despacha un pedido de tienda ni la encargada uno del central (DW-02). `ventas_online` no la tiene. Vive solo en `permisos.ts` (entrega 5.2a). **Revisión manual.**
