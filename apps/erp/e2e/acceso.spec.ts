@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { escribirCodigoSiLoPide } from "./ayudas";
 import { USUARIOS_E2E, claveDe } from "./preparar";
 
 async function ingresar(page: Page, identificador: string, clave: string, desde?: string) {
@@ -20,6 +21,9 @@ test("tras ingresar vuelve a la página protegida que se pidió (desde)", async 
   await page.getByLabel("Usuario o correo").fill(USUARIOS_E2E.admin.usuario);
   await page.getByLabel("Contraseña").fill(claveDe("admin"));
   await page.getByRole("button", { name: "Ingresar" }).click();
+  // El admin usa doble factor: el `desde` se conserva tras el código.
+  await expect(page).toHaveURL(/\/ingresar\/codigo\?desde=%2Fcatalogo%2Fprecios/);
+  await escribirCodigoSiLoPide(page, "admin");
   await expect(page).toHaveURL(/\/catalogo\/precios$/);
   await expect(page.getByTestId("usuario-actual")).toBeVisible();
 });
@@ -30,6 +34,7 @@ test("un desde externo se ignora y termina en el inicio", async ({ page }) => {
     await page.getByLabel("Usuario o correo").fill(USUARIOS_E2E.admin.usuario);
     await page.getByLabel("Contraseña").fill(claveDe("admin"));
     await page.getByRole("button", { name: "Ingresar" }).click();
+    await escribirCodigoSiLoPide(page, "admin");
     await expect(page.getByTestId("usuario-actual")).toBeVisible();
     expect(new URL(page.url()).pathname).toBe("/");
     await page.getByRole("button", { name: "Cerrar sesión" }).click();
@@ -51,12 +56,15 @@ test("la CSP no bloquea nada de la propia app (scripts, estilos, fuentes)", asyn
     if (m.type() === "error" && /Content Security Policy/i.test(m.text())) bloqueos.push(m.text());
   });
   await ingresar(page, USUARIOS_E2E.admin.usuario, claveDe("admin"));
+  // La pantalla del código tampoco debe tener bloqueos de CSP.
+  await escribirCodigoSiLoPide(page, "admin");
   await expect(page.getByTestId("usuario-actual")).toBeVisible();
   expect(bloqueos).toEqual([]);
 });
 
 test("ingresa con usuario, ve su nombre y cierra sesión", async ({ page }) => {
   await ingresar(page, USUARIOS_E2E.admin.usuario, claveDe("admin"));
+  await escribirCodigoSiLoPide(page, "admin");
   await expect(page.getByTestId("usuario-actual")).toContainText("E2E admin");
   await expect(page.getByTestId("estado-base-datos")).toHaveText("Conectada");
 
@@ -68,6 +76,7 @@ test("ingresa con usuario, ve su nombre y cierra sesión", async ({ page }) => {
 
 test("ingresa también con correo, sin importar mayúsculas", async ({ page }) => {
   await ingresar(page, USUARIOS_E2E.admin.email.toUpperCase(), claveDe("admin"));
+  await escribirCodigoSiLoPide(page, "admin");
   await expect(page.getByTestId("usuario-actual")).toContainText("E2E admin");
 });
 
@@ -100,9 +109,11 @@ test("cambio obligatorio de contraseña en el primer ingreso", async ({ page }) 
   await page.getByLabel("Repite la contraseña nueva").fill(nueva);
   await page.getByRole("button", { name: "Cambiar contraseña" }).click();
 
-  // El cambio va primero y después se respeta `desde`.
-  await expect(page).toHaveURL(/\/catalogo\/precios$/);
-  await expect(page.getByTestId("usuario-actual")).toContainText("E2E nueva");
+  // El cambio va primero; como es admin, sigue configurar el doble factor (acceso.md, 13.2.3),
+  // y después se respeta `desde`. La configuración completa la prueba dos-factores.spec.ts.
+  await expect(page).toHaveURL(/\/configurar-2fa\?desde=%2Fcatalogo%2Fprecios$/);
+  await page.goto("/catalogo/precios");
+  await expect(page).toHaveURL(/\/configurar-2fa/);
 });
 
 test("5 intentos fallidos bloquean al usuario aunque luego use la contraseña correcta", async ({

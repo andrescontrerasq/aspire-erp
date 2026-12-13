@@ -25,10 +25,11 @@ import {
   listarGruposTalla,
   listarMarcas,
   obtenerActor,
+  codigoTotp,
   type ActorConDatos,
 } from "@aspire/core";
 import { expect, test, type Cookie, type Page } from "@playwright/test";
-import { USUARIOS_E2E, claveDe, type ClaveUsuarioE2E } from "./preparar";
+import { USUARIOS_E2E, claveDe, claveTotpDe, type ClaveUsuarioE2E } from "./preparar";
 
 // ── Sesiones (ADR 0015) ─────────────────────────────────────────────────────
 
@@ -54,12 +55,30 @@ export async function ingresarComo(page: Page, quien: ClaveUsuarioE2E) {
     await page.getByLabel("Usuario o correo").fill(USUARIOS_E2E[quien].usuario);
     await page.getByLabel("Contraseña").fill(claveDe(quien));
     await page.getByRole("button", { name: "Ingresar" }).click();
+    await escribirCodigoSiLoPide(page, quien);
     await expect(page.getByTestId("usuario-actual")).toBeVisible();
     const cookies = await page.context().cookies();
     const deSesion = cookies.filter((c) => COOKIE_DE_SESION.test(c.name));
     sesiones.set(quien, deSesion);
   }
   await expect(page.getByTestId("usuario-actual")).toContainText(`E2E ${quien}`);
+}
+
+/**
+ * Admin, contador y gerente entran con doble factor (acceso.md, sección 13): tras la contraseña, la
+ * prueba hace de celular y escribe el código de la app con la clave de la corrida. La regla no se
+ * salta: es el mismo paso que da la persona.
+ */
+export async function escribirCodigoSiLoPide(page: Page, quien: ClaveUsuarioE2E) {
+  const campo = page.getByLabel("Código de 6 dígitos");
+  await expect(
+    page.getByTestId("usuario-actual").or(campo).or(page.getByTestId("mensaje-error")),
+  ).toBeVisible();
+  if (!(await campo.isVisible())) return;
+  const clave = claveTotpDe(quien);
+  if (!clave) throw new Error(`${quien} no tiene la clave de su app en las e2e.`);
+  await campo.fill(codigoTotp(clave));
+  await page.getByRole("button", { name: "Verificar" }).click();
 }
 
 /**
