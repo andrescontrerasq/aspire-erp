@@ -2,12 +2,15 @@
 //
 // - `registrarAvisoPasarela` corre en `apps/api` con el rol `aspire_api`: guarda el aviso con
 //   firma válida en `pago_pasarela`, por columna (migración 0040) e idempotente por
-//   (`proveedor`, `transaccion_id`, `tipo`) (regla 2, PG-04). No crea la venta (P2).
+//   (`proveedor`, `transaccion_id`) del cobro (regla 2, PG-04; único parcial desde la 0041). No
+//   crea la venta (P2).
 // - `procesarAvisoPago` lo corre el worker con el rol de la app: decide con `decidirAviso` y
 //   confirma (`confirmarPagoWeb`), reserva de nuevo (pago tardío), pide la devolución (pago doble o
 //   tardío sin stock) o solo registra (rechazado, a revisar).
 // - `mandarDevolucionesPendientes`: el worker pide a la pasarela las devoluciones `pendiente`,
 //   3 intentos y luego `fallida` (regla 9, DW-09). El admin marca hecha a mano (P14).
+// - `resolverPagoARevisar`: el admin cierra un cobro «a revisar» sin devolverlo, con su motivo
+//   (migración 0041).
 //
 // Orden de los candados, como el chat (ADR 0010): pedido → cupón → existencias → serie.
 import { obtenerDb } from "@aspire/db";
@@ -134,7 +137,10 @@ async function bloquearPedidoWeb(tx: Tx, id: string): Promise<PedidoBloqueado> {
   return p;
 }
 
-/** Pide la devolución de un cobro en la misma transacción (regla 9). */
+/**
+ * Pide la devolución completa de un cobro sin venta (pago doble o tardío sin stock) en la misma
+ * transacción (regla 9). Sin devolución de origen: una sola por cobro (índice único de la 0041).
+ */
 async function pedirDevolucion(tx: Tx, cobro: CobroLeido, ahora: Date): Promise<void> {
   await tx
     .insert(pagoPasarela)
@@ -879,8 +885,9 @@ export interface ResultadoDevoluciones {
 }
 
 /**
- * Pide a la pasarela las devoluciones `pendiente`, una por transacción y con la fila bloqueada
- * mientras dura la llamada (dos workers no devuelven dos veces). Tras 3 intentos fallidos queda
+ * Pide a la pasarela las devoluciones `pendiente`, una a la vez y con la fila bloqueada mientras
+ * dura la llamada (dos workers no mandan dos veces la misma). Un cobro puede tener varias
+ * devoluciones parciales (0041): cada fila es una devolución aparte. Tras 3 intentos fallidos queda
  * `fallida` para el admin. El registro lleva el id y el código del error, nunca datos de tarjeta.
  */
 export async function mandarDevolucionesPendientes(
@@ -996,6 +1003,7 @@ export async function marcarDevolucionHechaAMano(
       .set({
         estado: "hecha_a_mano",
         resueltoPor: actor.id,
+        resueltoEn: ahora,
         operacionDevolucion: numero,
         procesadoEn: ahora,
         updatedAt: ahora,
@@ -1008,6 +1016,85 @@ export async function marcarDevolucionHechaAMano(
       entidadId: fila.id,
       antes: { estado: fila.estado },
       despues: { estado: "hecha_a_mano", operacion: numero },
+      ip,
+    });
+  });
+}
+
+/** Largo máximo del motivo con que se cierra un cobro «a revisar» (CHECK de la 0041). */
+export const LARGO_MOTIVO_RESOLUCION = 300;
+
+/**
+ * Migración 0041 (pago-web.md, sección 11, 2026-12-12): el admin cierra un cobro «a revisar» (P5,
+ * P18, CW-10) **sin devolverlo**, por ejemplo porque ya lo devolvió en el panel de la pasarela o
+ * porque era un cobro válido que concilió a mano. El motivo es obligatorio y no debe llevar datos
+ * personales. El cobro no cambia (monto, transacción, resultado): solo queda quién, cuándo y por
+ * qué, con auditoría, y el aviso de «pago a revisar» deja de contarlo. No mueve dinero ni crea venta.
+ */
+export async function resolverPagoARevisar(
+  actor: Actor,
+  cobroId: string,
+  motivo: string,
+  ip: string | null,
+  opciones: { ahora?: Date } = {},
+): Promise<void> {
+  const ahora = opciones.ahora ?? new Date();
+  autorizar(actor, "pagos_web.resolver", { ahora });
+  const texto = motivo.trim();
+  if (texto === "" || texto.length > LARGO_MOTIVO_RESOLUCION) {
+    throw new ErrorDeNegocio(
+      "MOTIVO_RESOLUCION_INVALIDO",
+      `Escribe por qué se cierra el pago sin devolverlo (hasta ${String(LARGO_MOTIVO_RESOLUCION)} caracteres).`,
+    );
+  }
+  await obtenerDb().transaction(async (tx) => {
+    const [previo] = await tx
+      .select({ pedidoWebId: pagoPasarela.pedidoWebId })
+      .from(pagoPasarela)
+      .where(and(eq(pagoPasarela.id, cobroId), eq(pagoPasarela.tipo, "cobro")));
+    if (!previo) throw new ErrorDeNegocio("COBRO_NO_EXISTE", "Ese cobro no existe.");
+    // Primero el pedido, luego el cobro (como `procesarAvisoPago`).
+    await bloquearPedidoWeb(tx, previo.pedidoWebId);
+    const [cobro] = await tx
+      .select()
+      .from(pagoPasarela)
+      .where(eq(pagoPasarela.id, cobroId))
+      .for("update");
+    if (!cobro) throw new ErrorDeNegocio("COBRO_NO_EXISTE", "Ese cobro no existe.");
+    if (cobro.resultado !== "a_revisar") {
+      throw new ErrorDeNegocio("COBRO_NO_A_REVISAR", "Ese cobro no está «a revisar».");
+    }
+    if (cobro.resueltoPor) {
+      throw new ErrorDeNegocio("COBRO_YA_RESUELTO", "Ese pago ya se cerró: no se cierra otra vez.");
+    }
+    const [devolucionPedida] = await tx
+      .select({ id: pagoPasarela.id })
+      .from(pagoPasarela)
+      .where(
+        and(
+          eq(pagoPasarela.tipo, "devolucion"),
+          eq(pagoPasarela.proveedor, cobro.proveedor),
+          eq(pagoPasarela.transaccionId, cobro.transaccionId),
+        ),
+      )
+      .limit(1);
+    if (devolucionPedida) {
+      throw new ErrorDeNegocio(
+        "COBRO_YA_RESUELTO",
+        "Ese pago ya tiene una devolución pedida: no se cierra sin devolver.",
+      );
+    }
+    await tx
+      .update(pagoPasarela)
+      .set({ resueltoPor: actor.id, resueltoEn: ahora, motivoResolucion: texto, updatedAt: ahora })
+      .where(eq(pagoPasarela.id, cobro.id));
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: "modificar",
+      entidad: "pago_pasarela",
+      entidadId: cobro.id,
+      antes: { resultado: "a_revisar", resuelto: false },
+      despues: { resultado: "a_revisar", resuelto: true, motivo: texto },
       ip,
     });
   });

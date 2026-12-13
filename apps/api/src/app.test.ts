@@ -100,7 +100,12 @@ function dependencias(extra: Partial<Dependencias> = {}) {
     ),
     registrarAviso: vi.fn(() => Promise.resolve({ tipo: "registrado" as const, id: "cobro-1" })),
     estadoPedido: vi.fn((numero: string) =>
-      Promise.resolve({ numero, estado: "esperando_pago" as const, comprobante: null }),
+      Promise.resolve({
+        numero,
+        estado: "esperando_pago" as const,
+        comprobante: null,
+        despacho: null,
+      }),
     ),
     ping: () => Promise.resolve(),
     ahoraMs: () => 1_000,
@@ -866,7 +871,12 @@ describe("POST /v1/pedidos/{id}/pago/confirmar (respaldo del navegador)", () => 
     const { app, sim } = dependencias({
       registrarAviso: vi.fn(() => Promise.resolve({ tipo: "repetido" as const })),
       estadoPedido: vi.fn((numero: string) =>
-        Promise.resolve({ numero, estado: "pagado" as const, comprobante: "B004-00000001" }),
+        Promise.resolve({
+          numero,
+          estado: "pagado" as const,
+          comprobante: "B004-00000001",
+          despacho: null,
+        }),
       ),
     });
     const campos = sim.avisoDe("PW-000001", { origen: "navegador", montoCentimos: 28980 });
@@ -1042,7 +1052,12 @@ describe("GET /v1/pedidos/{id} (PG-15)", () => {
   it("estado y comprobante, sin cliente, montos ni almacén", async () => {
     const { app } = dependencias({
       estadoPedido: vi.fn((numero: string) =>
-        Promise.resolve({ numero, estado: "pagado" as const, comprobante: "B004-00000001" }),
+        Promise.resolve({
+          numero,
+          estado: "pagado" as const,
+          comprobante: "B004-00000001",
+          despacho: null,
+        }),
       ),
     });
     const r = await app.request("/v1/pedidos/PW-000001", { headers: cabeceras });
@@ -1051,6 +1066,26 @@ describe("GET /v1/pedidos/{id} (PG-15)", () => {
       numero: "PW-000001",
       estado: "pagado",
       comprobante: "B004-00000001",
+    });
+  });
+
+  it("despachado a domicilio: trae courier y guía (0041)", async () => {
+    const { app } = dependencias({
+      estadoPedido: vi.fn((numero: string) =>
+        Promise.resolve({
+          numero,
+          estado: "despachado" as const,
+          comprobante: "B004-00000001",
+          despacho: { courier: "Olva Courier", guia: "OL-000123" },
+        }),
+      ),
+    });
+    const r = await app.request("/v1/pedidos/PW-000001", { headers: cabeceras });
+    expect(await r.json()).toEqual({
+      numero: "PW-000001",
+      estado: "despachado",
+      comprobante: "B004-00000001",
+      despacho: { courier: "Olva Courier", guia: "OL-000123" },
     });
   });
 

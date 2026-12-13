@@ -63,12 +63,14 @@ export {
 export {
   confirmarPagoWeb,
   INTENTOS_DEVOLUCION,
+  LARGO_MOTIVO_RESOLUCION,
   mandarDevolucionesPendientes,
   marcarDevolucionHechaAMano,
   pagosDelPedidoWeb,
   procesarAvisoPago,
   procesarAvisosPendientes,
   registrarAvisoPasarela,
+  resolverPagoARevisar,
   type PagoWebConfirmado,
   type ResultadoDevoluciones,
   type ResultadoRegistroAviso,
@@ -91,6 +93,10 @@ export {
 } from "./servicio-despacho-web";
 export {
   avisosPedidosWeb,
+  pendientesPagosWeb,
   type AvisosPedidosWeb,
+  type DevolucionFallida,
+  type PagoARevisar,
+  type PendientesPagosWeb,
   type PorDespacharWeb,
 } from "./servicio-avisos-web";

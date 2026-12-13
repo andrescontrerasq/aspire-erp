@@ -288,6 +288,13 @@
       "when": 1797088086835,
       "tag": "0040_pago_web",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797109037604,
+      "tag": "0041_ajustes_pago_web",
+      "breakpoints": true
     }
   ]
 }
