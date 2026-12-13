@@ -148,6 +148,9 @@ function FormularioDevolucion({
   // Una venta por chat (pedido por WhatsApp, Instagram o teléfono) se devuelve en la tienda, pero el
   // dinero no pasó por esta caja: solo vuelve por el medio con que se pagó, nunca en efectivo.
   const esChat = venta.canal !== "tienda";
+  // La compra de la tienda web se pagó con tarjeta por la pasarela: el dinero vuelve a la tarjeta
+  // o queda como saldo de nota; nunca en efectivo, Yape ni Plin (pago-web.md, DW-11 y P15).
+  const esWeb = venta.canal === "web";
   const noSalio = esChat && venta.pedido?.estado !== "despachado";
   const medios: MedioReembolso[] = esChat
     ? venta.medios
@@ -156,6 +159,7 @@ function FormularioDevolucion({
     esChat ? (venta.medios[0] ?? "yape") : "efectivo",
   );
   const [numeroOperacion, setNumeroOperacion] = useState("");
+  const [aLaTarjeta, setALaTarjeta] = useState(false);
   const [cotizacion, setCotizacion] = useState<{
     clave: string;
     datos: DevolucionCotizada | null;
@@ -193,8 +197,9 @@ function FormularioDevolucion({
   }, [clave, venta.ventaId, revisar]);
 
   const actual = lineas.length > 0 && cotizacion?.clave === clave ? cotizacion : null;
-  const conReembolso = motivo === "falla" && reembolsar;
-  const pideNumero = conReembolso && pideNumeroOperacion(medio);
+  const aPasarela = esWeb && venta.reembolsoPasarela && aLaTarjeta;
+  const conReembolso = aPasarela || (!esWeb && motivo === "falla" && reembolsar);
+  const pideNumero = !esWeb && conReembolso && pideNumeroOperacion(medio);
   const anulada = venta.estado === "anulada";
   // El plazo de un pedido por chat corre desde que salió, no desde que se pagó.
   const desde = venta.pedido?.despachadoEn ?? venta.fecha;
@@ -223,9 +228,11 @@ function FormularioDevolucion({
       motivo,
       incluirEnvio: conEnvio,
       condicionesConfirmadas: motivo === "cambio" && condiciones,
-      reembolso: conReembolso
-        ? { medio, numeroOperacion: pideNumero ? numeroOperacion : null }
-        : null,
+      reembolso: aPasarela
+        ? { medio: "pasarela" as const, numeroOperacion: null }
+        : conReembolso
+          ? { medio, numeroOperacion: pideNumero ? numeroOperacion : null }
+          : null,
     };
     // Carga completa: la nota trae sus estilos con el nonce de la CSP de su propia página.
     const imprimir = (r: { notaCreditoId: string }) => {
@@ -275,8 +282,8 @@ function FormularioDevolucion({
         </div>
         {esChat && (
           <p className="mt-4 text-sm text-muted-foreground" data-testid="venta-chat">
-            Es un pedido por mensaje: el stock entra a esta tienda y el saldo de la nota vale en
-            cualquier tienda.
+            {esWeb ? "Es una compra de la tienda web" : "Es un pedido por mensaje"}: el stock entra
+            a esta tienda y el saldo de la nota vale en cualquier tienda.
           </p>
         )}
         {noSalio && !anulada && (
@@ -437,21 +444,23 @@ function FormularioDevolucion({
                 </label>
               ) : (
                 <div className="space-y-3">
-                  <label className="flex items-start gap-3 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-4"
-                      checked={reembolsar}
-                      disabled={ocupado}
-                      onChange={(e) => {
-                        setReembolsar(e.target.checked);
-                      }}
-                    />
-                    <span>
-                      El cliente pide <strong>la devolución del dinero</strong> (por ley, solo con
-                      falla). Si no, queda como saldo.
-                    </span>
-                  </label>
+                  {!esWeb && (
+                    <label className="flex items-start gap-3 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4"
+                        checked={reembolsar}
+                        disabled={ocupado}
+                        onChange={(e) => {
+                          setReembolsar(e.target.checked);
+                        }}
+                      />
+                      <span>
+                        El cliente pide <strong>la devolución del dinero</strong> (por ley, solo con
+                        falla). Si no, queda como saldo.
+                      </span>
+                    </label>
+                  )}
                   {venta.envio && (
                     <label className="flex items-start gap-3 text-sm">
                       <input
@@ -471,7 +480,7 @@ function FormularioDevolucion({
                       </span>
                     </label>
                   )}
-                  {reembolsar && (
+                  {!esWeb && reembolsar && (
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
                         <label htmlFor={`${base}-medio`} className="block text-sm font-semibold">
@@ -516,6 +525,50 @@ function FormularioDevolucion({
                   )}
                 </div>
               )}
+              {esWeb && (
+                <fieldset className="space-y-2 border-t pt-4 text-sm" data-testid="destino-web">
+                  <legend className="font-semibold">¿Cómo se devuelve el dinero?</legend>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name={`${base}-destino`}
+                      className="size-4"
+                      checked={aPasarela}
+                      disabled={ocupado || !venta.reembolsoPasarela}
+                      onChange={() => {
+                        setALaTarjeta(true);
+                        setError(null);
+                      }}
+                      data-testid="reembolso-tarjeta"
+                    />
+                    Reembolso a la tarjeta (pasarela)
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name={`${base}-destino`}
+                      className="size-4"
+                      checked={!aPasarela}
+                      disabled={ocupado}
+                      onChange={() => {
+                        setALaTarjeta(false);
+                        setError(null);
+                      }}
+                      data-testid="reembolso-saldo"
+                    />
+                    Saldo de nota
+                  </label>
+                  {!venta.reembolsoPasarela && (
+                    <p
+                      className="text-xs text-muted-foreground"
+                      data-testid="sin-reembolso-tarjeta"
+                    >
+                      Esta compra ya tuvo un reembolso por la pasarela: esta devolución queda como
+                      saldo de nota.
+                    </p>
+                  )}
+                </fieldset>
+              )}
             </div>
           </Tarjeta>
 
@@ -545,11 +598,13 @@ function FormularioDevolucion({
                       {formatoSoles(actual.datos.total)}
                     </p>
                     <p className="text-muted-foreground">
-                      {conReembolso
-                        ? esChat
-                          ? `Se devuelve por ${NOMBRE_MEDIO_PAGO[medio]}, el mismo medio del pago: anota el número de operación del reembolso. No sale de la caja de este turno.`
-                          : `Se devuelve en ${NOMBRE_MEDIO_PAGO[medio].toLowerCase()}: sale de la caja de este turno.`
-                        : `Queda como saldo para una sola compra ${esChat ? "en cualquier tienda" : "en esta tienda"}, de igual o mayor valor. Vale hasta el ${ultimoDiaDeSaldo(new Date(actual.datos.saldoVenceEn))}.`}
+                      {aPasarela
+                        ? "Se devuelve a la tarjeta con que se pagó, por la pasarela: demora hasta 15 días y no sale de la caja de este turno."
+                        : conReembolso
+                          ? esChat
+                            ? `Se devuelve por ${NOMBRE_MEDIO_PAGO[medio]}, el mismo medio del pago: anota el número de operación del reembolso. No sale de la caja de este turno.`
+                            : `Se devuelve en ${NOMBRE_MEDIO_PAGO[medio].toLowerCase()}: sale de la caja de este turno.`
+                          : `Queda como saldo para una sola compra ${esChat ? "en cualquier tienda" : "en esta tienda"}, de igual o mayor valor. Vale hasta el ${ultimoDiaDeSaldo(new Date(actual.datos.saldoVenceEn))}.`}
                     </p>
                   </div>
                 )

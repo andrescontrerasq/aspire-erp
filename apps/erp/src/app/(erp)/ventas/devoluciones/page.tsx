@@ -25,6 +25,13 @@ function valor(v: string | string[] | undefined): string | null {
   return x && x.trim() !== "" ? x : null;
 }
 
+const NOMBRE_MOTIVO_DEVOLUCION = {
+  cambio: "Cambio",
+  falla: "Falla",
+  cancelacion: "Cancelación",
+  recojo_vencido: "Recojo no retirado",
+} as const;
+
 const prendas = (n: number) => `${String(n)} ${n === 1 ? "prenda" : "prendas"}`;
 
 function Cifra({ titulo, valor, testId }: { titulo: string; valor: string; testId: string }) {
@@ -119,10 +126,12 @@ export default async function PaginaDevoluciones({
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Motivo</span>
-          <Selector name="motivo" defaultValue={filtros.motivo ?? ""} className="w-36">
+          <Selector name="motivo" defaultValue={filtros.motivo ?? ""} className="w-44">
             <option value="">Todos</option>
             <option value="cambio">Cambio</option>
             <option value="falla">Falla</option>
+            <option value="cancelacion">Cancelación</option>
+            <option value="recojo_vencido">Recojo no retirado</option>
           </Selector>
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -194,7 +203,7 @@ export default async function PaginaDevoluciones({
                         Falla{l.reembolso && " · reembolso"}
                       </span>
                     ) : (
-                      "Cambio"
+                      NOMBRE_MOTIVO_DEVOLUCION[l.motivo]
                     )}
                   </td>
                   <td className="p-3 whitespace-nowrap">{l.vendedora}</td>

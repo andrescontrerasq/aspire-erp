@@ -244,7 +244,7 @@ export const esquemaFiltrosDevoluciones = z.object({
   hasta: fechaLima,
   /** Quien atendió la venta original. */
   vendedoraId: z.uuid().nullable().catch(null),
-  motivo: z.enum(["cambio", "falla"]).nullable().catch(null),
+  motivo: z.enum(["cambio", "falla", "cancelacion", "recojo_vencido"]).nullable().catch(null),
   /** Parte del código del SKU o de la descripción. */
   sku: z
     .string()
