@@ -3,6 +3,7 @@ import {
   esquemaFiltrosStock,
   listarAlmacenes,
   listarCategorias,
+  marcasBajoMinimo,
   puedeEnAlgunLocal,
 } from "@aspire/core";
 import { Button } from "@aspire/ui/button";
@@ -42,6 +43,15 @@ export default async function PaginaStock({
     listarAlmacenes(actor),
     verCategorias ? listarCategorias(actor) : Promise.resolve([]),
   ]);
+  // «Bajo mínimo» (inventario.md 16.5): sin costos, para quien ya ve el stock.
+  const bajoMinimo = new Set(
+    (
+      await marcasBajoMinimo(
+        actor,
+        vista.filas.map((f) => f.skuId),
+      )
+    ).map((m) => `${m.almacenId}:${m.skuId}`),
+  );
 
   // El kardex se abre en el almacén de la tienda activa (o del local propio, o el primero).
   const { activa } = await tiendaActiva(actor);
@@ -177,6 +187,14 @@ export default async function PaginaStock({
                       >
                         {cantidad > 0 ? cantidad : "—"}
                       </Link>
+                      {bajoMinimo.has(`${a.id}:${f.skuId}`) && (
+                        <span
+                          className="ml-2 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive"
+                          data-testid={`bajo-minimo-${f.codigoSku}-${a.local ?? "TRANSITO"}`}
+                        >
+                          Bajo mínimo
+                        </span>
+                      )}
                     </td>
                   );
                 })}

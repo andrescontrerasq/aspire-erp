@@ -226,3 +226,12 @@ export {
   type ResultadoGuardarStockMinimos,
   type VistaReposicion,
 } from "./servicio-stock-minimo";
+export {
+  detalleSugerencia,
+  hojasReposicion,
+  type CompraSugeridaVista,
+  type GrupoCompraSugeridaVista,
+  type LineaSugerenciaVista,
+  type SugerenciaVista,
+  type TransferenciaSugeridaVista,
+} from "./reposicion-vista";
