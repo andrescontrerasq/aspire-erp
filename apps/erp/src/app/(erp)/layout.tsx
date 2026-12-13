@@ -111,6 +111,12 @@ const MODULOS: ModuloMenu[] = [
         etiqueta: "Transferencias",
         accion: "transferencias.gestionar",
       },
+      { href: "/inventario/reposicion", etiqueta: "Reposición", accion: "reportes.stock" },
+      {
+        href: "/inventario/stock-minimo",
+        etiqueta: "Stock mínimo",
+        accion: "stock_minimo.gestionar",
+      },
       { href: "/inventario/tomas", etiqueta: "Tomas de inventario", accion: "inventario.contar" },
       { href: "/inventario/ajustes", etiqueta: "Ajustes", accion: "inventario.ajustar" },
     ],
