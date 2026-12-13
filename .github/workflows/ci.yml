@@ -116,3 +116,91 @@ jobs:
 
       - name: Pruebas de integración
         run: pnpm test:integracion
+
+  e2e:
+    # ADR 0020 (entrega 6.4): las e2e de Playwright contra el build de producción del ERP y una base
+    # propia, con los mismos roles de claves efímeras del job de integración. Nada real llega aquí.
+    name: E2e (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: aspire
+          # Solo para esta base efímera del runner; no es un secreto real.
+          POSTGRES_PASSWORD: aspire_ci_solo_prueba
+          POSTGRES_DB: aspire_ci
+          TZ: UTC
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aspire -d aspire_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      ADMIN_DATABASE_URL: postgres://aspire:aspire_ci_solo_prueba@localhost:5432/aspire_ci
+      # Servicios externos siempre en doble o en archivo (ADR 0014, .env.example).
+      NUBEFACT_MODO: falso
+      PASARELA: simulador
+      CORREO: archivo
+      FOTOS_ALMACEN: carpeta
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Claves de prueba (roles y sesión)
+        # Aleatorias por corrida y enmascaradas en el log; solo viven mientras dura el job.
+        run: |
+          for rol in MIGRATOR APP ANALYTICS API; do
+            clave="$(openssl rand -hex 24)"
+            echo "::add-mask::$clave"
+            echo "DB_${rol}_PASSWORD=$clave" >> "$GITHUB_ENV"
+            declare "CLAVE_${rol}=$clave"
+          done
+          secreto="$(openssl rand -base64 32)"
+          echo "::add-mask::$secreto"
+          base="@localhost:5432/aspire_ci"
+          {
+            echo "BETTER_AUTH_SECRET=$secreto"
+            echo "MIGRATION_DATABASE_URL=postgres://aspire_migrator:${CLAVE_MIGRATOR}${base}"
+            echo "DATABASE_URL=postgres://aspire_app:${CLAVE_APP}${base}"
+            echo "API_DATABASE_URL=postgres://aspire_api:${CLAVE_API}${base}"
+          } >> "$GITHUB_ENV"
+
+      - name: Roles
+        run: pnpm db:roles
+
+      - name: Migraciones en base vacía
+        run: pnpm db:migrate
+
+      - name: Seeds de desarrollo
+        run: |
+          pnpm db:seed:demo
+          pnpm db:seed:usuarios
+          pnpm db:seed:stock
+
+      - name: Navegador de Playwright
+        run: pnpm --filter @aspire/erp exec playwright install --with-deps chromium
+
+      - name: Pruebas e2e
+        # Directo en el paquete (no con turbo) para que el entorno llegue entero. La config levanta
+        # el build de producción en el puerto 3100 (ADR 0014).
+        run: pnpm --filter @aspire/erp test:e2e
+
+      - name: Reporte de Playwright
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: apps/erp/playwright-report/
+          retention-days: 7
