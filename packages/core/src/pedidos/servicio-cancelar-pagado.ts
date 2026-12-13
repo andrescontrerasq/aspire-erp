@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria } from "../auditoria";
+import { comparar, monto } from "../dinero";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
 import { tomarCorrelativoDeLocal } from "../ventas/servicio-correlativo";
@@ -139,9 +140,12 @@ export async function cancelarPedidoPagado(
       total: vendida.total,
       createdBy: actor.id,
     });
-    const lineaIds = lineasVenta.map(() => randomUUID());
+    // El envío regalado por un cupón (S/ 0.00, P24 de `cupones.md`) no se devuelve: no hay nada que
+    // devolver y `devolucion_linea` no admite una línea de S/ 0.00. El comprobante tampoco lo lleva.
+    const devueltas = lineasVenta.filter((l) => comparar(monto(l.total), monto("0")) > 0);
+    const lineaIds = devueltas.map(() => randomUUID());
     await tx.insert(devolucionLinea).values(
-      lineasVenta.map((l, i) => ({
+      devueltas.map((l, i) => ({
         id: lineaIds[i],
         devolucionId,
         ventaLineaId: l.id,
@@ -196,7 +200,7 @@ export async function cancelarPedidoPagado(
       actorId: actor.id,
       existencias,
       fecha: ahora,
-      movimientos: lineasVenta.flatMap((l, i) =>
+      movimientos: devueltas.flatMap((l, i) =>
         l.skuId
           ? [
               {

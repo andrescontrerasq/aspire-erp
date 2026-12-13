@@ -5,8 +5,11 @@
 import { cerrarDb, obtenerDb } from "@aspire/db";
 import {
   cliente,
+  comprobante,
+  comprobanteLinea,
   cupon,
   cuponUso,
+  devolucionLinea,
   pedidoMensaje,
   pedidoMensajeLinea,
   venta,
@@ -18,8 +21,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { crearCupon, type EntradaCupon } from ".";
 import {
   cancelarPedido,
+  cancelarPedidoPagado,
   confirmarPago,
   crearPedido,
+  despacharPedido,
   editarPedido,
   enviarAPago,
   obtenerPedido,
@@ -46,6 +51,7 @@ import {
   type ContextoPos,
 } from "../pruebas/pos";
 import { anularVenta } from "../ventas/servicio-anulacion";
+import { buscarVentaParaDevolver, registrarDevolucion } from "../ventas/servicio-devolucion";
 import { registrarVenta, type DatosVenta } from "../ventas/servicio-venta";
 
 const HORA = 3_600_000;
@@ -537,5 +543,78 @@ describe("el mismo DNI entre la caja y el chat (CU-45, CU-46)", () => {
     expect(usos.filter((u) => u.estado !== "liberado")).toEqual([
       expect.objectContaining({ estado: "consumido", canal: "tienda" }),
     ]);
+  });
+});
+
+// Deuda técnica 6.5: la venta guarda la línea de envío regalado en S/ 0.00 (P24), pero una
+// devolución o una nota de crédito no pueden llevar una línea de S/ 0.00 (`devolucion_linea` y
+// `comprobante_linea` exigen total > 0). El envío regalado no se devuelve: no hay nada que devolver.
+describe("envío gratis por cupón al devolver o cancelar (P24)", () => {
+  async function pagadoConEnvioGratis() {
+    const skuId = await skuDelCentral(ctx, { centro: 10 });
+    const codigo = await cuponNuevo({ tipo: "envio_gratis", valor: null, canalTienda: false });
+    const pedidoId = await crearPedido(ctx.online, pedidoConCupon([[skuId, 2]], codigo), null);
+    await enviarAPago(ctx.online, pedidoId, null);
+    const r = await confirmarPago(ctx.gerente, pedidoId, await pagoDe(pedidoId), null);
+    const lineas = await lineasDeVenta(r.ventaId);
+    const producto = lineas.find((l) => l.tipo === "producto");
+    if (!producto) throw new Error("Falta la línea del producto.");
+    return { pedidoId, ventaId: r.ventaId, comprobanteId: r.comprobanteId, producto };
+  }
+
+  it("cancelar el pedido pagado: nota de crédito por lo pagado, sin línea de envío", async () => {
+    const v = await pagadoConEnvioGratis();
+    const r = await cancelarPedidoPagado(
+      ctx.gerente,
+      v.pedidoId,
+      {
+        motivo: "La clienta ya no lo quiere",
+        reembolso: { medio: "yape", numeroOperacion: numeroOperacionNuevo() },
+      },
+      null,
+    );
+    expect(r.total).toBe("119.80");
+    const devueltas = await db()
+      .select()
+      .from(devolucionLinea)
+      .where(eq(devolucionLinea.devolucionId, r.devolucionId));
+    expect(devueltas.map((l) => ({ ventaLineaId: l.ventaLineaId, total: l.total }))).toEqual([
+      { ventaLineaId: v.producto.id, total: "119.80" },
+    ]);
+    const enLaNota = await db()
+      .select()
+      .from(comprobanteLinea)
+      .where(eq(comprobanteLinea.comprobanteId, r.notaCreditoId));
+    expect(enLaNota.map((l) => l.total)).toEqual(["119.80"]);
+  });
+
+  it("devolver en caja por falla: el envío regalado no se ofrece ni se puede pedir", async () => {
+    const v = await pagadoConEnvioGratis();
+    await despacharPedido(
+      ctx.operaciones,
+      v.pedidoId,
+      { courier: "Olva", guia: `G${sufijo()}` },
+      null,
+    );
+    const [c] = await db().select().from(comprobante).where(eq(comprobante.id, v.comprobanteId));
+    const vista = await buscarVentaParaDevolver(pos.encargada1, {
+      serie: c?.serie ?? "",
+      correlativo: c?.correlativo ?? 0,
+    });
+    expect(vista.envio).toBeNull();
+
+    const { token } = await cajaLista();
+    const datos = {
+      ventaId: v.ventaId,
+      lineas: [{ ventaLineaId: v.producto.id, cantidad: 2 }],
+      motivo: "falla" as const,
+      condicionesConfirmadas: false,
+    };
+    await expect(
+      registrarDevolucion(pos.encargada1, token, { ...datos, incluirEnvio: true }, null),
+    ).rejects.toMatchObject({ codigo: "ENVIO_NO_DISPONIBLE" });
+    // Sin el envío, devolver todo es una devolución total (motivo 06): el comprobante no lo tenía.
+    const r = await registrarDevolucion(pos.encargada1, token, datos, null);
+    expect(r).toMatchObject({ tipo: "total", total: "119.80" });
   });
 });

@@ -31,8 +31,9 @@ async function vendedoraEnCaja(page: Page) {
 /** F3 sobre la línea marcada: porcentaje y motivo. */
 async function descontar(page: Page, porcentaje: string, motivo: string) {
   // F3 sin una línea marcada no abre nada: el escaneo devuelve el control al lector antes de
-  // que la línea llegue al carrito, así que se espera a que esté.
-  await expect(page.locator('[data-testid^="linea-"]').first()).toBeVisible();
+  // que la línea llegue al carrito, así que se espera a que esté marcada. (El atajo de la caja lee
+  // el estado del último render: ya no se pierde un F3 que llega antes que el efecto.)
+  await expect(page.locator('[data-testid^="linea-"][aria-selected="true"]')).toBeVisible();
   await page.keyboard.press("F3");
   const dialogo = page.getByTestId("dialogo-descuento");
   // El foco va directo al campo: se escribe sin tocar el mouse.
