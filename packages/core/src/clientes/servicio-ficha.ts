@@ -7,10 +7,11 @@ import {
   CANALES_ORIGEN_CLIENTE,
   cliente,
   clienteContactoHistorial,
+  clienteVinculoWeb,
   listaPrecio,
   usuario,
 } from "@aspire/db/schema";
-import { and, asc, desc, eq, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, type Accion, type Actor } from "../acceso/permisos";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
@@ -176,6 +177,8 @@ export interface ContactoCliente {
   consienteFechaNacimiento: boolean;
   consentimientoFechaNacimientoEn: Date | null;
   historial: CambioHistorialContacto[];
+  /** «Vinculada a la web desde …» (mis-compras.md, regla 9): el vínculo vivo, si lo hay. */
+  vinculoWeb: { desde: Date } | null;
 }
 
 export interface FichaCliente extends FilaClienteLista {
@@ -249,6 +252,10 @@ export async function leerFichaCliente(actor: Actor, id: string): Promise<FichaC
     .where(eq(clienteContactoHistorial.clienteId, fila.id))
     .orderBy(desc(clienteContactoHistorial.cambiadoEn), desc(clienteContactoHistorial.id))
     .limit(200);
+  const [vinculo] = await db
+    .select({ desde: clienteVinculoWeb.vinculadoEn })
+    .from(clienteVinculoWeb)
+    .where(and(eq(clienteVinculoWeb.clienteId, fila.id), isNull(clienteVinculoWeb.desvinculadoEn)));
 
   return {
     ...base,
@@ -263,8 +270,42 @@ export async function leerFichaCliente(actor: Actor, id: string): Promise<FichaC
       consienteFechaNacimiento: resto.consienteFechaNacimiento,
       consentimientoFechaNacimientoEn: resto.consentimientoFechaNacimientoEn,
       historial,
+      vinculoWeb: vinculo ? { desde: vinculo.desde } : null,
     },
   };
+}
+
+/**
+ * Quita el vínculo de la ficha con su cuenta de la web (mis-compras.md, regla 9): solo `admin`
+ * (`clientes.quitar_vinculo_web`). La cuenta deja de ver las compras hasta que vuelva a verificar
+ * con un código. Queda en la auditoría (sin el id de la cuenta). Devuelve si había vínculo.
+ */
+export async function quitarVinculoWeb(
+  actor: Actor,
+  id: string,
+  ip: string | null = null,
+): Promise<boolean> {
+  autorizar(actor, "clientes.quitar_vinculo_web");
+  const clienteId = z.uuid().parse(id);
+  return obtenerDb().transaction(async (tx) => {
+    const [cerrado] = await tx
+      .update(clienteVinculoWeb)
+      .set({ desvinculadoEn: sql`now()` })
+      .where(
+        and(eq(clienteVinculoWeb.clienteId, clienteId), isNull(clienteVinculoWeb.desvinculadoEn)),
+      )
+      .returning({ id: clienteVinculoWeb.id });
+    if (!cerrado) return false;
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: "desactivar",
+      entidad: "cliente_vinculo_web",
+      entidadId: cerrado.id,
+      despues: { cliente_id: clienteId, origen: "erp", motivo: "admin" },
+      ip,
+    });
+    return true;
+  });
 }
 
 // --- Duplicados -------------------------------------------------------------------------------

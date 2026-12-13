@@ -5,9 +5,11 @@ import {
   check,
   date,
   index,
+  integer,
   numeric,
   text,
   unique,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -171,5 +173,68 @@ export const politicaDescuento = erp.table(
       "politica_descuento_porcentaje",
       sql`${t.porcentajeMaximo} >= 0 AND ${t.porcentajeMaximo} <= 100`,
     ),
+  ],
+);
+
+/**
+ * Vínculo verificado entre una cuenta de la tienda web y la ficha («Mis compras»,
+ * docs/modulos/mis-compras.md, regla 6; migración 0044). Una fila viva por ficha y por cuenta:
+ * si otra cuenta verifica la misma ficha, la fila anterior se cierra (`desvinculado_en`) y se
+ * crea otra. Las filas cerradas quedan para la auditoría. La API la escribe solo por las
+ * funciones de la 0044.
+ */
+export const clienteVinculoWeb = erp.table(
+  "cliente_vinculo_web",
+  {
+    id: idPrimario(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id),
+    /** La cuenta de la tienda web (su id; el ERP no guarda más de ella). */
+    clienteWebId: uuid("cliente_web_id").notNull(),
+    vinculadoEn: marcaTiempo("vinculado_en").notNull().defaultNow(),
+    desvinculadoEn: marcaTiempo("desvinculado_en"),
+  },
+  (t) => [
+    uniqueIndex("cliente_vinculo_web_cliente_vivo")
+      .on(t.clienteId)
+      .where(sql`${t.desvinculadoEn} IS NULL`),
+    uniqueIndex("cliente_vinculo_web_cuenta_viva")
+      .on(t.clienteWebId)
+      .where(sql`${t.desvinculadoEn} IS NULL`),
+    index("cliente_vinculo_web_cliente_idx").on(t.clienteId),
+    check(
+      "cliente_vinculo_web_fechas",
+      sql`${t.desvinculadoEn} IS NULL OR ${t.desvinculadoEn} >= ${t.vinculadoEn}`,
+    ),
+  ],
+);
+
+/**
+ * Código de 6 dígitos que se manda al correo verificable para vincular la cuenta web (reglas 2
+ * y 3). Solo se guarda su hash (HMAC con la clave del ERP). Solo se inserta y se marca usado o
+ * vencido (un código nuevo vence al anterior de la cuenta). Lo escriben las funciones de la 0044.
+ */
+export const clienteCodigoWeb = erp.table(
+  "cliente_codigo_web",
+  {
+    id: idPrimario(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id),
+    clienteWebId: uuid("cliente_web_id").notNull(),
+    codigoHash: text("codigo_hash").notNull(),
+    /** Lo que se mostró a la clienta (`a**@x.pe`); nunca el correo completo. */
+    correoEnmascarado: text("correo_enmascarado").notNull(),
+    venceEn: marcaTiempo("vence_en").notNull(),
+    intentos: integer("intentos").notNull().default(0),
+    usadoEn: marcaTiempo("usado_en"),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("cliente_codigo_web_intentos", sql`${t.intentos} >= 0`),
+    check("cliente_codigo_web_vence_despues", sql`${t.venceEn} >= ${t.createdAt}`),
+    index("cliente_codigo_web_cuenta_idx").on(t.clienteWebId, t.createdAt),
+    index("cliente_codigo_web_cliente_idx").on(t.clienteId, t.createdAt),
   ],
 );

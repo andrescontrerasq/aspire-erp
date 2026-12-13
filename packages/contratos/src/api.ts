@@ -235,6 +235,15 @@ export const errorApi = z.discriminatedUnion("error", [
   z.strictObject({ error: z.literal("pedido_cancelado"), mensaje }),
   // La respuesta del navegador que reenvió la tienda no tiene la firma de la pasarela (PG-05).
   z.strictObject({ error: z.literal("firma_invalida"), mensaje }),
+  // «Mis compras» (mis-compras.md, regla 2): el código no sirve. `agotado` (5 intentos),
+  // `vencido`, `usado` y `sin_codigo` piden otro código; `incorrecto` deja volver a escribirlo.
+  z.strictObject({
+    error: z.literal("codigo_invalido"),
+    mensaje,
+    detalle: z.strictObject({
+      motivo: z.enum(["incorrecto", "agotado", "vencido", "usado", "sin_codigo"]),
+    }),
+  }),
   // Errores propios de la frontera (autenticación, límites y formato), sin detalle.
   z.strictObject({
     error: z.enum([
@@ -355,3 +364,118 @@ export type RespuestaCotizacionEnvio = z.infer<typeof respuestaCotizacionEnvio>;
 export type SolicitudPedido = z.infer<typeof solicitudPedido>;
 export type RespuestaPedidoCreado = z.infer<typeof respuestaPedidoCreado>;
 export type ErrorApi = z.infer<typeof errorApi>;
+
+// ── «Mis compras» (mis-compras.md, secciones 2 y 3) ─────────────────────────
+
+const NumeroDocumentoCliente = z.string().min(1).max(15);
+
+/** `POST /v1/clientes/verificacion`: la cuenta de la web y el documento que escribió la clienta. */
+export const solicitudVerificacion = z
+  .strictObject({
+    cliente_web_id: Uuid,
+    tipo_documento: TipoDocumento,
+    numero_documento: NumeroDocumentoCliente,
+  })
+  .refine(
+    (s) =>
+      s.tipo_documento === "dni"
+        ? /^\d{8}$/.test(s.numero_documento)
+        : s.tipo_documento === "ruc"
+          ? /^\d{11}$/.test(s.numero_documento)
+          : /^[A-Za-z0-9]{8,12}$/.test(s.numero_documento),
+    { message: "El número no corresponde al tipo de documento", path: ["numero_documento"] },
+  );
+
+/**
+ * `enviado: true` con el correo enmascarado (`a**@x.pe`). `enviado: false` no dice si el
+ * documento es cliente o si no tiene un correo verificable (M4): la web muestra «Acércate a una
+ * tienda con tu DNI para registrar tu correo» (regla 8).
+ */
+export const respuestaVerificacion = z.discriminatedUnion("enviado", [
+  z.strictObject({
+    enviado: z.literal(true),
+    correo: z
+      .string()
+      .min(3)
+      .max(254)
+      .regex(/^[^@\s]+@[^@\s]+$/),
+  }),
+  z.strictObject({ enviado: z.literal(false) }),
+]);
+
+/** `POST /v1/clientes/verificacion/confirmar`: el código de 6 dígitos que llegó al correo. */
+export const solicitudConfirmarVerificacion = z.strictObject({
+  cliente_web_id: Uuid,
+  codigo: z.string().regex(/^\d{6}$/),
+});
+
+/** Vinculada: desde ahora `GET /v1/clientes/{cliente_web_id}/compras` responde. */
+export const respuestaConfirmarVerificacion = z.strictObject({ vinculado: z.literal(true) });
+
+const NumeroComprobante = z.string().regex(/^[A-Z0-9]{4}-\d{8}$/);
+
+/** Una línea comprada: lo que pagó, sin SKU, costo ni almacén. El envío es «Envío». */
+const LineaCompra = z.strictObject({
+  producto: z.string().min(1).max(200),
+  talla: z.string().min(1).max(20).nullable(),
+  color: z.string().min(1).max(60).nullable(),
+  cantidad: z.number().int().positive(),
+  /** Con IGV. */
+  precio_unitario: Monto,
+  descuento: Monto,
+  total: Monto,
+});
+
+const LineaDevuelta = z.strictObject({
+  producto: z.string().min(1).max(200),
+  talla: z.string().min(1).max(20).nullable(),
+  color: z.string().min(1).max(60).nullable(),
+  cantidad: z.number().int().positive(),
+  total: Monto,
+});
+
+/**
+ * Una compra (regla 7): en tienda, por chat o en la web. Sin costo, margen, almacén, proveedor ni
+ * quién vendió (`tienda.md` 7, MC-14).
+ */
+export const compraCliente = z.strictObject({
+  fecha: FechaHora,
+  canal: z.enum(["tienda", "chat", "web"]),
+  /** El nombre del local. */
+  local: z.string().min(1).max(120),
+  comprobante: z
+    .strictObject({ tipo: z.enum(["boleta", "factura"]), numero: NumeroComprobante })
+    .nullable(),
+  total: Monto,
+  /** `anulado`: se dio de baja (MC-15). */
+  estado: z.enum(["emitido", "anulado"]),
+  /** `PW-000001` o `PM-000001`, si la compra salió de un pedido. */
+  pedido: z
+    .string()
+    .regex(/^(PW|PM)-\d{6}$/)
+    .nullable(),
+  lineas: z.array(LineaCompra),
+  notas_credito: z.array(
+    z.strictObject({
+      numero: NumeroComprobante.nullable(),
+      fecha: FechaHora,
+      monto: Monto,
+      lineas: z.array(LineaDevuelta),
+    }),
+  ),
+});
+
+/** `GET /v1/clientes/{cliente_web_id}/compras?cursor=`: 20 por página, de la más reciente. */
+export const respuestaComprasCliente = z.strictObject({
+  compras: z.array(compraCliente).max(20),
+  /** Cursor de la página siguiente; nulo en la última. */
+  siguiente: z.string().min(1).max(200).nullable(),
+});
+
+/** `DELETE /v1/clientes/{cliente_web_id}/vinculo`: queda sin vínculo (lo tuviera o no). */
+export const respuestaDesvinculo = z.strictObject({ vinculado: z.literal(false) });
+
+export type SolicitudVerificacion = z.infer<typeof solicitudVerificacion>;
+export type RespuestaVerificacion = z.infer<typeof respuestaVerificacion>;
+export type CompraCliente = z.infer<typeof compraCliente>;
+export type RespuestaComprasCliente = z.infer<typeof respuestaComprasCliente>;

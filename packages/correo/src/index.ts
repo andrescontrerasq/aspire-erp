@@ -9,6 +9,7 @@ export { enmascararDocumento } from "./formato";
 export {
   alertaTienda,
   armarCorreo,
+  codigoVerificacion,
   comprobante,
   listoParaRecoger,
   pedidoCancelado,
@@ -17,6 +18,7 @@ export {
   recordatorioRecojo,
   type CorreoArmado,
   type DatosAlertaTienda,
+  type DatosCodigoVerificacion,
   type DatosComprobante,
   type DatosCorreo,
   type DatosPedidoCancelado,

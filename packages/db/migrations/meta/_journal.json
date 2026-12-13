@@ -309,6 +309,13 @@
       "when": 1797189059486,
       "tag": "0043_dos_factores",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797191756858,
+      "tag": "0044_mis_compras",
+      "breakpoints": true
     }
   ]
 }

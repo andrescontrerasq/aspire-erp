@@ -9,6 +9,10 @@ import {
   respuestaDisponibilidad,
   respuestaPedidoCreado,
   respuestaReconciliacion,
+  respuestaVerificacion,
+  respuestaConfirmarVerificacion,
+  respuestaComprasCliente,
+  respuestaDesvinculo,
 } from "./api";
 import { solicitudEventos } from "./lote";
 import {
@@ -48,6 +52,10 @@ export const esquemasDeSalida = {
   respuestaFormularioPago,
   respuestaConfirmarPago,
   respuestaEstadoPedido,
+  respuestaVerificacion,
+  respuestaConfirmarVerificacion,
+  respuestaComprasCliente,
+  respuestaDesvinculo,
   solicitudEventos,
 };
 export * from "./firma";

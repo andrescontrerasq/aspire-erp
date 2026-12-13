@@ -166,6 +166,18 @@ describe("plantillas", () => {
     expect(texto).not.toContain("Hola");
   });
 
+  it("codigo_verificacion (mis-compras.md, regla 2): el código, los 10 minutos y nada de la clienta", () => {
+    const { asunto, texto, html } = armarCorreo({
+      tipo: "codigo_verificacion",
+      datos: { codigo: "048213", minutos: 10 },
+    });
+    expect(asunto).not.toContain("048213");
+    expect(texto).toContain("048213");
+    expect(html).toContain("048213");
+    expect(texto).toContain("10 minutos");
+    expect(texto).toContain("una sola vez");
+  });
+
   it("el asunto no admite saltos de línea", () => {
     const { asunto } = pedidoConfirmado({ ...pw01, numero: "PW-1\r\nBcc: x@y.z" });
     expect(asunto).not.toMatch(/[\r\n]/);

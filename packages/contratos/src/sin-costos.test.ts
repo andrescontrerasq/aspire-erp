@@ -5,7 +5,18 @@ import { esquemasDeSalida } from ".";
 // Sección 7 de docs/modulos/tienda.md: ningún evento ni respuesta de la API
 // contiene costo, margen, valor unitario de compra, proveedor ni stock por almacén.
 // `cabe_en_un_almacen` (sí/no, sección 5.2) sí sale; el id del almacén y las existencias no.
-const PROHIBIDAS = /costo|margen|valor_unitario|proveedor|existencia|stock|almacen_id|almacenes/i;
+const PROHIBIDAS =
+  /costo|margen|valor_unitario|proveedor|vendedor|existencia|stock|almacen_id|almacenes/i;
+
+// «Mis compras» (mis-compras.md, MC-14): ninguna clave con costo, margen, almacén (ni siquiera
+// `cabe_en_un_almacen`), proveedor ni vendedor.
+const PROHIBIDAS_MIS_COMPRAS = /costo|margen|almacen|proveedor|vendedor/i;
+const MIS_COMPRAS = [
+  "respuestaVerificacion",
+  "respuestaConfirmarVerificacion",
+  "respuestaComprasCliente",
+  "respuestaDesvinculo",
+] as const;
 
 function clavesDe(nodo: unknown, ruta = ""): string[] {
   if (Array.isArray(nodo)) return nodo.flatMap((n, i) => clavesDe(n, `${ruta}[${i}]`));
@@ -37,6 +48,7 @@ describe("sin costos ni márgenes (sección 7)", () => {
         "respuestaCancelacion",
         "paginaInstantanea",
         "respuestaReconciliacion",
+        ...MIS_COMPRAS,
       ]),
     );
   });
@@ -49,6 +61,22 @@ describe("sin costos ni márgenes (sección 7)", () => {
       expect(sospechosas).toEqual([]);
     },
   );
+
+  it.each(MIS_COMPRAS)("MC-14: %s no tiene costo, margen, almacén, proveedor ni vendedor", (n) => {
+    const json = z.toJSONSchema(esquemasDeSalida[n], { io: "output", unrepresentable: "any" });
+    const claves = clavesDe(json);
+    expect(claves.length).toBeGreaterThan(0);
+    expect(
+      claves.filter((c) => PROHIBIDAS_MIS_COMPRAS.test(c.split(".").pop() ?? "")),
+    ).toEqual([]);
+  });
+
+  it("MC-14: la prueba de «Mis compras» detecta vendedora y almacen (control)", () => {
+    const malo = z.toJSONSchema(z.object({ vendedora: z.string(), almacen: z.string() }), {
+      io: "output",
+    });
+    expect(clavesDe(malo).filter((c) => PROHIBIDAS_MIS_COMPRAS.test(c))).toHaveLength(2);
+  });
 
   it("la prueba detecta una clave prohibida (control de la propia prueba)", () => {
     const malo = z.toJSONSchema(z.object({ costo_promedio: z.string() }), { io: "output" });

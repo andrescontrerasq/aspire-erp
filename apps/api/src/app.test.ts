@@ -107,6 +107,10 @@ function dependencias(extra: Partial<Dependencias> = {}) {
         despacho: null,
       }),
     ),
+    pedirCodigo: vi.fn(() => Promise.resolve({ tipo: "enviado" as const, correo: "a**@x.pe" })),
+    confirmarCodigo: vi.fn(() => Promise.resolve("vinculado" as const)),
+    compras: vi.fn(() => Promise.resolve({ compras: [], siguiente: null })),
+    desvincular: vi.fn(() => Promise.resolve(true)),
     ping: () => Promise.resolve(),
     ahoraMs: () => 1_000,
     registrar: (l) => registros.push(l),
@@ -1100,5 +1104,221 @@ describe("GET /v1/pedidos/{id} (PG-15)", () => {
       ),
     });
     expect((await otra.request("/v1/pedidos/PW-000009", { headers: cabeceras })).status).toBe(404);
+  });
+});
+
+// ── «Mis compras» (docs/modulos/mis-compras.md) ──────────────────────────────────────────────
+describe("«Mis compras»", () => {
+  const CUENTA = "00000000-0000-4000-8000-0000000000e9";
+  const OTRA = "00000000-0000-4000-8000-0000000000e8";
+  const verificar = (
+    app: ReturnType<typeof dependencias>["app"],
+    cuerpo: Record<string, unknown> = {
+      cliente_web_id: CUENTA,
+      tipo_documento: "dni",
+      numero_documento: "45678912",
+    },
+  ) =>
+    app.request("/v1/clientes/verificacion", {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify(cuerpo),
+    });
+
+  it("MC-01: con correo verificable responde enviado y el correo enmascarado", async () => {
+    const { app, dep } = dependencias();
+    const r = await verificar(app);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ enviado: true, correo: "a**@x.pe" });
+    expect(dep.pedirCodigo).toHaveBeenCalledWith({
+      clienteWebId: CUENTA,
+      tipoDocumento: "1",
+      numeroDocumento: "45678912",
+    });
+  });
+
+  it("MC-03 y MC-04: sin ficha o sin correo verificable, la misma respuesta { enviado: false }", async () => {
+    const { app } = dependencias({
+      pedirCodigo: vi.fn(() => Promise.resolve({ tipo: "sin_correo" as const })),
+    });
+    const r = await verificar(app);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ enviado: false });
+  });
+
+  it("MC-09: el 4.º pedido del mismo documento en una hora es 429, sea cliente o no", async () => {
+    let ahora = 1_000;
+    const { app, dep } = dependencias({
+      ahoraMs: () => ahora,
+      pedirCodigo: vi.fn(() => Promise.resolve({ tipo: "sin_correo" as const })),
+    });
+    const cuentas = [CUENTA, OTRA, "00000000-0000-4000-8000-0000000000e7"];
+    for (const c of cuentas) {
+      const r = await verificar(app, {
+        cliente_web_id: c,
+        tipo_documento: "dni",
+        numero_documento: "45678912",
+      });
+      expect(r.status).toBe(200);
+      ahora += 61_000; // fuera de la ventana por minuto
+    }
+    const cuarto = await verificar(app);
+    expect(cuarto.status).toBe(429);
+    expect(await cuarto.json()).toEqual({
+      error: "limite_excedido",
+      mensaje: "Demasiadas solicitudes: espera un momento.",
+    });
+    expect(dep.pedirCodigo).toHaveBeenCalledTimes(3);
+    // Pasada la hora, vuelve a poder.
+    ahora += 3_600_000;
+    expect((await verificar(app)).status).toBe(200);
+  });
+
+  it("10 por cuenta por día (regla 5)", async () => {
+    let ahora = 1_000;
+    const { app } = dependencias({ ahoraMs: () => ahora });
+    for (let i = 0; i < 10; i++) {
+      const numero = String(40000000 + i);
+      const r = await verificar(app, {
+        cliente_web_id: CUENTA,
+        tipo_documento: "dni",
+        numero_documento: numero,
+      });
+      expect(r.status, `pedido ${i + 1}`).toBe(200);
+      ahora += 61_000;
+    }
+    const r = await verificar(app, {
+      cliente_web_id: CUENTA,
+      tipo_documento: "dni",
+      numero_documento: "49999999",
+    });
+    expect(r.status).toBe(429);
+  });
+
+  it("el tope guardado en la base también responde 429 con el mismo mensaje", async () => {
+    const { app } = dependencias({
+      pedirCodigo: vi.fn(() => Promise.resolve({ tipo: "limite" as const })),
+    });
+    const r = await verificar(app);
+    expect(r.status).toBe(429);
+    expect(await r.json()).toMatchObject({ error: "limite_excedido" });
+  });
+
+  it("documento con formato inválido o campos de más: 422 sin llamar a core", async () => {
+    const { app, dep } = dependencias();
+    expect(
+      (
+        await verificar(app, {
+          cliente_web_id: CUENTA,
+          tipo_documento: "dni",
+          numero_documento: "123",
+        })
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await verificar(app, {
+          cliente_web_id: CUENTA,
+          tipo_documento: "dni",
+          numero_documento: "45678912",
+          correo: "otro@y.pe",
+        })
+      ).status,
+    ).toBe(422);
+    expect(dep.pedirCodigo).not.toHaveBeenCalled();
+  });
+
+  const confirmar = (app: ReturnType<typeof dependencias>["app"], codigo = "048213") =>
+    app.request("/v1/clientes/verificacion/confirmar", {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify({ cliente_web_id: CUENTA, codigo }),
+    });
+
+  it("MC-05: código correcto → vinculado", async () => {
+    const { app, dep } = dependencias();
+    const r = await confirmar(app);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ vinculado: true });
+    expect(dep.confirmarCodigo).toHaveBeenCalledWith({ clienteWebId: CUENTA, codigo: "048213" });
+  });
+
+  it.each(["incorrecto", "agotado", "vencido", "usado", "sin_codigo"] as const)(
+    "MC-06 a MC-08: %s → 422 codigo_invalido con su motivo",
+    async (motivo) => {
+      const { app } = dependencias({ confirmarCodigo: vi.fn(() => Promise.resolve(motivo)) });
+      const r = await confirmar(app);
+      expect(r.status).toBe(422);
+      expect(await r.json()).toMatchObject({ error: "codigo_invalido", detalle: { motivo } });
+    },
+  );
+
+  it("MC-11: sin vínculo, …/compras responde 404", async () => {
+    const { app } = dependencias({ compras: vi.fn(() => Promise.resolve(null)) });
+    const r = await app.request(`/v1/clientes/${CUENTA}/compras`, { headers: cabeceras });
+    expect(r.status).toBe(404);
+    expect(
+      (await app.request("/v1/clientes/no-es-uuid/compras", { headers: cabeceras })).status,
+    ).toBe(404);
+  });
+
+  it("…/compras pasa el cursor leído y rechaza uno inventado", async () => {
+    const { app, dep } = dependencias();
+    const cursor = Buffer.from(
+      "2026-03-12 15:30:00.123456+00|00000000-0000-4000-8000-000000000010",
+    ).toString("base64url");
+    const r = await app.request(`/v1/clientes/${CUENTA}/compras?cursor=${cursor}`, {
+      headers: cabeceras,
+    });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ compras: [], siguiente: null });
+    expect(dep.compras).toHaveBeenCalledWith(CUENTA, {
+      fecha: "2026-03-12 15:30:00.123456+00",
+      ventaId: "00000000-0000-4000-8000-000000000010",
+    });
+    const malo = await app.request(`/v1/clientes/${CUENTA}/compras?cursor=xyz`, {
+      headers: cabeceras,
+    });
+    expect(malo.status).toBe(422);
+  });
+
+  it("DELETE …/vinculo deja la cuenta sin vínculo", async () => {
+    const { app, dep } = dependencias();
+    const r = await app.request(`/v1/clientes/${CUENTA}/vinculo`, {
+      method: "DELETE",
+      headers: cabeceras,
+    });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ vinculado: false });
+    expect(dep.desvincular).toHaveBeenCalledWith(CUENTA);
+  });
+
+  it("las cuatro rutas exigen token", async () => {
+    const { app } = dependencias();
+    for (const [ruta, method] of [
+      ["/v1/clientes/verificacion", "POST"],
+      ["/v1/clientes/verificacion/confirmar", "POST"],
+      [`/v1/clientes/${CUENTA}/compras`, "GET"],
+      [`/v1/clientes/${CUENTA}/vinculo`, "DELETE"],
+    ] as const) {
+      expect((await app.request(ruta, { method })).status, ruta).toBe(401);
+    }
+  });
+
+  it("MC-16: los registros no llevan el documento, el correo ni el código", async () => {
+    const { app, registros } = dependencias({
+      confirmarCodigo: vi.fn(() => {
+        throw new Error("falla con 45678912 y ana@x.pe y 048213");
+      }),
+    });
+    await verificar(app);
+    await confirmar(app);
+    await app.request(`/v1/clientes/${CUENTA}/compras`, { headers: cabeceras });
+    await app.request(`/v1/clientes/${CUENTA}/vinculo`, { method: "DELETE", headers: cabeceras });
+    expect(registros.length).toBeGreaterThanOrEqual(4);
+    const todo = registros.join("\n");
+    for (const dato of ["45678912", "a**@x.pe", "ana@x.pe", "048213"]) {
+      expect(todo).not.toContain(dato);
+    }
   });
 });

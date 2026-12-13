@@ -78,6 +78,7 @@ Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la m
 | | `clientes.editar` (editar ficha, desactivar, consentimientos) | ✔ | — | ✔ | — | — | — | — |
 | | `clientes.asignar_lista` (lista de precio del cliente) | ✔ | — | — | — | — | — | — |
 | | `clientes.exportar` | ✔ | — | — | — | — | — | — |
+| | `clientes.quitar_vinculo_web` (quitar el vínculo con la cuenta web; `mis-compras.md`, regla 9) | ✔ | — | — | — | — | — | — |
 | Proveedores | `proveedores.gestionar` | ✔ | ✔ | — | — | — | ✔ | — |
 | Inventario | `stock.ver` (cantidades) | ✔ | ✔ | ✔ | ✔ | — | ✔ | ✔ |
 | | `inventario.contar` (registrar conteo) | ✔ | ✔ | L | L | — | — | — |
