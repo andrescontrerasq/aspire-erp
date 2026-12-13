@@ -1,7 +1,7 @@
 // Fondo de la caja al abrir y al cerrar el turno (docs/modulos/pos.md, secciones 4 y 10).
 // Funciones puras.
 import { aTexto, comparar, monto, restar, type Monto } from "../dinero";
-import { ErrorDeNegocio } from "../errores";
+import { ErrorDeNegocio, exigir } from "../errores";
 
 const CERO = monto("0");
 
@@ -52,4 +52,20 @@ export function repartirEfectivoAlCerrar(datos: { fondoFijo: string; contadoEfec
     retiroBoveda: aTexto(restar(contado, fijo)),
     faltaFondo: false,
   };
+}
+
+/**
+ * Reporte de cierre: el retiro a bóveda es el efectivo contado menos lo que quedó en la caja.
+ * `cerrarTurno` guarda una fila de arqueo por medio; sin la de efectivo, el dato está roto y lanza
+ * `INVARIANTE_ROTA` en vez de imprimir un retiro calculado sobre S/ 0.
+ */
+export function retiroDelCierre(
+  arqueo: readonly { medio: string; contado: string }[],
+  fondoQueda: string,
+): string {
+  const efectivo = exigir(
+    arqueo.find((f) => f.medio === "efectivo"),
+    "El turno cerrado no tiene el efectivo contado en su arqueo.",
+  );
+  return aTexto(restar(monto(efectivo.contado), monto(fondoQueda)));
 }

@@ -18,7 +18,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, type Actor } from "../acceso/permisos";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
-import { aTexto, comparar, monto, restar } from "../dinero";
+import { comparar, monto } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import {
   calcularArqueo,
@@ -30,7 +30,7 @@ import {
   type MedioArqueo,
   type ResumenTurno,
 } from "./arqueo";
-import { repartirEfectivoAlCerrar } from "./fondo";
+import { repartirEfectivoAlCerrar, retiroDelCierre } from "./fondo";
 import { exigirCajaDelEquipo } from "./servicio-equipos";
 
 // Vacío es cero: si no se escribe nada en Yape y hubo ventas por Yape, sale como diferencia.
@@ -295,7 +295,6 @@ export async function leerReporteCierre(
       ? [{ medio, esperado: fila.esperado, contado: fila.contado, diferencia: fila.diferencia }]
       : [];
   });
-  const contadoEfectivo = arqueoOrdenado.find((f) => f.medio === "efectivo")?.contado ?? "0.00";
 
   const movimientos = await db
     .select({
@@ -325,7 +324,7 @@ export async function leerReporteCierre(
     hayDiferencia: arqueoOrdenado.some((f) => comparar(monto(f.diferencia), monto("0")) !== 0),
     fondoFijo: turno.fondoFijo,
     fondoQueda: turno.fondoQueda,
-    retiroBoveda: aTexto(restar(monto(contadoEfectivo), monto(turno.fondoQueda))),
+    retiroBoveda: retiroDelCierre(arqueoOrdenado, turno.fondoQueda),
     faltaFondo: comparar(monto(turno.fondoQueda), monto(turno.fondoFijo)) < 0,
   };
 }

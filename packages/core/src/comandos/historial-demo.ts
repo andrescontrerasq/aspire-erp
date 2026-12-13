@@ -38,6 +38,7 @@ import { abrirTurno } from "../caja/servicio-turnos";
 import { crearProducto } from "../catalogo";
 import { guardarEscalasEn } from "../catalogo/servicio-precios";
 import { insertarFichaCliente } from "../clientes/servicio-ficha";
+import { exigir } from "../errores";
 import { StockInsuficiente } from "../inventario/errores";
 import { aprobarAjuste } from "../inventario";
 import { crearAjusteEn } from "../inventario/servicio-ajustes";
@@ -710,7 +711,9 @@ async function main(): Promise<void> {
   );
   for (const [codigoLocal, cantidad] of STOCK_INICIAL) {
     const almacenId =
-      codigoLocal === "CEN" ? central.id : (locales.get(codigoLocal)?.almacenId ?? "");
+      codigoLocal === "CEN"
+        ? central.id
+        : exigir(locales.get(codigoLocal)?.almacenId, `Falta el local ${codigoLocal}.`);
     const { id } = await db.transaction((tx) =>
       crearAjusteEn(tx, {
         actorId: operaciones.id,
@@ -720,7 +723,7 @@ async function main(): Promise<void> {
         lineas: todosLosSkus.map((skuId) => ({
           skuId,
           cantidadContada: cantidad,
-          costoUnitario: costos.get(skuId) ?? "0",
+          costoUnitario: exigir(costos.get(skuId), "Falta el costo de un SKU demo."),
           costoEstimado: false,
         })),
         ip: null,
