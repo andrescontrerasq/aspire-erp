@@ -176,3 +176,22 @@ export {
   type ProductoDeLaToma,
   type ProductoParaPlantilla,
 } from "./costos-excel";
+export {
+  DIAS_VENTAS_SIN_MINIMO,
+  MAX_STOCK_MINIMO,
+  evaluarMinimo,
+  objetivoDe,
+  skusSinMinimoConVentas,
+  sobranteDonante,
+  sugerirReposicion,
+  unidadesEnCamino,
+  validarAlmacenParaMinimo,
+  validarMinimoMaximo,
+  type AlmacenReposicion,
+  type CompraSugerida,
+  type EstadoMinimo,
+  type LineaCompraSugerida,
+  type SkuReposicion,
+  type SugerenciaReposicion,
+  type TransferenciaSugerida,
+} from "./stock-minimo";
