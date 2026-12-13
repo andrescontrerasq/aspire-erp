@@ -1,6 +1,6 @@
 # Módulo: compras del cliente desde la web («Mis compras», W8)
 
-**Estado:** borrador para aprobar (2026-12-13).
+**Estado:** aprobada por Andrés el 2026-12-13 (sección 8).
 **Roadmap:** `roadmap-maestro.md` §6.6, entrega 6.3; `roadmap-tienda.md` W8 («Prueba de que nadie ve compras ajenas»). **Revisión manual: sí** (datos personales y frontera con la tienda).
 **Relacionadas:** `tienda.md` 6 (código al contacto anterior al cambio web) y 7 (nada de costos), `clientes.md` regla 22 (historial de contacto), `correo.md` (cola y adaptadores), ADR 0019.
 
@@ -78,4 +78,9 @@ El correo sale por la cola de `correo.md` (tipo nuevo `codigo_verificacion`). Co
 - **6.3b** (Opus): rutas de `apps/api`, esquemas en `packages/contratos`, correo `codigo_verificacion` y la marca «Vinculada a la web» en la ficha. Aspire-Shop luego corre `pnpm contrato:sincronizar`.
 
 ## 8. Revisión
-Pendiente de la aprobación de Andrés.
+Respuesta de Andrés (2026-12-13): aprobó la spec y los casos MC-01 a MC-17 tal cual, con las propuestas de la sección 6:
+- M1: código **solo por correo**.
+- M2: **todo el historial**, con productos, tallas, precio pagado y devoluciones.
+- M3: si otra cuenta verifica la misma ficha, **el vínculo pasa a la nueva**.
+- M4: la respuesta **no dice** si el documento es cliente.
+- M5: migración **0044** para el código y el vínculo; la fila corre una posición (puntos 0045, fusión 0046, retirar `aprobacion_id` 0047, seguimiento del CRM 0048, contabilidad 0049+).

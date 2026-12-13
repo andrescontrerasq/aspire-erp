@@ -240,7 +240,7 @@ Decisión del 2026-12-12 (pago web, `docs/modulos/pago-web.md`, sección 6, apro
 
 ## 13. Doble factor (2FA) para `admin` y `contador` (ola 6, entrega 6.2)
 
-**Estado:** borrador para aprobar (2026-12-13). **Roadmap:** `roadmap-maestro.md` §6.6, entrega 6.2, migración **0043**. Obligatorio antes de abrir la tienda virtual (`seguridad.md`). **Revisión manual: sí.**
+**Estado:** aprobada por Andrés el 2026-12-13 (sección 13.6). **Roadmap:** `roadmap-maestro.md` §6.6, entrega 6.2, migración **0043**. Obligatorio antes de abrir la tienda virtual (`seguridad.md`). **Revisión manual: sí.**
 
 ### 13.1 Qué registra y qué decisión ayuda a tomar (ADR 0018)
 - **Registra** que la persona que entra con la cuenta del `admin` o del `contador` tiene además su celular: un código de 6 dígitos que cambia cada 30 segundos (TOTP), y cuándo se configuró, se usó un código de respaldo o se quitó.
@@ -249,7 +249,7 @@ Decisión del 2026-12-12 (pago web, `docs/modulos/pago-web.md`, sección 6, apro
 
 ### 13.2 Reglas (propuestas)
 1. **Método: app autenticadora** (Google Authenticator, Microsoft Authenticator u otra compatible) con el plugin `twoFactor` de Better Auth, llamado desde Server Actions con `auth.api` (ADR 0001: sin rutas HTTP). No SMS ni correo (pregunta Q1).
-2. **Obligatorio para `admin` y `contador`** (pregunta Q3). Los demás roles no lo configuran en esta entrega.
+2. **Obligatorio para `admin`, `contador` y `gerente`** (pregunta Q3, aprobada). Los demás roles no lo configuran en esta entrega.
 3. **Configuración obligatoria en el siguiente ingreso:** tras la contraseña correcta, si el rol lo exige y aún no lo configuró, el ERP muestra el QR (y la clave para escribir a mano), pide un código para confirmarlo y entrega **10 códigos de respaldo** de un solo uso para guardar. Hasta terminar no entra a ninguna otra pantalla (igual que `debe_cambiar_clave`).
 4. **Cuándo se pide el código:** en **cada inicio de sesión** (la sesión ya dura como máximo 12 horas; en la práctica, una vez al día). Sin «recordar este equipo» (pregunta Q2).
 5. **Código de respaldo:** sirve una sola vez en lugar del código de la app. Al usarlo, el ERP avisa cuántos quedan y la auditoría lo registra. «Mi cuenta» permite generar 10 nuevos (anula los anteriores), pidiendo un código de la app.
@@ -273,7 +273,7 @@ Tabla `two_factor` del plugin (id, `user_id` → `usuario`, `secret`, `backup_co
 | 2F-05 | Contraseña bien, código mal 5 veces | Usuario bloqueado 15 minutos; el mensaje no distingue |
 | 2F-06 | Código de hace 2 minutos (ya vencido) | Rechazado |
 | 2F-07 | Entra con un código de respaldo | Entra; quedan 9; el mismo código otra vez es rechazado; auditoría |
-| 2F-08 | `vendedora`, `encargada`, `operaciones`, `compras`, `gerente`, `ventas_online` | Entran sin código (si Q3 queda como está) |
+| 2F-08 | `vendedora`, `encargada`, `operaciones`, `compras`, `ventas_online` | Entran sin código; un `gerente` sin 2FA va a «Configurar 2FA» |
 | 2F-09 | Otro `admin` quita el 2FA de un `contador` con su PIN | Sesiones del contador cerradas; en su siguiente ingreso configura de nuevo; auditoría |
 | 2F-10 | Un `admin` intenta quitarse su propio 2FA desde la ficha, o lo intenta un `operaciones` | Rechazado en el servidor |
 | 2F-11 | Una `vendedora` pasa a `contador` | En su siguiente ingreso configura 2FA |
@@ -287,4 +287,8 @@ Tabla `two_factor` del plugin (id, `user_id` → `usuario`, `secret`, `backup_co
 - **Q4. Si pierdes el celular:** propuesta de la regla 7 (otro `admin` te lo quita; si no hay otro, el comando en el servidor). ¿De acuerdo?
 
 ### 13.6 Revisión
-Pendiente de la aprobación de Andrés.
+Respuesta de Andrés (2026-12-13): aprobó la sección 13 y sus casos tal cual, con las propuestas de 13.5:
+- Q1: **app autenticadora** (TOTP) con 10 códigos de respaldo; sin SMS ni correo.
+- Q2: código en **cada inicio de sesión**, sin «recordar este equipo».
+- Q3: obligatorio para `admin`, `contador` **y `gerente`**.
+- Q4: celular perdido: otro `admin` lo quita con su PIN; si no hay otro, `pnpm db:quitar-2fa <usuario>` en el servidor.
