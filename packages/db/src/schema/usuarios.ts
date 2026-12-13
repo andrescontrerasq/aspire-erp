@@ -6,6 +6,7 @@ import {
   index,
   integer,
   text,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -52,6 +53,8 @@ export const usuario = erp.table(
     pinAprobacionHash: text("pin_aprobacion_hash"),
     pinIntentosFallidos: integer("pin_intentos_fallidos").notNull().default(0),
     pinBloqueadoHasta: marcaTiempo("pin_bloqueado_hasta"),
+    /** Plugin twoFactor de Better Auth: el usuario confirmó su app autenticadora (acceso.md, 13). */
+    twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     ...tiempos(),
     createdBy: uuid("created_by").references((): AnyPgColumn => usuario.id),
   },
@@ -123,4 +126,28 @@ export const verificacion = erp.table(
     ...tiempos(),
   },
   (t) => [index("verificacion_identificador_idx").on(t.identifier)],
+);
+
+/**
+ * Doble factor con app autenticadora (plugin twoFactor de Better Auth; acceso.md, sección 13).
+ * Los nombres de la tabla y sus columnas son los del plugin (spec 13.3). `secret` y
+ * `backup_codes` van cifrados con `BETTER_AUTH_SECRET`: nunca se leen fuera de Better Auth,
+ * nunca se registran ni se auditan. Una fila por usuario; `verified` es falso mientras la
+ * configuración está a medias.
+ */
+export const dosFactores = erp.table(
+  "two_factor",
+  {
+    id: idPrimario(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => usuario.id),
+    verified: boolean("verified").notNull().default(true),
+    /** Contador y bloqueo propios del plugin (defensa adicional; el que manda es el del usuario). */
+    failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+    lockedUntil: marcaTiempo("locked_until"),
+  },
+  (t) => [uniqueIndex("two_factor_user_id_idx").on(t.userId)],
 );

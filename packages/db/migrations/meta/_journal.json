@@ -302,6 +302,13 @@
       "when": 1797183524764,
       "tag": "0042_stock_minimo",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797189059486,
+      "tag": "0043_dos_factores",
+      "breakpoints": true
     }
   ]
 }

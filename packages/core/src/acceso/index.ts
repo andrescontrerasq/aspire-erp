@@ -78,3 +78,23 @@ export {
   type NuevoUsuario,
   type UsuarioListado,
 } from "./gestion-usuarios";
+export {
+  DOS_FACTORES,
+  codigoTotp,
+  debeConfigurarDosFactores,
+  exigeDosFactores,
+  normalizarCodigo,
+  type TipoCodigo,
+} from "./dos-factores";
+export {
+  codigosRespaldoRestantes,
+  confirmarConfiguracionDosFactores,
+  iniciarConfiguracionDosFactores,
+  prepararDosFactoresDePrueba,
+  quitarDosFactores,
+  quitarDosFactoresPorComando,
+  regenerarCodigosRespaldo,
+  usuarioDelReto,
+  verificarCodigoDeIngreso,
+  type ResultadoCodigoIngreso,
+} from "./servicio-dos-factores";

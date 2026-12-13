@@ -62,6 +62,8 @@ export interface UsuarioListado {
   activo: boolean;
   vigenteHasta: string | null;
   tienePin: boolean;
+  /** Confirmó su app autenticadora (acceso.md, sección 13). */
+  dosFactoresActivo: boolean;
   bloqueadoHasta: Date | null;
   locales: { id: string; codigo: string; nombre: string }[];
 }
@@ -150,6 +152,7 @@ async function listarUsuariosPorId(ids: string[]): Promise<UsuarioListado[]> {
       activo: usuario.activo,
       vigenteHasta: usuario.vigenteHasta,
       pin: usuario.pinAprobacionHash,
+      dosFactoresActivo: usuario.twoFactorEnabled,
       bloqueadoHasta: usuario.bloqueadoHasta,
     })
     .from(usuario)

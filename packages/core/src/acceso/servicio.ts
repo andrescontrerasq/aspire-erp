@@ -1,11 +1,12 @@
 // Persistencia del módulo de acceso. Las reglas viven en las funciones puras
 // (permisos, politicas, usuarios); aquí solo se leen y escriben las tablas.
 import { obtenerDb } from "@aspire/db";
-import { cuenta, local, sesion, usuario, usuarioLocal } from "@aspire/db/schema";
+import { cuenta, dosFactores, local, sesion, usuario, usuarioLocal } from "@aspire/db/schema";
 import { hashPassword } from "better-auth/crypto";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { ErrorDeNegocio } from "../errores";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
+import { debeConfigurarDosFactores } from "./dos-factores";
 import type { Actor, Rol } from "./permisos";
 import {
   correoInterno,
@@ -61,6 +62,10 @@ export interface ActorConDatos extends Actor {
   nombre: string;
   username: string;
   debeCambiarClave: boolean;
+  /** Ya confirmó su app autenticadora (acceso.md, sección 13). */
+  dosFactoresActivo: boolean;
+  /** Su rol exige 2FA y aún no lo configura: no entra a otra pantalla hasta hacerlo (13.2.3). */
+  debeConfigurarDosFactores: boolean;
 }
 
 /** Arma el actor de `autorizar` desde la base de datos (nunca desde datos del cliente). */
@@ -81,13 +86,21 @@ export async function obtenerActor(usuarioId: string): Promise<ActorConDatos | n
     nombre: fila.name,
     username: fila.username,
     debeCambiarClave: fila.debeCambiarClave,
+    dosFactoresActivo: fila.twoFactorEnabled,
+    debeConfigurarDosFactores: debeConfigurarDosFactores({
+      rol: fila.rol,
+      dosFactoresActivo: fila.twoFactorEnabled,
+    }),
   };
 }
 
 // ── Intentos de ingreso ─────────────────────────────────────────────────────
 
 export type MotivoIngresoFallido =
-  "credenciales" | "inactivo" | "vencido" | "bloqueado" | "limite_ip";
+  "credenciales" | "codigo" | "inactivo" | "vencido" | "bloqueado" | "limite_ip";
+
+/** La contraseña errada y el código de 2FA errado suman al mismo bloqueo (acceso.md, 13.2.6). */
+const MOTIVOS_QUE_SUMAN: readonly MotivoIngresoFallido[] = ["credenciales", "codigo"];
 
 /** Suma el fallo al usuario (si existe) y lo audita. Devuelve si el usuario quedó bloqueado. */
 export async function anotarIngresoFallido(entrada: {
@@ -99,7 +112,7 @@ export async function anotarIngresoFallido(entrada: {
   const { usuarioId, motivo, ip, ahora = new Date() } = entrada;
   return obtenerDb().transaction(async (tx) => {
     let bloqueado = false;
-    if (usuarioId && motivo === "credenciales") {
+    if (usuarioId && MOTIVOS_QUE_SUMAN.includes(motivo)) {
       const [actual] = await tx
         .select({
           intentosFallidos: usuario.intentosFallidos,
@@ -143,13 +156,27 @@ export function usuarioBloqueado(u: UsuarioParaIngreso, ahora = new Date()): boo
   return estaBloqueado(u, ahora);
 }
 
-export async function anotarIngresoExitoso(usuarioId: string, ip: string | null): Promise<void> {
+/**
+ * Ingreso completo (con el código, si usa 2FA): reinicia los fallos y lo audita. `detalle` va a la
+ * auditoría (por ejemplo, que entró con un código de respaldo y cuántos le quedan; nunca el código).
+ */
+export async function anotarIngresoExitoso(
+  usuarioId: string,
+  ip: string | null,
+  detalle?: Record<string, unknown>,
+): Promise<void> {
   await obtenerDb().transaction(async (tx) => {
     await tx
       .update(usuario)
       .set({ intentosFallidos: 0, bloqueadoHasta: null })
       .where(eq(usuario.id, usuarioId));
-    await registrarAuditoria(tx, { usuarioId, accion: "ingresar", entidad: "sesion", ip });
+    await registrarAuditoria(tx, {
+      usuarioId,
+      accion: "ingresar",
+      entidad: "sesion",
+      ...(detalle ? { despues: detalle } : {}),
+      ip,
+    });
   });
 }
 
@@ -373,8 +400,11 @@ export async function prepararUsuarioDePrueba(
         pinAprobacionHash: null,
         pinIntentosFallidos: 0,
         pinBloqueadoHasta: null,
+        // Cada corrida empieza sin 2FA; las e2e lo preparan aparte (prepararDosFactoresDePrueba).
+        twoFactorEnabled: false,
       })
       .where(eq(usuario.id, existente.id));
+    await tx.delete(dosFactores).where(eq(dosFactores.userId, existente.id));
     await tx
       .update(cuenta)
       .set({ password: await hashPassword(esquemaClave.parse(datos.claveInicial)) })
