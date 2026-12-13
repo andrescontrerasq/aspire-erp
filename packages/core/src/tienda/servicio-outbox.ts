@@ -104,7 +104,12 @@ export async function tomarLote(opciones: {
   const limite = opciones.limite ?? TAMANO_LOTE;
 
   return obtenerDb().transaction(async (tx) => {
-    const filtros = [eq(outbox.estado, "pendiente"), lte(outbox.proximoIntentoEn, ahora)];
+    // Sin `ahora`, se compara con la hora de la base: `proximo_intento_en` nace con su `now()`
+    // (microsegundos) y la hora de JS (milisegundos) puede quedar atrás del evento recién escrito.
+    const listo = opciones.ahora
+      ? lte(outbox.proximoIntentoEn, opciones.ahora)
+      : lte(outbox.proximoIntentoEn, sql`now()`);
+    const filtros = [eq(outbox.estado, "pendiente"), listo];
     if (opciones.entidades) filtros.push(inArray(outbox.entidadId, [...opciones.entidades]));
 
     // SKIP LOCKED: dos workers a la vez toman eventos distintos.
