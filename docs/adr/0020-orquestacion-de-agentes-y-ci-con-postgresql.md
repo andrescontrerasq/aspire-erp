@@ -48,3 +48,6 @@ Los reportes de «Análisis» y el CRM se programan con un seed de historial de 
 - Las sesiones locales con worktree (ADR 0012) siguen valiendo para lo que necesita la base local, los equipos reales o servicios externos (carril local del roadmap).
 - Una migración rota se detecta en la CI antes de fusionar.
 - Menos puntos de control intermedios: el control está en la spec aprobada con casos, en la revisión de Opus y en la «Revisión manual» del PR.
+
+## Nota 2026-12-13: las e2e ya corren en la CI (entrega 6.4)
+El job «E2e (Playwright)» de `.github/workflows/ci.yml` corre `pnpm test:e2e` en cada PR, con su propio PostgreSQL, claves efímeras, el build de producción del ERP (ADR 0014) y Chromium; si falla, sube el reporte de Playwright como artefacto. Por eso **la corrida local de las e2e deja de ser obligatoria** (sigue disponible para depurar). La regla de «una corrida en verde por PR» la cumple la CI, y las «dos corridas seguidas» al cerrar un módulo o tocar dinero, permisos o comprobantes pueden ser **dos corridas verdes de la CI** (por ejemplo, volver a ejecutar el job). Lo que necesita equipos reales o servicios externos sigue en el carril local.
