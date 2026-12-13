@@ -37,3 +37,36 @@ export function FormularioRestablecer({
     </form>
   );
 }
+
+export function FormularioQuitarDosFactores({
+  accion,
+}: {
+  accion: (previo: ResultadoAccion, formulario: FormData) => Promise<ResultadoAccion>;
+}) {
+  const [estado, enviar, enviando] = useActionState(accion, {});
+  return (
+    <form action={enviar} className="grid max-w-sm gap-4" noValidate>
+      <Campo
+        id="pin-quitar-2fa"
+        etiqueta="Tu PIN de aprobación"
+        ayuda="Para confirmar que eres tú."
+      >
+        <Input
+          id="pin-quitar-2fa"
+          name="pin"
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={6}
+          required
+        />
+      </Campo>
+      <Mensaje estado={estado} />
+      <div>
+        <Button type="submit" variant="destructive" disabled={enviando}>
+          Quitar 2FA
+        </Button>
+      </div>
+    </form>
+  );
+}

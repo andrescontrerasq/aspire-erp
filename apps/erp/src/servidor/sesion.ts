@@ -22,7 +22,9 @@ export interface SesionActual {
  * y vigencia. Si algo no vale, cierra la sesión en la base y devuelve `null`.
  */
 export const obtenerSesionActual = cache(async (): Promise<SesionActual | null> => {
-  const datos = await obtenerAuth().api.getSession({ headers: await headers() });
+  const datos = await obtenerAuth().api.getSession({
+    headers: await cabecerasConCookiesActuales(),
+  });
   if (!datos) return null;
 
   // En un navegador vinculado a una caja, la sesión es del POS: vence a los 15 minutos sin uso
@@ -42,18 +44,40 @@ export const obtenerSesionActual = cache(async (): Promise<SesionActual | null> 
 });
 
 /**
- * Exige una sesión válida o manda a /ingresar. Con la contraseña pendiente de cambio,
- * manda a /cambiar-clave salvo que esa sea la página que pide la sesión.
+ * Las cabeceras de la solicitud con las cookies como están ahora. Si una Server Action cambió la
+ * cookie de sesión (el plugin de 2FA la renueva al confirmar la app), la página que Next vuelve a
+ * pintar en esa misma respuesta debe ver la nueva: `headers()` aún trae la vieja, ya borrada.
+ */
+async function cabecerasConCookiesActuales(): Promise<Headers> {
+  const cabeceras = new Headers(await headers());
+  const actuales = (await cookies()).toString();
+  if (actuales) cabeceras.set("cookie", actuales);
+  else cabeceras.delete("cookie");
+  return cabeceras;
+}
+
+/**
+ * Exige una sesión válida o manda a /ingresar. Antes de cualquier otra pantalla van los pasos
+ * pendientes, en este orden: cambiar la contraseña (/cambiar-clave) y configurar el doble factor
+ * (/configurar-2fa, acceso.md 13.2.3). Cada página de esos pasos pide su permiso.
  */
 export async function requerirSesion(
-  opciones: { permitirCambioPendiente?: boolean } = {},
+  opciones: { permitirCambioPendiente?: boolean; permitirConfiguracion2fa?: boolean } = {},
 ): Promise<SesionActual> {
   const sesion = await obtenerSesionActual();
   if (!sesion) redirect("/ingresar");
-  if (sesion.actor.debeCambiarClave && !opciones.permitirCambioPendiente) {
-    redirect("/cambiar-clave");
+  const { actor } = sesion;
+  if (actor.debeCambiarClave) {
+    if (!opciones.permitirCambioPendiente) redirect("/cambiar-clave");
+  } else if (actor.debeConfigurarDosFactores && !opciones.permitirConfiguracion2fa) {
+    redirect("/configurar-2fa");
   }
   return sesion;
+}
+
+/** Si a la sesión le falta un paso obligatorio (contraseña o 2FA) antes de poder trabajar. */
+export function tienePasoPendiente(sesion: SesionActual): boolean {
+  return sesion.actor.debeCambiarClave || sesion.actor.debeConfigurarDosFactores;
 }
 
 /** IP del cliente según Caddy (`x-forwarded-for`); `null` si no hay una válida. */

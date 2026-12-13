@@ -6,6 +6,7 @@ import {
   cambiarEstadoUsuario,
   crearUsuario,
   editarUsuario,
+  quitarDosFactores,
   restablecerClave,
   type Rol,
 } from "@aspire/core";
@@ -114,5 +115,21 @@ export async function accionBorrarPin(
     "PIN borrado. Deberá definirlo de nuevo.",
   );
   revalidatePath("/usuarios");
+  return resultado;
+}
+
+/** Celular perdido (acceso.md, 13.2.7): otro admin quita el 2FA confirmando con su PIN. */
+export async function accionQuitarDosFactores(
+  id: string,
+  _previo: ResultadoAccion,
+  formulario: FormData,
+): Promise<ResultadoAccion> {
+  const { actor } = await requerirSesion();
+  const ip = await obtenerIp();
+  const resultado = await ejecutar(
+    () => quitarDosFactores(actor, esquemaId.parse(id), crudo(formulario, "pin"), ip),
+    "Doble factor quitado. Sus sesiones se cerraron; al entrar lo configura de nuevo.",
+  );
+  revalidatePath(`/usuarios/${id}`);
   return resultado;
 }

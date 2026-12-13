@@ -1,5 +1,6 @@
 import {
   esErrorDeNegocio,
+  exigeDosFactores,
   listarLocalesAsignables,
   obtenerUsuario,
   puedeEnAlgunLocal,
@@ -16,11 +17,12 @@ import {
   accionBorrarPin,
   accionCambiarEstado,
   accionEditarUsuario,
+  accionQuitarDosFactores,
   accionRestablecerClave,
 } from "../acciones";
 import { FormularioUsuario } from "../formulario-usuario";
 import { BotonAccion } from "@/componentes/boton-accion";
-import { FormularioRestablecer } from "./controles";
+import { FormularioQuitarDosFactores, FormularioRestablecer } from "./controles";
 
 export const metadata: Metadata = { title: "Usuario" };
 
@@ -83,6 +85,25 @@ export default async function PaginaUsuario({
             <BotonAccion accion={accionBorrarPin.bind(null, usuario.id)} variante="outline">
               Borrar PIN
             </BotonAccion>
+          )}
+        </Tarjeta>
+      )}
+
+      {(usuario.dosFactoresActivo || exigeDosFactores(usuario.rol)) && (
+        <Tarjeta titulo="Doble factor (app autenticadora)">
+          <p data-testid="estado-2fa" className="mb-4 text-sm text-muted-foreground">
+            {usuario.dosFactoresActivo
+              ? "Activo: al entrar usa el código de su app."
+              : "Pendiente: lo configura en su siguiente ingreso; hasta entonces no entra a ninguna pantalla."}
+            {usuario.dosFactoresActivo &&
+              !esUnoMismo &&
+              " Si perdió el celular, quítalo: se cierran sus sesiones y al entrar lo configura de nuevo."}
+            {usuario.dosFactoresActivo &&
+              esUnoMismo &&
+              " Tu propio doble factor solo lo puede quitar otro admin."}
+          </p>
+          {usuario.dosFactoresActivo && !esUnoMismo && (
+            <FormularioQuitarDosFactores accion={accionQuitarDosFactores.bind(null, usuario.id)} />
           )}
         </Tarjeta>
       )}
