@@ -10,6 +10,7 @@ import {
   crearTokenServicio,
   listarPedidosWeb,
   listarLocales,
+  mandarDevolucionesPendientes,
   obtenerProducto,
   desactivarTokenServicio,
   procesarAvisoPago,
@@ -61,6 +62,43 @@ export async function pedidoWebPagado(
   tokenId: string,
   opciones: { desde: "TDA1" | "TDA2" | "CEN"; entrega: "despacho" | "recojo" },
 ): Promise<PedidoWebPagado> {
+  const { resultado, ...p } = await pedidoWebConAviso(tokenId, opciones);
+  if (resultado !== "pagado") throw new Error(`El pago quedó «${resultado}».`);
+  return p;
+}
+
+/**
+ * Un pedido web cuyo cobro quedó «a revisar» (P5): la pasarela cobró un sol más que el total, así
+ * que no se arma la venta y el admin lo ve en «Pagos web pendientes».
+ */
+export async function pedidoWebCobroARevisar(tokenId: string): Promise<PedidoWebPagado> {
+  const { resultado, ...p } = await pedidoWebConAviso(tokenId, {
+    desde: "TDA1",
+    entrega: "despacho",
+    centimosDeMas: 100,
+  });
+  if (resultado !== "a_revisar") throw new Error(`El pago quedó «${resultado}».`);
+  return p;
+}
+
+/**
+ * Manda las devoluciones pendientes a una pasarela caída tres veces: quedan `fallida` (DW-09, P14).
+ * Toma todas las pendientes de la base (también las de otras specs), como el worker.
+ */
+export async function fallarDevolucionesPendientes(): Promise<void> {
+  const caida = crearSimulador("error_5xx");
+  const pasarela = { ...caida.pasarela, proveedor: "izipay" as const };
+  for (let i = 0; i < 3; i++) await mandarDevolucionesPendientes(pasarela, { limite: 100 });
+}
+
+async function pedidoWebConAviso(
+  tokenId: string,
+  opciones: {
+    desde: "TDA1" | "TDA2" | "CEN";
+    entrega: "despacho" | "recojo";
+    centimosDeMas?: number;
+  },
+): Promise<PedidoWebPagado & { resultado: string }> {
   const admin = await actorDe("admin");
   const { id: productoId, codigo } = await crearProductoConCore({
     tallas: ["M"],
@@ -111,7 +149,7 @@ export async function pedidoWebPagado(
   const numero = r.cuerpo.pedido_id;
   const campos = sim.avisoDe(numero, {
     origen: "ipn",
-    montoCentimos: Math.round(Number(total) * 100),
+    montoCentimos: Math.round(Number(total) * 100) + (opciones.centimosDeMas ?? 0),
     transaccionId: randomUUID().replaceAll("-", ""),
   });
   const v = sim.pasarela.verificarAviso(campos, "ipn");
@@ -121,8 +159,7 @@ export async function pedidoWebPagado(
   await comoApp();
   if (aviso.tipo !== "registrado") throw new Error("El aviso no se guardó.");
   const resultado = await procesarAvisoPago(aviso.id, { ahora: pagadoEn });
-  if (resultado !== "pagado") throw new Error(`El pago quedó «${resultado}».`);
   const p = (await listarPedidosWeb(admin)).find((x) => x.numero === numero);
   if (!p) throw new Error("Falta el pedido.");
-  return { id: p.id, numero };
+  return { id: p.id, numero, resultado };
 }

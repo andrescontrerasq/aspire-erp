@@ -40,17 +40,23 @@ export function AvisoPedidosWeb({ avisos }: { avisos: AvisosPedidosWeb | null })
       )}
       {revisar > 0 && (
         <p data-testid="aviso-pago-a-revisar">
-          <span className="font-semibold">
+          <Link
+            href="/ventas/pedidos/web/pagos"
+            className="font-semibold underline underline-offset-2"
+          >
             {plural(revisar, "pago web a revisar", "pagos web a revisar")}
-          </span>
+          </Link>
           : la pasarela cobró y el pedido no se pudo confirmar.
         </p>
       )}
       {fallidas > 0 && (
         <p data-testid="aviso-devolucion-fallida">
-          <span className="font-semibold">
+          <Link
+            href="/ventas/pedidos/web/pagos"
+            className="font-semibold underline underline-offset-2"
+          >
             {plural(fallidas, "devolución web fallida", "devoluciones web fallidas")}
-          </span>
+          </Link>
           : la pasarela no devolvió el dinero tras tres intentos.
         </p>
       )}
