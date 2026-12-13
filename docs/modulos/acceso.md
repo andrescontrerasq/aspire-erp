@@ -236,3 +236,54 @@ Decisión del 2026-12-11 (envíos, `docs/modulos/envios.md`, sección 5; ya apro
 Decisión del 2026-12-12 (pago web, `docs/modulos/pago-web.md`, sección 6, aprobada): acción nueva `pagos_web.resolver`, solo `admin` (marcar hecha a mano una devolución que la pasarela no hizo, P14). Vive solo en `permisos.ts`.
 
 Decisión del 2026-12-12 (pago web, `docs/modulos/pago-web.md`, sección 6, aprobada; ya en `tienda.md` 11b): acción nueva `pedidos.despachar_tienda` para `admin` (todos), `encargada` (L) y `vendedora` (L). El servicio la pide solo cuando el almacén de salida del pedido web es de una tienda, con el local de ese almacén; si sale del central pide `pedidos.despachar`. Por eso `operaciones` no despacha un pedido de tienda ni la encargada uno del central (DW-02). `ventas_online` no la tiene. Vive solo en `permisos.ts` (entrega 5.2a). **Revisión manual.**
+
+## 13. Doble factor (2FA) para `admin` y `contador` (ola 6, entrega 6.2)
+
+**Estado:** borrador para aprobar (2026-12-13). **Roadmap:** `roadmap-maestro.md` §6.6, entrega 6.2, migración **0043**. Obligatorio antes de abrir la tienda virtual (`seguridad.md`). **Revisión manual: sí.**
+
+### 13.1 Qué registra y qué decisión ayuda a tomar (ADR 0018)
+- **Registra** que la persona que entra con la cuenta del `admin` o del `contador` tiene además su celular: un código de 6 dígitos que cambia cada 30 segundos (TOTP), y cuándo se configuró, se usó un código de respaldo o se quitó.
+- **Ayuda a decidir** si una cuenta está en riesgo: la auditoría muestra ingresos con código de respaldo e intentos fallidos de código, que delatan una contraseña filtrada.
+- Por qué estos roles: el `admin` cambia precios, usuarios y permisos; el `contador` ve finanzas y comprobantes. Una contraseña robada de cualquiera de los dos daña a toda la empresa.
+
+### 13.2 Reglas (propuestas)
+1. **Método: app autenticadora** (Google Authenticator, Microsoft Authenticator u otra compatible) con el plugin `twoFactor` de Better Auth, llamado desde Server Actions con `auth.api` (ADR 0001: sin rutas HTTP). No SMS ni correo (pregunta Q1).
+2. **Obligatorio para `admin` y `contador`** (pregunta Q3). Los demás roles no lo configuran en esta entrega.
+3. **Configuración obligatoria en el siguiente ingreso:** tras la contraseña correcta, si el rol lo exige y aún no lo configuró, el ERP muestra el QR (y la clave para escribir a mano), pide un código para confirmarlo y entrega **10 códigos de respaldo** de un solo uso para guardar. Hasta terminar no entra a ninguna otra pantalla (igual que `debe_cambiar_clave`).
+4. **Cuándo se pide el código:** en **cada inicio de sesión** (la sesión ya dura como máximo 12 horas; en la práctica, una vez al día). Sin «recordar este equipo» (pregunta Q2).
+5. **Código de respaldo:** sirve una sola vez en lugar del código de la app. Al usarlo, el ERP avisa cuántos quedan y la auditoría lo registra. «Mi cuenta» permite generar 10 nuevos (anula los anteriores), pidiendo un código de la app.
+6. **Intentos:** el código fallido cuenta en el **mismo bloqueo que la contraseña** (5 fallos seguidos bloquean 15 minutos, sección 3). El mensaje no dice si falló la contraseña o el código.
+7. **Celular perdido** (pregunta Q4): otro `admin` puede **«Quitar 2FA»** desde la ficha del usuario, con su PIN; se cierran las sesiones abiertas de ese usuario y en su siguiente ingreso configura de nuevo. Nadie se quita el suyo propio desde la ficha. Si el único `admin` perdió el celular y sus códigos: comando en el servidor `pnpm db:quitar-2fa <usuario>` (como `db:crear-admin`), auditado.
+8. **Cambiar de rol:** si un usuario pasa a `admin` o `contador`, configura en su siguiente ingreso. Si deja de serlo, su 2FA se conserva y se sigue pidiendo (no se baja la seguridad en silencio); un `admin` puede quitarlo.
+9. **El secreto nunca sale:** Better Auth lo guarda cifrado con `BETTER_AUTH_SECRET`; los códigos de respaldo, también cifrados. Nunca en logs ni en la auditoría.
+10. **El PIN de aprobación no cambia:** el 2FA es solo para entrar.
+11. **Auditoría:** configurar, entrar con código de respaldo, regenerar códigos y quitar 2FA (quién, a quién, cuándo).
+
+### 13.3 Migración 0043
+Tabla `two_factor` del plugin (id, `user_id` → `usuario`, `secret`, `backup_codes`) y `usuario.two_factor_enabled boolean NOT NULL DEFAULT false`, con los nombres que exige Better Auth 1.7 (se confirma al generar). `aspire_app` lee y escribe; `aspire_api` y `aspire_analytics`, nada.
+
+### 13.4 Casos de prueba
+| N.º | Caso | Resultado |
+|---|---|---|
+| 2F-01 | `admin` sin 2FA entra con contraseña correcta | Va a «Configurar 2FA»; cualquier otra URL lo regresa ahí |
+| 2F-02 | Confirma con un código válido de la app | 2FA activo, 10 códigos de respaldo mostrados una vez, auditoría «configuró 2FA» |
+| 2F-03 | Confirma con un código inválido | No se activa; puede reintentar; cuenta para el bloqueo |
+| 2F-04 | `contador` con 2FA entra: contraseña bien, código bien | Entra |
+| 2F-05 | Contraseña bien, código mal 5 veces | Usuario bloqueado 15 minutos; el mensaje no distingue |
+| 2F-06 | Código de hace 2 minutos (ya vencido) | Rechazado |
+| 2F-07 | Entra con un código de respaldo | Entra; quedan 9; el mismo código otra vez es rechazado; auditoría |
+| 2F-08 | `vendedora`, `encargada`, `operaciones`, `compras`, `gerente`, `ventas_online` | Entran sin código (si Q3 queda como está) |
+| 2F-09 | Otro `admin` quita el 2FA de un `contador` con su PIN | Sesiones del contador cerradas; en su siguiente ingreso configura de nuevo; auditoría |
+| 2F-10 | Un `admin` intenta quitarse su propio 2FA desde la ficha, o lo intenta un `operaciones` | Rechazado en el servidor |
+| 2F-11 | Una `vendedora` pasa a `contador` | En su siguiente ingreso configura 2FA |
+| 2F-12 | Ruta HTTP del plugin (`/api/auth/two-factor/*`) | No existe (404) |
+| 2F-13 | Logs y auditoría tras configurar y entrar | No contienen el secreto, la URL `otpauth://` ni códigos |
+
+### 13.5 Preguntas para Andrés
+- **Q1. ¿App autenticadora o código por correo?** Propuesta: app. Ejemplo: al entrar, abres Google Authenticator en tu celular y escribes 6 números. Por correo es más fácil, pero quien robe tu contraseña del correo entra a los dos.
+- **Q2. ¿En cada ingreso o «recordar este equipo» 30 días?** Propuesta: en cada ingreso. Ejemplo: el contador entra cada mañana desde su laptop; con «recordar» solo pondría el código una vez al mes en esa laptop, pero si alguien usa esa laptop, entra sin código.
+- **Q3. ¿Solo `admin` y `contador`, o también `gerente`?** Propuesta: también `gerente`, porque ve todos los costos y libera compras grandes. Ejemplo: si roban la contraseña del gerente, pueden liberar una orden de S/ 8,000.
+- **Q4. Si pierdes el celular:** propuesta de la regla 7 (otro `admin` te lo quita; si no hay otro, el comando en el servidor). ¿De acuerdo?
+
+### 13.6 Revisión
+Pendiente de la aprobación de Andrés.
