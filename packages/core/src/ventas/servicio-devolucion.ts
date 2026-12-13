@@ -321,7 +321,11 @@ async function fechaParaElPlazo(
   return pedido.despachadoEn;
 }
 
-/** La línea de envío de una venta por chat (servicio, sin SKU) y si ya se devolvió. */
+/**
+ * La línea de envío de una venta por chat (servicio, sin SKU), si queda por devolver. El envío
+ * regalado por un cupón (S/ 0.00, P24 de `cupones.md`) no se devuelve: el comprobante no lo lleva
+ * y una nota de crédito no admite una línea de S/ 0.00.
+ */
 async function lineaDeEnvio(db: Ejecutor, ventaId: string) {
   const [l] = await db
     .select({
@@ -333,7 +337,7 @@ async function lineaDeEnvio(db: Ejecutor, ventaId: string) {
     })
     .from(ventaLinea)
     .where(and(eq(ventaLinea.ventaId, ventaId), eq(ventaLinea.tipo, "servicio")));
-  if (!l) return null;
+  if (!l || comparar(monto(l.total), monto("0")) <= 0) return null;
   const [devuelta] = await db
     .select({ id: devolucionLinea.id })
     .from(devolucionLinea)

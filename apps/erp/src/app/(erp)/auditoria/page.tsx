@@ -55,6 +55,7 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   ajuste_inventario: "Ajuste de inventario",
   toma_inventario: "Toma de inventario",
   transferencia: "Transferencia",
+  stock_minimo: "Stock mínimo",
   proveedor: "Proveedor",
   politica_liberacion_compra: "Montos de liberación de compras",
   orden_compra: "Orden de compra",

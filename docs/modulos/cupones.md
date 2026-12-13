@@ -263,6 +263,8 @@ Aparecieron al programar las reglas (subtarea 3) y la migración (subtarea 4). T
 
   Ejemplo: pedido por chat de una camiseta de S/ 59.90 con envío de S/ 11.80 y ENVIOGRATIS. La clienta paga S/ 59.90. La venta tiene dos líneas (camiseta 59.90; envío bruto 11.80, descuento 11.80, total 0.00) y `descuento_total` 11.80. La boleta tiene una sola: camiseta, base S/ 50.76, IGV S/ 9.14, total S/ 59.90.
 
+  Agregado al implementar (2026-12-13, deuda técnica 6.5; **pendiente de confirmar por Andrés**): ese envío regalado **no se devuelve**. Si la clienta del ejemplo cancela el pedido pagado, la nota de crédito y la devolución son por S/ 59.90, sin línea de envío; si devuelve la camiseta en tienda por falla, la caja no ofrece el envío («Esta venta no tiene un envío por devolver») y devolver la camiseta es una devolución total (motivo 06). Antes, las dos operaciones fallaban con un error de la base (`devolucion_linea.total > 0`).
+
 **Para el contador (paso L2, no bloquea la 2.1):** con P24 el envío regalado no aparece en el comprobante. Confirmar si debe declararse como **operación gratuita** (con su código de afectación y el valor referencial de S/ 11.80 del ejemplo) o si basta con que no aparezca. Si pide la línea, es una migración aparte, en la fila.
 
 ## 8. Revisión

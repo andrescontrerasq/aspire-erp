@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { repartirEfectivoAlCerrar, validarApertura } from ".";
+import { repartirEfectivoAlCerrar, retiroDelCierre, validarApertura } from ".";
 
 // docs/modulos/pos.md, secciones 4 y 10, y la revisión (punto 20): S/ 100.00 fijo por caja.
 
@@ -58,5 +58,28 @@ describe("repartirEfectivoAlCerrar", () => {
       retiroBoveda: "0.00",
       faltaFondo: true,
     });
+  });
+});
+
+// Reporte de cierre (pos.md, puntos 45 a 49): el retiro a bóveda se vuelve a calcular con lo
+// guardado. Un turno cerrado siempre tiene su fila de efectivo en el arqueo (`cerrarTurno` guarda
+// una por medio); si falta, es un dato roto y no se inventa un retiro de S/ 0 − fondo.
+describe("retiroDelCierre", () => {
+  it("con S/ 640.00 de efectivo contado y S/ 100.00 que quedan: S/ 540.00 a bóveda", () => {
+    const arqueo = [
+      { medio: "yape" as const, contado: "120.00" },
+      { medio: "efectivo" as const, contado: "640.00" },
+    ];
+    expect(retiroDelCierre(arqueo, "100.00")).toBe("540.00");
+  });
+
+  it("con S/ 80.00 contados que quedan todos (falta fondo): no hay retiro", () => {
+    expect(retiroDelCierre([{ medio: "efectivo", contado: "80.00" }], "80.00")).toBe("0.00");
+  });
+
+  it("sin la fila de efectivo en el arqueo: error, no un retiro inventado", () => {
+    expect(() => retiroDelCierre([{ medio: "yape", contado: "120.00" }], "100.00")).toThrow(
+      expect.objectContaining({ codigo: "INVARIANTE_ROTA" }),
+    );
   });
 });

@@ -295,6 +295,13 @@
       "when": 1797109037604,
       "tag": "0041_ajustes_pago_web",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797183524764,
+      "tag": "0042_stock_minimo",
+      "breakpoints": true
     }
   ]
 }

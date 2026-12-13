@@ -281,6 +281,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 **6.4 E2e en la CI** (Sonnet) — las e2e corren en GitHub con su base; la corrida local deja de ser obligatoria.
 
 **6.5 Deuda técnica** (Sonnet, con Opus en lo de dinero) — PIN de la encargada bloqueable por una vendedora; lecturas entre módulos (`caja` lee `venta`, `compras` lee `existencia`); `?? "0"` en costos; devolución parcial con total 0.00; prueba inestable `descuentos.spec.ts:106`; `pnpm audit`; logo en SVG.
+  - Queda (2026-12-13): `compras` lee `existencia` en `referenciasCostoCompra` (`compras/consultas-compras.ts`, el costo promedio por almacén). Se pasa a una función pública de `inventario` cuando nadie más trabaje en `packages/core/src/inventario` (la 6.5 corrió en paralelo con el stock mínimo). `caja` ya usa `ventas/turno-ventas.ts`.
 
 ### 6.7 Ola 7 · Puntos y CRM
 

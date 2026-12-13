@@ -1,6 +1,6 @@
 // Caja por turno (docs/modulos/pos.md): fondo y arqueo (entrega A); equipo y turno (entregas B2
 // y C1).
-export { repartirEfectivoAlCerrar, validarApertura } from "./fondo";
+export { repartirEfectivoAlCerrar, retiroDelCierre, validarApertura } from "./fondo";
 export {
   calcularArqueo,
   calcularEsperado,

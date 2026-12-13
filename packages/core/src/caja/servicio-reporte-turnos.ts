@@ -3,13 +3,14 @@
 // solo su tienda). Sin costos. Un turno abierto sale sin ventas ni arqueo: lo esperado no se
 // muestra antes de cerrar (sección 10).
 import { obtenerDb } from "@aspire/db";
-import { arqueo, caja, local, turnoCaja, usuario, venta } from "@aspire/db/schema";
-import { and, desc, eq, gte, inArray, lt, ne, sql, type SQL } from "drizzle-orm";
+import { arqueo, caja, local, turnoCaja, usuario } from "@aspire/db/schema";
+import { and, desc, eq, gte, inArray, lt, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { autorizar, localesPermitidos, type Actor } from "../acceso/permisos";
 import { rangoLima } from "../auditoria/consulta";
 import { aTexto, comparar, monto, restar } from "../dinero";
+import { ventasPorTurno } from "../ventas/turno-ventas";
 import { MEDIOS_ARQUEO, type MedioArqueo } from "./arqueo";
 
 /** Tope de filas: con dos tiendas y un turno por caja al día, alcanza para varios meses. */
@@ -117,18 +118,7 @@ export async function listarTurnos(
 
   // Ventas y arqueo, solo de los cerrados: un número fijo de consultas, no una por turno.
   const cerrados = turnos.filter((t) => t.estado === "cerrado").map((t) => t.id);
-  const ventas =
-    cerrados.length === 0
-      ? []
-      : await db
-          .select({
-            turnoId: venta.turnoCajaId,
-            cantidad: sql<number>`count(*)::int`,
-            total: sql<string>`coalesce(sum(${venta.total}), 0)::numeric(14,2)::text`,
-          })
-          .from(venta)
-          .where(and(inArray(venta.turnoCajaId, cerrados), ne(venta.estado, "anulada")))
-          .groupBy(venta.turnoCajaId);
+  const ventas = await ventasPorTurno(db, cerrados);
   const arqueos =
     cerrados.length === 0
       ? []
@@ -146,7 +136,7 @@ export async function listarTurnos(
   return turnos.map((t) => {
     const abierto = t.estado !== "cerrado";
     const delTurno = arqueos.filter((a) => a.turnoId === t.id);
-    const deVentas = ventas.find((v) => v.turnoId === t.id);
+    const deVentas = ventas.get(t.id);
     return {
       id: t.id,
       localNombre: t.localNombre,

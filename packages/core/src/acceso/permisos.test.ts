@@ -57,6 +57,8 @@ const MATRIZ: Record<Accion, Fila> = {
   "inventario.aprobar_ajuste": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
   "transferencias.gestionar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
   "transferencias.recibir": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  // Stock mínimo (inventario.md, sección 16.4)
+  "stock_minimo.gestionar": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
   // Compras
   "compras.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no", "no"],
   "compras.liberar": ["todos", "todos", "no", "no", "no", "no", "todos", "no"],

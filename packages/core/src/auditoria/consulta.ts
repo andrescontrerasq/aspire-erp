@@ -29,6 +29,7 @@ export const ENTIDADES_AUDITADAS = [
   "ajuste_inventario",
   "toma_inventario",
   "transferencia",
+  "stock_minimo",
   "proveedor",
   "politica_liberacion_compra",
   "orden_compra",
