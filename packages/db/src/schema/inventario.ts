@@ -407,3 +407,35 @@ export const movimientoKardex = erp.table(
     index("movimiento_kardex_ajuste_linea_idx").on(t.ajusteLineaId),
   ],
 );
+
+/**
+ * Stock mínimo por SKU y almacén (docs/modulos/inventario.md, sección 16.6). Es un parámetro, no
+ * un saldo ni un documento: se edita, y quitarlo borra la fila (queda en la auditoría). Que el
+ * almacén no sea el de tránsito lo verifica core.
+ */
+export const stockMinimo = erp.table(
+  "stock_minimo",
+  {
+    id: idPrimario(),
+    almacenId: uuid("almacen_id")
+      .notNull()
+      .references(() => almacen.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    minimo: integer("minimo").notNull(),
+    /** Hasta dónde se repone; sin él, el objetivo es 2 × mínimo. */
+    maximo: integer("maximo"),
+    ...tiempos(),
+    createdBy: creadoPor(),
+    updatedBy: uuid("updated_by")
+      .notNull()
+      .references(() => usuario.id),
+  },
+  (t) => [
+    unique("stock_minimo_almacen_sku").on(t.almacenId, t.skuId),
+    index("stock_minimo_sku_idx").on(t.skuId),
+    check("stock_minimo_minimo_positivo", sql`${t.minimo} > 0`),
+    check("stock_minimo_maximo", sql`${t.maximo} IS NULL OR ${t.maximo} >= ${t.minimo}`),
+  ],
+);
