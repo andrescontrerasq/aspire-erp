@@ -1,19 +1,8 @@
 // Cierre del turno con arqueo ciego y reporte de cierre (docs/modulos/pos.md, sección 10;
 // entrega C4a). Lo esperado nunca sale de aquí antes de cerrar: el arqueo es ciego.
 import { obtenerDb } from "@aspire/db";
-import {
-  aprobacion,
-  arqueo,
-  caja,
-  devolucion,
-  local,
-  movimientoCaja,
-  turnoCaja,
-  usuario,
-  venta,
-  ventaPago,
-} from "@aspire/db/schema";
-import { and, asc, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
+import { arqueo, caja, local, movimientoCaja, turnoCaja, usuario } from "@aspire/db/schema";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, type Actor } from "../acceso/permisos";
@@ -32,6 +21,7 @@ import {
 } from "./arqueo";
 import { repartirEfectivoAlCerrar, retiroDelCierre } from "./fondo";
 import { exigirCajaDelEquipo } from "./servicio-equipos";
+import { vencerSolicitudesDeCaja, ventasDelTurnoParaArqueo } from "../ventas/turno-ventas";
 
 // Vacío es cero: si no se escribe nada en Yape y hubo ventas por Yape, sale como diferencia.
 const esquemaContado = z
@@ -62,50 +52,12 @@ export type DatosCierre = z.input<typeof esquemaCierre>;
  * Las anuladas vienen marcadas: no cuentan en lo esperado.
  */
 async function datosDelTurno(db: Ejecutor, turnoId: string): Promise<DatosResumenTurno> {
-  const ventas = await db
-    .select({ id: venta.id, total: venta.total, estado: venta.estado })
-    .from(venta)
-    .where(eq(venta.turnoCajaId, turnoId));
-  const pagos =
-    ventas.length === 0
-      ? []
-      : await db
-          .select({
-            ventaId: ventaPago.ventaId,
-            medio: ventaPago.medioPago,
-            monto: ventaPago.monto,
-          })
-          .from(ventaPago)
-          .where(
-            and(
-              inArray(
-                ventaPago.ventaId,
-                ventas.map((v) => v.id),
-              ),
-              isNull(ventaPago.reemplazadoEn),
-            ),
-          );
+  const { ventas, reembolsos } = await ventasDelTurnoParaArqueo(db, turnoId);
   const movimientos = await db
     .select({ tipo: movimientoCaja.tipo, monto: movimientoCaja.monto })
     .from(movimientoCaja)
     .where(eq(movimientoCaja.turnoCajaId, turnoId));
-  const reembolsos = await db
-    .select({ medio: devolucion.reembolsoMedioPago, monto: devolucion.reembolsoMonto })
-    .from(devolucion)
-    .where(and(eq(devolucion.turnoCajaId, turnoId), isNotNull(devolucion.reembolsoMedioPago)));
-
-  return {
-    ventas: ventas.map((v) => ({
-      total: v.total,
-      anulada: v.estado === "anulada",
-      pagos: pagos.filter((p) => p.ventaId === v.id).map(({ medio, monto }) => ({ medio, monto })),
-    })),
-    movimientos,
-    // La pasarela nunca devuelve desde un turno (solo la venta web, sin caja; ADR 0021).
-    reembolsos: reembolsos.flatMap((r) =>
-      r.medio && r.medio !== "pasarela" && r.monto ? [{ medio: r.medio, monto: r.monto }] : [],
-    ),
-  };
+  return { ventas, movimientos, reembolsos };
 }
 
 export interface ResultadoCierre {
@@ -182,10 +134,7 @@ export async function cerrarTurno(
         updatedAt: ahora,
       })
       .where(eq(turnoCaja.id, turno.id));
-    await tx
-      .update(aprobacion)
-      .set({ estado: "vencida", updatedAt: ahora })
-      .where(and(eq(aprobacion.cajaId, equipo.cajaId), eq(aprobacion.estado, "pendiente")));
+    await vencerSolicitudesDeCaja(tx, equipo.cajaId, ahora);
 
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
