@@ -22,7 +22,7 @@ import {
   ventaLinea,
 } from "@aspire/db/schema";
 import { crearSimulador } from "@aspire/pasarela/simulador";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ErrorNoAutorizado } from "../acceso/permisos";
@@ -31,7 +31,7 @@ import { listarCategorias, listarColores, listarGruposTalla } from "../catalogo/
 import { crearProducto } from "../catalogo/productos";
 import { publicarEnWeb } from "../catalogo/publicacion-web";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
-import { actorDemo, almacenDeLocal, codigoDe } from "../pruebas/integracion";
+import { actorDemo, almacenDeLocal, codigoDe, esperar } from "../pruebas/integracion";
 import { cajaLista, prepararPos, type ContextoPos } from "../pruebas/pos";
 import { buscarVentaParaDevolver, registrarDevolucion } from "../ventas/servicio-devolucion";
 import { cancelacionRecojoEn, recordatorioRecojoEn } from "./pago-web";
@@ -219,6 +219,19 @@ async function devolucionesPasarela(pedidoId: string) {
     .select()
     .from(pagoPasarela)
     .where(and(eq(pagoPasarela.pedidoWebId, pedidoId), eq(pagoPasarela.tipo, "devolucion")));
+}
+
+/** La restricción de PostgreSQL que rechazó la operación (de un error o de su causa). */
+async function restriccionDe(promesa: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await promesa;
+    return undefined;
+  } catch (error) {
+    const causa =
+      (error as { cause?: { constraint_name?: string } }).cause ??
+      (error as { constraint_name?: string });
+    return causa.constraint_name ?? String(error);
+  }
 }
 
 const recojoTda2 = () => ({ tipo: "recojo", local_id: pos.tienda2 });
@@ -567,7 +580,12 @@ describe("cancelar desde el ERP (DW-08, DW-10)", () => {
     expect(nota).toMatchObject({ motivoNota: "01", total: "99.90", createdBy: gerente.id });
     expect(await existenciaDe(B, almacenCentral)).toBe(antesB);
     expect(await devolucionesPasarela(p.id)).toEqual([
-      expect.objectContaining({ estado: "pendiente", monto: "99.90", id: r.pagoDevolucionId }),
+      expect.objectContaining({
+        estado: "pendiente",
+        monto: "99.90",
+        id: r.pagoDevolucionId,
+        devolucionId: r.devolucionId,
+      }),
     ]);
     expect((await correosDe(p.id)).map((c) => c.tipo)).toContain("pedido_cancelado");
     // Cancelar otra vez no hace una segunda nota.
@@ -594,6 +612,8 @@ describe("DW-11: devolución en tienda de una venta web (P15)", () => {
   let ventaId = "";
   let lineaA = "";
   let lineaB = "";
+  /** La devolución (nota de crédito) de 1 B por la pasarela (DW-11). */
+  let devolucionB = "";
 
   beforeAll(async () => {
     ({ token } = await cajaLista());
@@ -674,6 +694,7 @@ describe("DW-11: devolución en tienda de una venta web (P15)", () => {
       null,
     );
     expect(r).toMatchObject({ tipo: "parcial", total: "89.90", saldoVenceEn: null });
+    devolucionB = r.devolucionId;
     const [d] = await db().select().from(devolucion).where(eq(devolucion.id, r.devolucionId));
     expect(d).toMatchObject({
       motivo: "cambio",
@@ -692,8 +713,47 @@ describe("DW-11: devolución en tienda de una venta web (P15)", () => {
         estado: "pendiente",
         monto: "89.90",
         transaccionId: p.transaccionId,
+        devolucionId: r.devolucionId,
       }),
     ]);
+    // Queda por devolver 199.90 del cobro: la pasarela sigue disponible (0041).
+    const despues = await buscarVentaParaDevolver(pos.encargada1, {
+      serie: serieVenta,
+      correlativo: correlativoVenta,
+    });
+    expect(despues.reembolsoPasarela).toBe(true);
+  });
+
+  // Migración 0041, ajuste 2 (pago-web.md, sección 11, 2026-12-12).
+  it("0041: luego 1 A (199.90) por la pasarela: dos devoluciones del mismo cobro, suma 289.80", async () => {
+    const r = await registrarDevolucion(
+      pos.encargada1,
+      token,
+      {
+        ventaId,
+        lineas: [{ ventaLineaId: lineaA, cantidad: 1 }],
+        motivo: "cambio",
+        condicionesConfirmadas: true,
+        reembolso: { medio: "pasarela" },
+      },
+      null,
+    );
+    expect(r).toMatchObject({ tipo: "parcial", total: "199.90", saldoVenceEn: null });
+    const filas = await devolucionesPasarela(p.id);
+    expect(
+      filas
+        .map((f) => [f.devolucionId, f.monto, f.transaccionId, f.estado])
+        .sort((x, y) => String(x[1]).localeCompare(String(y[1]))),
+    ).toEqual([
+      [r.devolucionId, "199.90", p.transaccionId, "pendiente"],
+      [devolucionB, "89.90", p.transaccionId, "pendiente"],
+    ]);
+    const [suma] = await db()
+      .select({ total: sql<string>`sum(${pagoPasarela.monto})::text` })
+      .from(pagoPasarela)
+      .where(and(eq(pagoPasarela.pedidoWebId, p.id), eq(pagoPasarela.tipo, "devolucion")));
+    expect(suma?.total).toBe("289.80");
+    // Ya se devolvió todo lo cobrado: la pasarela ya no se ofrece.
     const despues = await buscarVentaParaDevolver(pos.encargada1, {
       serie: serieVenta,
       correlativo: correlativoVenta,
@@ -701,26 +761,133 @@ describe("DW-11: devolución en tienda de una venta web (P15)", () => {
     expect(despues.reembolsoPasarela).toBe(false);
   });
 
-  it("un segundo reembolso por la pasarela de la misma venta se rechaza; con saldo de nota, sí", async () => {
-    const pedidoA = {
-      ventaId,
-      lineas: [{ ventaLineaId: lineaA, cantidad: 1 }],
-      motivo: "cambio" as const,
-      condicionesConfirmadas: true,
-    };
-    expect(
-      await codigoDe(
-        registrarDevolucion(
-          pos.encargada1,
-          token,
-          { ...pedidoA, reembolso: { medio: "pasarela" } },
-          null,
-        ),
+  it("0041: una tercera devolución que pase lo cobrado se rechaza (tope en la base)", async () => {
+    const restriccion = await restriccionDe(
+      db().insert(pagoPasarela).values({
+        proveedor: "izipay",
+        pedidoWebId: p.id,
+        tipo: "devolucion",
+        transaccionId: p.transaccionId,
+        estado: "pendiente",
+        monto: "0.01",
+        moneda: "PEN",
+      }),
+    );
+    expect(restriccion).toBe("pago_pasarela_devolucion_tope");
+    expect(await devolucionesPasarela(p.id)).toHaveLength(2);
+  });
+});
+
+describe("0041: devoluciones por la pasarela del mismo cobro, a la vez y con su origen", () => {
+  let token = "";
+  let p: Pagado;
+  let ventaId = "";
+  let lineaB = "";
+
+  beforeAll(async () => {
+    ({ token } = await cajaLista());
+    p = await pedidoPagado(
+      [
+        [A, 1, "199.90"],
+        [B, 1, "89.90"],
+      ],
+      { envio: "0.00", total: "289.80" },
+    );
+    await despacharPedidoWeb(operaciones, p.id, { courier: "Olva", guia: "OL-41" }, null);
+    ventaId = (await leerPedido(p.id)).ventaId ?? "";
+    const lineas = await db().select().from(ventaLinea).where(eq(ventaLinea.ventaId, ventaId));
+    lineaB = lineas.find((l) => l.skuId === B)?.id ?? "";
+  });
+
+  it("una devolución completa retiene el cobro; la devolución en tienda que llega a la vez espera y se rechaza", async () => {
+    // Primera transacción: pide la devolución completa (289.80) y tarda en confirmar.
+    const primera = db().transaction(async (tx) => {
+      await tx.insert(pagoPasarela).values({
+        proveedor: "izipay",
+        pedidoWebId: p.id,
+        tipo: "devolucion",
+        transaccionId: p.transaccionId,
+        estado: "pendiente",
+        monto: "289.80",
+        moneda: "PEN",
+      });
+      await tx.execute(sql`select pg_sleep(1)`);
+    });
+    await esperar(300);
+    // Segunda, mientras la primera sigue abierta: 1 B por la pasarela (89.90). Sin el candado del
+    // cobro no vería la primera y la suma llegaría a 379.70.
+    const segunda = codigoDe(
+      registrarDevolucion(
+        pos.encargada1,
+        token,
+        {
+          ventaId,
+          lineas: [{ ventaLineaId: lineaB, cantidad: 1 }],
+          motivo: "cambio",
+          condicionesConfirmadas: true,
+          reembolso: { medio: "pasarela" },
+        },
+        null,
       ),
-    ).toBe("REEMBOLSO_PASARELA_REPETIDO");
-    const r = await registrarDevolucion(pos.encargada1, token, pedidoA, null);
-    expect(r.saldoVenceEn).not.toBeNull();
-    expect(await devolucionesPasarela(p.id)).toHaveLength(1);
+    );
+    await primera;
+    expect(await segunda).toBe("REEMBOLSO_PASARELA_EXCEDE_COBRO");
+    expect((await devolucionesPasarela(p.id)).map((d) => d.monto)).toEqual(["289.80"]);
+    // La devolución en tienda no quedó a medias: ni nota ni reingreso.
+    expect(await db().select().from(devolucion).where(eq(devolucion.ventaId, ventaId))).toEqual([]);
+  });
+
+  it("la devolución completa sin origen es una sola por cobro (el worker la pide sin duplicar)", async () => {
+    expect(
+      await restriccionDe(
+        db().insert(pagoPasarela).values({
+          proveedor: "izipay",
+          pedidoWebId: p.id,
+          tipo: "devolucion",
+          transaccionId: p.transaccionId,
+          estado: "pendiente",
+          monto: "289.80",
+          moneda: "PEN",
+        }),
+      ),
+    ).toBe("pago_pasarela_devolucion_completa_unica");
+  });
+
+  it("una devolución con origen debe coincidir con él: reembolso por la pasarela, monto y transacción", async () => {
+    // 1 A vuelve como saldo de nota (sin pasarela): esa devolución no sirve de origen de una
+    // devolución por la pasarela, aunque el monto y la transacción coincidan.
+    const lineaA =
+      (await db().select().from(ventaLinea).where(eq(ventaLinea.ventaId, ventaId))).find(
+        (l) => l.skuId === A,
+      )?.id ?? "";
+    const conSaldo = await registrarDevolucion(
+      pos.encargada1,
+      token,
+      {
+        ventaId,
+        lineas: [{ ventaLineaId: lineaA, cantidad: 1 }],
+        motivo: "cambio",
+        condicionesConfirmadas: true,
+      },
+      null,
+    );
+    expect(conSaldo.saldoVenceEn).not.toBeNull();
+    const deCaja = { id: conSaldo.devolucionId };
+    expect(deCaja).toBeDefined();
+    expect(
+      await restriccionDe(
+        db().insert(pagoPasarela).values({
+          proveedor: "izipay",
+          pedidoWebId: p.id,
+          tipo: "devolucion",
+          transaccionId: p.transaccionId,
+          estado: "pendiente",
+          monto: "199.90",
+          moneda: "PEN",
+          devolucionId: deCaja.id,
+        }),
+      ),
+    ).toBe("pago_pasarela_devolucion_origen");
   });
 });
 

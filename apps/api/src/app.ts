@@ -611,7 +611,8 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     },
   );
 
-  // Estado del pedido para la tienda (PG-15): sin cliente, montos, costos ni almacén.
+  // Estado del pedido para la tienda (PG-15): sin cliente, montos, costos ni almacén; con courier
+  // y guía si salió a domicilio (sección 8, punto 3).
   v1.get("/pedidos/:id", ...protegida("estado"), async (c) => {
     const numero = NumeroPedidoWeb.safeParse(c.req.param("id"));
     if (!numero.success) return fallo(404, "no_encontrado", "No existe ese pedido.");
@@ -621,6 +622,7 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
         numero: p.numero,
         estado: p.estado,
         ...(p.comprobante ? { comprobante: p.comprobante } : {}),
+        ...(p.despacho ? { despacho: p.despacho } : {}),
       }),
     );
   });

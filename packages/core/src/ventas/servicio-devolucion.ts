@@ -28,8 +28,9 @@ import { obtenerActor } from "../acceso/servicio";
 import { verificarPinAprobador } from "../acceso/servicio-pin";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { exigirTurnoParaVender } from "../caja/servicio-turnos";
-import { aTexto, monto, sumar } from "../dinero";
+import { aTexto, comparar, monto, restar, sumar } from "../dinero";
 import { ErrorDeNegocio, exigir } from "../errores";
+import { esRestriccionViolada } from "../errores/bd";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
 import { necesitaAprobadorParaDevolver, validarAprobadorDeDevolucion } from "./anulacion";
 import { calcularDevolucion, type LineaVendida, type MontosDevueltos } from "./devolucion";
@@ -96,8 +97,9 @@ export interface VentaParaDevolver {
   /** Por donde puede volver el dinero en caja (la pasarela va aparte, en `reembolsoPasarela`). */
   medios: Exclude<MedioPago, "nota_credito" | "pasarela">[];
   /**
-   * Venta web cobrada por la pasarela que todavía no tuvo un reembolso por ella: la clienta puede
-   * elegir que vuelva a su tarjeta (DW-11, P15).
+   * Venta web cobrada por la pasarela a la que aún le queda algo por devolver por ella (desde la
+   * 0041 admite varias devoluciones parciales): la clienta puede elegir que vuelva a su tarjeta
+   * (DW-11, P15).
    */
   reembolsoPasarela: boolean;
   estado: "completada" | "anulada";
@@ -269,6 +271,7 @@ async function cobroDeLaVentaWeb(db: Ejecutor, ventaId: string) {
       proveedor: pagoPasarela.proveedor,
       transaccionId: pagoPasarela.transaccionId,
       moneda: pagoPasarela.moneda,
+      monto: pagoPasarela.monto,
       pedidoWebId: pagoPasarela.pedidoWebId,
     })
     .from(pagoPasarela)
@@ -281,8 +284,9 @@ async function cobroDeLaVentaWeb(db: Ejecutor, ventaId: string) {
       ),
     );
   if (!c) return null;
-  const [devuelta] = await db
-    .select({ id: pagoPasarela.id })
+  // Lo ya devuelto por la pasarela de este cobro (pedido, mandado, fallido o hecho a mano).
+  const [devuelto] = await db
+    .select({ total: sql<string>`coalesce(sum(${pagoPasarela.monto}), 0)::text` })
     .from(pagoPasarela)
     .where(
       and(
@@ -290,10 +294,13 @@ async function cobroDeLaVentaWeb(db: Ejecutor, ventaId: string) {
         eq(pagoPasarela.proveedor, c.proveedor),
         eq(pagoPasarela.transaccionId, c.transaccionId),
       ),
-    )
-    .limit(1);
-  return { ...c, yaReembolsado: devuelta !== undefined };
+    );
+  const porDevolver = restar(monto(c.monto), monto(devuelto?.total ?? "0"));
+  return { ...c, porDevolver };
 }
+
+const MENSAJE_EXCEDE_COBRO =
+  "Lo devuelto por la pasarela pasaría lo cobrado: esta devolución queda como saldo de nota.";
 
 /**
  * Desde cuándo corre el plazo: en una venta por chat, desde el despacho o la entrega del recojo
@@ -436,7 +443,7 @@ export async function buscarVentaParaDevolver(
         (m): m is Exclude<MedioPago, "nota_credito" | "pasarela"> =>
           m !== "nota_credito" && m !== "pasarela",
       ),
-    reembolsoPasarela: cobroWeb !== null && !cobroWeb.yaReembolsado,
+    reembolsoPasarela: cobroWeb !== null && comparar(cobroWeb.porDevolver, monto("0")) > 0,
     estado: fila.estado,
     fecha: fila.fecha,
     comprobante: `${entrada.serie}-${String(entrada.correlativo)}`,
@@ -640,14 +647,6 @@ export async function registrarDevolucion(
           "Solo una venta web cobrada por la pasarela se reembolsa por ella.",
         );
       }
-      if (cobroWeb.yaReembolsado) {
-        // La base admite una devolución por transacción: una segunda queda como saldo de nota
-        // (pendiente de decidir con Andrés si se permiten varias, 5.2a).
-        throw new ErrorDeNegocio(
-          "REEMBOLSO_PASARELA_REPETIDO",
-          "Esta venta ya tuvo un reembolso por la pasarela: esta devolución queda como saldo de nota.",
-        );
-      }
     }
     if (reembolso) {
       const pagos = await tx
@@ -671,6 +670,11 @@ export async function registrarDevolucion(
     }
 
     const montos = conEnvio(calculada, envio, entrada.incluirEnvio === true);
+    // Migración 0041: varias devoluciones parciales por la pasarela, sin pasar lo cobrado. La base
+    // lo vuelve a comprobar con el cobro bloqueado (trigger `pago_pasarela_devolucion_tope`).
+    if (cobroWeb && comparar(monto(montos.total), cobroWeb.porDevolver) > 0) {
+      throw new ErrorDeNegocio("REEMBOLSO_PASARELA_EXCEDE_COBRO", MENSAJE_EXCEDE_COBRO);
+    }
     const porId = new Map(lineasVendidas.map((l) => [l.ventaLineaId, l]));
     const existencias = await bloquearExistencias(
       tx,
@@ -842,18 +846,28 @@ export async function registrarDevolucion(
     // DW-11 y regla 9: la devolución por la pasarela se pide en la misma transacción, por lo
     // devuelto (una parcial de 89.90 son 8990 céntimos del cobro); la manda el worker.
     if (cobroWeb) {
-      await tx.insert(pagoPasarela).values({
-        proveedor: cobroWeb.proveedor,
-        pedidoWebId: cobroWeb.pedidoWebId,
-        tipo: "devolucion",
-        transaccionId: cobroWeb.transaccionId,
-        estado: "pendiente",
-        monto: montos.total,
-        moneda: cobroWeb.moneda,
-        recibidoEn: ahora,
-        createdAt: ahora,
-        updatedAt: ahora,
-      });
+      try {
+        await tx.insert(pagoPasarela).values({
+          proveedor: cobroWeb.proveedor,
+          pedidoWebId: cobroWeb.pedidoWebId,
+          tipo: "devolucion",
+          transaccionId: cobroWeb.transaccionId,
+          devolucionId,
+          estado: "pendiente",
+          monto: montos.total,
+          moneda: cobroWeb.moneda,
+          recibidoEn: ahora,
+          createdAt: ahora,
+          updatedAt: ahora,
+        });
+      } catch (error) {
+        // Otra devolución del mismo cobro se confirmó mientras esta esperaba su candado: la
+        // transacción se deshace entera (ni nota ni reingreso).
+        if (esRestriccionViolada(error, "pago_pasarela_devolucion_tope")) {
+          throw new ErrorDeNegocio("REEMBOLSO_PASARELA_EXCEDE_COBRO", MENSAJE_EXCEDE_COBRO);
+        }
+        throw error;
+      }
     }
 
     // Reingresa al costo de la venta, no al promedio de hoy (pos.md, sección 9).

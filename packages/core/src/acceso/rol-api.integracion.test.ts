@@ -311,6 +311,90 @@ describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => 
   });
 });
 
+/**
+ * Lo único que la API lee del pedido fuera de sus columnas, por funciones `SECURITY DEFINER` de la
+ * migración 0041 (pago-web.md, sección 11, 2026-12-12): el total y el correo de UN pedido que
+ * espera el pago (P17) y el courier y la guía de UN pedido despachado. No abren la tabla.
+ */
+const FUNCIONES_API = {
+  "erp.pedido_web_para_pago(text)":
+    "TABLE(estado text, vence_en timestamp with time zone, total numeric, correo text)",
+  "erp.pedido_web_despacho(text)": "TABLE(courier text, guia text)",
+};
+
+describe("lectura estrecha del pedido por funciones (migración 0041)", () => {
+  it("las ejecuta; aspire_app y PUBLIC no", async () => {
+    for (const funcion of Object.keys(FUNCIONES_API)) {
+      const [fila] = await obtenerDb().execute<{ api: boolean; app: boolean; publico: boolean }>(
+        sql`select has_function_privilege(current_user, ${funcion}::regprocedure, 'EXECUTE') as api,
+          has_function_privilege('aspire_app', ${funcion}::regprocedure, 'EXECUTE') as app,
+          exists (select 1 from pg_proc p, aclexplode(p.proacl) a
+            where p.oid = ${funcion}::regprocedure and a.grantee = 0) as publico`,
+      );
+      expect(fila, funcion).toEqual({ api: true, app: false, publico: false });
+    }
+    expect(
+      await codigoDeRechazo("select * from erp.pedido_web_para_pago('PW-999999')"),
+    ).toBeUndefined();
+    expect(
+      await codigoDeRechazo("select * from erp.pedido_web_despacho('PW-999999')"),
+    ).toBeUndefined();
+  });
+
+  it("corren como aspire_migrator, con search_path fijo, y devuelven solo lo acordado", async () => {
+    const filas = await obtenerDb().execute<{
+      funcion: string;
+      dueno: string;
+      definer: boolean;
+      config: string[] | null;
+      resultado: string;
+    }>(sql`select p.oid::regprocedure::text as funcion, pg_get_userbyid(p.proowner) as dueno,
+        p.prosecdef as definer, p.proconfig as config,
+        pg_get_function_result(p.oid) as resultado
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'erp' and p.prosecdef and p.prorettype <> 'trigger'::regtype
+      order by 1`);
+    expect([...filas]).toEqual(
+      Object.entries(FUNCIONES_API)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([funcion, resultado]) => ({
+          funcion,
+          dueno: "aspire_migrator",
+          definer: true,
+          config: ["search_path=pg_catalog, pg_temp"],
+          resultado,
+        })),
+    );
+  });
+
+  it("fuera de los triggers, solo ejecuta esas dos (y una de la 0018 que corre con sus permisos)", async () => {
+    const filas = await obtenerDb().execute<{ funcion: string }>(sql`
+      select p.oid::regprocedure::text as funcion
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'erp' and p.prorettype <> 'trigger'::regtype
+        and has_function_privilege(current_user, p.oid, 'EXECUTE')
+      order by 1`);
+    // `existencia_cuadra` (0018) es de PUBLIC pero corre con los permisos de quien la llama: la API
+    // no lee el kardex, así que no le sirve para nada.
+    expect([...filas].map((f) => f.funcion)).toEqual(
+      ["erp.existencia_cuadra(uuid,uuid)", ...Object.keys(FUNCIONES_API)].sort(),
+    );
+    expect(
+      await codigoDeRechazo(
+        "select erp.existencia_cuadra('00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000')",
+      ),
+    ).toBe(SIN_PERMISO);
+  });
+
+  it("sigue sin leer el correo ni el total del pedido por columna", async () => {
+    for (const columna of ["correo", "total", "courier", "guia_courier"]) {
+      expect(await codigoDeRechazo(`select ${columna} from erp.pedido_web limit 1`), columna).toBe(
+        SIN_PERMISO,
+      );
+    }
+  });
+});
+
 /** Lo único que la API escribe, por columna (pedido-web.md, sección 6; tienda.md 8.1). */
 const INSERTA: Record<string, string[]> = {
   // El aviso con firma válida (pago-web.md, sección 7). Sin `tipo` (siempre `cobro`), ni

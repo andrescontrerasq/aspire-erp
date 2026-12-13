@@ -3,14 +3,16 @@
 // El pedido se crea por `POST /v1/pedidos`; los avisos los firma el simulador de la pasarela y el
 // worker (rol de la app) los procesa con `procesarAvisoPago`. El flujo completo del pago (venta,
 // kardex, ficha, correo) se prueba en core (`pago-web.integracion.test.ts`).
-// PG-01 contra la base queda pendiente: `aspire_api` no lee `pedido_web.total` ni `correo`
-// (sección 11, 2026-12-12); la regla está probada en `app.test.ts` y `pago-api.test.ts`.
+// PG-01 y el despacho de PG-15 leen el pedido por las funciones `SECURITY DEFINER` de la migración
+// 0041 (`erp.pedido_web_para_pago` y `erp.pedido_web_despacho`): `aspire_api` sigue sin leer
+// `pedido_web.total` ni `correo` por columna (rol-api.integracion.test.ts).
 // Se corren con `pnpm test:integracion`.
 import {
   cargarStockDePrueba,
   crearProducto,
   crearTokenServicio,
   desactivarTokenServicio,
+  despacharPedidoWeb,
   listarCategorias,
   listarColores,
   listarGruposTalla,
@@ -22,7 +24,7 @@ import {
 import { cerrarDb, leerUrlApi, obtenerDb } from "@aspire/db";
 import { local, pagoPasarela, pedidoWeb, sku } from "@aspire/db/schema";
 import { crearSimulador } from "@aspire/pasarela/simulador";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { crearApp, dependenciasReales } from "./app";
@@ -40,6 +42,7 @@ const registros: string[] = [];
 const app = crearApp({ ...dependenciasReales, registrar: (l) => registros.push(l) });
 let token = "";
 let skuId = "";
+let adminId = "";
 let tda1 = "";
 
 const PRECIO = "99.90";
@@ -65,6 +68,7 @@ beforeAll(async () => {
   });
   const admin = await obtenerActor(id);
   if (!admin) throw new Error("No se creó el admin de prueba.");
+  adminId = id;
   const grupo = (await listarGruposTalla(admin)).find((g) => g.tallas.some((t) => t.activo));
   const color = (await listarColores(admin)).find((c) => c.activo);
   const hoja = (await listarCategorias(admin))
@@ -120,8 +124,13 @@ afterAll(async () => {
   await cerrarDb();
 });
 
-/** Un pedido de 1 unidad con recojo en TDA1 (envío 0.00, total 99.90), creado por la API. */
-async function crearPedido(): Promise<string> {
+const DESPACHO = { tipo: "despacho", direccion: "Av. Larco 123", ubigeo: "150122" };
+
+/**
+ * Un pedido de 1 unidad creado por la API: con recojo en TDA1 (envío 0.00, total 99.90) o a
+ * domicilio en Miraflores (envío 10.00, total 109.90).
+ */
+async function crearPedido(entrega: "recojo" | "despacho" = "recojo"): Promise<string> {
   const r = await app.request("/v1/pedidos", {
     method: "POST",
     headers: {
@@ -142,9 +151,13 @@ async function crearPedido(): Promise<string> {
         consentimiento: { aceptado: true, en: "2026-12-01T15:00:00.000Z" },
       },
       comprobante: { tipo: "boleta" },
-      entrega: { tipo: "recojo", local_id: tda1 },
-      costo_envio_esperado: "0.00",
-      total_esperado: PRECIO,
+      ...(entrega === "recojo"
+        ? {
+            entrega: { tipo: "recojo", local_id: tda1 },
+            costo_envio_esperado: "0.00",
+            total_esperado: PRECIO,
+          }
+        : { entrega: DESPACHO, costo_envio_esperado: "10.00", total_esperado: "109.90" }),
     }),
   });
   const cuerpo = (await r.json()) as { pedido_id?: string };
@@ -184,6 +197,53 @@ async function cobrosDe(numero: string) {
   await comoApi();
   return filas;
 }
+
+describe("PG-01 contra la base (migración 0041)", () => {
+  it("el formulario se pide por el total guardado y con el correo; lo que mande la tienda se ignora", async () => {
+    const numero = await crearPedido();
+    const simulador = crearSimulador();
+    const conSimulador = crearApp({ ...dependenciasReales, pasarela: () => simulador.pasarela });
+    const r = await conSimulador.request(`/v1/pedidos/${numero}/pago`, {
+      method: "POST",
+      headers: conToken(),
+      body: JSON.stringify({ monto: "1.00", total: "1.00" }),
+    });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      form_token: `sim-${numero}-1`,
+      llave_publica: expect.any(String) as string,
+      monto: PRECIO,
+    });
+    // P3 y P17: el total en céntimos sin float y, de la clienta, solo el correo.
+    expect(simulador.formularios).toEqual([
+      {
+        orden: numero,
+        montoCentimos: CENTIMOS,
+        moneda: "PEN",
+        correo: "lucia@example.com",
+        formToken: `sim-${numero}-1`,
+      },
+    ]);
+  });
+
+  it("la función no da el total ni el correo de un pedido que ya no se puede pagar", async () => {
+    const numero = await crearPedido();
+    await app.request(`/v1/pedidos/${numero}/cancelar`, {
+      method: "POST",
+      headers: conToken(),
+      body: JSON.stringify({ motivo: "abandono" }),
+    });
+    const filas = await obtenerDb().execute<Record<string, unknown>>(
+      sql`select * from erp.pedido_web_para_pago(${numero})`,
+    );
+    expect([...filas]).toEqual([
+      { estado: "cancelado", vence_en: expect.anything() as unknown, total: null, correo: null },
+    ]);
+    expect([
+      ...(await obtenerDb().execute(sql`select * from erp.pedido_web_para_pago('PW-999999')`)),
+    ]).toEqual([]);
+  });
+});
 
 describe("PG-02: el formulario de un pedido que ya no espera el pago es 409", () => {
   it("vencido: la reserva llegó a su hora aunque la tarea aún no lo marcó", async () => {
@@ -321,6 +381,39 @@ describe("aviso de pago, respaldo del navegador y estado (PG-04, PG-05, PG-14, P
     });
     expect(await r.json()).toEqual({ estado: "pagado" });
     expect(await cobrosDe(numero)).toHaveLength(1);
+  });
+
+  it("PG-15: un pedido despachado a domicilio trae su courier y guía, nada más", async () => {
+    const otro = await crearPedido("despacho");
+    const transaccion = randomUUID().replaceAll("-", "");
+    expect(
+      (
+        await ipn(
+          sim.avisoDe(otro, { origen: "ipn", montoCentimos: 10990, transaccionId: transaccion }),
+        )
+      ).status,
+    ).toBe(200);
+    const [cobro] = await cobrosDe(otro);
+    await comoApp();
+    expect(await procesarAvisoPago(cobro?.id ?? "")).toBe("pagado");
+    const [p] = await obtenerDb()
+      .select({ id: pedidoWeb.id })
+      .from(pedidoWeb)
+      .where(eq(pedidoWeb.numero, otro));
+    const admin = await obtenerActor(adminId);
+    if (!admin || !p) throw new Error("Falta el admin o el pedido.");
+    await despacharPedidoWeb(admin, p.id, { courier: "Olva Courier", guia: "OL-000123" }, null);
+    await comoApi();
+
+    const r = await app.request(`/v1/pedidos/${otro}`, { headers: conToken() });
+    expect(r.status).toBe(200);
+    const cuerpo = (await r.json()) as Record<string, unknown>;
+    expect(Object.keys(cuerpo).sort()).toEqual(["comprobante", "despacho", "estado", "numero"]);
+    expect(cuerpo).toMatchObject({
+      numero: otro,
+      estado: "despachado",
+      despacho: { courier: "Olva Courier", guia: "OL-000123" },
+    });
   });
 
   it("un pedido que espera el pago aún no trae comprobante", async () => {

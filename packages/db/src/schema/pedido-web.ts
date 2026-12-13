@@ -9,6 +9,7 @@ import {
   primaryKey,
   text,
   unique,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -335,8 +336,11 @@ export const RESULTADOS_PAGO_PASARELA = [
 /**
  * Un cobro que avisó la pasarela (con firma válida) o una devolución que el ERP le pide. Genérica
  * para cualquier pasarela (P16). Sin datos personales: ni correo, ni nombre, ni número de tarjeta
- * (regla 10); de la tarjeta, solo la marca y los 4 últimos dígitos (P8). El mismo
- * (`proveedor`, `transaccion_id`, `tipo`) no entra dos veces (regla 2).
+ * (regla 10); de la tarjeta, solo la marca y los 4 últimos dígitos (P8). El mismo cobro
+ * (`proveedor`, `transaccion_id`) no entra dos veces (regla 2). Desde la 0041 un cobro admite varias
+ * devoluciones (parciales, DW-11): cada una es única por su devolución de origen (`devolucion_id`),
+ * la devolución completa sin devolución de origen (pago doble o tardío) es una sola por cobro, y la
+ * suma de lo devuelto nunca pasa lo cobrado (trigger `pago_pasarela_devolucion_tope`).
  */
 export const pagoPasarela = erp.table(
   "pago_pasarela",
@@ -370,20 +374,45 @@ export const pagoPasarela = erp.table(
     intentos: integer("intentos").notNull().default(0),
     /** Motivo corto, sin datos personales (un código, nunca el cuerpo del aviso). */
     ultimoError: text("ultimo_error"),
+    /**
+     * La devolución de una devolución: el admin que la hizo a mano (P14). En un cobro «a revisar»:
+     * el admin que lo cerró sin devolver (0041), con `resuelto_en` y `motivo_resolucion`.
+     */
     resueltoPor: uuid("resuelto_por").references(() => usuario.id),
+    resueltoEn: marcaTiempo("resuelto_en"),
+    /** Por qué se cerró un cobro «a revisar» sin devolver (0041). Sin datos personales. */
+    motivoResolucion: text("motivo_resolucion"),
+    /**
+     * La devolución (nota de crédito) que origina esta devolución por la pasarela: la devolución en
+     * tienda (DW-11) o la cancelación del pedido (DW-06, DW-08). Nula en la devolución completa de un
+     * cobro sin venta (pago doble, pago tardío sin stock). Solo en `tipo = 'devolucion'` (0041).
+     */
+    devolucionId: uuid("devolucion_id").references(() => devolucion.id),
     ...tiempos(),
   },
   (t) => [
-    unique("pago_pasarela_transaccion_unica").on(t.proveedor, t.transaccionId, t.tipo),
+    // Regla 2: un cobro por transacción.
+    uniqueIndex("pago_pasarela_cobro_unico")
+      .on(t.proveedor, t.transaccionId)
+      .where(sql`${t.tipo} = 'cobro'`),
+    // Una devolución por la pasarela por cada devolución de origen (varias parciales por cobro).
+    uniqueIndex("pago_pasarela_devolucion_unica")
+      .on(t.devolucionId)
+      .where(sql`${t.devolucionId} IS NOT NULL`),
+    // La devolución completa de un cobro sin venta: una sola por cobro.
+    uniqueIndex("pago_pasarela_devolucion_completa_unica")
+      .on(t.proveedor, t.transaccionId)
+      .where(sql`${t.tipo} = 'devolucion' AND ${t.devolucionId} IS NULL`),
     check("pago_pasarela_proveedor_valido", enLista("proveedor", PROVEEDORES_PASARELA)),
     check("pago_pasarela_tipo_valido", enLista("tipo", TIPOS_PAGO_PASARELA)),
     check(
       "pago_pasarela_estado_segun_tipo",
       sql`CASE ${t.tipo}
         WHEN 'cobro' THEN ${t.estado} IN ('aprobado', 'rechazado')
-          AND ${t.operacionDevolucion} IS NULL AND ${t.resueltoPor} IS NULL
+          AND ${t.operacionDevolucion} IS NULL AND ${t.devolucionId} IS NULL
+          AND (${t.resueltoPor} IS NULL OR ${t.resultado} = 'a_revisar')
         ELSE ${t.estado} IN ('pendiente', 'enviada', 'fallida', 'hecha_a_mano')
-          AND ${t.resultado} IS NULL
+          AND ${t.resultado} IS NULL AND ${t.motivoResolucion} IS NULL
       END`,
     ),
     check(
@@ -401,8 +430,16 @@ export const pagoPasarela = erp.table(
     ),
     check(
       "pago_pasarela_hecha_a_mano",
-      sql`(${t.estado} = 'hecha_a_mano') = (${t.resueltoPor} IS NOT NULL)
-        AND (${t.estado} <> 'hecha_a_mano' OR ${lleno("operacion_devolucion")})`,
+      sql`${t.tipo} = 'cobro' OR ((${t.estado} = 'hecha_a_mano') = (${t.resueltoPor} IS NOT NULL)
+        AND (${t.estado} <> 'hecha_a_mano' OR ${lleno("operacion_devolucion")}))`,
+    ),
+    // Quién resolvió va con cuándo; el cobro «a revisar» cerrado sin devolver, con su motivo.
+    check(
+      "pago_pasarela_resolucion_completa",
+      sql`(${t.resueltoPor} IS NULL) = (${t.resueltoEn} IS NULL)
+        AND (${t.tipo} = 'devolucion' OR (${t.resueltoPor} IS NULL) = (${t.motivoResolucion} IS NULL))
+        AND (${t.motivoResolucion} IS NULL
+          OR (${lleno("motivo_resolucion")} AND char_length(${t.motivoResolucion}) <= 300))`,
     ),
     check("pago_pasarela_monto_positivo", sql`${t.monto} > 0`),
     check("pago_pasarela_moneda_formato", sql`${t.moneda} ~ '^[A-Z]{3}$'`),
@@ -414,6 +451,10 @@ export const pagoPasarela = erp.table(
     check("pago_pasarela_intentos_no_negativo", sql`${t.intentos} >= 0`),
     index("pago_pasarela_pedido").on(t.pedidoWebId),
     index("pago_pasarela_resuelto_por").on(t.resueltoPor),
+    // El tope de devoluciones suma las de un cobro.
+    index("pago_pasarela_devoluciones_de_cobro")
+      .on(t.proveedor, t.transaccionId)
+      .where(sql`${t.tipo} = 'devolucion'`),
     // El worker busca los cobros sin procesar y las devoluciones por mandar.
     index("pago_pasarela_por_procesar")
       .on(t.recibidoEn)
