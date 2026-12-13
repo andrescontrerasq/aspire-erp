@@ -39,13 +39,14 @@ const capturarCookies = (): BetterAuthPlugin => ({
     after: [
       {
         matcher: () => true,
-        handler: createAuthMiddleware(async (ctx) => {
+        handler: createAuthMiddleware((ctx) => {
           const cabecera = ctx.context.responseHeaders?.get("set-cookie");
-          if (!cabecera || !frascoActual) return;
+          if (!cabecera || !frascoActual) return Promise.resolve();
           for (const [nombre, datos] of parseSetCookieHeader(cabecera)) {
             if (!datos.value || datos["max-age"] === 0) frascoActual.delete(nombre);
             else frascoActual.set(nombre, datos.value);
           }
+          return Promise.resolve();
         }),
       },
     ],
