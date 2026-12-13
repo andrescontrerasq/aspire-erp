@@ -79,7 +79,7 @@ Previstos pero **no se crean en V1**: `comercial` (jefe comercial, que cambia pr
 
 **Antes de dar por terminada una entrega**
 - `pnpm format:check`, `pnpm lint`, `pnpm typecheck` y `pnpm test` en verde, y la CI en verde (con integración y migraciones sobre PostgreSQL cuando exista el job, ADR 0020).
-- `pnpm test:e2e` en verde **una vez por PR**; **dos veces seguidas** al cerrar un módulo o si el PR toca dinero, permisos o comprobantes (ADR 0020, que reemplaza esa regla de la ADR 0009).
+- `pnpm test:e2e` en verde **una vez por PR**; **dos veces seguidas** al cerrar un módulo o si el PR toca dinero, permisos o comprobantes (ADR 0020, que reemplaza esa regla de la ADR 0009). Desde 2026-12-13 las corre la CI (job «E2e (Playwright)»): la corrida local ya no es obligatoria y las dos corridas pueden ser dos corridas verdes de la CI.
 - Las pantallas nuevas se revisan a ojo en el navegador (con un usuario demo) y se corrigen los detalles de diseño.
 - Lo que no se pudo probar se dice explícitamente.
 
@@ -104,7 +104,7 @@ Previstos pero **no se crean en V1**: `comercial` (jefe comercial, que cambia pr
 - `pnpm db:reset` — borrar la base local y crearla de nuevo con la clave del `.env` (se pierden los datos locales)
 - `pnpm dev` — levantar todo en local (ERP en http://localhost:3000 y worker)
 - `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm test:e2e` · `pnpm format`
-- `pnpm test:e2e` corre contra el build de producción (Turbo lo reutiliza si el código no cambió) en el puerto 3100 (`310<n>` en un worktree): un `pnpm dev` encendido no estorba (ADR 0014)
+- `pnpm test:e2e` (local opcional; la CI lo corre en cada PR) corre contra el build de producción (Turbo lo reutiliza si el código no cambió) en el puerto 3100 (`310<n>` en un worktree): un `pnpm dev` encendido no estorba (ADR 0014)
 - `pnpm test:integracion` — pruebas contra el PostgreSQL local (`*.integracion.test.ts`; no corren en `pnpm test`; la CI las corre en el job «Migraciones e integración» sobre una base vacía con los seeds de desarrollo, ADR 0020). Corren como `aspire_app` y una (triggers con el dueño) usa `MIGRATION_DATABASE_URL`: el `.env` debe tener las dos URL (ADR 0017)
 - Probar la cámara en un celular (ADR 0011): necesita HTTPS. Opciones: `next dev --experimental-https -H 0.0.0.0` en `apps/erp` y abrir la IP de la laptop aceptando el certificado de desarrollo, o un túnel. Aún no se probó en un equipo real; anotar aquí lo que funcione.
 - `pnpm db:roles` — crea o actualiza los roles `aspire_migrator`, `aspire_app`, `aspire_analytics` y `aspire_api` en la base de `ADMIN_DATABASE_URL` (idempotente; en un worktree lo hace `worktree:preparar`)

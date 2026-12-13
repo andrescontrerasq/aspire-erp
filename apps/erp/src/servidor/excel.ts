@@ -9,6 +9,7 @@ import {
   type Celda,
   type CeldaReporte,
   type CeldaCostos,
+  type CeldaStockMinimo,
   type GrupoConTallas,
   type HojaReporte,
 } from "@aspire/core";
@@ -273,6 +274,60 @@ export async function generarPlantillaCostos(filas: readonly CeldaCostos[][]): P
 
 export function cabecerasPlantillaCostos(numeroToma: string) {
   const nombre = `costos-${numeroToma.replace(/[^\w-]/g, "")}.xlsx`;
+  return {
+    "Content-Type": TIPO_XLSX,
+    "Content-Disposition": `attachment; filename="${nombre}"`,
+    "Cache-Control": "no-store",
+  } as const;
+}
+
+// ── Stock mínimo ────────────────────────────────────────────────────────────
+
+export const HOJA_STOCK_MINIMO = "Stock mínimo";
+
+/**
+ * Plantilla de stock mínimo: la hoja «Stock mínimo» con una fila por SKU y los valores actuales,
+ * y una hoja de ayuda. Las filas las arma `core` (`filasPlantillaStockMinimo`).
+ */
+export async function generarPlantillaStockMinimo(
+  filas: readonly CeldaStockMinimo[][],
+): Promise<Buffer> {
+  const [encabezados = [], ...resto] = filas;
+  const datos: SheetData = [
+    encabezados.map((v) => ({ value: String(v), ...negrita })),
+    ...resto.map((fila) =>
+      fila.map((v) => {
+        if (v === null) return null;
+        // Los códigos como texto: Excel no debe convertir "001234" en 1234.
+        return typeof v === "number" ? { value: v, type: Number } : { value: String(v) };
+      }),
+    ),
+  ];
+  const ayuda: SheetData = [
+    [{ value: "Cómo llenar la hoja «Stock mínimo»", fontWeight: "bold" }],
+    [
+      "Mínimo: cuando lo disponible queda por debajo, hay que reponer. Un número entero mayor que 0.",
+    ],
+    ["Máximo (opcional): hasta dónde se repone. Vacío = el doble del mínimo."],
+    ["Mínimo vacío = sin cambio. Mínimo 0 = quitar el mínimo (y el máximo)."],
+    ["«Descripción» es solo de guía. «Almacén» es el código del local (por ejemplo TDA1)."],
+    [
+      "Si una fila tiene un error, no se carga nada. Al subir el archivo, los valores se copian a la pantalla: revísalos y pulsa «Guardar».",
+    ],
+  ];
+  return writeExcelFile([
+    {
+      data: datos,
+      sheet: HOJA_STOCK_MINIMO,
+      columns: [{ width: 20 }, { width: 44 }, { width: 12 }, { width: 10 }, { width: 10 }],
+      stickyRowsCount: 1,
+    },
+    { data: ayuda, sheet: "Ayuda", columns: [{ width: 110 }] },
+  ]).toBuffer();
+}
+
+export function cabecerasPlantillaStockMinimo(codigoLocal: string) {
+  const nombre = `stock-minimo-${codigoLocal.replace(/[^\w-]/g, "")}.xlsx`;
   return {
     "Content-Type": TIPO_XLSX,
     "Content-Disposition": `attachment; filename="${nombre}"`,

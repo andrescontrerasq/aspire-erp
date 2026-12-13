@@ -31,3 +31,33 @@ export async function reservasActivasPorAlmacenSku(
   for (const f of filas) mapa.set(`${f.almacenId}:${f.skuId}`, f.cantidad);
   return mapa;
 }
+
+export interface ReservaEnAlmacen {
+  almacenId: string;
+  skuId: string;
+  cantidad: number;
+  estado: "activa";
+  venceEn: Date;
+}
+
+/**
+ * Reservas en estado `activa` de los SKU, vencidas o no: quien las usa aplica `disponibleDeSku`,
+ * que descuenta solo las que aún no vencen (la tarea que las marca puede no haber corrido).
+ * Para la reposición de inventario (inventario.md, sección 16.2).
+ */
+export async function reservasEnEstadoActiva(
+  tx: Tx,
+  skuIds: readonly string[],
+): Promise<ReservaEnAlmacen[]> {
+  if (skuIds.length === 0) return [];
+  const filas = await tx
+    .select({
+      almacenId: reservaStock.almacenId,
+      skuId: reservaStock.skuId,
+      cantidad: reservaStock.cantidad,
+      venceEn: reservaStock.venceEn,
+    })
+    .from(reservaStock)
+    .where(and(inArray(reservaStock.skuId, [...skuIds]), eq(reservaStock.estado, "activa")));
+  return filas.map((f) => ({ ...f, estado: "activa" as const }));
+}
