@@ -204,6 +204,10 @@ Conteos, mermas y correcciones.
 - Los números legibles salen de secuencias (`AJ-000001`, `TR-000001`, `TI-000001`).
 - `transferencia`: `CHECK` de separación de funciones (quien envió no recibe), migración 0009 (corrige la 0008, que también rechazaba los borradores).
 
+### `stock_minimo` (migración 0042, `docs/modulos/inventario.md` sección 16.6)
+- Mínimo (`> 0`) y máximo opcional (`>= minimo`) por SKU y almacén; único (`almacen_id`, `sku_id`), índice por `sku_id`; `created_by` y `updated_by`.
+- Es un parámetro: se edita, y quitar un mínimo borra la fila (`aspire_app` tiene `DELETE` solo aquí entre las tablas de inventario); cada alta, cambio y baja queda en la auditoría (entidad `stock_minimo`). Que el almacén no sea el de tránsito lo verifica `core`.
+
 ## 8. Compras locales
 
 ### `orden_compra`, `orden_compra_linea`

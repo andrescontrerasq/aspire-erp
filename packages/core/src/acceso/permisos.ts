@@ -77,6 +77,8 @@ const PERMISOS = {
   "inventario.aprobar_ajuste": { admin: T, operaciones: T },
   "transferencias.gestionar": { admin: T, operaciones: T, encargada: L },
   "transferencias.recibir": { admin: T, operaciones: T, encargada: L },
+  /** Definir el mínimo y el máximo por SKU y almacén (inventario.md, sección 16.4). */
+  "stock_minimo.gestionar": { admin: T, operaciones: T },
   // Compras
   "compras.gestionar": { admin: T, operaciones: T, compras: T },
   // Los niveles (quién da la 1.ª, 2.ª y 3.ª según el monto) son reglas del módulo de compras.
