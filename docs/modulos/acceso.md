@@ -85,6 +85,7 @@ Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la m
 | | `inventario.aprobar_ajuste` (distinto de quien lo creó) | ✔ | ✔ | — | — | — | — | — |
 | | `transferencias.gestionar` (crear y enviar) | ✔ | ✔ | L | — | — | — | — |
 | | `transferencias.recibir` (distinto de quien envió) | ✔ | ✔ | L | — | — | — | — |
+| | `stock_minimo.gestionar` (mínimo y máximo por SKU y almacén; `inventario.md` sección 16.4, 2026-12-11) | ✔ | ✔ | — | — | — | — | — |
 | Compras | `compras.gestionar` (orden de compra y recepción) | ✔ | ✔ | — | — | — | ✔ | — |
 | | `compras.liberar` (liberación por monto; distinto de quien creó la compra) | ✔ | ✔ | — | — | — | — | ✔ |
 | | `compras.recibir` (mercadería en el local) | ✔ | ✔ | L | — | — | — | — |
