@@ -25,6 +25,7 @@ import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -767,44 +768,39 @@ function Carrito({
       setDialogo({ tipo: "cliente", motivo: problemaComprobante });
     }
   }
-  useEffect(() => {
+  // El atajo lee el estado del último render que llegó a la pantalla: un F3 justo después de
+  // escanear ya ve la línea marcada, aunque el efecto todavía no haya corrido.
+  const alPresionar = useEffectEvent((e: globalThis.KeyboardEvent) => {
     if (dialogo) return;
-    function alPresionar(e: globalThis.KeyboardEvent) {
-      if (e.key === "F2") {
-        e.preventDefault();
-        setDialogo({ tipo: "cliente", motivo: null });
-      } else if (e.key === "F4") {
-        e.preventDefault();
-        abrirCobro();
-      } else if (e.key === "F3") {
-        e.preventDefault();
-        abrirDescuento(seleccion);
-      } else if (e.key === "F6") {
-        e.preventDefault();
-        // El cupón y un descuento manual no se juntan en la misma línea (cupones.md P9).
-        if (cupon) setErrorCupon(AVISO_CUPON_Y_TOTAL);
-        else if (lineas.length > 0) setDialogo({ tipo: "descuento_total" });
-      } else if (e.key === "Escape") {
-        if (resultados) {
-          setResultados(null);
-        } else if (texto === "" && seleccion) {
-          quitar(seleccion);
-        }
+    if (e.key === "F2") {
+      e.preventDefault();
+      setDialogo({ tipo: "cliente", motivo: null });
+    } else if (e.key === "F4") {
+      e.preventDefault();
+      abrirCobro();
+    } else if (e.key === "F3") {
+      e.preventDefault();
+      abrirDescuento(seleccion);
+    } else if (e.key === "F6") {
+      e.preventDefault();
+      // El cupón y un descuento manual no se juntan en la misma línea (cupones.md P9).
+      if (cupon) setErrorCupon(AVISO_CUPON_Y_TOTAL);
+      else if (lineas.length > 0) setDialogo({ tipo: "descuento_total" });
+    } else if (e.key === "Escape") {
+      if (resultados) {
+        setResultados(null);
+      } else if (texto === "" && seleccion) {
+        quitar(seleccion);
       }
     }
-    window.addEventListener("keydown", alPresionar);
-    return () => window.removeEventListener("keydown", alPresionar);
-  }, [
-    dialogo,
-    abrirCobro,
-    abrirDescuento,
-    lineas.length,
-    resultados,
-    texto,
-    seleccion,
-    quitar,
-    cupon,
-  ]);
+  });
+  useEffect(() => {
+    const escuchar = (e: globalThis.KeyboardEvent) => {
+      alPresionar(e);
+    };
+    window.addEventListener("keydown", escuchar);
+    return () => window.removeEventListener("keydown", escuchar);
+  }, []);
 
   function cerrarDialogo() {
     setDialogo(null);
