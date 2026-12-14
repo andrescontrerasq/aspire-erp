@@ -1,5 +1,6 @@
 import {
   avisoAprobacionesPedido,
+  avisoBloqueoPin,
   avisosFacturacion,
   avisoReconciliacion,
   avisosPedidosWeb,
@@ -18,6 +19,7 @@ import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
 import { cerrarSesion } from "../acciones-sesion";
 import { AvisoAprobacionesPedidoRespondidas } from "./aviso-aprobaciones-pedido";
+import { AvisoBloqueoPinCaja } from "./aviso-bloqueo-pin";
 import { AvisoPedidosWeb } from "./aviso-pedidos-web";
 import { AvisoColaPausada, EnlacePorRevisar } from "./avisos-facturacion";
 import { AvisoEventosTienda, AvisoReconciliacionWeb } from "./avisos-tienda";
@@ -182,6 +184,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
     reconciliacion,
     aprobacionesRespondidas,
     pedidosWeb,
+    bloqueosPin,
   ] = await Promise.all([
     tiendaActiva(actor),
     avisosFacturacion(actor),
@@ -189,6 +192,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
     avisoReconciliacion(actor),
     avisoAprobacionesPedido(actor),
     avisosPedidosWeb(actor),
+    avisoBloqueoPin(actor),
   ]);
 
   return (
@@ -219,6 +223,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
         <AvisoPedidosWeb avisos={pedidosWeb} />
         <AvisoEventosTienda avisos={avisosWeb} />
         <AvisoReconciliacionWeb aviso={reconciliacion} />
+        <AvisoBloqueoPinCaja aviso={bloqueosPin} />
         <AvisoAprobacionesPedidoRespondidas aviso={aprobacionesRespondidas} />
         {/* En celular (contar, consultar stock) el menú va plegado. */}
         <details className="w-full md:hidden">

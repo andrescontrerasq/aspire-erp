@@ -96,7 +96,10 @@ describe("bloqueo del PIN por caja", () => {
     const auditadas = await bloqueosAuditados(rosa.id, caja1.cajaId);
     expect(auditadas).toHaveLength(1);
     expect(auditadas[0]?.usuarioId).toBe(ctx.vendedora.id);
-    expect(auditadas[0]?.despues).toMatchObject({ bloqueo: "codigo_de_aprobacion", cajaId: caja1.cajaId });
+    expect(auditadas[0]?.despues).toMatchObject({
+      bloqueo: "codigo_de_aprobacion",
+      cajaId: caja1.cajaId,
+    });
 
     // PC-3: en la Caja 2 aprueba con su PIN (también por la aprobación de la caja).
     expect(await intento(rosa, enCaja(caja2), PIN)).toBeUndefined();
@@ -184,9 +187,7 @@ describe("bloqueo del PIN por caja", () => {
     const [auditada] = await db()
       .select({ usuarioId: auditoria.usuarioId, despues: auditoria.despues })
       .from(auditoria)
-      .where(
-        and(eq(auditoria.entidad, "pin_intento"), eq(auditoria.usuarioId, ctx.encargada1.id)),
-      )
+      .where(and(eq(auditoria.entidad, "pin_intento"), eq(auditoria.usuarioId, ctx.encargada1.id)))
       .orderBy(desc(auditoria.fecha))
       .limit(1);
     expect(auditada?.despues).toMatchObject({ avisosDeBloqueoVistos: 1 });

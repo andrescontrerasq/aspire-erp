@@ -52,7 +52,12 @@ export function intentarPinEnCaja(datos: {
   ahora: Date;
   solicitanteId: string;
   localId: string | null;
-}): { resultado: ResultadoPin; estado: EstadoIntentos; guardar: boolean; bloqueo: BloqueoPin | null } {
+}): {
+  resultado: ResultadoPin;
+  estado: EstadoIntentos;
+  guardar: boolean;
+  bloqueo: BloqueoPin | null;
+} {
   const { resultado, estado, seBloqueo } = intentarPin(datos);
   return {
     resultado,

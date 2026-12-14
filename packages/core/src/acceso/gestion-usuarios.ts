@@ -422,10 +422,7 @@ export async function borrarPin(actor: Actor, id: string, ip: string | null): Pr
   autorizar(actor, "usuarios.gestionar");
   await obtenerDb().transaction(async (tx) => {
     await leerParaCambio(tx, id);
-    await tx
-      .update(usuario)
-      .set({ pinAprobacionHash: null })
-      .where(eq(usuario.id, id));
+    await tx.update(usuario).set({ pinAprobacionHash: null }).where(eq(usuario.id, id));
     await reiniciarIntentosPin(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,

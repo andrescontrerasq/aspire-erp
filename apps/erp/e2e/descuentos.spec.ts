@@ -107,8 +107,9 @@ test("descuento dentro del tope sin aprobación; sobre el tope lo aprueba la enc
   await cobrarEnEfectivo(page, "S/ 90.00");
 });
 
-test("el quinto PIN errado bloquea el PIN, y bloqueado no acepta ni el correcto", async ({
+test("el quinto PIN errado bloquea el PIN en esta caja, y bloqueado no acepta ni el correcto", async ({
   page,
+  browser,
 }) => {
   const { skus } = await productoParaVender({ tallas: ["L"], precio: "100.00", stock: 5 });
   const l = skus.L;
@@ -136,6 +137,17 @@ test("el quinto PIN errado bloquea el PIN, y bloqueado no acepta ni el correcto"
   await aprobacion.getByRole("button", { name: "Aprobar" }).click();
   await expect(error).toContainText("bloqueado en esta caja por 15 minutos");
   await expect(page.getByTestId(`linea-${l.codigoSku}`).getByTestId("aprobada")).toHaveCount(0);
+
+  // El bloqueo deja un aviso en el encabezado del admin (pos.md, sección 7, «Bloqueo del PIN por
+  // caja»); al marcarlo como visto desaparece.
+  const admin = await adminEnPorAprobar(browser);
+  const aviso = admin.getByTestId("aviso-bloqueo-pin");
+  await expect(
+    aviso.getByTestId("bloqueo-pin").filter({ hasText: "5 PIN errados para E2E pinbloqueo" }),
+  ).toContainText(", por ");
+  await aviso.getByTestId("marcar-bloqueo-pin-visto").click();
+  await expect(admin.getByTestId("aviso-bloqueo-pin")).toHaveCount(0);
+  await admin.context().close();
 });
 
 test("venta bajo costo: la caja espera y el admin la aprueba desde «Por aprobar» en su celular", async ({
