@@ -30,3 +30,36 @@ export function intentarPin(datos: {
   const { seBloqueo, ...estado } = registrarFallo(datos.estado, datos.ahora);
   return { resultado: seBloqueo ? "bloqueado" : "incorrecto", estado, seBloqueo };
 }
+
+/** Datos del bloqueo para el aviso del encabezado (pos.md, sección 7, «Bloqueo del PIN por caja»). */
+export interface BloqueoPin {
+  bloqueadoEn: Date;
+  /** Quien pedía el PIN (la sesión de la caja, o el admin en «Quitar 2FA»). */
+  solicitadoPor: string;
+  /** Tienda de la caja; nulo fuera de caja. */
+  localId: string | null;
+}
+
+/**
+ * Un intento de PIN sobre el contador de un aprobador en una caja (aprobado el 2026-12-13): la
+ * misma regla que `intentarPin`, más qué guardar.
+ * - `guardar`: falso mientras está bloqueado (nada cambia).
+ * - `bloqueo`: solo en el intento que bloquea, para el aviso (uno por bloqueo).
+ */
+export function intentarPinEnCaja(datos: {
+  estado: EstadoIntentos;
+  coincide: boolean;
+  ahora: Date;
+  solicitanteId: string;
+  localId: string | null;
+}): { resultado: ResultadoPin; estado: EstadoIntentos; guardar: boolean; bloqueo: BloqueoPin | null } {
+  const { resultado, estado, seBloqueo } = intentarPin(datos);
+  return {
+    resultado,
+    estado,
+    guardar: resultado !== "bloqueado" || seBloqueo,
+    bloqueo: seBloqueo
+      ? { bloqueadoEn: datos.ahora, solicitadoPor: datos.solicitanteId, localId: datos.localId }
+      : null,
+  };
+}

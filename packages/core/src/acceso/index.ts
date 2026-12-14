@@ -20,7 +20,7 @@ export {
 } from "./usuarios";
 export { rutaDestinoSegura } from "./destino";
 export { diaEnLima, estaVigente } from "./vigencia";
-export { intentarPin, type ResultadoPin } from "./pin";
+export { intentarPin, intentarPinEnCaja, type BloqueoPin, type ResultadoPin } from "./pin";
 export {
   LIMITES_ACCESO,
   correoInterno,
