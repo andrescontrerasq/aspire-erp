@@ -243,8 +243,8 @@ describe("crear con el rol aspire_api", () => {
       cupon_aplicado: false,
       total: "289.80",
     });
-    // La respuesta no dice el almacén ni el costo.
-    expect(JSON.stringify(r.cuerpo)).not.toMatch(/almacen|costo|110/);
+    // La respuesta no dice el almacén ni el costo (110 como valor, no dentro de un uuid).
+    expect(JSON.stringify(r.cuerpo)).not.toMatch(/almacen|costo|"110(\.0+)?"/);
   });
 
   it("PW-31: misma clave y mismo cuerpo devuelve la misma respuesta, sin otro pedido", async () => {
