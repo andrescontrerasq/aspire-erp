@@ -213,6 +213,51 @@ export const equipoCaja = erp.table(
   ],
 );
 
+/**
+ * Intentos del PIN de aprobación por aprobador y por caja (docs/modulos/pos.md, sección 7,
+ * «Bloqueo del PIN por caja»; ADR 0003; aprobado el 2026-12-13). 5 errados seguidos bloquean el PIN
+ * de esa persona 15 minutos solo en esa caja. `caja_id` nulo = PIN pedido fuera de una caja
+ * («Quitar 2FA»). Guarda también el último bloqueo para el aviso del encabezado, hasta que alguien
+ * lo marca como visto.
+ */
+export const pinIntento = erp.table(
+  "pin_intento",
+  {
+    id: idPrimario(),
+    aprobadorId: uuid("aprobador_id")
+      .notNull()
+      .references(() => usuario.id),
+    cajaId: uuid("caja_id").references(() => caja.id),
+    intentosFallidos: integer("intentos_fallidos").notNull().default(0),
+    bloqueadoHasta: marcaTiempo("bloqueado_hasta"),
+    /** Último bloqueo, para el aviso: cuándo, quién pedía el PIN y en qué tienda. */
+    bloqueadoEn: marcaTiempo("bloqueado_en"),
+    bloqueoSolicitadoPor: uuid("bloqueo_solicitado_por").references(() => usuario.id),
+    /** Tienda de la caja; nulo fuera de caja (el aviso lo ve solo el admin). */
+    localId: uuid("local_id").references(() => local.id),
+    avisoVistoEn: marcaTiempo("aviso_visto_en"),
+    avisoVistoPor: uuid("aviso_visto_por").references(() => usuario.id),
+    ...tiempos(),
+  },
+  (t) => [
+    unique("pin_intento_aprobador_caja").on(t.aprobadorId, t.cajaId).nullsNotDistinct(),
+    check("pin_intento_intentos_no_negativos", sql`${t.intentosFallidos} >= 0`),
+    check(
+      "pin_intento_bloqueo_completo",
+      sql`(${t.bloqueadoEn} IS NULL) = (${t.bloqueoSolicitadoPor} IS NULL)`,
+    ),
+    check(
+      "pin_intento_aviso_visto_completo",
+      sql`(${t.avisoVistoEn} IS NULL) = (${t.avisoVistoPor} IS NULL)`,
+    ),
+    index("pin_intento_caja").on(t.cajaId),
+    // El aviso del encabezado se lee en cada página: solo los bloqueos que nadie marcó como vistos.
+    index("pin_intento_aviso_sin_ver")
+      .on(t.bloqueadoEn)
+      .where(sql`${t.bloqueadoEn} IS NOT NULL AND ${t.avisoVistoEn} IS NULL`),
+  ],
+);
+
 /** Series y correlativos SUNAT. `ultimo_correlativo` solo lo mueve la emisión. */
 export const serie = erp.table(
   "serie",

@@ -316,6 +316,13 @@
       "when": 1797191756858,
       "tag": "0044_mis_compras",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797267950653,
+      "tag": "0045_pin_por_caja",
+      "breakpoints": true
     }
   ]
 }
