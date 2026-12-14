@@ -416,9 +416,9 @@ const NumeroComprobante = z.string().regex(/^[A-Z0-9]{4}-\d{8}$/);
 
 /** Una línea comprada: lo que pagó, sin SKU, costo ni almacén. El envío es «Envío». */
 const LineaCompra = z.strictObject({
-  producto: z.string().min(1).max(200),
-  talla: z.string().min(1).max(20).nullable(),
-  color: z.string().min(1).max(60).nullable(),
+  producto: z.string().min(1),
+  talla: z.string().min(1).nullable(),
+  color: z.string().min(1).nullable(),
   cantidad: z.number().int().positive(),
   /** Con IGV. */
   precio_unitario: Monto,
@@ -427,9 +427,9 @@ const LineaCompra = z.strictObject({
 });
 
 const LineaDevuelta = z.strictObject({
-  producto: z.string().min(1).max(200),
-  talla: z.string().min(1).max(20).nullable(),
-  color: z.string().min(1).max(60).nullable(),
+  producto: z.string().min(1),
+  talla: z.string().min(1).nullable(),
+  color: z.string().min(1).nullable(),
   cantidad: z.number().int().positive(),
   total: Monto,
 });
@@ -442,7 +442,7 @@ export const compraCliente = z.strictObject({
   fecha: FechaHora,
   canal: z.enum(["tienda", "chat", "web"]),
   /** El nombre del local. */
-  local: z.string().min(1).max(120),
+  local: z.string().min(1),
   comprobante: z
     .strictObject({ tipo: z.enum(["boleta", "factura"]), numero: NumeroComprobante })
     .nullable(),
