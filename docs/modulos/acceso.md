@@ -151,7 +151,7 @@ Un rol nuevo (por ejemplo `soporte` para garantías y dispositivos, o `ecommerce
 ### PIN de aprobación
 - Solo `encargada` y `admin`. 6 dígitos, guardado con hash (el mismo algoritmo de contraseñas de Better Auth).
 - Lo define el propio usuario, pidiendo su contraseña. El `admin` puede borrarlo para que se defina de nuevo.
-- 5 PIN erróneos seguidos bloquean el PIN 15 minutos y quedan auditados.
+- 5 PIN erróneos seguidos bloquean el PIN 15 minutos y quedan auditados. **Desde el 2026-12-13 el bloqueo es por caja** (aprobado por Andrés): solo en la caja donde se erró; en otra caja o desde «Por aprobar» sigue aprobando; fuera de una caja («Quitar 2FA») cuenta aparte. Cada bloqueo deja un aviso en el encabezado del `admin` y de la encargada de esa tienda. Detalle y casos en `pos.md`, sección 7 («Bloqueo del PIN por caja»), y ADR 0003.
 - Se usa en el POS (paso 7), sin que la encargada tenga que iniciar sesión en esa caja.
 
 ## 6. Maestros

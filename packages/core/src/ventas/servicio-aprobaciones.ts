@@ -253,6 +253,8 @@ export async function aprobarConPin(
   validar(candidato);
   const aprobador = await verificarPinAprobador({
     aprobadorId: candidato.id,
+    solicitanteId: solicitante.id,
+    ambito: { cajaId: equipo.cajaId, localId: equipo.localId },
     pin: entrada.pin,
     ip,
     ahora,

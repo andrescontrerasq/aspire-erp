@@ -121,8 +121,32 @@ Vender en la tienda rápido (lector de código de barras, sin mouse) y con datos
 ## 7. Aprobaciones con PIN
 - El PIN (6 dígitos, `acceso.md` sección 5) se escribe en la pantalla de la caja, sin cerrar la sesión de la vendedora.
 - El servidor verifica: rol y local de quien aprueba (`ventas.aprobar` en esa tienda o `ventas.aprobar_bajo_costo`), que no sea quien pide (una encargada que vende no se aprueba a sí misma: punto 6 de la revisión) y el PIN.
-- **5 PIN erróneos seguidos bloquean el PIN de esa persona 15 minutos**, con auditoría (pendiente del paso 3; las columnas ya existen).
+- **5 PIN erróneos seguidos bloquean el PIN de esa persona 15 minutos en esa caja**, con auditoría (cambio aprobado por Andrés el 2026-12-13, punto 50; antes el bloqueo valía en todo lado). Ver «Bloqueo del PIN por caja» abajo.
 - Cada aprobación queda en `aprobacion` con tipo, quién pidió, quién aprobó, motivo y venta.
+
+### Bloqueo del PIN por caja (cambio aprobado el 2026-12-13, puntos 50 a 54)
+Antes, 5 PIN errados bloqueaban el PIN de esa encargada en todo lado: una vendedora podía dejarla sin aprobar en toda la tienda. Ahora:
+- **El conteo es por aprobador y por caja** (la caja del equipo vinculado desde donde se pide). 5 errados seguidos en la Caja 1 bloquean el PIN de esa persona **solo en la Caja 1** durante 15 minutos (aunque luego se escriba el correcto). En otra caja sigue aprobando con su PIN, y desde «Por aprobar» (que no usa PIN) también.
+- **Un acierto reinicia solo el contador de esa caja.** Los errados de otra caja siguen contando allí.
+- **PIN fuera de una caja:** hoy solo «Quitar 2FA» en la ficha de un usuario, donde el `admin` escribe su propio PIN en su sesión del ERP, sin equipo de caja. Su ámbito es **«fuera de caja» de ese aprobador** (caja nula): no hay un ámbito más estrecho (no hay equipo vinculado y quien pide es el mismo aprobador). Los errados ahí no bloquean sus aprobaciones en las cajas, ni al revés. Los pedidos por mensaje no usan PIN (se aprueban desde «Por aprobar»).
+- **Aviso al bloquearse:** cada bloqueo deja un aviso en el encabezado del ERP, por ejemplo «5 PIN errados para Rosa en Caja 1, por Ana, 14/12/2026 19:02» (quién, en qué caja, quién lo pidió y cuándo, hora de Lima); fuera de caja dice «fuera de caja». Lo ven el `admin` y la encargada de esa tienda (`ventas.aprobar` en ese local); el de fuera de caja, solo el `admin`. Cualquiera que lo ve lo marca como visto («Marcar como visto»): queda quién y cuándo, con auditoría, y deja de verse para todos.
+- **Un aviso por bloqueo:** los intentos mientras sigue bloqueado no crean otro. Si la misma persona se vuelve a bloquear en la misma caja, el aviso muestra el último bloqueo (la auditoría guarda todos).
+- **Auditoría:** cada bloqueo es una fila `bloquear` sobre el usuario aprobador, con la caja, quién pidió y hasta cuándo.
+- **Definir o borrar el PIN** reinicia sus contadores en todas las cajas (no borra los avisos).
+- **Datos:** tabla `pin_intento` (migración 0045), una fila por aprobador y caja (también con caja nula). Las columnas `pin_intentos_fallidos` y `pin_bloqueado_hasta` de `usuario` quedan sin uso; borrarlas es un cambio destructivo que se hará aparte (`roadmap-maestro.md`).
+
+**Casos de prueba (aprobados con el cambio):**
+| # | Caso | Resultado esperado |
+|---|---|---|
+| PC-1 | 4 PIN errados de Rosa en la Caja 1 | `PIN_INCORRECTO` cada vez; no hay bloqueo ni aviso |
+| PC-2 | El 5.º errado en la Caja 1 | `PIN_BLOQUEADO`; bloqueo de 15 minutos en la Caja 1; un aviso y una fila de auditoría |
+| PC-3 | Rosa bloqueada en la Caja 1 escribe su PIN correcto en la Caja 2 | Aprueba |
+| PC-4 | Rosa bloqueada en la Caja 1 escribe el correcto (o uno errado) en la Caja 1 | `PIN_BLOQUEADO`; no se crea otro aviso ni cambia el bloqueo |
+| PC-5 | 4 errados en la Caja 1 y 4 en la Caja 2; luego el correcto en la Caja 1 | Aprueba; el contador de la Caja 1 vuelve a 0 y el de la Caja 2 sigue en 4 (el siguiente errado allí bloquea) |
+| PC-6 | Pasan los 15 minutos | En la Caja 1 el correcto aprueba y reinicia; un errado cuenta desde 1 |
+| PC-7 | El aviso de un bloqueo en la Caja 1 de TDA2 | Lo ven el `admin` y la encargada de TDA2; no la encargada de TDA1 ni la vendedora |
+| PC-8 | Marcar el aviso como visto | Deja de verse para todos; queda quién y cuándo, con auditoría |
+| PC-9 | 5 errados del `admin` en «Quitar 2FA» (fuera de caja) | Bloqueado fuera de caja; en una caja sigue aprobando; el aviso lo ve solo el `admin` |
 
 ## 8. Anulación de una venta
 - Para errores (se cobró lo que no era): solo ventas del **turno abierto y del mismo día**, con PIN de la encargada y motivo.
@@ -209,6 +233,7 @@ Nadie ve el costo en el POS. `operaciones`, `contador`, `compras` y `gerente` no
 - Fondo: apertura con S/ 100.00 (sin observación) y con S/ 90.00 (pide observación); al cerrar con S/ 640.00 contados, retiro a bóveda de S/ 540.00; con S/ 80.00 contados, queda todo y se anota.
 - Arqueo esperado con diferencia en cada medio de pago, con movimientos, reembolsos y una anulación.
 - PIN: correcto, erróneo, quinto erróneo que bloquea, bloqueado aunque ahora sea el correcto, desbloqueo a los 15 minutos.
+- PIN por caja (2026-12-13): los casos PC-1 a PC-9 de la sección 7.
 - Permisos: cada acción de la sección 11 por rol.
 
 **Integración (contra PostgreSQL):**
@@ -407,6 +432,12 @@ Undécima ronda (2026-11-23), al aprobar el plan de la entrega C4:
 47. **El retiro a bóveda no es un movimiento de caja:** es lo contado en efectivo menos `fondo_queda`, y así sale en el reporte (un egreso del turno ensuciaría lo esperado). Si lo contado no alcanza para el fondo, el reporte lo dice; no pide observación por eso.
 48. **La sesión se cierra con «Terminar»** en la pantalla de resultados del cierre (o a los 15 minutos sin uso), no en el instante de cerrar: así se ven las diferencias y se imprime el reporte. Con el turno cerrado ya no se vende. Ajusta la sección 10 y `acceso.md` sección 3.
 49. **«Turnos»** en `/ventas/turnos`, en el menú debajo de «Por aprobar», con `reportes.ventas` (la encargada, solo su tienda). Desde ahí se vuelve a imprimir el reporte de cierre.
+Duodécima ronda (2026-12-13), cambio aprobado por Andrés (ola 6, bloqueo del PIN por caja):
+50. **El bloqueo del PIN cuenta por caja y por aprobador:** 5 errados bloquean el PIN de esa persona solo en esa caja; en otra caja, o desde «Por aprobar», sigue aprobando. Un acierto reinicia solo esa caja (sección 7).
+51. **Fuera de una caja** («Quitar 2FA»), el ámbito es el del aprobador fuera de caja (caja nula).
+52. **Aviso en el encabezado** del `admin` y de la encargada de esa tienda en cada bloqueo («5 PIN errados para Rosa en Caja 1, por Ana, 19:02»), con «Marcar como visto», y una fila de auditoría.
+53. **Migración 0045** (`pin_intento`); las columnas viejas de `usuario` no se borran en esta entrega.
+54. La decisión técnica queda en la ADR 0003 (sección «PIN de aprobación por caja»).
 Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
 26. **Quién aprueba una anulación:** la pide quien cobra en la caja y la aprueba con su PIN otra persona con `ventas.aprobar` en esa tienda (la encargada, sin cerrar la sesión de la vendedora). Si cobró la encargada, aprueba otra encargada o el admin: nadie se aprueba a sí mismo (punto 6). En el piloto, con una sola encargada, sus anulaciones las aprueba el admin.
 27. **Venta pagada con nota de crédito:** no se anula (la nota no se puede volver a usar). Se corrige con una devolución, que entrega una nota nueva por ese monto.

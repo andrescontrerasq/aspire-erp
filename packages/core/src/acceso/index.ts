@@ -20,7 +20,7 @@ export {
 } from "./usuarios";
 export { rutaDestinoSegura } from "./destino";
 export { diaEnLima, estaVigente } from "./vigencia";
-export { intentarPin, type ResultadoPin } from "./pin";
+export { intentarPin, intentarPinEnCaja, type BloqueoPin, type ResultadoPin } from "./pin";
 export {
   LIMITES_ACCESO,
   correoInterno,
@@ -98,3 +98,10 @@ export {
   verificarCodigoDeIngreso,
   type ResultadoCodigoIngreso,
 } from "./servicio-dos-factores";
+export {
+  avisoBloqueoPin,
+  marcarAvisoBloqueoPinVisto,
+  MAX_BLOQUEOS_AVISO,
+  type AvisoBloqueoPin,
+  type BloqueoPinAvisado,
+} from "./aviso-bloqueo-pin";

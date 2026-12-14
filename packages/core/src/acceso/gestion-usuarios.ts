@@ -23,6 +23,7 @@ import {
   type DatosNuevoUsuario,
 } from "./servicio";
 import { validarCambioUsuario, type UsuarioResumen } from "./usuarios";
+import { reiniciarIntentosPin } from "./servicio-pin";
 
 // ── Entradas (validadas con Zod en el servidor) ─────────────────────────────
 
@@ -402,10 +403,9 @@ export async function definirPin(
       .update(usuario)
       .set({
         pinAprobacionHash: await hashPassword(pinValido),
-        pinIntentosFallidos: 0,
-        pinBloqueadoHasta: null,
       })
       .where(eq(usuario.id, actor.id));
+    await reiniciarIntentosPin(tx, actor.id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",
@@ -422,10 +422,8 @@ export async function borrarPin(actor: Actor, id: string, ip: string | null): Pr
   autorizar(actor, "usuarios.gestionar");
   await obtenerDb().transaction(async (tx) => {
     await leerParaCambio(tx, id);
-    await tx
-      .update(usuario)
-      .set({ pinAprobacionHash: null, pinIntentosFallidos: 0, pinBloqueadoHasta: null })
-      .where(eq(usuario.id, id));
+    await tx.update(usuario).set({ pinAprobacionHash: null }).where(eq(usuario.id, id));
+    await reiniciarIntentosPin(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",

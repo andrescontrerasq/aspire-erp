@@ -10,7 +10,7 @@ Una ADR por decisión técnica que no se deduce del código y que costaría reha
 |---|---|---|
 | [0001](0001-autenticacion-sin-rutas-http.md) | Better Auth sin rutas HTTP: todo pasa por Server Actions | Aceptada |
 | [0002](0002-permisos-en-core.md) | Permisos como lista cerrada en `core`, verificados dentro de cada función | Aceptada |
-| [0003](0003-limite-de-intentos.md) | Bloqueo por usuario (5 seguidos) y límite por IP (20 fallos) | Aceptada |
+| [0003](0003-limite-de-intentos.md) | Bloqueo por usuario (5 seguidos) y límite por IP (20 fallos); el PIN de aprobación, por caja (2026-12-13) | Aceptada |
 | [0004](0004-dinero-con-decimal-js.md) | Dinero con `decimal.js` detrás de `core/dinero`, siempre como texto | Aceptada |
 | [0005](0005-inmutabilidad-en-la-base.md) | Inmutabilidad y reglas críticas también en la base (triggers, CHECK, índices parciales) | Aceptada |
 | [0006](0006-codigo-interno-ean13-29.md) | Código de barras interno EAN-13 con prefijo 29 | Aceptada |

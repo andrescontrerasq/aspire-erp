@@ -66,6 +66,7 @@ async function aprobadorConPin(
     solicitanteId: string;
     cobradaPor: string;
     localId: string;
+    cajaId: string;
     ahora: Date;
   },
   ip: string | null,
@@ -84,6 +85,8 @@ async function aprobadorConPin(
   validar(candidato);
   const aprobador = await verificarPinAprobador({
     aprobadorId: candidato.id,
+    solicitanteId: datos.solicitanteId,
+    ambito: { cajaId: datos.cajaId, localId: datos.localId },
     pin: datos.pin,
     ip,
     ahora: datos.ahora,
@@ -131,6 +134,7 @@ export async function anularVenta(
       solicitanteId: actor.id,
       cobradaPor: previa.cobradaPor,
       localId: equipo.localId,
+      cajaId: equipo.cajaId,
       ahora,
     },
     ip,
@@ -300,6 +304,7 @@ export async function corregirMedioPago(
       solicitanteId: actor.id,
       cobradaPor: previa.cobradaPor,
       localId: equipo.localId,
+      cajaId: equipo.cajaId,
       ahora,
     },
     ip,

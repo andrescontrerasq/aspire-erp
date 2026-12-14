@@ -362,7 +362,15 @@ export async function quitarDosFactores(
   ip: string | null,
 ): Promise<void> {
   validarQuitarDosFactores(actor, usuarioId);
-  await verificarPinAprobador({ aprobadorId: actor.id, pin, ip });
+  // Fuera de una caja: su propio ámbito (caja nula), aparte de sus aprobaciones en las cajas
+  // (pos.md, sección 7, «Bloqueo del PIN por caja»).
+  await verificarPinAprobador({
+    aprobadorId: actor.id,
+    solicitanteId: actor.id,
+    ambito: { cajaId: null, localId: null },
+    pin,
+    ip,
+  });
   await quitar(usuarioId, actor.id, "ficha", ip);
 }
 

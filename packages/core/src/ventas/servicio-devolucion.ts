@@ -371,7 +371,7 @@ function aLineaVendida(l: Awaited<ReturnType<typeof leerLineasVendidas>>[number]
  */
 async function aprobadorConPin(
   solicitante: Actor,
-  localId: string,
+  ambito: { cajaId: string; localId: string },
   pedido: { aprobadorId: string; pin: string } | null,
   ahora: Date,
   ip: string | null,
@@ -385,11 +385,18 @@ async function aprobadorConPin(
   const candidato = await obtenerActor(pedido.aprobadorId);
   if (!candidato) throw new ErrorDeNegocio("APROBADOR_NO_EXISTE", "Ese usuario no existe.");
   const validar = (aprobador: Actor) => {
-    validarAprobadorDeDevolucion({ aprobador, solicitanteId: solicitante.id, localId, ahora });
+    validarAprobadorDeDevolucion({
+      aprobador,
+      solicitanteId: solicitante.id,
+      localId: ambito.localId,
+      ahora,
+    });
   };
   validar(candidato);
   const aprobador = await verificarPinAprobador({
     aprobadorId: candidato.id,
+    solicitanteId: solicitante.id,
+    ambito,
     pin: pedido.pin,
     ip,
     ahora,
@@ -589,7 +596,13 @@ export async function registrarDevolucion(
   const equipo = await exigirCajaDelEquipo(db, tokenEquipo);
   // El PIN se verifica en su propia transacción, antes de la devolución (como en la anulación).
   const aprobador = necesitaAprobadorParaDevolver(actor, equipo.localId, ahora)
-    ? await aprobadorConPin(actor, equipo.localId, entrada.aprobacion ?? null, ahora, ip)
+    ? await aprobadorConPin(
+        actor,
+        { cajaId: equipo.cajaId, localId: equipo.localId },
+        entrada.aprobacion ?? null,
+        ahora,
+        ip,
+      )
     : null;
 
   return db.transaction(async (tx) => {

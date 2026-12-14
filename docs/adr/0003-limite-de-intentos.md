@@ -21,3 +21,24 @@ La primera versión del límite por IP contaba todos los intentos y bloqueaba al
 ## Consecuencias
 - Al reiniciar el servidor se pierde el conteo por IP (aceptable: el bloqueo por usuario persiste).
 - En desarrollo Next también envía la IP (`::1`), así que todas las pruebas e2e comparten IP; por eso el límite cuenta solo fallos.
+
+## PIN de aprobación por caja (2026-12-13)
+**Estado:** Aceptada (aprobada por Andrés el 2026-12-13) · reemplaza, para el PIN, el bloqueo por usuario.
+
+**Contexto.** El PIN de aprobación usaba la misma regla que el ingreso: 5 errados seguidos bloqueaban el PIN de esa persona 15 minutos en todo lado (columnas `pin_intentos_fallidos` y `pin_bloqueado_hasta` de `usuario`). Quien está en una caja elige a la aprobadora de una lista y escribe PIN: una vendedora podía dejar a la encargada sin poder aprobar en toda la tienda con 5 intentos.
+
+**Decisión.**
+- El contador del PIN es **por aprobador y por caja**: tabla `erp.pin_intento` (migración 0045), una fila por par `(aprobador_id, caja_id)` con `UNIQUE NULLS NOT DISTINCT`. La caja es la del equipo vinculado desde donde se pide.
+- El PIN pedido **fuera de una caja** («Quitar 2FA» en la ficha de un usuario, en la sesión del propio admin) usa la fila con `caja_id` nula: es el ámbito más estrecho que existe ahí.
+- La regla pura no cambia (`intentarPin`: 5 fallos, 15 minutos, el correcto no entra mientras dura). El servicio bloquea la fila con `FOR UPDATE` en su propia transacción (la crea si no existe, con `ON CONFLICT DO NOTHING`), igual que antes.
+- Cada bloqueo guarda en la fila cuándo (`bloqueado_en`), quién lo pidió (`bloqueo_solicitado_por`) y la tienda (`local_id`), y deja `aviso_visto_en` en nulo: es el aviso del encabezado del admin y de la encargada de esa tienda, hasta que alguien lo marca como visto. Un índice parcial lee solo los no vistos. Además, una fila `bloquear` en la auditoría.
+- Definir o borrar el PIN reinicia los contadores de todas sus filas.
+
+**Alternativas descartadas.**
+- **Por equipo vinculado:** una caja puede tener más de un equipo; contar por caja es lo que se aprobó y cuesta lo mismo.
+- **Seguir con las columnas de `usuario` y un JSON por caja:** sin `FOR UPDATE` por caja y sin índice para el aviso.
+- **Solo el aviso, sin cambiar el ámbito:** la encargada seguía bloqueada en toda la tienda.
+
+**Consecuencias.**
+- Quien quiera adivinar un PIN puede probar 5 veces por caja (con 2 cajas por tienda, 10 en vez de 5) antes de que alguien vea el aviso. Con 6 dígitos sigue siendo improbable, y el aviso lo hace visible.
+- `pin_intentos_fallidos` y `pin_bloqueado_hasta` de `usuario` quedan sin uso. Borrarlas es destructivo: se hará en una migración aparte (pendiente en `docs/roadmap-maestro.md`).
