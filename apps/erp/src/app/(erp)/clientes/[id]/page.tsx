@@ -91,7 +91,8 @@ export default async function PaginaCliente({
         >
           <span>
             <span className="font-semibold">Vinculada a la web</span> desde el{" "}
-            {formatoFechaHora(contacto.vinculoWeb.desde)}: la cliente ve sus compras en «Mis compras».
+            {formatoFechaHora(contacto.vinculoWeb.desde)}: la cliente ve sus compras en «Mis
+            compras».
           </span>
           {quitaVinculo && (
             <BotonAccion

@@ -13,7 +13,7 @@ import {
   registroAuditoria,
   ventaLinea,
 } from "@aspire/db/schema";
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
@@ -121,6 +121,7 @@ async function cambioCorreo(clienteId: string, c: Omit<CambioCorreo, "cambiadoEn
 async function codigoEnviado(): Promise<{ para: string | null; codigo: string }> {
   const [fila] = await dueno<{ para: string | null; codigo_cifrado: string }>(sql`
     select c.para, c.codigo_cifrado from erp.correo c
+    where c.tipo = 'codigo_verificacion'
     order by c.created_at desc, c.id desc limit 1`);
   if (!fila) throw new Error("No hay correo.");
   return { para: fila.para, codigo: descifrarCodigo(claves, fila.codigo_cifrado) };
@@ -461,17 +462,28 @@ describe("el correo del código (sección 4)", () => {
     const paraVencido = `vence.${marca}@x.pe`;
     const f = await ficha({ canalOrigen: "caja", email: para });
     const vence = await ficha({ canalOrigen: "caja", email: paraVencido });
-    // Que el worker no tome los correos que dejaron las pruebas anteriores de este archivo.
-    await dueno(sql`update erp.correo set estado = 'fallido', codigo_cifrado = null
-      where tipo = 'codigo_verificacion' and estado = 'pendiente'`);
+    // El worker corre con un reloj del 2001 y estos dos correos se mueven a esa hora: así toma solo
+    // estos dos y no los de otras pruebas que corren a la vez (pago-web también vacía la cola).
+    const t = new Date("2001-01-01T00:00:00Z");
     await pedir(randomUUID(), vence.dni);
-    const cuentaVence = await dueno<{ id: string }>(sql`
-      select entidad_id as id from erp.correo order by created_at desc, id desc limit 1`);
+    const [delVencido] = await dueno<{ id: string; codigo: string }>(sql`
+      select c.id, c.entidad_id as codigo from erp.correo c
+      join erp.cliente_codigo_web k on k.id = c.entidad_id
+      where c.tipo = 'codigo_verificacion' and k.cliente_id = ${vence.id}`);
+    // Vencido a la hora del worker: pedido 11 minutos antes, venció hace 1.
     await dueno(sql`update erp.cliente_codigo_web
-      set created_at = created_at - interval '11 minutes', vence_en = vence_en - interval '11 minutes'
-      where id = ${cuentaVence[0]?.id ?? ""}`);
+      set created_at = ${t.toISOString()}::timestamptz - interval '11 minutes',
+        vence_en = ${t.toISOString()}::timestamptz - interval '1 minute'
+      where id = ${delVencido?.codigo ?? ""}`);
     await pedir(randomUUID(), f.dni);
     const { codigo } = await codigoEnviado();
+    const [delVigente] = await dueno<{ id: string }>(sql`
+      select c.id from erp.correo c
+      join erp.cliente_codigo_web k on k.id = c.entidad_id
+      where c.tipo = 'codigo_verificacion' and k.cliente_id = ${f.id}`);
+    const ids = [delVencido?.id ?? "", delVigente?.id ?? ""];
+    await dueno(sql`update erp.correo set proximo_intento_en = ${t.toISOString()}::timestamptz - interval '1 minute'
+      where id in (${ids[0]}::uuid, ${ids[1]}::uuid)`);
 
     const enviados: { para: string; texto: string }[] = [];
     const registro: string[] = [];
@@ -482,20 +494,20 @@ describe("el correo del código (sección 4)", () => {
           return Promise.resolve({ proveedorId: "prov-1" });
         },
       },
-      { clavesCodigos: claves, registro: (l) => registro.push(l), limite: 20 },
+      { ahora: t, clavesCodigos: claves, registro: (l) => registro.push(l), limite: 20 },
     );
-    const mio = enviados.filter((e) => e.para === para);
-    expect(mio).toHaveLength(1);
-    expect(mio[0]?.texto).toContain(codigo);
-    expect(enviados.some((e) => e.para === paraVencido)).toBe(false);
+    expect(enviados.map((e) => e.para)).toEqual([para]);
+    expect(enviados[0]?.texto).toContain(codigo);
     const filas = await obtenerDb()
-      .select({ para: correo.para, estado: correo.estado, cifrado: correo.codigoCifrado })
+      .select({ id: correo.id, estado: correo.estado, cifrado: correo.codigoCifrado })
       .from(correo)
-      .where(eq(correo.tipo, "codigo_verificacion"));
-    expect(filas.filter((x) => x.para === para)).toEqual([
-      { para, estado: "enviado", cifrado: null },
-    ]);
-    expect(filas.find((x) => x.para === paraVencido)).toMatchObject({
+      .where(inArray(correo.id, ids));
+    expect(filas.find((x) => x.id === delVigente?.id)).toEqual({
+      id: delVigente?.id,
+      estado: "enviado",
+      cifrado: null,
+    });
+    expect(filas.find((x) => x.id === delVencido?.id)).toMatchObject({
       estado: "fallido",
       cifrado: null,
     });

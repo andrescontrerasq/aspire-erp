@@ -47,8 +47,7 @@ describe("«Mis compras» en el contrato", () => {
         .success,
     ).toBe(true);
     expect(
-      solicitudConfirmarVerificacion.safeParse({ cliente_web_id: cuenta, codigo: "48213" })
-        .success,
+      solicitudConfirmarVerificacion.safeParse({ cliente_web_id: cuenta, codigo: "48213" }).success,
     ).toBe(false);
     expect(respuestaConfirmarVerificacion.parse({ vinculado: true })).toEqual({ vinculado: true });
     expect(respuestaDesvinculo.parse({ vinculado: false })).toEqual({ vinculado: false });
@@ -95,12 +94,12 @@ describe("«Mis compras» en el contrato", () => {
         },
       ],
     };
-    expect(respuestaComprasCliente.parse({ compras: [compra], siguiente: null }).compras).toHaveLength(
-      1,
-    );
+    expect(
+      respuestaComprasCliente.parse({ compras: [compra], siguiente: null }).compras,
+    ).toHaveLength(1);
     const conCosto = { ...compra, lineas: [{ ...compra.lineas[0], costo_unitario: "120.00" }] };
-    expect(respuestaComprasCliente.safeParse({ compras: [conCosto], siguiente: null }).success).toBe(
-      false,
-    );
+    expect(
+      respuestaComprasCliente.safeParse({ compras: [conCosto], siguiente: null }).success,
+    ).toBe(false);
   });
 });

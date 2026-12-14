@@ -708,7 +708,11 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
       });
     }
     const r = await conTiempo(
-      dep.pedirCodigo({ clienteWebId: e.cliente_web_id, tipoDocumento: tipo, numeroDocumento: numero }),
+      dep.pedirCodigo({
+        clienteWebId: e.cliente_web_id,
+        tipoDocumento: tipo,
+        numeroDocumento: numero,
+      }),
     );
     if (r.tipo === "limite") return fallo(429, "limite_excedido", MENSAJE_LIMITE);
     return c.json(
@@ -718,39 +722,35 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     );
   });
 
-  v1.post(
-    "/clientes/verificacion/confirmar",
-    ...protegida("verificacion_confirmar"),
-    async (c) => {
-      let cuerpo: unknown;
-      try {
-        cuerpo = await c.req.json();
-      } catch {
-        return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
-      }
-      const entrada = solicitudConfirmarVerificacion.safeParse(cuerpo);
-      if (!entrada.success) {
-        return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
-      }
-      const r = await conTiempo(
-        dep.confirmarCodigo({
-          clienteWebId: entrada.data.cliente_web_id,
-          codigo: entrada.data.codigo,
-        }),
-      );
-      if (r === "vinculado") {
-        return c.json(respuestaConfirmarVerificacion.parse({ vinculado: true }));
-      }
-      return c.json(
-        errorApi.parse({
-          error: "codigo_invalido",
-          mensaje: MENSAJE_CODIGO[r],
-          detalle: { motivo: r },
-        }),
-        422,
-      );
-    },
-  );
+  v1.post("/clientes/verificacion/confirmar", ...protegida("verificacion_confirmar"), async (c) => {
+    let cuerpo: unknown;
+    try {
+      cuerpo = await c.req.json();
+    } catch {
+      return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
+    }
+    const entrada = solicitudConfirmarVerificacion.safeParse(cuerpo);
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const r = await conTiempo(
+      dep.confirmarCodigo({
+        clienteWebId: entrada.data.cliente_web_id,
+        codigo: entrada.data.codigo,
+      }),
+    );
+    if (r === "vinculado") {
+      return c.json(respuestaConfirmarVerificacion.parse({ vinculado: true }));
+    }
+    return c.json(
+      errorApi.parse({
+        error: "codigo_invalido",
+        mensaje: MENSAJE_CODIGO[r],
+        detalle: { motivo: r },
+      }),
+      422,
+    );
+  });
 
   const consultaCompras = z.strictObject({ cursor: z.string().min(1).max(200).optional() });
 
@@ -761,7 +761,8 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     if (!consulta.success) {
       return fallo(422, "solicitud_invalida", "Los parámetros no cumplen el formato esperado.");
     }
-    const cursor = consulta.data.cursor === undefined ? null : leerCursorCompras(consulta.data.cursor);
+    const cursor =
+      consulta.data.cursor === undefined ? null : leerCursorCompras(consulta.data.cursor);
     if (consulta.data.cursor !== undefined && !cursor) {
       return fallo(422, "solicitud_invalida", "El cursor no es válido.");
     }

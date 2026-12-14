@@ -66,9 +66,7 @@ describe("sin costos ni márgenes (sección 7)", () => {
     const json = z.toJSONSchema(esquemasDeSalida[n], { io: "output", unrepresentable: "any" });
     const claves = clavesDe(json);
     expect(claves.length).toBeGreaterThan(0);
-    expect(
-      claves.filter((c) => PROHIBIDAS_MIS_COMPRAS.test(c.split(".").pop() ?? "")),
-    ).toEqual([]);
+    expect(claves.filter((c) => PROHIBIDAS_MIS_COMPRAS.test(c.split(".").pop() ?? ""))).toEqual([]);
   });
 
   it("MC-14: la prueba de «Mis compras» detecta vendedora y almacen (control)", () => {

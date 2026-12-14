@@ -27,9 +27,7 @@ export function clavesCodigosDelEntorno(): ClavesCodigos {
 }
 
 export type ResultadoPedirCodigo =
-  | { tipo: "enviado"; correo: string }
-  | { tipo: "sin_correo" }
-  | { tipo: "limite" };
+  { tipo: "enviado"; correo: string } | { tipo: "sin_correo" } | { tipo: "limite" };
 
 /**
  * Pide un código para vincular la cuenta web con la ficha del documento (flujo, pasos 2 y 3). El

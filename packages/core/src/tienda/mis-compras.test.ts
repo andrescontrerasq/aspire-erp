@@ -205,7 +205,9 @@ describe("hash y cifrado del código (sección 4)", () => {
     expect(h).toMatch(/^[0-9a-f]{64}$/);
     expect(h).toBe(hashCodigo(claves, cuenta, "123456"));
     expect(h).not.toBe(hashCodigo(claves, "0193b6f0-0000-7000-8000-000000000002", "123456"));
-    expect(h).not.toBe(hashCodigo(clavesCodigos("otra-clave-de-prueba-de-32-caracteres-x"), cuenta, "123456"));
+    expect(h).not.toBe(
+      hashCodigo(clavesCodigos("otra-clave-de-prueba-de-32-caracteres-x"), cuenta, "123456"),
+    );
     expect(h).not.toContain("123456");
   });
 
@@ -347,7 +349,13 @@ describe("armado de cada compra (regla 7)", () => {
           fecha: "2026-03-15T11:00:00.000Z",
           monto: "24.95",
           lineas: [
-            { producto: "Medias deportivas", talla: "M", color: "Blanco", cantidad: 1, total: "24.95" },
+            {
+              producto: "Medias deportivas",
+              talla: "M",
+              color: "Blanco",
+              cantidad: 1,
+              total: "24.95",
+            },
           ],
         },
       ],

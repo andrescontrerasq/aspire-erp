@@ -88,12 +88,7 @@ export interface CodigoGuardado {
 }
 
 export type ResultadoConfirmacion =
-  | "vinculado"
-  | "incorrecto"
-  | "agotado"
-  | "vencido"
-  | "usado"
-  | "sin_codigo";
+  "vinculado" | "incorrecto" | "agotado" | "vencido" | "usado" | "sin_codigo";
 
 /**
  * Un intento de confirmar el último código de la cuenta: usado, agotado (5 intentos) y vencido
@@ -138,9 +133,7 @@ const esquemaClave = z.object({ CODIGOS_WEB_CLAVE: z.string().min(32) });
 export function leerClaveCodigos(env: NodeJS.ProcessEnv = process.env): ClavesCodigos {
   const r = esquemaClave.safeParse(env);
   if (!r.success) {
-    throw new Error(
-      "Falta CODIGOS_WEB_CLAVE o tiene menos de 32 caracteres (mira .env.example).",
-    );
+    throw new Error("Falta CODIGOS_WEB_CLAVE o tiene menos de 32 caracteres (mira .env.example).");
   }
   return clavesCodigos(r.data.CODIGOS_WEB_CLAVE);
 }
@@ -155,7 +148,9 @@ export function cifrarCodigo(claves: ClavesCodigos, codigo: string): string {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", claves.cifrado, iv);
   const cifrado = Buffer.concat([c.update(codigo, "utf8"), c.final()]);
-  return ["v1", iv, c.getAuthTag(), cifrado].map((p) => (typeof p === "string" ? p : p.toString("base64url"))).join(".");
+  return ["v1", iv, c.getAuthTag(), cifrado]
+    .map((p) => (typeof p === "string" ? p : p.toString("base64url")))
+    .join(".");
 }
 
 /** Lanza si el texto no es de esta clave o se alteró. */
@@ -270,7 +265,8 @@ export function armarCompra(f: FilaCompra) {
       total: l.total,
     })),
     notas_credito: f.notas.map((n) => ({
-      numero: n.serie && n.correlativo !== null ? numeroComprobanteWeb(n.serie, n.correlativo) : null,
+      numero:
+        n.serie && n.correlativo !== null ? numeroComprobanteWeb(n.serie, n.correlativo) : null,
       fecha: new Date(n.fecha).toISOString(),
       monto: n.monto,
       lineas: n.lineas.map((l) => ({ ...producto(l), total: l.total })),

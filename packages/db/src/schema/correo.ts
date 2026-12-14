@@ -76,13 +76,13 @@ export const correo = erp.table(
     check("correo_pendiente_con_destino", sql`${t.estado} <> 'pendiente' OR ${t.para} IS NOT NULL`),
     check("correo_enviado_completo", sql`(${t.estado} = 'enviado') = (${t.enviadoEn} IS NOT NULL)`),
     // Un aviso a la clienta sale una sola vez por pedido (regla 3, CO-06).
+    uniqueIndex("correo_uno_por_tipo_y_pedido")
+      .on(t.tipo, t.entidadId)
+      .where(sql`${t.entidad} = 'pedido_web'`),
     // Un correo por código (mis-compras.md, regla 2).
     uniqueIndex("correo_uno_por_codigo")
       .on(t.entidadId)
       .where(sql`${t.entidad} = 'cliente_codigo_web'`),
-    uniqueIndex("correo_uno_por_tipo_y_pedido")
-      .on(t.tipo, t.entidadId)
-      .where(sql`${t.entidad} = 'pedido_web'`),
     index("correo_pendientes")
       .on(t.proximoIntentoEn, t.id)
       .where(sql`${t.estado} = 'pendiente'`),
