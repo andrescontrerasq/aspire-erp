@@ -1,7 +1,15 @@
 // Persistencia del módulo de acceso. Las reglas viven en las funciones puras
 // (permisos, politicas, usuarios); aquí solo se leen y escriben las tablas.
 import { obtenerDb } from "@aspire/db";
-import { cuenta, dosFactores, local, sesion, usuario, usuarioLocal } from "@aspire/db/schema";
+import {
+  cuenta,
+  dosFactores,
+  local,
+  pinIntento,
+  sesion,
+  usuario,
+  usuarioLocal,
+} from "@aspire/db/schema";
 import { hashPassword } from "better-auth/crypto";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { ErrorDeNegocio } from "../errores";
@@ -398,12 +406,23 @@ export async function prepararUsuarioDePrueba(
         intentosFallidos: 0,
         bloqueadoHasta: null,
         pinAprobacionHash: null,
-        pinIntentosFallidos: 0,
-        pinBloqueadoHasta: null,
         // Cada corrida empieza sin 2FA; las e2e lo preparan aparte (prepararDosFactoresDePrueba).
         twoFactorEnabled: false,
       })
       .where(eq(usuario.id, existente.id));
+    // Cada corrida empieza sin bloqueos de PIN ni sus avisos, en todas las cajas.
+    await tx
+      .update(pinIntento)
+      .set({
+        intentosFallidos: 0,
+        bloqueadoHasta: null,
+        bloqueadoEn: null,
+        bloqueoSolicitadoPor: null,
+        localId: null,
+        avisoVistoEn: null,
+        avisoVistoPor: null,
+      })
+      .where(eq(pinIntento.aprobadorId, existente.id));
     await tx.delete(dosFactores).where(eq(dosFactores.userId, existente.id));
     await tx
       .update(cuenta)

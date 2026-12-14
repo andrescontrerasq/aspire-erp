@@ -9,13 +9,13 @@ import {
   comprobante,
   comprobanteLinea,
   movimientoKardex,
+  pinIntento,
   turnoCaja,
-  usuario,
   venta,
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
 import { cajaDelEquipo, desvincularEquipo, vincularEquipo } from "../caja/servicio-equipos";
@@ -505,7 +505,7 @@ describe("descuentos y aprobación con PIN", () => {
   });
 
   it("el quinto PIN errado bloquea aunque nada se guarde, y bloqueado no acepta ni el correcto", async () => {
-    const { token } = await cajaLista();
+    const { cajaId, token } = await cajaLista();
     const skuId = await skuConStock({ precio: "100.00", stock: 10, costo: "5" });
     const pedir = (pin: string) =>
       codigoDe(
@@ -525,22 +525,27 @@ describe("descuentos y aprobación con PIN", () => {
     for (let i = 0; i < 4; i++) expect(await pedir("000000")).toBe("PIN_INCORRECTO");
     expect(await pedir("000000")).toBe("PIN_BLOQUEADO");
     expect(await pedir(PIN)).toBe("PIN_BLOQUEADO");
+    // El bloqueo es de esa caja (pos.md, sección 7, «Bloqueo del PIN por caja»).
+    const deEstaCaja = and(
+      eq(pinIntento.aprobadorId, encargada1.id),
+      eq(pinIntento.cajaId, cajaId),
+    );
     const [fila] = await db()
-      .select({ hasta: usuario.pinBloqueadoHasta })
-      .from(usuario)
-      .where(eq(usuario.id, encargada1.id));
+      .select({ hasta: pinIntento.bloqueadoHasta })
+      .from(pinIntento)
+      .where(deEstaCaja);
     expect(fila?.hasta).not.toBeNull();
 
     // Pasados los 15 minutos, el correcto entra y reinicia el contador.
     await db()
-      .update(usuario)
-      .set({ pinBloqueadoHasta: new Date(Date.now() - 1000) })
-      .where(eq(usuario.id, encargada1.id));
+      .update(pinIntento)
+      .set({ bloqueadoHasta: new Date(Date.now() - 1000) })
+      .where(deEstaCaja);
     expect(await pedir(PIN)).toBeUndefined();
     const [despues] = await db()
-      .select({ fallos: usuario.pinIntentosFallidos })
-      .from(usuario)
-      .where(eq(usuario.id, encargada1.id));
+      .select({ fallos: pinIntento.intentosFallidos })
+      .from(pinIntento)
+      .where(deEstaCaja);
     expect(despues?.fallos).toBe(0);
   });
 });
@@ -650,7 +655,7 @@ describe("venta bajo costo y aprobación remota", () => {
 
 describe("aprobaciones de varias líneas (C2b)", () => {
   it("con PIN aprueba de una vez las líneas del descuento sobre el total; un PIN errado es un solo intento", async () => {
-    const { token } = await cajaLista();
+    const { cajaId, token } = await cajaLista();
     const a = await skuConStock({ precio: "100.00", stock: 5, costo: "5" });
     const b = await skuConStock({ precio: "100.00", stock: 5, costo: "5" });
     const c = await skuConStock({ precio: "50.00", stock: 5, costo: "5" });
@@ -665,7 +670,7 @@ describe("aprobaciones de varias líneas (C2b)", () => {
     const lineaB = { ...lineaA, skuId: b };
     const lineaC = { skuId: c, cantidad: 1, total: "50.00", clienteId: null };
     const lineas = [lineaA, lineaB, lineaC];
-    await db().update(usuario).set({ pinIntentosFallidos: 0 }).where(eq(usuario.id, encargada2.id));
+    // Caja nueva: su contador del PIN empieza en 0.
     expect(
       await codigoDe(
         aprobarConPin(
@@ -677,9 +682,9 @@ describe("aprobaciones de varias líneas (C2b)", () => {
       ),
     ).toBe("PIN_INCORRECTO");
     const [fallos] = await db()
-      .select({ n: usuario.pinIntentosFallidos })
-      .from(usuario)
-      .where(eq(usuario.id, encargada2.id));
+      .select({ n: pinIntento.intentosFallidos })
+      .from(pinIntento)
+      .where(and(eq(pinIntento.aprobadorId, encargada2.id), eq(pinIntento.cajaId, cajaId)));
     expect(fallos?.n).toBe(1);
 
     const r = await aprobarConPin(

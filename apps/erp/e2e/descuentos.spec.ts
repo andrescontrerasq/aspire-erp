@@ -131,10 +131,10 @@ test("el quinto PIN errado bloquea el PIN, y bloqueado no acepta ni el correcto"
   }
   await pin.fill("000000");
   await aprobacion.getByRole("button", { name: "Aprobar" }).click();
-  await expect(error).toContainText("bloqueado por 15 minutos");
+  await expect(error).toContainText("bloqueado en esta caja por 15 minutos");
   await pin.fill(pinDe());
   await aprobacion.getByRole("button", { name: "Aprobar" }).click();
-  await expect(error).toContainText("bloqueado por 15 minutos");
+  await expect(error).toContainText("bloqueado en esta caja por 15 minutos");
   await expect(page.getByTestId(`linea-${l.codigoSku}`).getByTestId("aprobada")).toHaveCount(0);
 });
 

@@ -98,3 +98,10 @@ export {
   verificarCodigoDeIngreso,
   type ResultadoCodigoIngreso,
 } from "./servicio-dos-factores";
+export {
+  avisoBloqueoPin,
+  marcarAvisoBloqueoPinVisto,
+  MAX_BLOQUEOS_AVISO,
+  type AvisoBloqueoPin,
+  type BloqueoPinAvisado,
+} from "./aviso-bloqueo-pin";
