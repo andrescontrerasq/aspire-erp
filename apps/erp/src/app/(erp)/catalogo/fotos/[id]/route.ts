@@ -1,6 +1,6 @@
 import { leerFotoErp, puedeEnAlgunLocal } from "@aspire/core";
 import { z } from "zod";
-import { obtenerSesionActual } from "@/servidor/sesion";
+import { obtenerSesionActual, tienePasoPendiente } from "@/servidor/sesion";
 
 /**
  * La foto de un producto para las pantallas del ERP (docs/modulos/catalogo.md, 13.8): pide sesión
@@ -13,7 +13,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const sesion = await obtenerSesionActual();
-  if (!sesion) return new Response("Inicia sesión.", { status: 401 });
+  if (!sesion || tienePasoPendiente(sesion)) return new Response("Inicia sesión.", { status: 401 });
   if (!puedeEnAlgunLocal(sesion.actor, "catalogo.ver")) {
     return new Response("No tienes permiso para ver el catálogo.", { status: 403 });
   }

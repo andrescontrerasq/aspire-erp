@@ -3,7 +3,7 @@
 // perder lo que estaba haciendo (pos.md, sección 3). Toda la autorización la hace `core`.
 import { esErrorDeNegocio, type ActorConDatos } from "@aspire/core";
 import { ZodError } from "zod";
-import { obtenerSesionActual } from "@/servidor/sesion";
+import { obtenerSesionActual, tienePasoPendiente } from "@/servidor/sesion";
 
 export type Respuesta<T> =
   | { ok: true; datos: T }
@@ -20,7 +20,7 @@ export async function responder<T>(
   accion: (actor: ActorConDatos) => Promise<T>,
 ): Promise<Respuesta<T>> {
   const sesion = await obtenerSesionActual();
-  if (!sesion || sesion.actor.debeCambiarClave) {
+  if (!sesion || tienePasoPendiente(sesion)) {
     return { ok: false, error: "Tu sesión venció. Vuelve a ingresar.", sesionVencida: true };
   }
   try {

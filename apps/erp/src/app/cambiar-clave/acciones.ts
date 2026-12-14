@@ -49,5 +49,12 @@ export async function cambiarClave(
   }
 
   await marcarClaveCambiada(actor.id, await obtenerIp());
-  redirect(rutaDestinoSegura(formulario.get("desde")));
+  const desde = rutaDestinoSegura(formulario.get("desde"));
+  // Si su rol exige doble factor y aún no lo tiene, ese paso sigue (acceso.md, 13.2.3).
+  if (actor.debeConfigurarDosFactores) {
+    redirect(
+      desde === "/" ? "/configurar-2fa" : `/configurar-2fa?desde=${encodeURIComponent(desde)}`,
+    );
+  }
+  redirect(desde);
 }

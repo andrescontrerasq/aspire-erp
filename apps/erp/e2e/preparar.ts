@@ -1,6 +1,13 @@
 // Prepara los usuarios de las pruebas e2e en la base local, con contraseñas nuevas en cada
 // corrida. Las contraseñas viajan a las pruebas por variables de entorno del proceso.
-import { cerrarConexion, definirPin, obtenerActor, prepararUsuarioDePrueba } from "@aspire/core";
+import {
+  cerrarConexion,
+  crearAuth,
+  definirPin,
+  obtenerActor,
+  prepararDosFactoresDePrueba,
+  prepararUsuarioDePrueba,
+} from "@aspire/core";
 import { randomBytes, randomInt } from "node:crypto";
 import path from "node:path";
 
@@ -14,6 +21,11 @@ interface UsuarioE2E {
   debeCambiarClave: boolean;
   /** Si define el PIN de aprobación de la corrida (encargadas y admins). */
   conPin?: boolean;
+  /**
+   * Si entra con doble factor ya configurado (acceso.md, sección 13). Su clave de la app y sus
+   * códigos de respaldo son nuevos en cada corrida y viajan por el entorno, como las contraseñas.
+   */
+  con2fa?: boolean;
 }
 
 // Los locales son los del seed demo (pnpm db:seed:demo).
@@ -24,6 +36,7 @@ export const USUARIOS_E2E = {
     rol: "admin",
     locales: [],
     debeCambiarClave: false,
+    con2fa: true,
   },
   nueva: { usuario: "e2e.nueva", email: null, rol: "admin", locales: [], debeCambiarClave: true },
   bloqueo: {
@@ -77,6 +90,7 @@ export const USUARIOS_E2E = {
     rol: "contador",
     locales: [],
     debeCambiarClave: false,
+    con2fa: true,
   },
   compras: {
     usuario: "e2e.compras",
@@ -91,6 +105,7 @@ export const USUARIOS_E2E = {
     rol: "gerente",
     locales: [],
     debeCambiarClave: false,
+    con2fa: true,
   },
   ventas_online: {
     usuario: "e2e.ventas_online",
@@ -98,6 +113,40 @@ export const USUARIOS_E2E = {
     rol: "ventas_online",
     locales: [],
     debeCambiarClave: false,
+  },
+  // Doble factor (dos-factores.spec.ts): uno sin configurar, uno para los códigos de respaldo,
+  // uno al que se le quita y el admin (con PIN) que se lo quita.
+  dosfa: {
+    usuario: "e2e.dosfa",
+    email: null,
+    rol: "contador",
+    locales: [],
+    debeCambiarClave: false,
+  },
+  dosfa_respaldo: {
+    usuario: "e2e.dosfa_respaldo",
+    email: null,
+    rol: "gerente",
+    locales: [],
+    debeCambiarClave: false,
+    con2fa: true,
+  },
+  dosfa_quitar: {
+    usuario: "e2e.dosfa_quitar",
+    email: null,
+    rol: "contador",
+    locales: [],
+    debeCambiarClave: false,
+    con2fa: true,
+  },
+  dosfa_admin: {
+    usuario: "e2e.dosfa_admin",
+    email: null,
+    rol: "admin",
+    locales: [],
+    debeCambiarClave: false,
+    conPin: true,
+    con2fa: true,
   },
 } as const satisfies Record<string, UsuarioE2E>;
 
@@ -107,6 +156,18 @@ export function claveDe(nombre: ClaveUsuarioE2E): string {
   const clave = process.env[`E2E_CLAVE_${nombre.toUpperCase()}`];
   if (!clave) throw new Error(`Falta la contraseña e2e de ${nombre}: ¿corrió preparar.ts?`);
   return clave;
+}
+
+/** La clave (Base32) de la app autenticadora de `nombre`: lo que su celular leyó del QR. */
+export function claveTotpDe(nombre: ClaveUsuarioE2E): string | null {
+  return process.env[`E2E_TOTP_${nombre.toUpperCase()}`] ?? null;
+}
+
+/** Sus 10 códigos de respaldo de esta corrida. */
+export function codigosRespaldoDe(nombre: ClaveUsuarioE2E): string[] {
+  const valor = process.env[`E2E_RESPALDO_${nombre.toUpperCase()}`];
+  if (!valor) throw new Error(`${nombre} no tiene 2FA en las e2e: ¿corrió preparar.ts?`);
+  return JSON.parse(valor) as string[];
 }
 
 /** El PIN de aprobación de la corrida (nunca 000000: las pruebas lo usan como PIN errado). */
@@ -124,6 +185,10 @@ export default async function preparar(): Promise<void> {
   }
   const pin = String(randomInt(100_000, 1_000_000));
   process.env.E2E_PIN = pin;
+  // El mismo secreto que el ERP de las e2e: así descifra la clave de la app que se prepara aquí.
+  const secreto = process.env.BETTER_AUTH_SECRET;
+  if (!secreto) throw new Error("Falta BETTER_AUTH_SECRET para preparar el doble factor e2e.");
+  const auth = crearAuth({ secret: secreto, baseURL: "http://localhost", produccion: false });
   try {
     for (const [nombre, datos] of Object.entries(USUARIOS_E2E) as [string, UsuarioE2E][]) {
       const clave = randomBytes(12).toString("base64url");
@@ -143,6 +208,11 @@ export default async function preparar(): Promise<void> {
         const actor = await obtenerActor(id);
         if (!actor) throw new Error(`No se creó ${datos.usuario}.`);
         await definirPin(actor, clave, pin, null);
+      }
+      if (datos.con2fa) {
+        const { claveBase32, codigosRespaldo } = await prepararDosFactoresDePrueba(auth, id);
+        process.env[`E2E_TOTP_${nombre.toUpperCase()}`] = claveBase32;
+        process.env[`E2E_RESPALDO_${nombre.toUpperCase()}`] = JSON.stringify(codigosRespaldo);
       }
     }
   } finally {

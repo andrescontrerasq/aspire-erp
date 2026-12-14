@@ -1,11 +1,9 @@
 "use server";
 
 import {
-  LIMITES_ACCESO,
   anotarIngresoExitoso,
   anotarIngresoFallido,
   buscarUsuarioParaIngreso,
-  crearLimitador,
   estaVigente,
   identificarCredencial,
   rutaDestinoSegura,
@@ -17,6 +15,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { obtenerAuth } from "@/servidor/auth";
+import { MENSAJE_BLOQUEO, limitadorIngreso as limitadorIp } from "@/servidor/limite-ingreso";
 import { obtenerIp } from "@/servidor/sesion";
 
 export interface EstadoIngreso {
@@ -24,20 +23,11 @@ export interface EstadoIngreso {
 }
 
 const MENSAJE_CREDENCIALES = "Usuario o contraseña incorrectos.";
-const MENSAJE_BLOQUEO = "Demasiados intentos. Vuelve a intentar en 15 minutos.";
 
 const esquema = z.object({
   identificador: z.string().trim().min(1).max(254),
   clave: z.string().min(1).max(128),
 });
-
-const global = globalThis as typeof globalThis & {
-  __limitadorIngreso?: ReturnType<typeof crearLimitador>;
-};
-const limitadorIp = (global.__limitadorIngreso ??= crearLimitador({
-  maximo: LIMITES_ACCESO.fallosMaximosPorIp,
-  ventanaMs: LIMITES_ACCESO.ventanaIpMs,
-}));
 
 export async function ingresar(
   _previo: EstadoIngreso,
@@ -75,28 +65,38 @@ export async function ingresar(
   if (!encontrado.activo) return fallar("inactivo");
   if (!estaVigente(encontrado.vigenteHasta, ahora)) return fallar("vencido");
 
+  let pideCodigo = false;
   try {
     const auth = obtenerAuth();
     const h = await headers();
-    if (credencial.tipo === "usuario") {
-      await auth.api.signInUsername({
-        body: { username: credencial.valor, password: entrada.data.clave },
-        headers: h,
-      });
-    } else {
-      await auth.api.signInEmail({
-        body: { email: credencial.valor, password: entrada.data.clave },
-        headers: h,
-      });
-    }
+    const respuesta =
+      credencial.tipo === "usuario"
+        ? await auth.api.signInUsername({
+            body: { username: credencial.valor, password: entrada.data.clave },
+            headers: h,
+          })
+        : await auth.api.signInEmail({
+            body: { email: credencial.valor, password: entrada.data.clave },
+            headers: h,
+          });
+    // Con doble factor, el plugin no abre la sesión: deja un reto de 10 minutos (acceso.md, 13.2.4).
+    pideCodigo = "twoFactorRedirect" in respuesta && respuesta.twoFactorRedirect === true;
   } catch (error) {
     if (error instanceof APIError) return fallar("credenciales");
     throw error;
   }
 
-  await anotarIngresoExitoso(encontrado.id, ip);
-  // Si debe cambiar su contraseña, ese paso va primero y luego se respeta `desde`.
   const desde = rutaDestinoSegura(formulario.get("desde"));
+  // Sin el código todavía no entra: la racha de fallos sigue hasta que acierte (13.2.6).
+  if (pideCodigo) {
+    redirect(
+      desde === "/" ? "/ingresar/codigo" : `/ingresar/codigo?desde=${encodeURIComponent(desde)}`,
+    );
+  }
+
+  await anotarIngresoExitoso(encontrado.id, ip);
+  // Si debe cambiar su contraseña, ese paso va primero y luego se respeta `desde`; requerirSesion
+  // manda después a configurar el doble factor si su rol lo exige.
   if (encontrado.debeCambiarClave) {
     redirect(
       desde === "/" ? "/cambiar-clave" : `/cambiar-clave?desde=${encodeURIComponent(desde)}`,

@@ -37,3 +37,11 @@ export function svgCodigoComprobante(numero: string): string {
 export function svgQrComprobante(cadena: string): string {
   return bwipjs.toSVG({ bcid: "qrcode", text: cadena });
 }
+
+/**
+ * QR para configurar la app autenticadora (acceso.md, 13.2.3): la URI `otpauth://` con la clave.
+ * Se genera en el servidor como SVG (nada externo, la CSP no cambia) y nunca se guarda ni se registra.
+ */
+export function svgQrDosFactores(uri: string): string {
+  return bwipjs.toSVG({ bcid: "qrcode", text: uri });
+}
