@@ -7,6 +7,7 @@
 import { armarCorreo, siguienteIntento, type ProveedorCorreo } from "@aspire/correo";
 import { obtenerDb } from "@aspire/db";
 import {
+  clienteCodigoWeb,
   color,
   correo,
   local,
@@ -22,6 +23,8 @@ import { cotizarEnvioActual } from "../envios/servicio";
 import { ErrorDeNegocio } from "../errores";
 import { errorRegistrable } from "../errores/registro";
 import { datosCorreoPedido, type PedidoParaCorreo, type TipoCorreoPedido } from "./correo";
+import { CODIGO_WEB, descifrarCodigo, type ClavesCodigos } from "./mis-compras";
+import { clavesCodigosDelEntorno } from "./servicio-mis-compras";
 
 /** Días que se guarda el destinatario de un correo enviado (regla 7, C2). */
 export const DIAS_DESTINATARIO_CORREO = 180;
@@ -162,7 +165,13 @@ export type RegistroCorreo = (linea: string) => void;
  */
 export async function enviarCorreosPendientes(
   proveedor: ProveedorCorreo,
-  opciones: { ahora?: Date; limite?: number; registro?: RegistroCorreo } = {},
+  opciones: {
+    ahora?: Date;
+    limite?: number;
+    registro?: RegistroCorreo;
+    /** La clave de los códigos de «Mis compras»; por defecto, `CODIGOS_WEB_CLAVE`. */
+    clavesCodigos?: ClavesCodigos;
+  } = {},
 ): Promise<ResultadoEnvioCorreos> {
   const limite = opciones.limite ?? 50;
   const resultado: ResultadoEnvioCorreos = { enviados: 0, reintentos: 0, fallidos: 0 };
@@ -177,6 +186,7 @@ export async function enviarCorreosPendientes(
           entidadId: correo.entidadId,
           para: correo.para,
           intentos: correo.intentos,
+          codigoCifrado: correo.codigoCifrado,
         })
         .from(correo)
         .where(and(eq(correo.estado, "pendiente"), lte(correo.proximoIntentoEn, ahora)))
@@ -188,21 +198,56 @@ export async function enviarCorreosPendientes(
       const fallar = async (motivo: string) => {
         await tx
           .update(correo)
-          .set({ estado: "fallido", intentos, ultimoError: motivo, updatedAt: ahora })
+          .set({
+            estado: "fallido",
+            intentos,
+            ultimoError: motivo,
+            codigoCifrado: null,
+            updatedAt: ahora,
+          })
           .where(eq(correo.id, fila.id));
         return { estado: "fallido" as const, id: fila.id, tipo: fila.tipo };
       };
-      if (fila.entidad !== "pedido_web" || fila.tipo === "alerta_tienda" || !fila.para) {
+      if (!fila.para) return fallar("Correo sin destinatario.");
+      let armado: ReturnType<typeof armarCorreo>;
+      if (fila.entidad === "cliente_codigo_web" && fila.tipo === "codigo_verificacion") {
+        // «Mis compras» (mis-compras.md, sección 4): el código viaja cifrado en la fila y se borra
+        // al enviar o al fallar. Un código vencido o ya usado no se manda.
+        const [codigo] = await tx
+          .select({ venceEn: clienteCodigoWeb.venceEn, usadoEn: clienteCodigoWeb.usadoEn })
+          .from(clienteCodigoWeb)
+          .where(eq(clienteCodigoWeb.id, fila.entidadId));
+        if (!codigo || codigo.usadoEn || codigo.venceEn.getTime() <= ahora.getTime()) {
+          return fallar("El código venció antes de enviarse.");
+        }
+        try {
+          const claves = opciones.clavesCodigos ?? clavesCodigosDelEntorno();
+          armado = armarCorreo({
+            tipo: "codigo_verificacion",
+            datos: {
+              codigo: descifrarCodigo(claves, fila.codigoCifrado ?? ""),
+              minutos: CODIGO_WEB.minutosVigencia,
+            },
+          });
+        } catch {
+          // Sin el detalle: podría traer el texto cifrado.
+          return fallar("No se pudo descifrar el código (revisa CODIGOS_WEB_CLAVE).");
+        }
+      } else if (
+        fila.entidad === "pedido_web" &&
+        fila.tipo !== "alerta_tienda" &&
+        fila.tipo !== "codigo_verificacion"
+      ) {
+        try {
+          armado = armarCorreo(
+            datosCorreoPedido(fila.tipo, await leerPedidoParaCorreo(tx, fila.entidadId)),
+          );
+        } catch (error) {
+          return fallar(JSON.stringify(errorRegistrable(error)).slice(0, LARGO_ERROR));
+        }
+      } else {
         // Las alertas al equipo (C4) aún no se arman en esta entrega.
         return fallar("Tipo de correo sin armar todavía.");
-      }
-      let armado: ReturnType<typeof armarCorreo>;
-      try {
-        armado = armarCorreo(
-          datosCorreoPedido(fila.tipo, await leerPedidoParaCorreo(tx, fila.entidadId)),
-        );
-      } catch (error) {
-        return fallar(JSON.stringify(errorRegistrable(error)).slice(0, LARGO_ERROR));
       }
       try {
         const enviado = await proveedor.enviar({
@@ -219,6 +264,7 @@ export async function enviarCorreosPendientes(
             proveedorId: enviado.proveedorId,
             enviadoEn: ahora,
             ultimoError: null,
+            codigoCifrado: null,
             updatedAt: ahora,
           })
           .where(eq(correo.id, fila.id));

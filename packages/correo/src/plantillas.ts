@@ -94,6 +94,16 @@ export interface DatosAlertaTienda {
   urlErp: string;
 }
 
+/**
+ * Código para vincular la cuenta de la web con las compras de tienda («Mis compras»,
+ * mis-compras.md, regla 2). Sin nombre ni documento: el correo solo lleva el código.
+ */
+export interface DatosCodigoVerificacion {
+  codigo: string;
+  /** Minutos que dura el código (10). */
+  minutos: number;
+}
+
 export type DatosCorreo =
   | { tipo: "pedido_confirmado"; datos: DatosPedidoConfirmado }
   | { tipo: "comprobante"; datos: DatosComprobante }
@@ -101,7 +111,8 @@ export type DatosCorreo =
   | { tipo: "listo_para_recoger"; datos: DatosRecojo }
   | { tipo: "recordatorio_recojo"; datos: DatosRecordatorioRecojo }
   | { tipo: "pedido_cancelado"; datos: DatosPedidoCancelado }
-  | { tipo: "alerta_tienda"; datos: DatosAlertaTienda };
+  | { tipo: "alerta_tienda"; datos: DatosAlertaTienda }
+  | { tipo: "codigo_verificacion"; datos: DatosCodigoVerificacion };
 
 export type TipoCorreo = DatosCorreo["tipo"];
 
@@ -320,6 +331,19 @@ export function alertaTienda(d: DatosAlertaTienda): CorreoArmado {
   ]);
 }
 
+export function codigoVerificacion(d: DatosCodigoVerificacion): CorreoArmado {
+  return armar("Tu código para ver tus compras", "Tu código para ver tus compras en Aspire", [
+    parrafo("Hola."),
+    parrafo("Escribe este código en la web para ver las compras que hiciste en nuestras tiendas:"),
+    {
+      html: `<p style="margin:0 0 16px;font-size:32px;font-weight:bold;letter-spacing:8px;color:${AZUL};">${escapar(d.codigo)}</p>`,
+      texto: d.codigo,
+    },
+    parrafo(`Vence en ${d.minutos} minutos y sirve una sola vez.`),
+    parrafo("Si no lo pediste, ignora este correo: nadie verá tus compras sin el código."),
+  ]);
+}
+
 /** Punto de entrada único para el worker: arma el correo según su tipo. */
 export function armarCorreo(entrada: DatosCorreo): CorreoArmado {
   switch (entrada.tipo) {
@@ -337,5 +361,7 @@ export function armarCorreo(entrada: DatosCorreo): CorreoArmado {
       return pedidoCancelado(entrada.datos);
     case "alerta_tienda":
       return alertaTienda(entrada.datos);
+    case "codigo_verificacion":
+      return codigoVerificacion(entrada.datos);
   }
 }

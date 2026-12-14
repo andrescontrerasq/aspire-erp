@@ -27,6 +27,7 @@ import {
   accionConsentimientoMarketing,
   accionEditarCliente,
   accionGuardarFechaNacimiento,
+  accionQuitarVinculoWeb,
   accionRetirarFechaNacimiento,
 } from "../acciones";
 import { FormularioCliente } from "../formulario-cliente";
@@ -56,6 +57,7 @@ export default async function PaginaCliente({
   const contacto = c.contacto;
   const asignaLista = puedeEnAlgunLocal(actor, "clientes.asignar_lista");
   const listas = asignaLista ? await listarListasDeClientes(actor) : [];
+  const quitaVinculo = puedeEnAlgunLocal(actor, "clientes.quitar_vinculo_web");
 
   return (
     <div className="space-y-6">
@@ -81,6 +83,29 @@ export default async function PaginaCliente({
         </p>
       </div>
       {creado && <Mensaje estado={{ ok: "Cliente registrado." }} />}
+
+      {contacto?.vinculoWeb && (
+        <div
+          className="flex flex-wrap items-center gap-3 rounded-lg bg-aspire-lavanda px-4 py-3 text-sm"
+          data-testid="vinculo-web"
+        >
+          <span>
+            <span className="font-semibold">Vinculada a la web</span> desde el{" "}
+            {formatoFechaHora(contacto.vinculoWeb.desde)}: la cliente ve sus compras en «Mis
+            compras».
+          </span>
+          {quitaVinculo && (
+            <BotonAccion
+              accion={accionQuitarVinculoWeb.bind(null, c.id)}
+              variante="outline"
+              tamano="sm"
+              confirmar="La cuenta de la web dejará de ver las compras hasta que vuelva a verificarse con un código. ¿Quitar el vínculo?"
+            >
+              Quitar vínculo
+            </BotonAccion>
+          )}
+        </div>
+      )}
 
       {edita && contacto ? (
         <Tarjeta titulo="Datos">

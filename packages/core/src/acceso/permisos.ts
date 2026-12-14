@@ -60,6 +60,8 @@ const PERMISOS = {
   "clientes.editar": { admin: T, encargada: T, ventas_online: T },
   "clientes.asignar_lista": { admin: T },
   "clientes.exportar": { admin: T },
+  /** Quitar el vínculo de la ficha con una cuenta de la web («Mis compras», mis-compras.md, regla 9). */
+  "clientes.quitar_vinculo_web": { admin: T },
   // Proveedores
   "proveedores.gestionar": { admin: T, operaciones: T, compras: T },
   // Inventario

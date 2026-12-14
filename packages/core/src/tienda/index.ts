@@ -100,3 +100,5 @@ export {
   type PendientesPagosWeb,
   type PorDespacharWeb,
 } from "./servicio-avisos-web";
+export * from "./mis-compras";
+export * from "./servicio-mis-compras";

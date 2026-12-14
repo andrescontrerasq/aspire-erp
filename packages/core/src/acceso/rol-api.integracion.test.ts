@@ -320,9 +320,18 @@ const FUNCIONES_API = {
   "erp.pedido_web_para_pago(text)":
     "TABLE(estado text, vence_en timestamp with time zone, total numeric, correo text)",
   "erp.pedido_web_despacho(text)": "TABLE(courier text, guia text)",
+  // «Mis compras» (mis-compras.md, regla 1 y MC-17; migración 0044): la API no lee cliente, venta
+  // ni correo; pide el código, lo confirma, lee las compras de la ficha vinculada y desvincula.
+  "erp.cliente_web_pedir_codigo(uuid,text,text,text,text,integer,integer,integer)":
+    "TABLE(resultado text, correo_enmascarado text)",
+  "erp.cliente_web_confirmar_codigo(uuid,text,integer)": "text",
+  "erp.cliente_web_tiene_vinculo(uuid)": "boolean",
+  "erp.cliente_web_compras(uuid,timestamp with time zone,uuid,integer)":
+    "TABLE(venta_id uuid, fecha timestamp with time zone, canal text, local text, tipo_comprobante text, serie text, correlativo integer, total text, estado text, pedido text, lineas jsonb, notas jsonb)",
+  "erp.cliente_web_desvincular(uuid)": "boolean",
 };
 
-describe("lectura estrecha del pedido por funciones (migración 0041)", () => {
+describe("lectura estrecha por funciones (migraciones 0041 y 0044)", () => {
   it("las ejecuta; aspire_app y PUBLIC no", async () => {
     for (const funcion of Object.keys(FUNCIONES_API)) {
       const [fila] = await obtenerDb().execute<{ api: boolean; app: boolean; publico: boolean }>(
@@ -367,7 +376,7 @@ describe("lectura estrecha del pedido por funciones (migración 0041)", () => {
     );
   });
 
-  it("fuera de los triggers, solo ejecuta esas dos (y una de la 0018 que corre con sus permisos)", async () => {
+  it("fuera de los triggers, solo ejecuta esas (y una de la 0018 que corre con sus permisos)", async () => {
     const filas = await obtenerDb().execute<{ funcion: string }>(sql`
       select p.oid::regprocedure::text as funcion
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace

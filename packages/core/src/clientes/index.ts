@@ -54,6 +54,7 @@ export {
   crearCliente,
   editarCliente,
   leerFichaCliente,
+  quitarVinculoWeb,
   listarClientes,
   listarListasDeClientes,
   type CambioConsentimiento,

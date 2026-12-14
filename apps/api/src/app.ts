@@ -20,6 +20,12 @@ import {
   solicitudCotizacionEnvio,
   solicitudDisponibilidad,
   solicitudReconciliacion,
+  respuestaComprasCliente,
+  respuestaConfirmarVerificacion,
+  respuestaDesvinculo,
+  respuestaVerificacion,
+  solicitudConfirmarVerificacion,
+  solicitudVerificacion,
 } from "@aspire/contratos";
 import {
   autenticarTokenServicio,
@@ -37,6 +43,13 @@ import {
   paginaInstantanea,
   registrarReconciliacion,
   errorRegistrable,
+  CODIGO_WEB,
+  comprasWeb,
+  confirmarCodigoWeb,
+  desvincularWeb,
+  leerCursorCompras,
+  pedirCodigoWeb,
+  type ResultadoConfirmacion,
 } from "@aspire/core";
 import { pingBaseDatos } from "@aspire/db";
 import {
@@ -50,7 +63,7 @@ import {
 import { Hono, type Context, type Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { LimiteDeSolicitudes } from "./limite";
 
@@ -74,6 +87,11 @@ export const LIMITES = {
     pago: 20,
     confirmar: 30,
     estado: 120,
+    // «Mis compras» (mis-compras.md, regla 5): además de los topes por documento y por cuenta.
+    verificacion: 30,
+    verificacion_confirmar: 30,
+    compras: 60,
+    vinculo: 20,
   },
   /**
    * El aviso de la pasarela (`POST /v1/pasarela/aviso`): la única ruta sin token. Su límite es
@@ -99,6 +117,12 @@ export interface Dependencias {
   pedidoParaPago: typeof pedidoParaPago;
   registrarAviso: typeof registrarAvisoPasarela;
   estadoPedido: typeof estadoPedidoWeb;
+  pedirCodigo: (e: Parameters<typeof pedirCodigoWeb>[0]) => ReturnType<typeof pedirCodigoWeb>;
+  confirmarCodigo: (
+    e: Parameters<typeof confirmarCodigoWeb>[0],
+  ) => ReturnType<typeof confirmarCodigoWeb>;
+  compras: typeof comprasWeb;
+  desvincular: typeof desvincularWeb;
   ping: () => Promise<void>;
   /** Para las pruebas: hora en milisegundos. */
   ahoraMs: () => number;
@@ -134,6 +158,10 @@ export const dependenciasReales: Dependencias = {
   registrarAviso: (proveedor, aviso, opciones) =>
     registrarAvisoPasarela(proveedor, aviso, opciones),
   estadoPedido: (numero) => estadoPedidoWeb(numero),
+  pedirCodigo: (e) => pedirCodigoWeb(e),
+  confirmarCodigo: (e) => confirmarCodigoWeb(e),
+  compras: (id, cursor) => comprasWeb(id, cursor),
+  desvincular: (id) => desvincularWeb(id),
   ping: pingBaseDatos,
   ahoraMs: () => Date.now(),
   registrar: (linea) => console.log(linea),
@@ -154,6 +182,21 @@ type CodigoError =
   | "pedido_cancelado"
   | "firma_invalida"
   | "error_interno";
+
+const MENSAJE_LIMITE = "Demasiadas solicitudes: espera un momento.";
+
+const MENSAJE_CODIGO: Record<Exclude<ResultadoConfirmacion, "vinculado">, string> = {
+  incorrecto: "El código no es correcto: revisa el correo e inténtalo de nuevo.",
+  agotado: "Escribiste mal el código demasiadas veces: pide otro.",
+  vencido: "El código venció: pide otro.",
+  usado: "Ese código ya se usó: pide otro si lo necesitas.",
+  sin_codigo: "Primero pide un código.",
+};
+
+/** La clave del tope por documento: su hash, para no guardar el número en memoria. */
+function claveDocumento(tipo: string, numero: string): string {
+  return createHash("sha256").update(`${tipo}:${numero}`).digest("hex");
+}
 
 type Entorno = { Variables: { idSolicitud: string; tokenId: string } };
 
@@ -236,6 +279,11 @@ async function leerCamposAviso(c: Context): Promise<CamposAviso | null> {
 
 export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> {
   const limite = new LimiteDeSolicitudes();
+  // «Mis compras» (regla 5): 3 códigos por documento por hora y 10 por cuenta por día. Cuentan
+  // TODAS las solicitudes, haya ficha o no, así un 429 no dice si el documento es cliente (M4).
+  // La base cuenta además los códigos guardados (dura aunque la API se reinicie).
+  const porHora = new LimiteDeSolicitudes(3_600_000);
+  const porDia = new LimiteDeSolicitudes(86_400_000);
   const app = new Hono<Entorno>();
 
   // Cabeceras seguras, id de solicitud y registro: solo método, ruta, estado y duración (nunca
@@ -625,6 +673,109 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
         ...(p.despacho ? { despacho: p.despacho } : {}),
       }),
     );
+  });
+
+  // ── «Mis compras» (mis-compras.md, secciones 2 y 3) ─────────────────────────────────────────
+  // Nada del cuerpo se registra (MC-16): ni el documento, ni el correo, ni el código. La ruta
+  // lleva solo el id de la cuenta web, que no es un dato personal.
+
+  v1.post("/clientes/verificacion", ...protegida("verificacion"), async (c) => {
+    let cuerpo: unknown;
+    try {
+      cuerpo = await c.req.json();
+    } catch {
+      return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
+    }
+    const entrada = solicitudVerificacion.safeParse(cuerpo);
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const e = entrada.data;
+    const tipo = DOCUMENTO_SUNAT[e.tipo_documento];
+    const numero = e.numero_documento.toUpperCase();
+    const ahora = dep.ahoraMs();
+    const documento = porHora.intentar(
+      `doc:${claveDocumento(tipo, numero)}`,
+      CODIGO_WEB.porDocumentoPorHora,
+      ahora,
+    );
+    const cuenta = porDia.intentar(`cuenta:${e.cliente_web_id}`, CODIGO_WEB.porCuentaPorDia, ahora);
+    if (!documento.permitido || !cuenta.permitido) {
+      return fallo(429, "limite_excedido", MENSAJE_LIMITE, {
+        "retry-after": String(
+          Math.max(documento.reintentarEnSegundos, cuenta.reintentarEnSegundos),
+        ),
+      });
+    }
+    const r = await conTiempo(
+      dep.pedirCodigo({
+        clienteWebId: e.cliente_web_id,
+        tipoDocumento: tipo,
+        numeroDocumento: numero,
+      }),
+    );
+    if (r.tipo === "limite") return fallo(429, "limite_excedido", MENSAJE_LIMITE);
+    return c.json(
+      respuestaVerificacion.parse(
+        r.tipo === "enviado" ? { enviado: true, correo: r.correo } : { enviado: false },
+      ),
+    );
+  });
+
+  v1.post("/clientes/verificacion/confirmar", ...protegida("verificacion_confirmar"), async (c) => {
+    let cuerpo: unknown;
+    try {
+      cuerpo = await c.req.json();
+    } catch {
+      return fallo(422, "solicitud_invalida", "El cuerpo no es un JSON válido.");
+    }
+    const entrada = solicitudConfirmarVerificacion.safeParse(cuerpo);
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const r = await conTiempo(
+      dep.confirmarCodigo({
+        clienteWebId: entrada.data.cliente_web_id,
+        codigo: entrada.data.codigo,
+      }),
+    );
+    if (r === "vinculado") {
+      return c.json(respuestaConfirmarVerificacion.parse({ vinculado: true }));
+    }
+    return c.json(
+      errorApi.parse({
+        error: "codigo_invalido",
+        mensaje: MENSAJE_CODIGO[r],
+        detalle: { motivo: r },
+      }),
+      422,
+    );
+  });
+
+  const consultaCompras = z.strictObject({ cursor: z.string().min(1).max(200).optional() });
+
+  v1.get("/clientes/:id/compras", ...protegida("compras"), async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return fallo(404, "no_encontrado", "No hay compras vinculadas a esa cuenta.");
+    const consulta = consultaCompras.safeParse(c.req.query());
+    if (!consulta.success) {
+      return fallo(422, "solicitud_invalida", "Los parámetros no cumplen el formato esperado.");
+    }
+    const cursor =
+      consulta.data.cursor === undefined ? null : leerCursorCompras(consulta.data.cursor);
+    if (consulta.data.cursor !== undefined && !cursor) {
+      return fallo(422, "solicitud_invalida", "El cursor no es válido.");
+    }
+    const pagina = await conTiempo(dep.compras(id.data, cursor));
+    if (!pagina) return fallo(404, "no_encontrado", "No hay compras vinculadas a esa cuenta.");
+    return c.json(respuestaComprasCliente.parse(pagina));
+  });
+
+  v1.delete("/clientes/:id/vinculo", ...protegida("vinculo"), async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return fallo(404, "no_encontrado", "No existe esa cuenta.");
+    await conTiempo(dep.desvincular(id.data));
+    return c.json(respuestaDesvinculo.parse({ vinculado: false }));
   });
 
   app.route("/v1", v1);

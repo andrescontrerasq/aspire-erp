@@ -7,7 +7,9 @@ import {
   cambiarEstadoCliente,
   crearCliente,
   editarCliente,
+  ErrorDeNegocio,
   leerFichaCliente,
+  quitarVinculoWeb,
   type Actor,
   type AvisoDuplicado,
   type CambiosCliente,
@@ -159,6 +161,22 @@ export async function accionCambiarEstadoCliente(
     activo ? "Cliente reactivado." : "Cliente desactivado.",
   );
   revalidatePath("/clientes");
+  revalidatePath(`/clientes/${id}`);
+  return resultado;
+}
+
+/** «Quitar vínculo» con la cuenta web (mis-compras.md, regla 9): solo `admin`, lo revisa core. */
+export async function accionQuitarVinculoWeb(
+  id: string,
+  _previo: ResultadoAccion,
+): Promise<ResultadoAccion> {
+  const { actor } = await requerirSesion();
+  const ip = await obtenerIp();
+  const resultado = await ejecutar(async () => {
+    if (!(await quitarVinculoWeb(actor, esquemaId.parse(id), ip))) {
+      throw new ErrorDeNegocio("SIN_VINCULO_WEB", "La ficha ya no estaba vinculada a la web.");
+    }
+  }, "Vínculo con la web quitado.");
   revalidatePath(`/clientes/${id}`);
   return resultado;
 }

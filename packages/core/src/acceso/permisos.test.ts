@@ -48,6 +48,8 @@ const MATRIZ: Record<Accion, Fila> = {
   "clientes.editar": ["todos", "no", "todos", "no", "no", "no", "no", "todos"],
   "clientes.asignar_lista": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   "clientes.exportar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // «Mis compras» (mis-compras.md, regla 9, aprobada el 2026-12-13): solo admin quita el vínculo.
+  "clientes.quitar_vinculo_web": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Proveedores
   "proveedores.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no", "no"],
   // Inventario
@@ -350,6 +352,7 @@ describe("rol ventas_online (la vendedora online)", () => {
       "precios.gestionar",
       "clientes.asignar_lista",
       "clientes.exportar",
+      "clientes.quitar_vinculo_web",
       "costos.ver",
       "catalogo.gestionar",
       "ventas.vender",

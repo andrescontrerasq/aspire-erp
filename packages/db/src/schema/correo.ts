@@ -14,8 +14,9 @@ export const TIPOS_CORREO = [
   "recordatorio_recojo",
   "pedido_cancelado",
   "alerta_tienda",
+  "codigo_verificacion",
 ] as const;
-export const ENTIDADES_CORREO = ["pedido_web", "alerta"] as const;
+export const ENTIDADES_CORREO = ["pedido_web", "alerta", "cliente_codigo_web"] as const;
 export const ESTADOS_CORREO = ["pendiente", "enviado", "fallido"] as const;
 
 /**
@@ -29,7 +30,7 @@ export const correo = erp.table(
     id: idPrimario(),
     tipo: text("tipo", { enum: TIPOS_CORREO }).notNull(),
     entidad: text("entidad", { enum: ENTIDADES_CORREO }).notNull(),
-    /** El pedido web; en una alerta, lo que la originó. */
+    /** El pedido web; en una alerta, lo que la originó; en un código, el `cliente_codigo_web`. */
     entidadId: uuid("entidad_id").notNull(),
     /** Dato personal (Ley 29733): nulo tras 180 días. */
     para: text("para"),
@@ -41,6 +42,12 @@ export const correo = erp.table(
     /** El id que dio el proveedor (Resend) al aceptarlo. */
     proveedorId: text("proveedor_id"),
     ultimoError: text("ultimo_error"),
+    /**
+     * Solo en `codigo_verificacion` (mis-compras.md, sección 4): el código cifrado con la clave
+     * del ERP, porque el cuerpo no se guarda. El worker lo borra al enviarlo o al darlo por
+     * fallido.
+     */
+    codigoCifrado: text("codigo_cifrado"),
     enviadoEn: marcaTiempo("enviado_en"),
     ...tiempos(),
   },
@@ -57,6 +64,14 @@ export const correo = erp.table(
         ELSE ${t.tipo} <> 'alerta_tienda' AND ${t.usuarioId} IS NULL
       END`,
     ),
+    // El código de verificación viaja cifrado solo mientras el correo está pendiente.
+    check(
+      "correo_codigo_cifrado",
+      sql`CASE WHEN ${t.tipo} = 'codigo_verificacion'
+        THEN ${t.entidad} = 'cliente_codigo_web'
+          AND (${t.estado} = 'pendiente') = (${t.codigoCifrado} IS NOT NULL)
+        ELSE ${t.entidad} <> 'cliente_codigo_web' AND ${t.codigoCifrado} IS NULL END`,
+    ),
     // Mientras no sale, tiene a quién mandarlo.
     check("correo_pendiente_con_destino", sql`${t.estado} <> 'pendiente' OR ${t.para} IS NOT NULL`),
     check("correo_enviado_completo", sql`(${t.estado} = 'enviado') = (${t.enviadoEn} IS NOT NULL)`),
@@ -64,6 +79,10 @@ export const correo = erp.table(
     uniqueIndex("correo_uno_por_tipo_y_pedido")
       .on(t.tipo, t.entidadId)
       .where(sql`${t.entidad} = 'pedido_web'`),
+    // Un correo por código (mis-compras.md, regla 2).
+    uniqueIndex("correo_uno_por_codigo")
+      .on(t.entidadId)
+      .where(sql`${t.entidad} = 'cliente_codigo_web'`),
     index("correo_pendientes")
       .on(t.proximoIntentoEn, t.id)
       .where(sql`${t.estado} = 'pendiente'`),
