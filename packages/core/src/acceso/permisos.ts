@@ -74,6 +74,18 @@ const PERMISOS = {
   "crm.parametros": { admin: T },
   /** Segmento y lo que suele comprar, en la caja. */
   "crm.ver_en_caja": { admin: T, encargada: L, vendedora: L },
+  // Puntos (puntos.md, sección 3; aprobada el 2026-12-15).
+  /** Saldo y movimientos de un cliente. */
+  "puntos.ver": { admin: T, encargada: L, vendedora: L, gerente: T, ventas_online: T },
+  /** Inscribir y retirar. */
+  "puntos.inscribir": { admin: T, encargada: L, vendedora: L, ventas_online: T },
+  /** Pedir el código y aplicar el canje. */
+  "puntos.canjear": { admin: T, encargada: L, vendedora: L, ventas_online: T },
+  /** Ajuste a mano con motivo (P10). */
+  "puntos.ajustar": { admin: T },
+  "puntos.parametros": { admin: T },
+  /** Pasivo y costo del programa, sin datos de clientes. */
+  "puntos.reportes": { admin: T, contador: T, gerente: T },
   // Proveedores
   "proveedores.gestionar": { admin: T, operaciones: T, compras: T },
   // Inventario

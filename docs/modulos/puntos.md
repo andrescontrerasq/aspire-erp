@@ -177,5 +177,11 @@ Valores por defecto de la regla 26. «Productos» es la suma de las líneas de p
 
 **PP-4. Descuento manual y canje juntos.** **Propuesta:** se pueden juntar; el tope del descuento manual por rol se mide antes del canje y no cuenta los puntos.
 
+### Propuestas PP-5 y PP-6 (aparecieron al programar las reglas; aprobadas el 2026-12-15)
+**PP-5. Valor del punto y múltiplo.** El canje se reparte en décimos de sol (regla 15), así que el múltiplo de canje debe valer un múltiplo de S/ 0.10. Ejemplo: si el punto pasa a valer S/ 0.03, con múltiplo 5 un canje de 105 puntos valdría S/ 3.15 y no se puede repartir. **Propuesta:** al cambiar los parámetros, el ERP no deja guardar un valor y un múltiplo que no den S/ 0.10 exactos (con S/ 0.03, el múltiplo pasa a 10). El caso PT-35 se prueba así.
+
+**PP-6. Devolver parte de una línea con canje.** Ejemplo: 3 medias en una línea con S/ 1.00 de canje (50 puntos); la clienta devuelve una a la vez. **Propuesta:** regresan 16, 17 y 17 puntos (la misma resta de partes enteras de la regla 19), así la suma es 50 y nunca regresa más de lo usado.
+
 ## 10. Revisión
 - **2026-12-15:** Andrés aprueba la spec con los casos PT-01 a PT-38 y las propuestas PP-1 a PP-4 tal como están en la sección 9 («Ok continúa», tras pedirle el sí a PP-1..PP-4). Pendiente del contador (L2): el tratamiento contable del canje (regla 11).
+- **2026-12-15:** Andrés aprueba PP-5 y PP-6 tal como están en la sección 9 («Ok fusiona», tras pedirle el sí a las dos).
