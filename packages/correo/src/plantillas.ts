@@ -104,6 +104,34 @@ export interface DatosCodigoVerificacion {
   minutos: number;
 }
 
+/** Código para canjear puntos (puntos.md, regla 17). Sin el documento ni el saldo del cliente. */
+export interface DatosCodigoPuntos {
+  codigo: string;
+  /** Minutos que dura el código (10). */
+  minutos: number;
+  puntos: number;
+  /** Soles que descuenta el canje. */
+  monto: string;
+}
+
+/** Términos del programa al inscribirse en caja o chat (puntos.md, regla 2; P4). */
+export interface DatosTerminosPuntos {
+  nombre: string;
+  version: string;
+  /** Párrafos de los términos vigentes. */
+  parrafos: readonly string[];
+}
+
+/** Aviso de vencimiento (puntos.md, regla 24). */
+export interface DatosAvisoVencimientoPuntos {
+  nombre: string;
+  puntos: number;
+  /** Lo que valen hoy, en soles. */
+  valor: string;
+  /** Fecha legible en Lima, por ejemplo «15 dic. 2026». */
+  vencen: string;
+}
+
 export type DatosCorreo =
   | { tipo: "pedido_confirmado"; datos: DatosPedidoConfirmado }
   | { tipo: "comprobante"; datos: DatosComprobante }
@@ -112,7 +140,10 @@ export type DatosCorreo =
   | { tipo: "recordatorio_recojo"; datos: DatosRecordatorioRecojo }
   | { tipo: "pedido_cancelado"; datos: DatosPedidoCancelado }
   | { tipo: "alerta_tienda"; datos: DatosAlertaTienda }
-  | { tipo: "codigo_verificacion"; datos: DatosCodigoVerificacion };
+  | { tipo: "codigo_verificacion"; datos: DatosCodigoVerificacion }
+  | { tipo: "codigo_puntos"; datos: DatosCodigoPuntos }
+  | { tipo: "terminos_puntos"; datos: DatosTerminosPuntos }
+  | { tipo: "aviso_vencimiento_puntos"; datos: DatosAvisoVencimientoPuntos };
 
 export type TipoCorreo = DatosCorreo["tipo"];
 
@@ -344,6 +375,39 @@ export function codigoVerificacion(d: DatosCodigoVerificacion): CorreoArmado {
   ]);
 }
 
+export function codigoPuntos(d: DatosCodigoPuntos): CorreoArmado {
+  return armar("Tu código para usar tus puntos", "Tu código para usar tus puntos Aspire", [
+    parrafo("Hola."),
+    parrafo(
+      `Dale este código a quien te atiende para usar ${String(d.puntos)} puntos (${soles(d.monto)} de descuento):`,
+    ),
+    {
+      html: `<p style="margin:0 0 16px;font-size:32px;font-weight:bold;letter-spacing:8px;color:${AZUL};">${escapar(d.codigo)}</p>`,
+      texto: d.codigo,
+    },
+    parrafo(`Vence en ${d.minutos} minutos y sirve una sola vez.`),
+    parrafo("Si no lo pediste, no lo compartas con nadie: sin el código nadie usa tus puntos."),
+  ]);
+}
+
+export function terminosPuntos(d: DatosTerminosPuntos): CorreoArmado {
+  return armar("Te inscribiste en Puntos Aspire", "Bienvenida a Puntos Aspire", [
+    saludo(d.nombre),
+    parrafo("Ya estás en Puntos Aspire. Estos son los términos que aceptaste:"),
+    ...d.parrafos.map((p) => parrafo(p)),
+    parrafo(`Versión de los términos: ${d.version}.`),
+  ]);
+}
+
+export function avisoVencimientoPuntos(d: DatosAvisoVencimientoPuntos): CorreoArmado {
+  return armar(`Tus ${String(d.puntos)} puntos vencen pronto`, `Tus puntos vencen el ${d.vencen}`, [
+    saludo(d.nombre),
+    parrafo(
+      `Tus ${String(d.puntos)} puntos (${soles(d.valor)}) vencen el ${d.vencen}. Una compra en cualquiera de nuestras tiendas o en la web los mantiene vigentes.`,
+    ),
+  ]);
+}
+
 /** Punto de entrada único para el worker: arma el correo según su tipo. */
 export function armarCorreo(entrada: DatosCorreo): CorreoArmado {
   switch (entrada.tipo) {
@@ -363,5 +427,11 @@ export function armarCorreo(entrada: DatosCorreo): CorreoArmado {
       return alertaTienda(entrada.datos);
     case "codigo_verificacion":
       return codigoVerificacion(entrada.datos);
+    case "codigo_puntos":
+      return codigoPuntos(entrada.datos);
+    case "terminos_puntos":
+      return terminosPuntos(entrada.datos);
+    case "aviso_vencimiento_puntos":
+      return avisoVencimientoPuntos(entrada.datos);
   }
 }

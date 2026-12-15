@@ -178,6 +178,40 @@ describe("plantillas", () => {
     expect(texto).toContain("una sola vez");
   });
 
+  it("codigo_puntos (puntos.md, regla 17): el código, los puntos, el monto y los 10 minutos", () => {
+    const { asunto, texto, html } = armarCorreo({
+      tipo: "codigo_puntos",
+      datos: { codigo: "731904", minutos: 10, puntos: 250, monto: "5.00" },
+    });
+    expect(asunto).not.toContain("731904");
+    expect(texto).toContain("731904");
+    expect(html).toContain("731904");
+    expect(texto).toContain("250 puntos");
+    expect(texto).toContain("S/ 5.00");
+    expect(texto).toContain("10 minutos");
+  });
+
+  it("terminos_puntos (regla 2): saludo, cada párrafo y la versión", () => {
+    const { texto } = armarCorreo({
+      tipo: "terminos_puntos",
+      datos: { nombre: "Ana", version: "2026-12", parrafos: ["Primero.", "Segundo."] },
+    });
+    expect(texto).toContain("Ana");
+    expect(texto).toContain("Primero.");
+    expect(texto).toContain("Segundo.");
+    expect(texto).toContain("2026-12");
+  });
+
+  it("aviso_vencimiento_puntos (regla 24): cuántos puntos, cuánto valen y cuándo vencen", () => {
+    const { asunto, texto } = armarCorreo({
+      tipo: "aviso_vencimiento_puntos",
+      datos: { nombre: "Ana", puntos: 800, valor: "16.00", vencen: "15 dic. 2026" },
+    });
+    expect(asunto).toContain("15 dic. 2026");
+    expect(texto).toContain("800 puntos");
+    expect(texto).toContain("S/ 16.00");
+  });
+
   it("el asunto no admite saltos de línea", () => {
     const { asunto } = pedidoConfirmado({ ...pw01, numero: "PW-1\r\nBcc: x@y.z" });
     expect(asunto).not.toMatch(/[\r\n]/);

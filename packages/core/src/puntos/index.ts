@@ -1,2 +1,4 @@
-// Programa de puntos (docs/modulos/puntos.md): reglas puras de la entrega 7.1b.
+// Programa de puntos (docs/modulos/puntos.md): reglas puras (7.1b) y servicios (7.1c).
 export * from "./reglas";
+export * from "./servicio";
+export { TERMINOS_PUNTOS } from "./terminos";
