@@ -1,6 +1,6 @@
 # Módulo: CRM (ficha comercial, segmentos y lista para contactar)
 
-**Estado:** borrador del 2026-12-14, para que Andrés apruebe las reglas, los casos de prueba (sección 9) y las preguntas (sección 11).
+**Estado:** **aprobada por Andrés el 2026-12-15** (reglas, casos de la sección 9 y propuestas CR-P1 a CR-P5; sección 12).
 **Roadmap:** `roadmap-maestro.md` §6.7, entrega 7.3 (decisión 6: «empezar por consultar + lista para contactar»); `roadmap-tienda.md` E5c. El seguimiento con tareas, recordatorios y campañas es la 8.3 (ola 8), con su propia entrega.
 **Revisión manual: sí** (datos personales y permisos).
 **Relacionadas:** `clientes.md` (la ficha, el consentimiento de marketing y el historial de contacto), `analisis.md` (reglas comunes: una sola definición en `core`, fechas en Lima), `pos.md` (caja), `pedidos-mensaje.md` y `pedido-web.md` (canales), ADR 0018 (operar y decidir).
@@ -203,4 +203,9 @@ Más índices para las consultas por cliente de las ventas (`venta(cliente_id, f
 **CR-P5. Migración.** El roadmap dice que la 7.3 no lleva migración, pero registrar el resultado del contacto y guardar los parámetros con historial la necesitan (sección 7). Como los puntos esperan tus respuestas, **propuesta:** el CRM toma la **0046** ahora y los puntos pasan a la **0047** (la fila corre una: fusión 0048, retirar `aprobacion_id` 0049, seguimiento del CRM 0050). Si prefieres no mover la fila, el CRM espera a que entre la de puntos.
 
 ## 12. Revisión
-*(Se llena con las decisiones de Andrés, con fecha.)*
+**Decisiones de Andrés, 2026-12-15** («ok» a todas las propuestas):
+1. **CR-P1:** la encargada ve a los clientes con tienda principal en una de sus tiendas o que compraron en ella en los últimos 365 días.
+2. **CR-P2:** el gerente ve ficha comercial, segmentos, resumen y margen, pero no la lista con teléfonos.
+3. **CR-P3:** las cuatro plantillas de la regla 23, editables por `admin`.
+4. **CR-P4:** las empresas (RUC 20) se segmentan igual; la lista muestra solo personas por defecto.
+5. **CR-P5:** el CRM toma la migración **0046** y los puntos pasan a la **0047**; la fila corre una (fusión 0048, retirar `aprobacion_id` 0049, seguimiento del CRM 0050).
