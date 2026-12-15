@@ -13,6 +13,7 @@ import {
   consultarNotaCredito,
   consultarSolicitudes,
   cotizarVenta,
+  leerClienteCrmEnCaja,
   leerClienteEnCaja,
   listarAprobadores,
   registrarClienteRapido,
@@ -21,6 +22,8 @@ import {
   type AprobacionesPedidas,
   type Aprobador,
   type ClienteEnCaja,
+  type HabitosCliente,
+  type SegmentoFicha,
   type Cotizacion,
   type DatosClienteRapido,
   type DatosCotizacion,
@@ -102,6 +105,13 @@ export async function accionBuscarClientes(numero: string): Promise<Respuesta<Cl
 /** El cliente del carrito guardado en la pestaña (que solo guarda su id). */
 export async function accionLeerCliente(id: string): Promise<Respuesta<ClienteEnCaja>> {
   return responder(async (actor) => leerClienteEnCaja(actor, await tokenEquipo(), id));
+}
+
+/** Segmento y lo que suele comprar el cliente (crm.md, sección 6); `null` si no corresponde. */
+export async function accionCrmCliente(
+  id: string,
+): Promise<Respuesta<{ segmento: SegmentoFicha | null; habitos: HabitosCliente } | null>> {
+  return responder(async (actor) => leerClienteCrmEnCaja(actor, await tokenEquipo(), id));
 }
 
 /** El correo que la cliente pidió guardar en su ficha al cobrar (clientes.md, decisión 5). */

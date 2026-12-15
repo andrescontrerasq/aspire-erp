@@ -31,6 +31,7 @@ import {
   accionRetirarFechaNacimiento,
 } from "../acciones";
 import { FormularioCliente } from "../formulario-cliente";
+import { FichaComercialCliente } from "./ficha-comercial";
 
 export const metadata: Metadata = { title: "Cliente" };
 
@@ -83,6 +84,8 @@ export default async function PaginaCliente({
         </p>
       </div>
       {creado && <Mensaje estado={{ ok: "Cliente registrado." }} />}
+
+      <FichaComercialCliente actor={actor} id={c.id} />
 
       {contacto?.vinculoWeb && (
         <div
