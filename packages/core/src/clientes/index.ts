@@ -56,6 +56,8 @@ export {
   leerFichaCliente,
   quitarVinculoWeb,
   listarClientes,
+  marcarTelefonoARevisarEn,
+  retirarMarketingEn,
   listarListasDeClientes,
   type CambioConsentimiento,
   type CambioHistorialContacto,

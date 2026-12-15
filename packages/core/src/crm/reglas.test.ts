@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ErrorDeNegocio } from "../errores";
 import {
+  clienteEnAlcance,
   comprasDelCliente,
   enlaceWhatsapp,
   enPausaDeContacto,
+  esEmpresa,
   indicadoresCliente,
   loQueSueleComprar,
   mensajeWhatsapp,
@@ -265,5 +267,33 @@ describe("lista para contactar (CR-26 a CR-34)", () => {
       "riesgo-300",
       "dormido",
     ]);
+  });
+});
+
+describe("alcance de la encargada (CR-P1) y empresas (regla 16)", () => {
+  it("CR-35: tienda principal suya, o compró en su tienda en 365 días", () => {
+    const soloSurco = comprasDelCliente([
+      venta({ fecha: hace(100), localId: "surco" }),
+      venta({ fecha: hace(50), localId: "surco" }),
+    ]);
+    expect(clienteEnAlcance(soloSurco, ["san-miguel"], CORTE)).toBe(false);
+    expect(clienteEnAlcance(soloSurco, ["surco"], CORTE)).toBe(true);
+    expect(clienteEnAlcance(soloSurco, "todos", CORTE)).toBe(true);
+    const mixta = comprasDelCliente([
+      ...[90, 80, 70].map((d) => venta({ fecha: hace(d), localId: "surco" })),
+      venta({ fecha: hace(365), localId: "san-miguel" }),
+    ]);
+    expect(clienteEnAlcance(mixta, ["san-miguel"], CORTE)).toBe(true);
+    const vieja = comprasDelCliente([
+      ...[90, 80, 70].map((d) => venta({ fecha: hace(d), localId: "surco" })),
+      venta({ fecha: hace(366), localId: "san-miguel" }),
+    ]);
+    expect(clienteEnAlcance(vieja, ["san-miguel"], CORTE)).toBe(false);
+  });
+
+  it("RUC 20 es empresa; RUC 10 y DNI son personas", () => {
+    expect(esEmpresa("6", "20123456789")).toBe(true);
+    expect(esEmpresa("6", "10456789012")).toBe(false);
+    expect(esEmpresa("1", "20123456")).toBe(false);
   });
 });

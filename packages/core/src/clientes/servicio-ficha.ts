@@ -860,3 +860,73 @@ export async function cambiarConsentimiento(
     return true;
   });
 }
+
+/**
+ * El cliente pidió no recibir mensajes desde el CRM (crm.md, regla 25): retira el consentimiento
+ * de marketing dentro de la transacción del contacto y lo deja en la auditoría. Quien llama ya
+ * autorizó `crm.contactar` (que exige ver el contacto). Devuelve si hubo cambio.
+ */
+export async function retirarMarketingEn(
+  tx: Ejecutor,
+  usuarioId: string,
+  clienteId: string,
+  ip: string | null,
+): Promise<boolean> {
+  const [actual] = await tx
+    .select({
+      aceptaMarketing: cliente.aceptaMarketing,
+      consentimientoEn: cliente.consentimientoEn,
+      fechaNacimiento: cliente.fechaNacimiento,
+      consienteFechaNacimiento: cliente.consienteFechaNacimiento,
+      consentimientoFechaNacimientoEn: cliente.consentimientoFechaNacimientoEn,
+    })
+    .from(cliente)
+    .where(eq(cliente.id, clienteId))
+    .for("update");
+  if (!actual) throw new ErrorDeNegocio("CLIENTE_NO_EXISTE", "Ese cliente no existe.");
+  if (!actual.aceptaMarketing) return false;
+  const nuevo = retirarConsentimientoMarketing(actual);
+  const ahora = new Date();
+  await tx
+    .update(cliente)
+    .set({ ...nuevo, actualizadoPor: usuarioId, updatedAt: ahora })
+    .where(eq(cliente.id, clienteId));
+  await registrarAuditoria(tx, {
+    usuarioId,
+    accion: "modificar",
+    entidad: "cliente",
+    entidadId: clienteId,
+    despues: { consentimiento: "marketing_retirado", origen: "crm" },
+    ip,
+  });
+  return true;
+}
+
+/**
+ * «Número equivocado» desde el CRM (crm.md, regla 26): marca la ficha para que alguien con
+ * `clientes.editar` revise el teléfono. No borra el teléfono: guarda cuál se marcó, y la ficha deja
+ * de estar «a revisar» en cuanto el teléfono es otro (migración 0046).
+ */
+export async function marcarTelefonoARevisarEn(
+  tx: Ejecutor,
+  usuarioId: string,
+  clienteId: string,
+  ip: string | null,
+): Promise<void> {
+  await tx
+    .update(cliente)
+    .set({
+      telefonoEquivocado: sql`${cliente.telefono}`,
+      actualizadoPor: usuarioId,
+      updatedAt: new Date(),
+    })
+    .where(eq(cliente.id, clienteId));
+  await registrarAuditoria(tx, {
+    usuarioId,
+    accion: "modificar",
+    entidad: "cliente",
+    entidadId: clienteId,
+    despues: { telefono_a_revisar: true, origen: "crm" },
+    ip,
+  });
+}

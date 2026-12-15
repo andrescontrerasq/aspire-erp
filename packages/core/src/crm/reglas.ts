@@ -388,3 +388,27 @@ export function validarResultadoContacto(datos: {
   }
   return { resultado: datos.resultado, nota: nota === "" ? null : nota };
 }
+
+// ------------------------------------------------------------------- Alcance (sección 5)
+
+/**
+ * CR-P1: la encargada ve a un cliente si su tienda principal es una de las suyas o si compró en
+ * una de ellas en los últimos 365 días. `"todos"` no filtra.
+ */
+export function clienteEnAlcance(
+  compras: readonly CompraCrm[],
+  locales: "todos" | readonly string[],
+  corte: Date,
+): boolean {
+  if (locales === "todos") return true;
+  const principal = indicadoresCliente(compras, corte).localPrincipal;
+  if (principal !== null && locales.includes(principal)) return true;
+  return compras.some(
+    (c) => locales.includes(c.localId) && diasCalendarioLima(c.fecha, corte) <= 365,
+  );
+}
+
+/** Regla 16: RUC que empieza en 20 (persona jurídica). */
+export function esEmpresa(tipoDocumento: string, numeroDocumento: string): boolean {
+  return tipoDocumento === "6" && numeroDocumento.startsWith("20");
+}
