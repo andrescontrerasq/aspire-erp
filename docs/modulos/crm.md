@@ -111,13 +111,14 @@ El roadmap puso la 7.3 «sin migración», pero registrar el resultado de un con
 crm_parametro              -- un juego vigente; cambiarlo cierra el anterior
   id uuid PK, nuevo_dias int, dormido_min_compras int, dormido_dias int,
   riesgo_desde_dias int, riesgo_min_compras int, frecuente_min_compras int,
-  ventana_dias int, contacto_pausa_dias int, plantillas jsonb,
+  ventana_dias int, contacto_pausa_dias int, plantilla_en_riesgo, plantilla_dormido,
+  plantilla_nuevo, plantilla_general text,
   vigente_desde timestamptz, vigente_hasta timestamptz NULL, created_by, created_at
 cliente_contacto           -- solo se inserta
   id uuid PK, cliente_id FK, usuario_id FK, local_id FK NULL, segmento text,
   resultado text CHECK (escrito|respondio|no_interesa|numero_equivocado|no_contactar),
   nota text NULL (≤ 300), created_at
-cliente.telefono_a_revisar boolean DEFAULT false   -- regla 26; vuelve a false al cambiar el teléfono
+cliente.telefono_equivocado text NULL   -- regla 26: el teléfono marcado; «a revisar» mientras siga igual
 ```
 Más índices para las consultas por cliente de las ventas (`venta(cliente_id, fecha)` si no existe) y los permisos nuevos de la sección 5 (están en `core`, no en la base). Los segmentos **no se guardan**: se calculan al consultar, así nunca quedan viejos. Si con datos reales la consulta pasa de 2 segundos, se evalúa una vista materializada en el esquema `analytics`.
 
