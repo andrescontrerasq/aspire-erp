@@ -1,6 +1,6 @@
 # Módulo: programa de puntos (entregas 7.1 y 7.2)
 
-**Estado:** borrador del 2026-12-15, para que Andrés apruebe los casos de prueba (sección 6) y las propuestas nuevas (sección 9). Las reglas base están aprobadas desde el 2026-12-09 (`tienda.md` §14, punto 30) y los detalles P1 a P10, el 2026-12-15 (sección 8).
+**Estado:** APROBADA por Andrés el 2026-12-15 (casos PT-01 a PT-38 y propuestas PP-1 a PP-4, sección 10). Las reglas base están aprobadas desde el 2026-12-09 (`tienda.md` §14, punto 30) y los detalles P1 a P10, el 2026-12-15 (sección 8).
 **Roadmap:** `roadmap-maestro.md` §6.7, entregas 7.1 (migración **0047**) y 7.2 (puntos por la API, W9); `roadmap-tienda.md` E7 y W9.
 **Revisión manual: sí** (dinero, comprobantes y datos personales).
 **Relacionadas:** `cupones.md` (descuento repartido por línea), `pos.md` §5 (montos y redondeo a S/ 0.10), `mis-compras.md` (código al correo verificable), `pedidos-mensaje.md` y `pedido-web.md` (reserva y pago), `correo.md` (cola), `clientes.md` (ficha y consentimiento), `crm.md` (ficha comercial).
@@ -15,7 +15,7 @@ Un cliente inscrito gana puntos por lo que paga y los usa como descuento en una 
 **Inscripción**
 1. Solo se inscribe un cliente con **DNI** (tipo `1`) o **carné de extranjería** (tipo `4`). Pasaporte y RUC no.
 2. La inscripción es voluntaria y exige aceptar los **términos** (texto con versión). En caja o chat, quien atiende marca «El cliente acepta los términos del programa» y el ERP envía los términos al correo de la ficha si tiene; en la web, el cliente los acepta él mismo (P4). Se guarda la versión, quién inscribió, el canal y la fecha.
-3. Retirarse del programa es posible en cualquier momento (propuesta PP-2).
+3. Retirarse del programa es posible en cualquier momento. El saldo positivo se pierde (movimiento «retiro»); un saldo negativo queda anotado y, si vuelve a inscribirse, sigue la misma cuenta (PP-2).
 4. Las compras **anteriores** a la inscripción no suman (P5).
 
 **Ganar puntos**
@@ -32,7 +32,7 @@ Un cliente inscrito gana puntos por lo que paga y los usa como descuento en una 
 13. **Tope:** el canje no pasa del **30 % de los productos después del cupón**, sin el envío (P8), redondeado **hacia abajo** a S/ 0.10. Ejemplo: productos S/ 33.30 → 30 % = S/ 9.99 → tope S/ 9.90 = 495 puntos.
 14. Solo se canjea el **saldo disponible** (regla 9) menos lo que está **reservado** en otro canje sin cerrar.
 15. **Reparto:** el canje se reparte entre las líneas de producto en proporción a su total después del cupón, en décimos de sol, con los décimos sobrantes a los mayores restos (`repartirDescuentoTotal`, igual que el cupón de monto fijo). Cada línea guarda su parte con motivo `puntos`; la base imponible y el IGV se recalculan sobre el total de la línea.
-16. **Orden de los descuentos:** primero el descuento manual y el cupón; luego el canje. La compra mínima y el tope del cupón se miden antes del canje; el tope del descuento manual por rol no cuenta el canje (propuesta PP-4).
+16. **Orden de los descuentos:** primero el descuento manual y el cupón; luego el canje. La compra mínima y el tope del cupón se miden antes del canje; el tope del descuento manual por rol no cuenta el canje (PP-4). El canje no pide la aprobación de venta bajo costo (PP-1) y sí aplica a líneas en liquidación (PP-3).
 17. **Código:** para canjear, el ERP envía un código de 6 dígitos al **correo verificable** de la ficha (la misma regla 3 de `mis-compras.md`; P2). Vence a los 10 minutos, sirve una vez y admite 5 intentos. Se guarda solo su hash. Sin correo verificable no hay canje hasta registrar el correo en tienda.
 18. **Reserva:** al validar el código, los puntos quedan **reservados** para ese pedido o venta. En caja se aplican al cobrar; en chat y web, al confirmarse el pago. Si el pedido vence o se cancela, la reserva se libera. Dos canjes del mismo saldo al mismo tiempo nunca gastan más de lo que hay (candado por cuenta).
 
@@ -168,7 +168,7 @@ Valores por defecto de la regla 26. «Productos» es la suma de las líneas de p
 9. **P9:** todo el saldo vence junto a los 12 meses de la última compra, con correo de aviso 30 días antes.
 10. **P10:** ajustes a mano solo `admin`, con motivo y auditoría.
 
-## 9. Propuestas nuevas para Andrés (aparecieron al escribir los casos)
+## 9. Propuestas PP-1 a PP-4 (aparecieron al escribir los casos; aprobadas el 2026-12-15)
 **PP-1. El canje y la venta bajo costo.** Ejemplo: una polera en liquidación cuesta S/ 40.00 y su costo es S/ 32.00. Con 30 % de canje (S/ 12.00) se cobra S/ 28.00, bajo el costo. Hoy eso pide aprobación del `admin`. **Propuesta:** el canje **no** pide esa aprobación, porque el cliente ya ganó esos puntos con compras anteriores (son un costo del programa, no un descuento de la tienda). El reporte de margen lo muestra aparte.
 
 **PP-2. Retirarse del programa.** **Propuesta:** al retirarse, el saldo positivo se pierde (movimiento «retiro»); un saldo negativo queda anotado y, si vuelve a inscribirse, sigue la misma cuenta.
@@ -178,4 +178,4 @@ Valores por defecto de la regla 26. «Productos» es la suma de las líneas de p
 **PP-4. Descuento manual y canje juntos.** **Propuesta:** se pueden juntar; el tope del descuento manual por rol se mide antes del canje y no cuenta los puntos.
 
 ## 10. Revisión
-*(Se llena con la aprobación de Andrés, con fecha.)*
+- **2026-12-15:** Andrés aprueba la spec con los casos PT-01 a PT-38 y las propuestas PP-1 a PP-4 tal como están en la sección 9 («Ok continúa», tras pedirle el sí a PP-1..PP-4). Pendiente del contador (L2): el tratamiento contable del canje (regla 11).
