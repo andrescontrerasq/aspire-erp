@@ -1,0 +1,181 @@
+# Módulo: programa de puntos (entregas 7.1 y 7.2)
+
+**Estado:** APROBADA por Andrés el 2026-12-15 (casos PT-01 a PT-38 y propuestas PP-1 a PP-4, sección 10). Las reglas base están aprobadas desde el 2026-12-09 (`tienda.md` §14, punto 30) y los detalles P1 a P10, el 2026-12-15 (sección 8).
+**Roadmap:** `roadmap-maestro.md` §6.7, entregas 7.1 (migración **0047**) y 7.2 (puntos por la API, W9); `roadmap-tienda.md` E7 y W9.
+**Revisión manual: sí** (dinero, comprobantes y datos personales).
+**Relacionadas:** `cupones.md` (descuento repartido por línea), `pos.md` §5 (montos y redondeo a S/ 0.10), `mis-compras.md` (código al correo verificable), `pedidos-mensaje.md` y `pedido-web.md` (reserva y pago), `correo.md` (cola), `clientes.md` (ficha y consentimiento), `crm.md` (ficha comercial).
+
+## 1. Qué registra y qué decisión ayuda a tomar
+Un cliente inscrito gana puntos por lo que paga y los usa como descuento en una compra siguiente, en tienda, chat o web, con un solo saldo por documento.
+
+- **Registra:** la inscripción con los términos aceptados, cada movimiento de puntos (ganados, usados, devueltos, revertidos, vencidos y ajustes) y cada canje con su código. **El saldo nunca se guarda ni se edita: es la suma de los movimientos**, como el stock con el kardex.
+- **Decisiones que ayuda a tomar:** cuánto cuesta el programa (puntos canjeados en soles y el pasivo de puntos vivos), si los inscritos vuelven más que los no inscritos (con el CRM) y en qué canal se canjea.
+
+## 2. Reglas
+**Inscripción**
+1. Solo se inscribe un cliente con **DNI** (tipo `1`) o **carné de extranjería** (tipo `4`). Pasaporte y RUC no.
+2. La inscripción es voluntaria y exige aceptar los **términos** (texto con versión). En caja o chat, quien atiende marca «El cliente acepta los términos del programa» y el ERP envía los términos al correo de la ficha si tiene; en la web, el cliente los acepta él mismo (P4). Se guarda la versión, quién inscribió, el canal y la fecha.
+3. Retirarse del programa es posible en cualquier momento. El saldo positivo se pierde (movimiento «retiro»); un saldo negativo queda anotado y, si vuelve a inscribirse, sigue la misma cuenta (PP-2).
+4. Las compras **anteriores** a la inscripción no suman (P5).
+
+**Ganar puntos**
+5. Gana una venta **emitida** con el **documento del inscrito** (boleta con su DNI o CE). Una factura con RUC no suma (P7), aunque el RUC sea de la misma persona.
+6. **Puntos ganados = parte entera, en soles, de la suma de los totales de las líneas de producto** de la venta. Esos totales ya llevan IGV y ya restan el descuento manual, el cupón y el canje de puntos. No suman las líneas de servicio (el envío). Ejemplo: productos S/ 34.83 → 34 puntos.
+7. Pagar con **saldo de nota de crédito** sí suma (P6): es la compra nueva de algo que se devolvió, y la devolución ya quitó sus puntos.
+8. Se ganan **al emitirse la venta**: en caja al cobrar; en chat y web al confirmarse el pago (que es cuando se crea la venta).
+9. Están **disponibles 7 días después** (fecha y hora de la venta + 7 × 24 h).
+10. Una sola cuenta de puntos por documento en todos los canales.
+
+**Usar puntos (canje)**
+11. El canje es un **descuento «Canje de puntos»** en el comprobante, repartido entre las líneas de producto (P3). **Pendiente del contador (L2):** si él decide otro tratamiento (por ejemplo, medio de pago), se cambia antes de salir a producción.
+12. **Valor:** 100 puntos = S/ 2.00 (1 punto = S/ 0.02). Se canjea en **múltiplos de 5 puntos** (S/ 0.10, P1) y como **mínimo 100 puntos**.
+13. **Tope:** el canje no pasa del **30 % de los productos después del cupón**, sin el envío (P8), redondeado **hacia abajo** a S/ 0.10. Ejemplo: productos S/ 33.30 → 30 % = S/ 9.99 → tope S/ 9.90 = 495 puntos.
+14. Solo se canjea el **saldo disponible** (regla 9) menos lo que está **reservado** en otro canje sin cerrar.
+15. **Reparto:** el canje se reparte entre las líneas de producto en proporción a su total después del cupón, en décimos de sol, con los décimos sobrantes a los mayores restos (`repartirDescuentoTotal`, igual que el cupón de monto fijo). Cada línea guarda su parte con motivo `puntos`; la base imponible y el IGV se recalculan sobre el total de la línea.
+16. **Orden de los descuentos:** primero el descuento manual y el cupón; luego el canje. La compra mínima y el tope del cupón se miden antes del canje; el tope del descuento manual por rol no cuenta el canje (PP-4). El canje no pide la aprobación de venta bajo costo (PP-1) y sí aplica a líneas en liquidación (PP-3).
+17. **Código:** para canjear, el ERP envía un código de 6 dígitos al **correo verificable** de la ficha (la misma regla 3 de `mis-compras.md`; P2). Vence a los 10 minutos, sirve una vez y admite 5 intentos. Se guarda solo su hash. Sin correo verificable no hay canje hasta registrar el correo en tienda.
+18. **Reserva:** al validar el código, los puntos quedan **reservados** para ese pedido o venta. En caja se aplican al cobrar; en chat y web, al confirmarse el pago. Si el pedido vence o se cancela, la reserva se libera. Dos canjes del mismo saldo al mismo tiempo nunca gastan más de lo que hay (candado por cuenta).
+
+**Devoluciones y anulaciones**
+19. **Puntos ganados:** se quitan en proporción a lo devuelto con la misma regla 6: `revertir = parte entera(productos antes) − parte entera(productos que quedan)`. Así, varias devoluciones parciales nunca quitan más de lo que se ganó.
+20. **Puntos usados:** cada línea devuelta devuelve los puntos de su parte del canje (parte en soles ÷ 0.02), disponibles al instante. El dinero que se devuelve es solo lo que se pagó en dinero por esa línea; **nunca se pagan puntos en dinero**.
+21. **Saldo negativo:** si una devolución deja el saldo bajo cero, queda así y se compensa con compras futuras. Con saldo negativo o insuficiente no se canjea.
+22. Una venta **anulada** (comunicación de baja) revierte todos sus puntos ganados y devuelve todos los usados.
+
+**Vencimiento**
+23. Si pasan **más de 365 días** desde la última compra del cliente (venta emitida y no anulada, de cualquier canal), **todo el saldo positivo vence** en un solo movimiento (P9). Un saldo negativo no vence.
+24. A los **335 días** sin comprar, el ERP envía **un** correo de aviso al correo de la ficha (si tiene): «Tus N puntos vencen el …». Una compra nueva reinicia el plazo.
+25. Lo hace una tarea diaria del worker; si un día no corre, la siguiente vence lo atrasado con la fecha que correspondía.
+
+**Parámetros y ajustes**
+26. Son **parámetros con historial** (cambiar uno cierra el vigente): puntos por sol (1), valor del punto (S/ 0.02), mínimo de canje (100), múltiplo (5), tope (30 %), días para estar disponibles (7), días para vencer (365) y días del aviso (30 antes). Lo ganado usa el parámetro vigente al vender; el canje, el vigente al canjear. Solo `admin` los cambia.
+27. **Ajuste a mano:** solo `admin`, con motivo obligatorio, y queda en la auditoría (P10).
+
+**Datos personales y logs**
+28. Nunca se registran en logs el documento completo, el correo ni el código.
+
+## 3. Permisos (nuevos; revisión manual)
+**L** = solo en sus tiendas. **✔** = todas. **—** = no.
+
+| Acción | admin | operaciones | encargada | vendedora | contador | compras | gerente | ventas_online |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `puntos.ver` (saldo y movimientos de un cliente) | ✔ | — | L | L | — | — | ✔ | ✔ |
+| `puntos.inscribir` (inscribir y retirar) | ✔ | — | L | L | — | — | — | ✔ |
+| `puntos.canjear` (pedir código y aplicar el canje) | ✔ | — | L | L | — | — | — | ✔ |
+| `puntos.ajustar` | ✔ | — | — | — | — | — | — | — |
+| `puntos.parametros` | ✔ | — | — | — | — | — | — | — |
+| `puntos.reportes` (pasivo y costo del programa) | ✔ | — | — | — | ✔ | — | ✔ | — |
+
+El contador ve el pasivo de puntos (cuánto vale el saldo vivo) y lo canjeado por mes, sin datos de clientes.
+
+## 4. Modelo de datos (migración 0047; borrador)
+```
+puntos_parametro    -- un juego vigente con historial (vigente_desde / vigente_hasta)
+puntos_cuenta       -- una por cliente inscrito; candado del canje
+  id, cliente_id UNIQUE, terminos_version, inscrito_en, inscrito_por NULL, canal,
+  retirado_en NULL
+puntos_movimiento   -- solo se inserta
+  id, cuenta_id, tipo (gana | revierte | canjea | devuelve_canje | vence | ajuste | retiro),
+  puntos int (con signo), disponible_desde timestamptz, venta_id NULL, nota_credito_id NULL,
+  canje_id NULL, motivo NULL, created_by NULL, created_at
+puntos_canje        -- reserva y código
+  id, cuenta_id, puntos, monto numeric(14,2), estado (pedido | reservado | aplicado | liberado),
+  codigo_hash, intentos, vence_codigo_en, pedido_id / pedido_web_id / venta_id NULL, created_at
+venta_linea.motivo_descuento admite 'puntos'
+```
+Más el tipo de correo `codigo_puntos` y `terminos_puntos`, y las funciones `SECURITY DEFINER` que use la API (7.2), como en la 0041.
+
+## 5. Entregas
+| Entrega | Qué | Modelo |
+|---|---|---|
+| 7.1a | Esta spec → Andrés aprueba | Opus |
+| 7.1b | Reglas puras en `core/puntos` con los casos de la sección 6 (TDD) | Opus |
+| 7.1c | Migración 0047 y servicios (inscribir, ganar, canjear, devolver, vencer), con integración | Opus |
+| 7.1d | Caja y chat: inscribir, ver saldo y canjear; ficha del cliente | Sonnet, revisión Opus |
+| 7.2 | API para la web: saldo, pedir código, reservar canje en el pedido web (W9) | Opus |
+
+## 6. Casos de prueba
+Valores por defecto de la regla 26. «Productos» es la suma de las líneas de producto con IGV.
+
+**Ganar**
+| N.º | Caso | Resultado |
+|---|---|---|
+| PT-01 | Boleta con DNI inscrito, productos S/ 159.90 en efectivo | Gana 159 |
+| PT-02 | Web: productos S/ 100.00, cupón 10 % (S/ 90.00) y envío S/ 15.00 | Gana 90 |
+| PT-03 | Web: productos S/ 34.83 | Gana 34 |
+| PT-04 | Productos S/ 99.90 pagados con S/ 50.00 de nota de crédito y S/ 49.90 en efectivo | Gana 99 |
+| PT-05 | Factura con RUC 10 de la misma persona | No gana |
+| PT-06 | Boleta con DNI no inscrito, o a VARIOS | No gana |
+| PT-07 | Inscrito hoy; compra de ayer | No gana por la de ayer |
+| PT-08 | Pedido por chat confirmado el 2026-12-01 10:00 | Movimiento al confirmar, disponible desde 2026-12-08 10:00; a las 09:59:59 aún no |
+
+**Canjear**
+| N.º | Caso | Resultado |
+|---|---|---|
+| PT-09 | Saldo 250; productos S/ 100.00; canjea 250 | Descuento S/ 5.00; total S/ 95.00; gana 95 |
+| PT-10 | Canjea 95 | Rechazado: mínimo 100 |
+| PT-11 | Canjea 102 | Rechazado: múltiplo de 5 |
+| PT-12 | Productos S/ 50.00: canjea 750 (S/ 15.00, el 30 % exacto) | Aceptado |
+| PT-13 | Productos S/ 50.00: canjea 755 (S/ 15.10) | Rechazado: pasa el 30 % |
+| PT-14 | Productos S/ 33.30 | Tope S/ 9.90 = 495 puntos; 500 rechazado |
+| PT-15 | Productos S/ 200.00 con cupón 20 % (S/ 160.00) | Tope S/ 48.00 = 2 400 puntos |
+| PT-16 | Productos S/ 100.00 y envío S/ 10.00 | Tope S/ 30.00 (sin el envío) |
+| PT-17 | Saldo 1 000, de los que 300 aún no están disponibles; canjea 800 | Rechazado: disponible 700 |
+| PT-18 | Una línea de S/ 100.00 y canje de S/ 5.00 | Total S/ 95.00; base S/ 80.51; IGV S/ 14.49 |
+| PT-19 | Líneas S/ 70.00 y S/ 29.90; canje S/ 5.00 | S/ 3.50 y S/ 1.50 (el décimo sobrante va al mayor resto) |
+| PT-20 | Saldo 500; dos canjes de 400 al mismo tiempo **(integración)** | Uno reservado; el otro rechazado por saldo |
+| PT-21 | Saldo 500 con 400 reservados en un pedido web; canje de 200 en caja | Rechazado: disponible 100 |
+| PT-22 | Pedido web con 400 reservados vence sin pagar | Reserva liberada; disponible 500 otra vez |
+| PT-23 | Código incorrecto 5 veces / de hace 11 minutos / ya usado | Rechazado en los tres |
+| PT-24 | Cliente sin correo verificable | No puede pedir código |
+
+**Devolver y anular**
+| N.º | Caso | Resultado |
+|---|---|---|
+| PT-25 | Venta de S/ 159.90 (159 puntos); devuelve S/ 59.90 | Revierte 59 |
+| PT-26 | Tres prendas de S/ 33.30 (99 puntos); las devuelve una por una | Revierte 33, 33 y 33 (total 99) |
+| PT-27 | Líneas S/ 60.00 y S/ 40.00 con canje de 250 puntos (S/ 3.00 y S/ 2.00; paga S/ 95.00, gana 95); devuelve la de S/ 38.00 | Devuelve S/ 38.00 en dinero, regresan 100 puntos usados y revierte 38 ganados |
+| PT-28 | Ganó 200, los canjeó en otra compra y luego devuelve la compra que los dio | Saldo −200; no puede canjear; una compra de S/ 300.00 lo deja en +100 a los 7 días |
+| PT-29 | Venta anulada que ganó 95 y usó 250 | Revierte 95 y devuelve 250 |
+
+**Vencer, parámetros, ajustes e inscripción**
+| N.º | Caso | Resultado |
+|---|---|---|
+| PT-30 | Última compra 2025-12-14, saldo 800; tarea del 2026-12-14 (365 días) | No vence |
+| PT-31 | Misma cuenta; tarea del 2026-12-15 (366 días) | Vencen 800; saldo 0 |
+| PT-32 | Saldo −50 y 400 días sin comprar | No vence nada |
+| PT-33 | Día 335 sin comprar, con correo | Un correo de aviso; el día 336 no se repite |
+| PT-34 | La tarea no corrió el 2026-12-15 y corre el 16 | Vence con fecha 2026-12-15 |
+| PT-35 | Valor del punto cambia a S/ 0.03 el 2026-12-10; canje del 2026-12-12 | Usa S/ 0.03 |
+| PT-36 | Ajuste de +500 por `admin` con motivo / sin motivo / por una encargada | Aceptado / rechazado / 403 |
+| PT-37 | Inscribir con pasaporte | Rechazado |
+| PT-38 | Inscribir en caja sin marcar los términos | Rechazado |
+
+## 7. Indicadores (en `core/puntos`, una sola definición)
+- **Pasivo de puntos** = saldo positivo vivo × valor del punto vigente (lo que costaría si todos canjearan hoy).
+- **Costo del programa** del mes = puntos canjeados × valor al canjear.
+- **Inscritos** y cuántos compraron en los últimos 90 días, frente a los no inscritos (con el CRM).
+
+## 8. Decisiones de Andrés, 2026-12-15 («ok» a las propuestas P1 a P10)
+1. **P1:** se canjea en múltiplos de 5 puntos (S/ 0.10).
+2. **P2:** el código va solo al correo de la ficha; el SMS queda para después.
+3. **P3:** el canje es un descuento «Canje de puntos» que baja el total y el IGV; el contador lo confirma antes de producción.
+4. **P4:** en caja o chat se marca «Acepta los términos del programa» y se envían los términos por correo; en la web se inscribe el cliente. Los términos quedan en borrador para que Andrés o un abogado los revisen.
+5. **P5:** las compras anteriores a inscribirse no suman.
+6. **P6:** pagar con saldo de nota de crédito sí suma.
+7. **P7:** la factura con RUC no suma.
+8. **P8:** el 30 % se mide sobre los productos después del cupón, sin el envío.
+9. **P9:** todo el saldo vence junto a los 12 meses de la última compra, con correo de aviso 30 días antes.
+10. **P10:** ajustes a mano solo `admin`, con motivo y auditoría.
+
+## 9. Propuestas PP-1 a PP-4 (aparecieron al escribir los casos; aprobadas el 2026-12-15)
+**PP-1. El canje y la venta bajo costo.** Ejemplo: una polera en liquidación cuesta S/ 40.00 y su costo es S/ 32.00. Con 30 % de canje (S/ 12.00) se cobra S/ 28.00, bajo el costo. Hoy eso pide aprobación del `admin`. **Propuesta:** el canje **no** pide esa aprobación, porque el cliente ya ganó esos puntos con compras anteriores (son un costo del programa, no un descuento de la tienda). El reporte de margen lo muestra aparte.
+
+**PP-2. Retirarse del programa.** **Propuesta:** al retirarse, el saldo positivo se pierde (movimiento «retiro»); un saldo negativo queda anotado y, si vuelve a inscribirse, sigue la misma cuenta.
+
+**PP-3. Liquidación.** El cupón no aplica a líneas en liquidación. **Propuesta:** el canje sí, porque es saldo del cliente.
+
+**PP-4. Descuento manual y canje juntos.** **Propuesta:** se pueden juntar; el tope del descuento manual por rol se mide antes del canje y no cuenta los puntos.
+
+## 10. Revisión
+- **2026-12-15:** Andrés aprueba la spec con los casos PT-01 a PT-38 y las propuestas PP-1 a PP-4 tal como están en la sección 9 («Ok continúa», tras pedirle el sí a PP-1..PP-4). Pendiente del contador (L2): el tratamiento contable del canje (regla 11).
