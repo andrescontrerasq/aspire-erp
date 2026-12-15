@@ -37,7 +37,7 @@ Todas son funciones puras con TDD. Las fechas se cuentan en días calendario de 
 **Indicadores de la ficha** (todos sobre las compras de la regla 1, de toda la historia salvo que se diga otra cosa)
 5. **Total comprado** = suma de los totales **con IGV** de sus compras **menos** sus notas de crédito. Es lo que el cliente pagó; por eso lleva IGV (a diferencia de Análisis, que mide sin IGV porque mira el ingreso de la empresa).
 6. **Número de compras** = cuántas compras tiene.
-7. **Ticket promedio** = total comprado ÷ número de compras, a 2 decimales (redondeo bancario como el resto de `core/dinero`). Sin compras, no se muestra.
+7. **Ticket promedio** = total comprado ÷ número de compras, a 2 decimales (redondeo half up, como el resto de `core/dinero`). Sin compras, no se muestra.
 8. **Primera y última compra:** fecha de la más antigua y de la más reciente, y **días desde la última**.
 9. **Canal principal** = el canal con más compras; si empatan, el de la compra más reciente. Los tres canales de mensaje se muestran por separado.
 10. **Tienda principal** = el local con más compras (la web cuenta como su local «Web»); si empatan, el de la compra más reciente.
