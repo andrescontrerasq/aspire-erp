@@ -50,6 +50,8 @@ import {
 } from "./reglas";
 import { reservasActivasPorAlmacenSku } from "./reservas";
 import { consumirUsoDePedido, leerCupon, liberarUsoDePedido } from "../cupones/servicio";
+import { liberarCanjesDelPedido } from "../puntos/servicio";
+import { registrarPuntosDeVenta } from "../puntos/servicio-venta";
 import { esBajoCosto } from "../ventas/aprobaciones";
 import {
   bloquearPedido,
@@ -364,6 +366,17 @@ async function registrarPagoDelPedido(
       : []),
   ]);
 
+  // Puntos ganados al confirmarse el pago (puntos.md, regla 8): sin el envío.
+  await registrarPuntosDeVenta(tx, {
+    ventaId,
+    clienteId: comprador.idAprobacion,
+    tipoComprobante: p.tipoComprobante,
+    fecha: ahora,
+    lineasProducto: lineas.map((l) => l.total),
+    canje: null,
+    actorId: actor.id,
+  });
+
   await tx.insert(ventaPago).values({
     ventaId,
     medioPago: pago.medio,
@@ -593,6 +606,7 @@ export async function reabrirYConfirmar(
     }
     // Su uso del cupón vuelve, y el cupón se valida de nuevo antes de reservar (CU-68).
     await liberarUsoDePedido(tx, pedidoId, ahora);
+    await liberarCanjesDelPedido(tx, { pedidoMensajeId: pedidoId }, ahora);
     const cuponDelPedido = p.cuponId
       ? await revalidarCuponDelPedido(tx, p, lineas, ahora, {
           mensaje: "El descuento del cupón cambió: cancela el pedido y arma uno nuevo.",

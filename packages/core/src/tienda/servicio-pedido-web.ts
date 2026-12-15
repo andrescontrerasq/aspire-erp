@@ -25,6 +25,7 @@ import {
   registrarUsoCupon,
   validarCuponEnTransaccion,
 } from "../cupones/servicio";
+import { liberarCanjesDelPedido } from "../puntos/servicio";
 import type { CuponParaUso } from "../cupones/tipos";
 import { comparar, monto } from "../dinero";
 import { leerTarifario } from "../envios/servicio";
@@ -507,6 +508,8 @@ export async function cancelarPedidoWeb(
         ),
       );
     await liberarUsoDePedidoWeb(tx, [p.id], ahora);
+    // La reserva de puntos de un pedido web llega con la 7.2 (W9): esta cancelación corre como
+    // `aspire_api`, sin acceso a `puntos_canje`, y la liberará su función SECURITY DEFINER.
     await tx
       .update(pedidoWeb)
       .set({
@@ -550,6 +553,7 @@ export async function vencerPedidosWeb(
         ),
       );
     await liberarUsoDePedidoWeb(tx, ids, ahora);
+    for (const id of ids) await liberarCanjesDelPedido(tx, { pedidoWebId: id }, ahora);
     await tx
       .update(pedidoWeb)
       .set({ estado: "vencido", nivelesPendientes: true, updatedAt: ahora })

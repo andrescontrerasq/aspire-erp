@@ -46,6 +46,7 @@ import {
 import type { MotivoDescuentoLinea } from "../ventas/motivos-descuento";
 import { desglosarTotal } from "../ventas/montos";
 import { liberarUsoDePedido, leerCupon, registrarUsoCupon } from "../cupones/servicio";
+import { liberarCanjesDelPedido } from "../puntos/servicio";
 import {
   aplicarCuponALineas,
   documentoDeCupon,
@@ -756,6 +757,7 @@ export async function cancelarPedido(
     await vencerSolicitudesPendientes(tx, pedidoId, ahora);
     // El uso reservado del cupón vuelve (CU-46). Un pedido pagado se cancela con nota de crédito.
     await liberarUsoDePedido(tx, pedidoId, ahora);
+    await liberarCanjesDelPedido(tx, { pedidoMensajeId: pedidoId }, ahora);
     await tx
       .update(pedidoMensaje)
       .set({ estado: "cancelado", motivoCancelacion: texto, updatedAt: ahora })
@@ -804,7 +806,10 @@ export async function vencerReservas(
       .update(pedidoMensaje)
       .set({ estado: "vencido", updatedAt: ahora })
       .where(inArray(pedidoMensaje.id, ids));
-    for (const id of ids) await liberarUsoDePedido(tx, id, ahora);
+    for (const id of ids) {
+      await liberarUsoDePedido(tx, id, ahora);
+      await liberarCanjesDelPedido(tx, { pedidoMensajeId: id }, ahora);
+    }
     await tx.insert(pedidoMensajeEstado).values(
       ids.map((id) => ({
         pedidoId: id,

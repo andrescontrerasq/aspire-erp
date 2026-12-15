@@ -76,15 +76,21 @@ async function clienteConPuntos(saldo: number, conCorreo = true) {
 /** Manda los correos pendientes y devuelve el código que llegó a `para`. */
 async function codigoQueLlego(para: string): Promise<string> {
   const enviados: { para: string; texto: string }[] = [];
-  await enviarCorreosPendientes(
-    {
-      enviar: (c) => {
-        enviados.push({ para: c.para, texto: c.texto });
-        return Promise.resolve({ proveedorId: `prov-${randomBytes(3).toString("hex")}` });
+  // Otras pruebas que corren a la vez también encolan correos: se manda por tandas hasta que
+  // llegue el de `para` o no quede nada pendiente.
+  for (let tanda = 0; tanda < 20 && !enviados.some((e) => e.para === para); tanda++) {
+    const antes = enviados.length;
+    await enviarCorreosPendientes(
+      {
+        enviar: (c) => {
+          enviados.push({ para: c.para, texto: c.texto });
+          return Promise.resolve({ proveedorId: `prov-${randomBytes(3).toString("hex")}` });
+        },
       },
-    },
-    { clavesCodigos: claves, limite: 50 },
-  );
+      { clavesCodigos: claves, limite: 50 },
+    );
+    if (enviados.length === antes) break;
+  }
   const mio = enviados.filter((e) => e.para === para).at(-1);
   const codigo = /\b(\d{6})\b/.exec(mio?.texto ?? "")?.[1];
   if (!codigo) throw new Error("No llegó el código.");

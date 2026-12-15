@@ -39,6 +39,8 @@ import { registrarAuditoria } from "../auditoria";
 import type { Tx } from "../catalogo/productos";
 import { columnasDeBusqueda, diferenciasContacto, normalizarTelefono } from "../clientes/reglas";
 import { liberarUsoDePedidoWeb, registrarUsoCupon } from "../cupones/servicio";
+import { liberarCanjesDelPedido } from "../puntos/servicio";
+import { registrarPuntosDeVenta } from "../puntos/servicio-venta";
 import { aTexto, comparar, monto, multiplicar, sumar } from "../dinero";
 import { ErrorDeNegocio, esErrorDeNegocio, exigir } from "../errores";
 import { insertarPorColumna } from "../errores/insertar-por-columna";
@@ -335,6 +337,7 @@ async function pagoTardio(
   );
   if (!alcanza) {
     await liberarUsoDePedidoWeb(tx, [p.id], ahora);
+    await liberarCanjesDelPedido(tx, { pedidoWebId: p.id }, ahora);
     await tx
       .update(pedidoWeb)
       .set({
@@ -556,6 +559,17 @@ export async function confirmarPagoWeb(
         ]
       : []),
   ]);
+
+  // Puntos ganados con la venta web (puntos.md, reglas 5 a 9): sin el envío, sin usuario.
+  await registrarPuntosDeVenta(tx, {
+    ventaId,
+    clienteId: ficha.id,
+    tipoComprobante: p.tipoComprobante,
+    fecha: ahora,
+    lineasProducto: lineas.map((l) => l.total),
+    canje: null,
+    actorId: null,
+  });
 
   // P8: el pago por la pasarela con su transacción (no entra al arqueo).
   await tx.insert(ventaPago).values({

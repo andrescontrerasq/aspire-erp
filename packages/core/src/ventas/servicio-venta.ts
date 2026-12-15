@@ -1,7 +1,8 @@
 // Registrar una venta (docs/modulos/pos.md, secciones 5 y 6). Todo en una transacción: si algo
 // falla, no queda nada (ni venta, ni número de comprobante usado, ni stock movido).
-// Orden de los candados, igual en todas las ventas: turno (compartido) → cupón → nota de crédito
-// usada como pago → existencias (en el orden de ADR 0010) → aprobaciones → serie.
+// Orden de los candados, igual en todas las ventas: turno (compartido) → cupón → cuenta de puntos y
+// canje → nota de crédito usada como pago → existencias (en el orden de ADR 0010) → aprobaciones →
+// serie.
 import { obtenerDb } from "@aspire/db";
 import {
   aprobacion,
@@ -26,6 +27,8 @@ import { ErrorDeSkus, StockInsuficiente, type Faltante } from "../inventario/err
 import { bloquearExistencias, clave, registrarMovimientos } from "../inventario/servicio-kardex";
 import { registrarUsoCupon } from "../cupones/servicio";
 import { reservasActivasPorAlmacenSku } from "../pedidos/reservas";
+import { canjeEnLineas } from "../puntos/reglas";
+import { prepararCanjeDeVenta, registrarPuntosDeVenta } from "../puntos/servicio-venta";
 import { esBajoCosto } from "./aprobaciones";
 import { vendedoraQueAtendio } from "./atendio";
 import { validarClienteComprobante } from "./comprobante";
@@ -82,6 +85,8 @@ export const esquemaVenta = z.object({
   pagos: z.array(esquemaPago).min(1, "Agrega al menos un medio de pago.").max(10),
   /** El código del cupón (uno por venta, cupones.md CU-55); no distingue mayúsculas. */
   cupon: z.string().trim().min(1).max(60).nullish(),
+  /** El canje de puntos ya reservado con el código del cliente (puntos.md, reglas 17 y 18). */
+  canjePuntosId: z.uuid().nullish(),
   /**
    * Correo al que Nubefact manda el comprobante, solo si la cliente lo pidió y aceptó recibirlo
    * ahí (Ley 29733; facturacion.md, sección 8, E1). Viaja con el documento: no se agrega después.
@@ -108,6 +113,8 @@ export interface VentaRegistrada {
   correlativo: number;
   total: string;
   vuelto: string;
+  /** Puntos que ganó la venta (disponibles en 7 días) y los que usó en el canje. */
+  puntos: { ganados: number; canjeados: number };
 }
 
 /**
@@ -179,7 +186,23 @@ export async function registrarVenta(
         })
       : null;
     const lineas = conCupon?.lineas ?? sinCupon(preparadas);
-    const totales = totalesVenta(lineas);
+    // El canje de puntos va después del descuento manual y del cupón (regla 16): baja el total y
+    // el IGV de cada línea. Los topes y el bajo costo se miden antes del canje (PP-1 y PP-4).
+    const canje = entrada.canjePuntosId
+      ? await prepararCanjeDeVenta(tx, {
+          canjeId: entrada.canjePuntosId,
+          clienteId: cliente.idAprobacion,
+          destino: { tipo: "caja" },
+          productos: lineas.map((l) => l.total),
+          ahora,
+        })
+      : null;
+    const canjeadas = canje ? canjeEnLineas(lineas, canje.monto) : null;
+    const finales = lineas.map((l, i) => {
+      const c = canjeadas?.[i];
+      return c ? { ...l, ...c } : { ...l, descuentoPuntos: "0.00" };
+    });
+    const totales = totalesVenta(finales);
     validarClienteComprobante({
       tipo: entrada.tipoComprobante,
       total: totales.total,
@@ -339,9 +362,9 @@ export async function registrarVenta(
       createdBy: actor.id,
     });
 
-    const lineaIds = lineas.map(() => randomUUID());
+    const lineaIds = finales.map(() => randomUUID());
     await tx.insert(ventaLinea).values(
-      lineas.map((l, i) => {
+      finales.map((l, i) => {
         const costoUnitario = exigir(costos[i], "Falta el costo de una línea de la venta.");
         return {
           id: lineaIds[i],
@@ -356,6 +379,7 @@ export async function registrarVenta(
           descuentoMotivoTexto: l.motivoTexto,
           cuponId: l.cuponId,
           descuentoAutorizadoPor: autorizaciones[i]?.descuentoPor ?? null,
+          descuentoPuntos: l.descuentoPuntos,
           afectacionIgv: l.afectacionIgv,
           valorUnitario: l.valorUnitario,
           baseImponible: l.baseImponible,
@@ -420,7 +444,7 @@ export async function registrarVenta(
       createdBy: actor.id,
     });
     await tx.insert(comprobanteLinea).values(
-      lineas.map((l) => ({
+      finales.map((l) => ({
         comprobanteId,
         skuId: l.skuId,
         descripcion: l.descripcion,
@@ -462,6 +486,16 @@ export async function registrarVenta(
       });
     }
 
+    const puntos = await registrarPuntosDeVenta(tx, {
+      ventaId,
+      clienteId: cliente.idAprobacion,
+      tipoComprobante: entrada.tipoComprobante,
+      fecha: ahora,
+      lineasProducto: finales.map((l) => l.total),
+      canje,
+      actorId: actor.id,
+    });
+
     if (usadas.size > 0) {
       await tx
         .update(aprobacion)
@@ -487,6 +521,7 @@ export async function registrarVenta(
         })),
         aprobaciones: [...usadas],
         cupon: conCupon?.cupon?.codigo ?? null,
+        ...(canje ? { canjePuntos: { puntos: canje.puntos, monto: canje.monto } } : {}),
       },
       ip,
     });
@@ -499,6 +534,7 @@ export async function registrarVenta(
       correlativo: numero.correlativo,
       total: totales.total,
       vuelto: cobro.vuelto,
+      puntos,
     };
   });
 }
