@@ -79,6 +79,11 @@ Las acciones viven en `packages/core` como una lista cerrada. Aquí se fija la m
 | | `clientes.asignar_lista` (lista de precio del cliente) | ✔ | — | — | — | — | — | — |
 | | `clientes.exportar` | ✔ | — | — | — | — | — | — |
 | | `clientes.quitar_vinculo_web` (quitar el vínculo con la cuenta web; `mis-compras.md`, regla 9) | ✔ | — | — | — | — | — | — |
+| CRM (`crm.md`, sección 5; `ventas_online` tiene `ver` y `contactar`) | `crm.ver` (ficha comercial, segmentos y resumen) | ✔ | — | L | — | — | — | ✔ |
+| | `crm.ver_margen` (margen por cliente) | ✔ | — | — | — | — | — | ✔ |
+| | `crm.contactar` (lista con teléfono, WhatsApp y resultado) | ✔ | — | L | — | — | — | — |
+| | `crm.parametros` (segmentos y plantillas) | ✔ | — | — | — | — | — | — |
+| | `crm.ver_en_caja` (segmento y hábitos en la caja) | ✔ | — | L | L | — | — | — |
 | Proveedores | `proveedores.gestionar` | ✔ | ✔ | — | — | — | ✔ | — |
 | Inventario | `stock.ver` (cantidades) | ✔ | ✔ | ✔ | ✔ | — | ✔ | ✔ |
 | | `inventario.contar` (registrar conteo) | ✔ | ✔ | L | L | — | — | — |
