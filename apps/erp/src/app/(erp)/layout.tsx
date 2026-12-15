@@ -49,6 +49,7 @@ const MODULOS: ModuloMenu[] = [
     id: "analisis",
     titulo: "Análisis",
     items: [
+      { href: "/analisis/clientes", etiqueta: "Clientes por segmento", accion: "crm.ver" },
       { href: "/analisis/margen", etiqueta: "Margen real", accion: "reportes.margen" },
       { href: "/analisis/stock-parado", etiqueta: "Stock parado", accion: "reportes.stock" },
       { href: "/analisis/rotacion", etiqueta: "Rotación", accion: "reportes.margen" },
@@ -85,6 +86,13 @@ const MODULOS: ModuloMenu[] = [
       { href: "/ventas/pedidos", etiqueta: "Pedidos", accion: "pedidos.ver" },
       { href: "/ventas/cupones", etiqueta: "Cupones", accion: "cupones.gestionar" },
       { href: "/clientes", etiqueta: "Clientes", accion: "clientes.ver" },
+      {
+        href: "/clientes/contactar",
+        etiqueta: "Para contactar",
+        accion: "crm.contactar",
+        // Pide también ver el contacto (crm.md, sección 5).
+        visible: (actor) => puedeEnAlgunLocal(actor, "clientes.ver_contacto"),
+      },
       { href: "/ventas/devoluciones", etiqueta: "Devoluciones", accion: "reportes.ventas" },
       {
         href: "/ventas/comprobantes",
@@ -156,6 +164,7 @@ const MODULOS: ModuloMenu[] = [
         accion: "maestros.gestionar",
       },
       { href: "/maestros/envios", etiqueta: "Envíos", accion: "envios.gestionar" },
+      { href: "/maestros/crm", etiqueta: "Parámetros del CRM", accion: "crm.parametros" },
       { href: "/auditoria", etiqueta: "Auditoría", accion: "auditoria.ver" },
     ],
   },

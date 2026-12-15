@@ -77,6 +77,12 @@ export const cliente = erp.table(
     localOrigenId: uuid("local_origen_id").references(() => local.id),
     /** La cuenta de la tienda web con que se creó la ficha (tienda.md 6; migración 0040). */
     clienteWebId: uuid("cliente_web_id"),
+    /**
+     * «Número a revisar» (crm.md, regla 26): el teléfono que alguien del CRM marcó como
+     * equivocado. La ficha está «a revisar» mientras su teléfono siga siendo este; al cambiarlo,
+     * deja de estarlo sin tocar esta columna (migración 0046).
+     */
+    telefonoEquivocado: text("telefono_equivocado"),
     /** Solo dígitos, mantenido por core: sirve para buscar y detectar duplicados. */
     telefonoNormalizado: text("telefono_normalizado"),
     /** Sin tildes y en minúsculas, mantenido por core: sirve para buscar por nombre. */

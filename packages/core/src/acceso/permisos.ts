@@ -62,6 +62,18 @@ const PERMISOS = {
   "clientes.exportar": { admin: T },
   /** Quitar el vínculo de la ficha con una cuenta de la web («Mis compras», mis-compras.md, regla 9). */
   "clientes.quitar_vinculo_web": { admin: T },
+  // CRM (crm.md, sección 5; aprobada el 2026-12-15). «L» de la encargada: clientes con tienda
+  // principal en una de sus tiendas o que compraron en ellas en 365 días (CR-P1).
+  /** Ficha comercial, segmentos y resumen. */
+  "crm.ver": { admin: T, encargada: L, gerente: T, ventas_online: T },
+  /** Margen por cliente. */
+  "crm.ver_margen": { admin: T, gerente: T },
+  /** Lista con teléfono, WhatsApp y registrar el resultado. Exige `clientes.ver_contacto`. */
+  "crm.contactar": { admin: T, encargada: L, ventas_online: T },
+  /** Segmentos, pausa entre contactos y plantillas. */
+  "crm.parametros": { admin: T },
+  /** Segmento y lo que suele comprar, en la caja. */
+  "crm.ver_en_caja": { admin: T, encargada: L, vendedora: L },
   // Proveedores
   "proveedores.gestionar": { admin: T, operaciones: T, compras: T },
   // Inventario

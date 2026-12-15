@@ -54,6 +54,7 @@ import {
   type SolicitudEnCaja,
 } from "./aprobacion";
 import { DialogoCliente, documentoDe } from "./cliente";
+import { CrmCliente } from "./crm-cliente";
 import { Cobro, type CorreoEnCobro, type NotaEnCobro, type PagoDigitado } from "./cobro";
 import {
   DialogoDescuentoLinea,
@@ -1190,6 +1191,7 @@ function Carrito({
                 <>
                   <p className="font-semibold">{datosCliente.nombre}</p>
                   <p className="text-xs text-muted-foreground">{documentoDe(datosCliente)}</p>
+                  <CrmCliente clienteId={datosCliente.id} />
                   {datosCliente.listaNombre && (
                     <p
                       className="text-xs font-semibold text-aspire-indigo"
