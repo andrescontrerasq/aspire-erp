@@ -30,6 +30,7 @@ import {
 } from "../acceso/permisos";
 import { margenPorGrupo, type LineaMargen } from "../analisis/reportes";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
+import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { marcarTelefonoARevisarEn, retirarMarketingEn } from "../clientes/servicio-ficha";
 import { aTexto, monto, multiplicar, redondear } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
@@ -477,14 +478,18 @@ async function fichaDelCliente(
   return fila;
 }
 
-/** En la caja (`crm.ver_en_caja`): solo el segmento y lo que suele comprar (CR-39). */
+/**
+ * En la caja (`crm.ver_en_caja`, en la tienda de la caja del equipo): solo el segmento y lo que
+ * suele comprar (CR-39). `null` para VARIOS o si el rol no lo ve (la caja sigue igual).
+ */
 export async function leerClienteCrmEnCaja(
   actor: Actor,
+  tokenEquipo: string | null | undefined,
   id: string,
-  localId: string,
   corte: Date = new Date(),
 ): Promise<{ segmento: SegmentoFicha | null; habitos: HabitosCliente } | null> {
-  autorizar(actor, "crm.ver_en_caja", { localId });
+  const { localId } = await exigirCajaDelEquipo(obtenerDb(), tokenEquipo);
+  if (!puede(actor, "crm.ver_en_caja", localId)) return null;
   const clienteId = z.uuid().parse(id);
   const db = obtenerDb();
   const [ficha] = await db
@@ -618,6 +623,8 @@ export interface FilaParaContactar {
 
 export interface ListaParaContactar {
   filas: FilaParaContactar[];
+  /** Las tiendas que el usuario puede filtrar. */
+  locales: { id: string; nombre: string }[];
   total: number;
   pagina: number;
   porPagina: number;
@@ -701,6 +708,10 @@ export async function listarParaContactar(
   const inicio = (f.pagina - 1) * POR_PAGINA_CONTACTO;
   return {
     filas: ordenadas.slice(inicio, inicio + POR_PAGINA_CONTACTO),
+    locales: [...nombres.entries()]
+      .filter(([id]) => locales === "todos" || locales.includes(id))
+      .map(([id, nombre]) => ({ id, nombre }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
     total: ordenadas.length,
     pagina: f.pagina,
     porPagina: POR_PAGINA_CONTACTO,

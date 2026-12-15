@@ -30,6 +30,7 @@ let encargadaTda2: ActorConDatos;
 let encargadaTda1: ActorConDatos;
 let vendedora: ActorConDatos;
 let tienda2: string;
+let tokenCaja: string;
 /** 3 compras, marketing y celular. */
 let ana: string;
 /** 3 compras, sin marketing. */
@@ -85,6 +86,7 @@ beforeAll(async () => {
   encargadaTda1 = actor;
 
   const { token } = await cajaLista();
+  tokenCaja = token;
   const skuId = await skuConStock({ precio: "50.00", stock: 20, costo: "20" });
   ana = await clienteConCompras("ANA LUCIA PRUEBA CRM", "987 654 321", true, token, skuId);
   beto = await clienteConCompras("BETO PRUEBA CRM", "987 111 222", false, token, skuId);
@@ -121,9 +123,13 @@ describe("ficha comercial (sección 3; CR-36 a CR-39)", () => {
   });
 
   it("CR-39: la vendedora en caja ve el segmento y los hábitos, nada más", async () => {
-    const r = await leerClienteCrmEnCaja(vendedora, ana, tienda2);
+    const r = await leerClienteCrmEnCaja(vendedora, tokenCaja, ana);
     expect(Object.keys(r ?? {}).sort()).toEqual(["habitos", "segmento"]);
     expect(r?.segmento).toBe("nuevo");
+    // ventas_online no ve el CRM en una caja: la caja sigue sin él.
+    expect(
+      await leerClienteCrmEnCaja(await actorDemo("demo.ventas_online"), tokenCaja, ana),
+    ).toBeNull();
   });
 
   it("CR-40: contador y operaciones no entran", async () => {

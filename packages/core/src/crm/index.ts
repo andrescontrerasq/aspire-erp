@@ -51,3 +51,4 @@ export {
   type ParametrosCrmConHistorial,
   type ResumenSegmentos,
 } from "./servicio-crm";
+export { hojasResumenSegmentos, NOMBRE_SEGMENTO_CRM, ORDEN_SEGMENTOS } from "./excel";
