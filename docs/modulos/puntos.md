@@ -68,29 +68,32 @@ Un cliente inscrito gana puntos por lo que paga y los usa como descuento en una 
 
 El contador ve el pasivo de puntos (cuánto vale el saldo vivo) y lo canjeado por mes, sin datos de clientes.
 
-## 4. Modelo de datos (migración 0047; borrador)
+## 4. Modelo de datos (migración 0047)
 ```
-puntos_parametro    -- un juego vigente con historial (vigente_desde / vigente_hasta)
+puntos_parametro    -- un juego vigente con historial (vigente_desde / vigente_hasta); solo se cierra
 puntos_cuenta       -- una por cliente inscrito; candado del canje
-  id, cliente_id UNIQUE, terminos_version, inscrito_en, inscrito_por NULL, canal,
-  retirado_en NULL
-puntos_movimiento   -- solo se inserta
+  id, cliente_id UNIQUE, terminos_version, inscrito_en, inscrito_por NULL (web), canal,
+  retirado_en NULL, aviso_vencimiento_en NULL
+puntos_movimiento   -- solo se inserta (trigger)
   id, cuenta_id, tipo (gana | revierte | canjea | devuelve_canje | vence | ajuste | retiro),
-  puntos int (con signo), disponible_desde timestamptz, venta_id NULL, nota_credito_id NULL,
-  canje_id NULL, motivo NULL, created_by NULL, created_at
-puntos_canje        -- reserva y código
+  puntos int (signo fijo por tipo), disponible_desde, venta_id NULL, devolucion_id NULL,
+  canje_id NULL, motivo NULL (obligatorio en el ajuste), created_by NULL, created_at
+  -- una venta gana una vez y canjea una vez (índices únicos)
+puntos_canje        -- código y reserva
   id, cuenta_id, puntos, monto numeric(14,2), estado (pedido | reservado | aplicado | liberado),
-  codigo_hash, intentos, vence_codigo_en, pedido_id / pedido_web_id / venta_id NULL, created_at
-venta_linea.motivo_descuento admite 'puntos'
+  codigo_hash, intentos (0 a 5), vence_codigo_en, pedido_mensaje_id / pedido_web_id / venta_id NULL
+venta_linea.descuento_puntos numeric(14,2) DEFAULT 0  -- la parte del canje de la línea (regla 15)
+correo: tipos codigo_puntos, terminos_puntos y aviso_vencimiento_puntos
 ```
-Más el tipo de correo `codigo_puntos` y `terminos_puntos`, y las funciones `SECURITY DEFINER` que use la API (7.2), como en la 0041.
+**Cambio frente al borrador (2026-12-15, al escribir la 0047):** la parte del canje va en su propia columna `venta_linea.descuento_puntos` y no como motivo `puntos` del descuento, porque una línea puede tener a la vez descuento manual o cupón y canje (PP-4) y el descuento de la línea tiene un solo motivo. El total de la línea ya la resta; el comprobante la muestra como «Canje de puntos». Las funciones `SECURITY DEFINER` de la API llegan con la 7.2.
 
 ## 5. Entregas
 | Entrega | Qué | Modelo |
 |---|---|---|
 | 7.1a | Esta spec → Andrés aprueba | Opus |
 | 7.1b | Reglas puras en `core/puntos` con los casos de la sección 6 (TDD) | Opus |
-| 7.1c | Migración 0047 y servicios (inscribir, ganar, canjear, devolver, vencer), con integración | Opus |
+| 7.1c-1 | Migración 0047 y servicios: inscribir, retirar, saldo, ajuste, parámetros, código, reserva, vencimiento y correos, con integración | Opus |
+| 7.1c-2 | Ganar al emitir, aplicar el canje en la venta, devolver y anular, liberar la reserva del pedido vencido | Opus |
 | 7.1d | Caja y chat: inscribir, ver saldo y canjear; ficha del cliente | Sonnet, revisión Opus |
 | 7.2 | API para la web: saldo, pedir código, reservar canje en el pedido web (W9) | Opus |
 

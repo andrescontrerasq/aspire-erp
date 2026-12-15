@@ -315,6 +315,11 @@ export const ventaLinea = erp.table(
     cuponId: uuid("cupon_id").references((): AnyPgColumn => cupon.id),
     /** Si el descuento superó el tope de quien vendió. */
     descuentoAutorizadoPor: refUsuario("descuento_autorizado_por"),
+    /**
+     * Parte del canje de puntos de la línea, con IGV (puntos.md, regla 15; migración 0047). Va
+     * aparte del descuento porque se junta con el manual o el cupón (PP-4).
+     */
+    descuentoPuntos: dinero("descuento_puntos").notNull().default("0"),
     afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV })
       .notNull()
       .default("10"),
@@ -352,6 +357,10 @@ export const ventaLinea = erp.table(
       sql`(${t.cuponId} IS NOT NULL) = (${t.descuentoMotivo} IS NOT DISTINCT FROM 'cupon')`,
     ),
     check("venta_linea_descuento_no_negativo", sql`${t.descuento} >= 0`),
+    check(
+      "venta_linea_puntos_solo_producto",
+      sql`${t.descuentoPuntos} >= 0 AND (${t.descuentoPuntos} = 0 OR ${t.tipo} = 'producto')`,
+    ),
     check(
       "venta_linea_descuento_con_motivo",
       sql`(${t.descuento} > 0) = (${t.descuentoMotivo} IS NOT NULL)`,

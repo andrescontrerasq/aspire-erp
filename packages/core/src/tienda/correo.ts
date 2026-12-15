@@ -15,6 +15,9 @@ export const TIPOS_CORREO = [
   "pedido_cancelado",
   "alerta_tienda",
   "codigo_verificacion",
+  "codigo_puntos",
+  "terminos_puntos",
+  "aviso_vencimiento_puntos",
 ] as const;
 export type TipoCorreoCola = (typeof TIPOS_CORREO)[number];
 export const ESTADOS_CORREO = ["pendiente", "enviado", "fallido"] as const;
@@ -24,7 +27,14 @@ export type EstadoCorreo = (typeof ESTADOS_CORREO)[number];
  * Los correos a la clienta del pedido web (las alertas van al equipo; el código de «Mis compras»
  * no es de un pedido).
  */
-export type TipoCorreoPedido = Exclude<TipoCorreoCola, "alerta_tienda" | "codigo_verificacion">;
+export type TipoCorreoPedido = Exclude<
+  TipoCorreoCola,
+  | "alerta_tienda"
+  | "codigo_verificacion"
+  | "codigo_puntos"
+  | "terminos_puntos"
+  | "aviso_vencimiento_puntos"
+>;
 
 /**
  * Lo que la clienta lee sobre el horario del local de recojo. El ERP aún no guarda el horario de

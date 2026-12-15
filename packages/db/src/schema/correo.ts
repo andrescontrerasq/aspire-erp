@@ -15,8 +15,18 @@ export const TIPOS_CORREO = [
   "pedido_cancelado",
   "alerta_tienda",
   "codigo_verificacion",
+  // Puntos (puntos.md, reglas 2, 17 y 24; migración 0047).
+  "codigo_puntos",
+  "terminos_puntos",
+  "aviso_vencimiento_puntos",
 ] as const;
-export const ENTIDADES_CORREO = ["pedido_web", "alerta", "cliente_codigo_web"] as const;
+export const ENTIDADES_CORREO = [
+  "pedido_web",
+  "alerta",
+  "cliente_codigo_web",
+  "puntos_canje",
+  "puntos_cuenta",
+] as const;
 export const ESTADOS_CORREO = ["pendiente", "enviado", "fallido"] as const;
 
 /**
@@ -67,10 +77,13 @@ export const correo = erp.table(
     // El código de verificación viaja cifrado solo mientras el correo está pendiente.
     check(
       "correo_codigo_cifrado",
-      sql`CASE WHEN ${t.tipo} = 'codigo_verificacion'
-        THEN ${t.entidad} = 'cliente_codigo_web'
+      sql`CASE
+        WHEN ${t.tipo} = 'codigo_verificacion' THEN ${t.entidad} = 'cliente_codigo_web'
           AND (${t.estado} = 'pendiente') = (${t.codigoCifrado} IS NOT NULL)
-        ELSE ${t.entidad} <> 'cliente_codigo_web' AND ${t.codigoCifrado} IS NULL END`,
+        WHEN ${t.tipo} = 'codigo_puntos' THEN ${t.entidad} = 'puntos_canje'
+          AND (${t.estado} = 'pendiente') = (${t.codigoCifrado} IS NOT NULL)
+        ELSE ${t.entidad} NOT IN ('cliente_codigo_web', 'puntos_canje')
+          AND ${t.codigoCifrado} IS NULL END`,
     ),
     // Mientras no sale, tiene a quién mandarlo.
     check("correo_pendiente_con_destino", sql`${t.estado} <> 'pendiente' OR ${t.para} IS NOT NULL`),
@@ -83,6 +96,16 @@ export const correo = erp.table(
     uniqueIndex("correo_uno_por_codigo")
       .on(t.entidadId)
       .where(sql`${t.entidad} = 'cliente_codigo_web'`),
+    // Un correo por código de canje (puntos.md, regla 17).
+    uniqueIndex("correo_uno_por_canje")
+      .on(t.entidadId)
+      .where(sql`${t.entidad} = 'puntos_canje'`),
+    // De una cuenta de puntos solo salen los términos y el aviso de vencimiento.
+    check(
+      "correo_puntos_cuenta",
+      sql`(${t.entidad} = 'puntos_cuenta')
+        = (${t.tipo} IN ('terminos_puntos', 'aviso_vencimiento_puntos'))`,
+    ),
     index("correo_pendientes")
       .on(t.proximoIntentoEn, t.id)
       .where(sql`${t.estado} = 'pendiente'`),
