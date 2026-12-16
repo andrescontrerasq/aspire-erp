@@ -260,7 +260,7 @@ Registra quién pidió y quién aprobó cada descuento sobre el tope o venta baj
 - **Sigue pendiente:** la columna `pedido_mensaje_linea.aprobacion_id` sin uso (retirarla pide plan de migración). Plan en la sección 15.6 (ola 8, 2026-12-16).
 
 ### 15.6 Plan para retirar `pedido_mensaje_linea.aprobacion_id` (ola 8, entrega 8.2, migración 0051)
-**Estado:** propuesta, por aprobar (2026-12-16). Es un cambio destructivo (borra una columna): no se escribe la migración sin el sí de Andrés.
+**Estado:** **aprobado por Andrés el 2026-12-16** («ok»), incluido el retiro de las columnas del PIN en la misma 0051. Es un cambio destructivo: se sigue el orden de los pasos.
 
 **Qué hay hoy.** La columna viene de la B1 (una aprobación por línea). Desde la entrega 2 de esta sección, las aprobaciones de un pedido se guardan en `aprobacion.pedido_id` y se emparejan con la línea por SKU, cantidad, total, cliente y vigencia (`coincideConLinea`). Ninguna pantalla llena ya `aprobacion_id`, pero el código todavía la **lee** en un lugar: al confirmar el pago (`servicio-pagos.ts`, `aprobacionesDeLineas`) se toma de ahí quién aprobó el descuento o la venta bajo costo para copiarlo en la venta. Como siempre está vacía, una venta de un pedido con descuento aprobado por la encargada podría quedar sin «quién lo autorizó» en la línea (hay que confirmarlo con una prueba antes de tocar nada; si es así, es un error de hoy que este cambio corrige).
 
