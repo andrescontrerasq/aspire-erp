@@ -4,7 +4,6 @@
 // Orden de los candados: pedido → cupón → existencias (ADR 0010) → serie.
 import { obtenerDb } from "@aspire/db";
 import {
-  aprobacion,
   comprobante,
   comprobanteLinea,
   local,
@@ -16,7 +15,7 @@ import {
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
@@ -48,6 +47,7 @@ import {
   venceEnReserva,
   type PagoPedido,
 } from "./reglas";
+import { aprobacionesDelPedido, coincideConLinea } from "./aprobaciones-db";
 import { reservasActivasPorAlmacenSku } from "./reservas";
 import { consumirUsoDePedido, leerCupon, liberarUsoDePedido } from "../cupones/servicio";
 import { liberarCanjesDelPedido } from "../puntos/servicio";
@@ -141,24 +141,27 @@ function validarPago(
   }
 }
 
-/** Una aprobación aprobada (tipo y estado) de una línea, con quién la dio. */
-async function aprobacionesDeLineas(tx: Tx, lineas: readonly LineaDePedido[]) {
-  const ids = lineas.flatMap((l) => (l.aprobacionId ? [l.aprobacionId] : []));
-  if (ids.length === 0) return new Map<string, { tipo: string; aprobadoPor: string | null }>();
-  const filas = await tx
-    .select({
-      id: aprobacion.id,
-      tipo: aprobacion.tipo,
-      estado: aprobacion.estado,
-      aprobadoPor: aprobacion.aprobadoPor,
-    })
-    .from(aprobacion)
-    .where(inArray(aprobacion.id, ids));
-  return new Map(
-    filas
-      .filter((f) => f.estado === "aprobada")
-      .map((f) => [f.id, { tipo: f.tipo, aprobadoPor: f.aprobadoPor }]),
+/**
+ * Quién aprobó el descuento y la venta bajo costo de cada línea: las aprobaciones del pedido
+ * (`aprobacion.pedido_id`) que siguen valiendo para la línea tal como está (sección 15, plan 0051).
+ */
+async function aprobacionesDeLineas(
+  tx: Tx,
+  pedidoId: string,
+  clienteId: string | null,
+  lineas: readonly LineaDePedido[],
+  ahora: Date,
+): Promise<{ descuento: string | null; bajoCosto: string | null }[]> {
+  const aprobadas = (await aprobacionesDelPedido(tx, pedidoId)).filter(
+    (f) => f.estado === "aprobada",
   );
+  const quien = (l: LineaDePedido, tipo: string) =>
+    aprobadas.find((f) => f.tipo === tipo && coincideConLinea(f, l, clienteId, ahora))
+      ?.aprobadoPor ?? null;
+  return lineas.map((l) => ({
+    descuento: quien(l, "descuento_sobre_tope"),
+    bajoCosto: quien(l, "venta_bajo_costo"),
+  }));
 }
 
 /**
@@ -214,9 +217,9 @@ async function registrarPagoDelPedido(
   if (faltantes.length > 0) throw new StockInsuficiente(p.almacenOrigenId, faltantes);
 
   const politica = await leerPoliticaDescuento(tx);
-  const aprobadas = await aprobacionesDeLineas(tx, lineas);
-  const autorizaciones = d.lineas.map((l) => {
-    const dada = l.aprobacionId ? aprobadas.get(l.aprobacionId) : undefined;
+  const aprobadas = await aprobacionesDeLineas(tx, p.id, p.clienteId, d.lineas, ahora);
+  const autorizaciones = d.lineas.map((l, i) => {
+    const dada = aprobadas[i]!;
     const requisitos = requisitosDeLinea(
       {
         bruto: aTexto(sumar(monto(l.total), monto(l.descuento))),
@@ -246,7 +249,7 @@ async function registrarPagoDelPedido(
     }
     if (requisitos.bajoCosto) {
       // Una línea ya enviada a pago no recibe aprobaciones nuevas: confirmar como admin la autoriza.
-      if (dada?.tipo === "venta_bajo_costo" && dada.aprobadoPor) bajoCostoPor = dada.aprobadoPor;
+      if (dada.bajoCosto) bajoCostoPor = dada.bajoCosto;
       else if (actor.rol === "admin") bajoCostoPor = actor.id;
       else {
         throw new ErrorDeNegocio(
@@ -255,7 +258,7 @@ async function registrarPagoDelPedido(
         );
       }
     }
-    const descuentoPor = dada?.tipo === "descuento_sobre_tope" ? dada.aprobadoPor : null;
+    const descuentoPor = dada.descuento;
     return { descuentoPor, bajoCostoPor };
   });
 
