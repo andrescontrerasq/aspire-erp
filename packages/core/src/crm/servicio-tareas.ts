@@ -524,3 +524,28 @@ export async function pendientesPorPersona(
     .groupBy(crmTarea.asignadaA);
   return new Map(filas.flatMap((f) => (f.id ? [[f.id, f.n] as [string, number]] : [])));
 }
+
+/**
+ * Para «Del equipo» y crear una tarea para otra persona (S7): las personas activas que pueden
+ * recibir tareas dentro del alcance de quien asigna (la encargada, las de su tienda).
+ */
+export async function personasParaAsignar(
+  actor: Actor,
+): Promise<{ id: string; nombre: string; rol: string }[]> {
+  const a = asigna(actor);
+  if (a === null) throw new ErrorNoAutorizado("crm.tareas_asignar", "rol");
+  const db = obtenerDb();
+  const personas = await db
+    .selectDistinct({ id: usuario.id, nombre: usuario.name, rol: usuario.rol })
+    .from(usuario)
+    .leftJoin(usuarioLocal, eq(usuarioLocal.usuarioId, usuario.id))
+    .where(
+      and(
+        eq(usuario.activo, true),
+        inArray(usuario.rol, [...ROLES_QUE_RECIBEN]),
+        a === "todos" ? undefined : inArray(usuarioLocal.localId, [...a]),
+      ),
+    )
+    .orderBy(asc(usuario.name));
+  return personas;
+}

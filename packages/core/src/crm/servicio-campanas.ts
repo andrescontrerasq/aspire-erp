@@ -16,6 +16,7 @@ import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, localesPermitidos, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
+import type { CeldaReporte, HojaReporte } from "../analisis/excel-reportes";
 import { ErrorDeNegocio } from "../errores";
 import {
   abonarRegaloDeCampana,
@@ -745,4 +746,50 @@ export async function listarCampanas(actor: Actor): Promise<CampanaCrm[]> {
       },
     ];
   });
+}
+
+// ---------------------------------------------------------------- Excel (sección 13.10)
+
+const NOMBRE_RESULTADO: Record<string, string> = {
+  escrito: "Escrito (sin respuesta aún)",
+  respondio: "Respondió",
+  no_interesa: "No le interesa",
+  numero_equivocado: "Número equivocado",
+  no_contactar: "Pidió no recibir mensajes",
+};
+
+/** El resultado de una campaña en una hoja, con los mismos números que la pantalla y sin nombres. */
+export function hojasResultadoCampana(nombre: string, r: ResultadoCampanaCrm): HojaReporte[] {
+  const pct = (v: string | null): CeldaReporte => ({ pct: v });
+  const soles = (v: string | null): CeldaReporte => (v === null ? null : { soles: v });
+  const grupo = (g: GrupoMedido | null, titulo: string): CeldaReporte[] =>
+    g === null
+      ? [titulo, "Sin grupo de control (menos de 50 clientes)"]
+      : [titulo, g.clientes, g.volvieron, pct(g.tasa), soles(g.venta), soles(g.ventaPorCliente)];
+  const filas: CeldaReporte[][] = [
+    [`Campaña: ${nombre}`],
+    [`Medición del ${r.desde} al ${r.hasta}`],
+    [],
+    ["Grupo", "Clientes", "Volvieron", "Tasa (%)", "Venta (S/)", "Venta por cliente (S/)"],
+    grupo(r.objetivo, "Objetivo"),
+    grupo(r.control, "Control"),
+    [],
+    ["Diferencia (puntos)", r.diferencia === null ? "—" : r.diferencia],
+    ["Contactados", r.contactados],
+    ...Object.entries(r.porResultado).map(([k, n]): CeldaReporte[] => [
+      `  ${NOMBRE_RESULTADO[k] ?? k}`,
+      n,
+    ]),
+  ];
+  if (r.regalo) {
+    filas.push(
+      [],
+      ["Puntos de regalo por cliente", r.regalo.puntosPorCliente],
+      ["Clientes con regalo", r.regalo.clientes],
+      ["Puntos abonados", r.regalo.puntosAbonados],
+      ["Puntos canjeados en la ventana", r.regalo.puntosCanjeados],
+      ["Costo del regalo (S/)", soles(r.regalo.costo)],
+    );
+  }
+  return [{ nombre: "Resultado", filas }];
 }

@@ -34,6 +34,7 @@ import {
 import { FormularioCliente } from "../formulario-cliente";
 import { FichaComercialCliente } from "./ficha-comercial";
 import { PuntosDeCliente } from "./puntos";
+import { TareasDeCliente } from "./tareas";
 
 export const metadata: Metadata = { title: "Cliente" };
 
@@ -121,6 +122,8 @@ export default async function PaginaCliente({
       <FichaComercialCliente actor={actor} id={c.id} />
 
       <PuntosDeCliente actor={actor} id={c.id} tipoDocumento={c.tipoDocumento} activo={c.activo} />
+
+      <TareasDeCliente actor={actor} id={c.id} activo={c.activo} />
 
       {contacto?.vinculoWeb && (
         <div

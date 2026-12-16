@@ -7,6 +7,7 @@ import { formatoFechaHora } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { accionGuardarParametrosCrm } from "./acciones";
+import { NavegacionCrm } from "./navegacion";
 
 export const metadata: Metadata = { title: "Parámetros del CRM" };
 
@@ -31,7 +32,7 @@ const PLANTILLAS = [
 export default async function PaginaParametrosCrm() {
   const { actor } = await requerirSesion();
   if (!puedeEnAlgunLocal(actor, "crm.parametros")) return <SinPermiso />;
-  const { vigente, historial } = await leerParametrosCrm(actor);
+  const { vigente, historial, puntosRegaloMax } = await leerParametrosCrm(actor);
 
   return (
     <div className="space-y-6">
@@ -43,6 +44,7 @@ export default async function PaginaParametrosCrm() {
           anterior queda en el historial.
         </p>
       </div>
+      <NavegacionCrm activa="parametros" />
       <Tarjeta>
         <FormularioAccion
           accion={accionGuardarParametrosCrm}
@@ -60,6 +62,15 @@ export default async function PaginaParametrosCrm() {
               />
             </Campo>
           ))}
+          <Campo id="puntosRegaloMax" etiqueta="Puntos de regalo por campaña: máximo por cliente">
+            <Input
+              id="puntosRegaloMax"
+              name="puntosRegaloMax"
+              inputMode="numeric"
+              defaultValue={String(puntosRegaloMax)}
+              className="w-32"
+            />
+          </Campo>
           {PLANTILLAS.map(([campo, clave, etiqueta]) => (
             <div key={campo} className="sm:col-span-2">
               <Campo

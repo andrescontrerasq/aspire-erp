@@ -93,6 +93,8 @@ const MODULOS: ModuloMenu[] = [
         // Pide también ver el contacto (crm.md, sección 5).
         visible: (actor) => puedeEnAlgunLocal(actor, "clientes.ver_contacto"),
       },
+      { href: "/clientes/tareas", etiqueta: "Tareas", accion: "crm.tareas" },
+      { href: "/clientes/campanas", etiqueta: "Campañas", accion: ["crm.campanas", "crm.ver"] },
       { href: "/ventas/devoluciones", etiqueta: "Devoluciones", accion: "reportes.ventas" },
       {
         href: "/ventas/comprobantes",
