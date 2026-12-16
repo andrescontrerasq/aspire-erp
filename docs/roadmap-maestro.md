@@ -102,10 +102,10 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0048 | Canje de puntos en el pedido por chat: el pago descuenta el canje reservado (2026-12-16) | 7 |
 | 0049 | Puntos por la web: funciones para `aspire_api` y `reservado_en` del canje (`puntos.md` PP-12, aprobado por Andrés el 2026-12-16; corre la fila una posición) | 7 |
 | 0050 | Fusión de clientes | 8 |
-| 0051 | Retirar `pedido_mensaje_linea.aprobacion_id` (plan de migración aprobado antes) | 8 |
+| 0051 | Retirar `pedido_mensaje_linea.aprobacion_id` y, si Andrés lo aprueba, `usuario.pin_intentos_fallidos` y `pin_bloqueado_hasta` (plan en `pedidos-mensaje.md` §15.6, por aprobar; 2026-12-16) | 8 |
 | 0052 | Seguimiento del CRM: recordatorios y tareas | 8 |
 | 0053+ | Contabilidad (una por entrega) | 9 |
-| — | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13) | pendiente |
+| — | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13). Propuesto dentro de la 0051 (2026-12-16) | pendiente |
 
 ---
 
