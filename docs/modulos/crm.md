@@ -1,6 +1,6 @@
 # Módulo: CRM (ficha comercial, segmentos y lista para contactar)
 
-**Estado:** **aprobada por Andrés el 2026-12-15** (reglas, casos de la sección 9 y propuestas CR-P1 a CR-P5; sección 12). La sección 13 (seguimiento y campañas, 8.3) está **por aprobar**.
+**Estado:** **aprobada por Andrés el 2026-12-15** (reglas, casos de la sección 9 y propuestas CR-P1 a CR-P5; sección 12). La sección 13 (seguimiento y campañas, 8.3) fue **aprobada el 2026-12-16** (13.15).
 **Roadmap:** `roadmap-maestro.md` §6.7, entrega 7.3 (decisión 6: «empezar por consultar + lista para contactar»); `roadmap-tienda.md` E5c. El seguimiento con tareas, recordatorios y campañas es la 8.3 (ola 8), con su propia entrega.
 **Revisión manual: sí** (datos personales y permisos).
 **Relacionadas:** `clientes.md` (la ficha, el consentimiento de marketing y el historial de contacto), `analisis.md` (reglas comunes: una sola definición en `core`, fechas en Lima), `pos.md` (caja), `pedidos-mensaje.md` y `pedido-web.md` (canales), ADR 0018 (operar y decidir).
@@ -212,7 +212,7 @@ Más índices para las consultas por cliente de las ventas (`venta(cliente_id, f
 5. **CR-P5:** el CRM toma la migración **0046** y los puntos pasan a la **0047**; la fila corre una (fusión 0048, retirar `aprobacion_id` 0049, seguimiento del CRM 0050).
 
 ## 13. Seguimiento y campañas (entrega 8.3, ola 8; migración 0052)
-**Estado:** **por aprobar** (2026-12-16). Reglas S1 a S30, casos CS-01 a CS-30 y preguntas SG-P1 a SG-P6.
+**Estado:** **aprobada por Andrés el 2026-12-16** (sección 13.15). Reglas S1 a S30, casos CS-01 a CS-30 y preguntas SG-P1 a SG-P6.
 **Revisión manual: sí** (datos personales, permisos y puntos de regalo, que son dinero).
 
 ### 13.1 Qué registra y qué decisión ayuda a tomar
@@ -392,4 +392,10 @@ Más la función de fusión (S28) y la cola diaria `crm_recordatorios` del worke
 **SG-P6. Reparto automático.** **Propuesta:** regla S8 (canal de mensaje → `ventas_online`; si no, su tienda principal; la persona con menos pendientes).
 
 ### 13.15 Revisión
-(Pendiente de la aprobación de Andrés.)
+**Decisiones de Andrés, 2026-12-16** («Ok a todo» a las propuestas SG-P1 a SG-P6, con las reglas S1 a S30 y los casos CS-01 a CS-30):
+1. **SG-P1:** la vendedora de tienda recibe tareas; ve solo las suyas abiertas, con el botón de WhatsApp, sin lista ni totales.
+2. **SG-P2:** puntos de regalo al lanzar, solo a inscritos, disponibles al instante, tope 500 por cliente y campaña; solo `admin` lanza con puntos.
+3. **SG-P3:** grupo de control del 10 % al azar con 50 o más clientes.
+4. **SG-P4:** ventana de medición de 30 días desde el lanzamiento, editable por campaña de 7 a 90.
+5. **SG-P5:** Brevo no entra en la 8.3; se reevalúa con la web en producción y 500 o más correos con consentimiento.
+6. **SG-P6:** reparto automático de la regla S8.
