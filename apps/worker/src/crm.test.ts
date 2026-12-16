@@ -1,16 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
-import { COLA_CRM_RECORDATORIOS, COLAS_CRM, manejarRecordatorios } from "./crm";
+import { COLA_CRM_RECORDATORIOS, COLAS_CRM, manejarCrmDiario } from "./crm";
 
-describe("manejarRecordatorios", () => {
-  it("llama a core una vez y devuelve el resumen", async () => {
+describe("manejarCrmDiario", () => {
+  it("corre los recordatorios y cierra las campañas, una vez cada uno", async () => {
     const correr = vi.fn(() => Promise.resolve({ recordatorios: 2, tareas: 15 }));
-    expect(await manejarRecordatorios({ correr })).toEqual({ recordatorios: 2, tareas: 15 });
+    const cerrar = vi.fn(() => Promise.resolve({ cerradas: 1 }));
+    expect(await manejarCrmDiario({ correr, cerrar })).toEqual({
+      recordatorios: 2,
+      tareas: 15,
+      campanasCerradas: 1,
+    });
     expect(correr).toHaveBeenCalledTimes(1);
+    expect(cerrar).toHaveBeenCalledTimes(1);
   });
 
-  it("un error de la base se propaga: no se traga", async () => {
+  it("si fallan los recordatorios, igual cierra las campañas y el error se propaga", async () => {
     const correr = () => Promise.reject(new Error("conexión perdida"));
-    await expect(manejarRecordatorios({ correr })).rejects.toThrow("conexión perdida");
+    const cerrar = vi.fn(() => Promise.resolve({ cerradas: 0 }));
+    await expect(manejarCrmDiario({ correr, cerrar })).rejects.toThrow("conexión perdida");
+    expect(cerrar).toHaveBeenCalledTimes(1);
   });
 });
 

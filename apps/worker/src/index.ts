@@ -1,4 +1,5 @@
 import {
+  cerrarCampanasVencidas,
   correrRecordatorios,
   actualizarNivelesDePedidosWeb,
   borrarDestinatariosVencidos,
@@ -38,7 +39,7 @@ import {
   type DependenciasFacturacion,
 } from "./facturacion";
 import { COLAS_FOTOS, manejarLimpiarFotos } from "./fotos";
-import { COLAS_CRM, manejarRecordatorios } from "./crm";
+import { COLAS_CRM, manejarCrmDiario } from "./crm";
 import { COLAS_PUNTOS, manejarVencerPuntos } from "./puntos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
 import { COLAS_PAGOS_WEB, INTERVALO_AVISOS_MS, manejarAvisos, repetirCada } from "./pagos-web";
@@ -296,14 +297,18 @@ await boss.schedule(COLAS_PUNTOS.vencer.name, COLAS_PUNTOS.cron, undefined, {
   tz: COLAS_PUNTOS.zonaHoraria,
 });
 
-// CRM: cada día crea las tareas de los recordatorios de temporada que tocan (crm.md, S11 y S12).
+// CRM: cada día crea las tareas de los recordatorios de temporada que tocan y cierra las campañas
+// cuya ventana terminó (crm.md, S12 y S15).
 await boss.work(
   COLAS_CRM.recordatorios.name,
   seguro(async () => {
-    const r = await manejarRecordatorios({ correr: () => correrRecordatorios() });
-    if (r.recordatorios > 0) {
+    const r = await manejarCrmDiario({
+      correr: () => correrRecordatorios(),
+      cerrar: () => cerrarCampanasVencidas(),
+    });
+    if (r.recordatorios > 0 || r.campanasCerradas > 0) {
       console.info(
-        `[worker] crm: ${String(r.recordatorios)} recordatorio(s) corrido(s), ${String(r.tareas)} tarea(s).`,
+        `[worker] crm: ${String(r.recordatorios)} recordatorio(s) corrido(s), ${String(r.tareas)} tarea(s), ${String(r.campanasCerradas)} campaña(s) cerrada(s).`,
       );
     }
   }),

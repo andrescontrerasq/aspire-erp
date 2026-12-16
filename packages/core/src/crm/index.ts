@@ -117,3 +117,4 @@ export {
   type DatosRecordatorio,
   type RecordatorioCrm,
 } from "./servicio-recordatorios";
+export * from "./servicio-campanas";

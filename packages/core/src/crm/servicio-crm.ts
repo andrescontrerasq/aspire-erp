@@ -19,7 +19,7 @@ import {
   venta,
   ventaLinea,
 } from "@aspire/db/schema";
-import { and, desc, eq, inArray, isNull, max, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   autorizar,
@@ -34,6 +34,7 @@ import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { marcarTelefonoARevisarEn, retirarMarketingEn } from "../clientes/servicio-ficha";
 import { aTexto, monto, multiplicar, redondear } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
+import { REGALO_MAX_POR_DEFECTO } from "./seguimiento";
 import {
   clienteEnAlcance,
   comprasDelCliente,
@@ -117,8 +118,21 @@ export async function parametrosA(db: Ejecutor, corte: Date): Promise<Parametros
   );
 }
 
+/** S20: el tope de puntos de regalo por cliente y campaña del juego vigente. */
+export async function topeRegaloA(db: Ejecutor, corte: Date): Promise<number> {
+  const [f] = await db
+    .select({ tope: crmParametro.puntosRegaloMax })
+    .from(crmParametro)
+    .where(lte(crmParametro.vigenteDesde, corte))
+    .orderBy(desc(crmParametro.vigenteDesde))
+    .limit(1);
+  return f?.tope ?? REGALO_MAX_POR_DEFECTO;
+}
+
 export interface ParametrosCrmConHistorial {
   vigente: ParametrosCrm;
+  /** S20: tope de puntos de regalo por cliente y campaña. */
+  puntosRegaloMax: number;
   historial: { vigenteDesde: Date; vigenteHasta: Date | null; creadoPor: string }[];
 }
 
@@ -133,6 +147,7 @@ export async function leerParametrosCrm(actor: Actor): Promise<ParametrosCrmConH
   const vigente = filas.find((f) => f.fila.vigenteHasta === null);
   return {
     vigente: vigente ? desdeFila(vigente.fila) : PARAMETROS_CRM_POR_DEFECTO,
+    puntosRegaloMax: vigente?.fila.puntosRegaloMax ?? REGALO_MAX_POR_DEFECTO,
     historial: filas.map((f) => ({
       vigenteDesde: f.fila.vigenteDesde,
       vigenteHasta: f.fila.vigenteHasta,
@@ -151,6 +166,8 @@ const esquemaParametros = z.object({
   frecuenteMinCompras: entero,
   ventanaDias: entero,
   contactoPausaDias: entero,
+  /** S20: si no viene, se mantiene el del juego vigente. */
+  puntosRegaloMax: entero.min(1).max(10000).optional(),
   plantillas: z.object({
     en_riesgo: z.string(),
     dormido: z.string(),
@@ -172,11 +189,12 @@ export async function guardarParametrosCrm(
     const ahora = new Date();
     // Un solo vigente: se bloquea antes de cerrarlo; dos primeros guardados a la vez chocan con
     // el índice único `crm_parametro_uno_vigente`.
-    await tx
-      .select({ id: crmParametro.id })
+    const [actual] = await tx
+      .select({ id: crmParametro.id, puntosRegaloMax: crmParametro.puntosRegaloMax })
       .from(crmParametro)
       .where(isNull(crmParametro.vigenteHasta))
       .for("update");
+    const puntosRegaloMax = p.puntosRegaloMax ?? actual?.puntosRegaloMax ?? REGALO_MAX_POR_DEFECTO;
     await tx
       .update(crmParametro)
       .set({ vigenteHasta: ahora })
@@ -194,6 +212,7 @@ export async function guardarParametrosCrm(
       plantillaDormido: p.plantillas.dormido,
       plantillaNuevo: p.plantillas.nuevo,
       plantillaGeneral: p.plantillas.general,
+      puntosRegaloMax,
       vigenteDesde: ahora,
       createdBy: actor.id,
     });
@@ -210,6 +229,7 @@ export async function guardarParametrosCrm(
         frecuenteMinCompras: p.frecuenteMinCompras,
         ventanaDias: p.ventanaDias,
         contactoPausaDias: p.contactoPausaDias,
+        puntosRegaloMax,
       },
       ip,
     });
@@ -614,6 +634,7 @@ export interface FilaParaContactar {
   numeroCompras: number;
   ultimaCompra: Date | null;
   tiendaPrincipal: string | null;
+  localPrincipalId: string | null;
   canalPrincipal: string | null;
   ultimoContacto: Date | null;
   /** Nulo si el teléfono no sirve para WhatsApp (regla 22). */
@@ -639,6 +660,33 @@ export async function listarParaContactar(
   const locales = alcance(actor, "crm.contactar");
   const f = esquemaFiltrosContacto.parse(filtros);
   const db = obtenerDb();
+  const [ordenadas, nombres] = await Promise.all([
+    filasParaContactar(db, locales, f, corte),
+    nombresDeLocales(db),
+  ]);
+  const inicio = (f.pagina - 1) * POR_PAGINA_CONTACTO;
+  return {
+    filas: ordenadas.slice(inicio, inicio + POR_PAGINA_CONTACTO),
+    locales: [...nombres.entries()]
+      .filter(([id]) => locales === "todos" || locales.includes(id))
+      .map(([id, nombre]) => ({ id, nombre }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+    total: ordenadas.length,
+    pagina: f.pagina,
+    porPagina: POR_PAGINA_CONTACTO,
+  };
+}
+
+/**
+ * Reglas 19 a 22: todas las filas de la lista para contactar, ordenadas, sin paginar. La usan la
+ * lista y la audiencia de una campaña (S14), que no pasan por la pantalla.
+ */
+export async function filasParaContactar(
+  db: Ejecutor,
+  locales: "todos" | readonly string[],
+  f: z.output<typeof esquemaFiltrosContacto>,
+  corte: Date,
+): Promise<FilaParaContactar[]> {
   const [candidatos, parametros, nombres] = await Promise.all([
     db
       .select({
@@ -698,24 +746,14 @@ export async function listarParaContactar(
       numeroCompras: i.numeroCompras,
       ultimaCompra: i.ultimaCompra,
       tiendaPrincipal: tienda,
+      localPrincipalId: i.localPrincipal,
       canalPrincipal: i.canalPrincipal,
       ultimoContacto: c.ultimoContacto,
       enlaceWhatsapp: enlaceWhatsapp(c.telefono, mensaje),
       mensaje,
     });
   }
-  const ordenadas = ordenarParaContactar(filas);
-  const inicio = (f.pagina - 1) * POR_PAGINA_CONTACTO;
-  return {
-    filas: ordenadas.slice(inicio, inicio + POR_PAGINA_CONTACTO),
-    locales: [...nombres.entries()]
-      .filter(([id]) => locales === "todos" || locales.includes(id))
-      .map(([id, nombre]) => ({ id, nombre }))
-      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
-    total: ordenadas.length,
-    pagina: f.pagina,
-    porPagina: POR_PAGINA_CONTACTO,
-  };
+  return ordenarParaContactar(filas);
 }
 
 // ----------------------------------------------------------------- Registrar contacto

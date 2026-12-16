@@ -15,7 +15,7 @@ import {
   usuario,
   venta,
 } from "@aspire/db/schema";
-import { and, desc, eq, inArray, isNull, lte, ne, sql, sum } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, ne, sql, sum } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
@@ -777,4 +777,85 @@ export async function cuentasActivas(db: Ejecutor, clienteIds: readonly string[]
     .from(puntosCuenta)
     .where(and(inArray(puntosCuenta.clienteId, [...clienteIds]), isNull(puntosCuenta.retiradoEn)));
   return new Map(filas.map((f) => [f.clienteId, f.id]));
+}
+
+// ---------------------------------------------------------- Regalo de campaña (crm.md, S19)
+
+/**
+ * S19: abona `puntos` a cada cliente con cuenta viva, como movimiento `regalo` de la campaña,
+ * disponible al instante. El índice único (cuenta, campaña) frena un segundo abono. Devuelve los
+ * clientes que lo recibieron. Lo llama el CRM dentro de la transacción del lanzamiento.
+ */
+export async function abonarRegaloDeCampana(
+  tx: Ejecutor,
+  datos: {
+    campanaId: string;
+    clienteIds: readonly string[];
+    puntos: number;
+    usuarioId: string;
+    ahora: Date;
+  },
+): Promise<string[]> {
+  const cuentas = await cuentasActivas(tx, datos.clienteIds);
+  if (cuentas.size === 0) return [];
+  const porCuenta = new Map([...cuentas].map(([clienteId, cuentaId]) => [cuentaId, clienteId]));
+  const hechas: string[] = [];
+  const filas = [...cuentas.values()].map((cuentaId) => ({
+    cuentaId,
+    tipo: "regalo" as const,
+    puntos: datos.puntos,
+    disponibleDesde: datos.ahora,
+    campanaId: datos.campanaId,
+    createdBy: datos.usuarioId,
+    createdAt: datos.ahora,
+  }));
+  for (let i = 0; i < filas.length; i += 500) {
+    const insertadas = await tx
+      .insert(puntosMovimiento)
+      .values(filas.slice(i, i + 500))
+      .onConflictDoNothing()
+      .returning({ cuentaId: puntosMovimiento.cuentaId });
+    for (const f of insertadas) hechas.push(porCuenta.get(f.cuentaId)!);
+  }
+  return hechas;
+}
+
+/** S24: puntos de regalo abonados por la campaña, por cliente. */
+export async function regalosDeCampana(
+  db: Ejecutor,
+  campanaId: string,
+): Promise<Map<string, number>> {
+  const filas = await db
+    .select({ clienteId: puntosCuenta.clienteId, puntos: puntosMovimiento.puntos })
+    .from(puntosMovimiento)
+    .innerJoin(puntosCuenta, eq(puntosCuenta.id, puntosMovimiento.cuentaId))
+    .where(and(eq(puntosMovimiento.campanaId, campanaId), eq(puntosMovimiento.tipo, "regalo")));
+  return new Map(filas.map((f) => [f.clienteId, f.puntos]));
+}
+
+/** S24: puntos canjeados (netos de canjes devueltos) por cliente entre dos instantes. */
+export async function puntosCanjeadosEntre(
+  db: Ejecutor,
+  clienteIds: readonly string[],
+  desde: Date,
+  hasta: Date,
+): Promise<Map<string, number>> {
+  if (clienteIds.length === 0) return new Map();
+  const filas = await db
+    .select({
+      clienteId: puntosCuenta.clienteId,
+      puntos: sql<number>`(-sum(${puntosMovimiento.puntos}))::int`,
+    })
+    .from(puntosMovimiento)
+    .innerJoin(puntosCuenta, eq(puntosCuenta.id, puntosMovimiento.cuentaId))
+    .where(
+      and(
+        inArray(puntosCuenta.clienteId, [...clienteIds]),
+        inArray(puntosMovimiento.tipo, ["canjea", "devuelve_canje"]),
+        gte(puntosMovimiento.createdAt, desde),
+        lte(puntosMovimiento.createdAt, hasta),
+      ),
+    )
+    .groupBy(puntosCuenta.clienteId);
+  return new Map(filas.map((f) => [f.clienteId, Math.max(0, f.puntos)]));
 }
