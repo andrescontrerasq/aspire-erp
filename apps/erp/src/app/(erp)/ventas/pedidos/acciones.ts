@@ -254,6 +254,7 @@ export async function accionGuardarPedido(
 ): Promise<ResultadoAccion> {
   const { actor, ip } = await contexto();
   let destino = "";
+  let avisoCanje: string | null = null;
   const resultado = await ejecutar(async () => {
     const crudo = f.get("datos");
     let objeto: unknown;
@@ -266,12 +267,19 @@ export async function accionGuardarPedido(
     let idDelPedido: string;
     if (pedidoId) {
       idDelPedido = id.parse(pedidoId);
-      await editarPedido(actor, idDelPedido, datos, ip);
+      const { canjeLiberado } = await editarPedido(actor, idDelPedido, datos, ip);
+      if (canjeLiberado) {
+        avisoCanje =
+          "El canje de puntos ya no cabía en el pedido (cambió el cliente o los productos) y se liberó: pide un código nuevo si el cliente quiere usarlos.";
+      }
     } else {
       idDelPedido = await crearPedido(actor, datos, ip);
     }
     destino = `/ventas/pedidos/${idDelPedido}`;
-    if (f.get("modo") === "enviar") {
+    if (avisoCanje) {
+      // Se avisa y no se envía a pago: la vendedora decide si pide un código nuevo (PP-8).
+      destino = `${destino}?aviso=${encodeURIComponent(avisoCanje)}`;
+    } else if (f.get("modo") === "enviar") {
       try {
         await enviarAPago(actor, idDelPedido, ip);
       } catch (error) {

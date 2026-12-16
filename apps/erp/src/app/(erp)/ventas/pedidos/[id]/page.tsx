@@ -3,9 +3,11 @@ import {
   avisoAprobacionesPedido,
   esErrorDeNegocio,
   listarAprobacionesPedido,
+  MOTIVO_PAGO_TARDIO_SIN_PUNTOS,
   MOTIVO_PAGO_TARDIO_SIN_STOCK,
   obtenerPedido,
   puedeEnAlgunLocal,
+  puntosParaPedido,
   textoDePagoDelPedido,
 } from "@aspire/core";
 import { estadoEnCaja } from "@aspire/core/cliente";
@@ -41,6 +43,7 @@ import { EstadoPedidoEtiqueta } from "../estado-pedido";
 import { TiempoRestante } from "../tiempo-restante";
 import { CopiarTexto } from "./copiar-texto";
 import { MarcarAprobacionesVistas } from "./marcar-aprobaciones-vistas";
+import { PuntosPedido } from "./puntos-pedido";
 
 export const metadata: Metadata = { title: "Pedido por mensaje" };
 
@@ -87,6 +90,8 @@ export default async function PaginaPedido({
       ? await Promise.all([listarAprobacionesPedido(actor, id), aprobacionesFaltantes(actor, id)])
       : [[], []];
   const faltaPedir = faltantes.some((f) => f.estado === "sin_pedir");
+  // Los puntos del cliente mientras el pedido es nuevo (puntos.md, entrega 7.1d-c).
+  const puntos = pedido.estado === "nuevo" ? await puntosParaPedido(actor, pedido.id) : null;
 
   const esPropio = pedido.atendidoPor === actor.id;
   const puedeCrear = puedeEnAlgunLocal(actor, "pedidos.crear");
@@ -222,6 +227,16 @@ export default async function PaginaPedido({
         </Tarjeta>
       )}
 
+      {puntos && (
+        <PuntosPedido
+          pedidoId={pedido.id}
+          puntos={puntos}
+          edita={puedeEnviar}
+          inscribe={puedeEnAlgunLocal(actor, "puntos.inscribir")}
+          canjea={puedeEnAlgunLocal(actor, "puntos.canjear")}
+        />
+      )}
+
       {pedido.estado === "nuevo" && puedeEnviar && (
         <Tarjeta titulo="Enviar a pago">
           <p className="mb-3 max-w-xl text-sm text-muted-foreground">
@@ -274,6 +289,8 @@ export default async function PaginaPedido({
           Cancelado: {pedido.motivoCancelacion}
           {pedido.motivoCancelacion === MOTIVO_PAGO_TARDIO_SIN_STOCK &&
             ". La cliente pagó tarde y el stock ya no alcanzaba: devuélvele el dinero fuera del ERP."}
+          {pedido.motivoCancelacion === MOTIVO_PAGO_TARDIO_SIN_PUNTOS &&
+            ". La cliente pagó tarde y sus puntos ya no alcanzaban para el canje: devuélvele el dinero fuera del ERP."}
         </p>
       )}
 
@@ -469,6 +486,12 @@ export default async function PaginaPedido({
             <div className="flex justify-between text-aspire-indigo">
               <dt>Cupón</dt>
               <dd data-testid="cupon-pedido">{pedido.cupon.codigo}</dd>
+            </div>
+          )}
+          {pedido.canjePuntos && (
+            <div className="flex justify-between text-aspire-indigo">
+              <dt>Canje de puntos ({pedido.canjePuntos.puntos.toLocaleString("es-PE")})</dt>
+              <dd data-testid="canje-puntos-pedido">−{formatoSoles(pedido.canjePuntos.monto)}</dd>
             </div>
           )}
           <div className="flex justify-between border-t pt-1 text-base font-semibold">
