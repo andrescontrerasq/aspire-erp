@@ -1,7 +1,7 @@
 // Programa de puntos: cuenta, saldo, ajustes, parámetros, código y reserva del canje, y la tarea
 // diaria de vencimiento (docs/modulos/puntos.md; migración 0047, entrega 7.1c). Ganar, aplicar el
-// canje en la venta y devolverlo van con las ventas (7.1c-2). Nada de esto escribe en logs el
-// documento, el correo ni el código (regla 28).
+// canje en la venta y devolverlo están en `servicio-venta.ts` (7.1c-2). Nada de esto escribe en
+// logs el documento, el correo ni el código (regla 28).
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { obtenerDb } from "@aspire/db";
 import {

@@ -194,7 +194,10 @@ export interface MovimientoPuntos {
 
 export interface SaldoPuntos {
   saldo: number;
-  /** Ganados que aún no llegan a su fecha de disponibilidad. */
+  /**
+   * Ganados que aún no llegan a su fecha de disponibilidad, menos lo revertido de ellos (la
+   * reversión lleva la fecha de lo ganado que quita).
+   */
   porLiberar: number;
   /** En canjes sin cerrar. */
   reservado: number;
@@ -211,7 +214,8 @@ export function saldoPuntos(
   let porLiberar = 0;
   for (const m of movimientos) {
     saldo += m.puntos;
-    if (m.puntos > 0 && m.disponibleDesde.getTime() > ahora.getTime()) porLiberar += m.puntos;
+    // Lo ganado que aún no se libera, neto de lo revertido con la misma fecha (regla 19).
+    if (m.disponibleDesde.getTime() > ahora.getTime()) porLiberar += m.puntos;
   }
   return { saldo, porLiberar, reservado, disponible: saldo - porLiberar - reservado };
 }
@@ -333,6 +337,47 @@ export function lineaConCanje(
   }
   const { base, igv } = desglosarTotal(total, afectacionIgv);
   return { total: aTexto(total), baseImponible: aTexto(base), igv: aTexto(igv) };
+}
+
+/** Una línea de producto antes del canje (ya con el descuento manual y el cupón). */
+export interface LineaParaCanje {
+  total: string;
+  cantidad: number;
+  afectacionIgv: AfectacionIgvVenta;
+}
+
+export interface LineaCanjeada {
+  /** La parte del canje de la línea (`venta_linea.descuento_puntos`). */
+  descuentoPuntos: string;
+  total: string;
+  baseImponible: string;
+  igv: string;
+  /** Sin IGV, 6 decimales. */
+  valorUnitario: string;
+}
+
+/** Reglas 11 y 15: reparte el canje entre las líneas de producto y recalcula sus montos. */
+export function canjeEnLineas(
+  lineas: readonly LineaParaCanje[],
+  montoCanje: string,
+): LineaCanjeada[] {
+  const partes = repartirCanje(
+    lineas.map((l) => l.total),
+    montoCanje,
+  );
+  return lineas.map((l, i) => {
+    const parte = partes[i] ?? "0.00";
+    const montos = lineaConCanje(l.total, parte, l.afectacionIgv);
+    if (comparar(monto(montos.total), CERO) <= 0) {
+      throw new ErrorDeNegocio("PUNTOS_REPARTO", "El canje no puede dejar una línea en cero.");
+    }
+    const { baseExacta } = desglosarTotal(monto(montos.total), l.afectacionIgv);
+    return {
+      descuentoPuntos: parte,
+      ...montos,
+      valorUnitario: aTexto(dividir(baseExacta, monto(String(l.cantidad))), 6),
+    };
+  });
 }
 
 // ---------------------------------------------------------------- Código (regla 17)

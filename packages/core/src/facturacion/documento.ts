@@ -60,6 +60,8 @@ export interface ComprobanteParaEmitir {
   motivoNota: "01" | "06" | "07" | null;
   /** Solo si la cliente lo dio y aceptó recibir ahí el comprobante. */
   correoCliente: string | null;
+  /** El canje de puntos de la venta (puntos.md, regla 11): va en las observaciones. */
+  canjePuntos?: { puntos: number; monto: string } | null;
   lineas: readonly LineaParaEmitir[];
 }
 
@@ -108,6 +110,8 @@ export interface DocumentoNubefact {
   enviar_automaticamente_al_cliente: boolean;
   /** Venta al contado: ya está pagada. */
   cancelado: true;
+  /** Texto libre del comprobante: «Canje de puntos» cuando la venta usó puntos. */
+  observaciones: string;
   items: ItemNubefact[];
 }
 
@@ -342,6 +346,9 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
     enviar_automaticamente_a_la_sunat: true,
     enviar_automaticamente_al_cliente: email !== "",
     cancelado: true,
+    observaciones: c.canjePuntos
+      ? `Canje de puntos: S/ ${c.canjePuntos.monto} (${String(c.canjePuntos.puntos)} puntos), incluido en los descuentos.`
+      : "",
     items: calculados.map((x) => x.item),
   };
 }

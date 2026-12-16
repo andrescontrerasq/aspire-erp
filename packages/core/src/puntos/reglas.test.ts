@@ -3,6 +3,7 @@ import { autorizar, ErrorNoAutorizado, type Actor, type Rol } from "../acceso/pe
 import { ErrorDeNegocio } from "../errores";
 import {
   anulacionPuntos,
+  canjeEnLineas,
   costoDelPrograma,
   debeAvisarVencimiento,
   disponibleDesde,
@@ -201,6 +202,33 @@ describe("Canjear (reglas 11 a 18)", () => {
     expect(repartirCanje(["70.00", "29.90"], "5.00")).toEqual(["3.50", "1.50"]);
   });
 
+  it("PT-18 y PT-19 sobre las líneas: reparte el canje y recalcula base, IGV y valor unitario", () => {
+    expect(
+      canjeEnLineas(
+        [
+          { total: "70.00", cantidad: 2, afectacionIgv: "10" },
+          { total: "29.90", cantidad: 1, afectacionIgv: "10" },
+        ],
+        "5.00",
+      ),
+    ).toEqual([
+      {
+        descuentoPuntos: "3.50",
+        total: "66.50",
+        baseImponible: "56.36",
+        igv: "10.14",
+        valorUnitario: "28.177966",
+      },
+      {
+        descuentoPuntos: "1.50",
+        total: "28.40",
+        baseImponible: "24.07",
+        igv: "4.33",
+        valorUnitario: "24.067797",
+      },
+    ]);
+  });
+
   it("el reparto suma exacto, en décimos, aunque los totales no sean múltiplos de S/ 0.10 (web)", () => {
     const partes = repartirCanje(["34.83", "12.47", "5.05"], "4.70");
     expect(partes.every((p) => /\.\d0$/.test(p))).toBe(true);
@@ -317,6 +345,25 @@ describe("Devolver y anular (reglas 19 a 22)", () => {
     movs.push({ puntos: gana, disponibleDesde: disponibleDesde(compra, P) });
     expect(saldoPuntos(movs, lima("2026-11-19")).disponible).toBe(-200);
     expect(saldoPuntos(movs, lima("2026-11-20")).disponible).toBe(100);
+  });
+
+  it("revertir lo ganado antes de que se libere no lo descuenta dos veces del disponible (PT-27)", () => {
+    // Usó 250 (de un ajuste), ganó 95 que se liberan el 22; el 16 devuelve una línea: regresan 100
+    // usados y se revierten 38 ganados, con la misma fecha de los ganados.
+    const movs: MovimientoPuntos[] = [
+      { puntos: 250, disponibleDesde: lima("2026-12-01") },
+      { puntos: -250, disponibleDesde: lima("2026-12-15") },
+      { puntos: 95, disponibleDesde: lima("2026-12-22") },
+      { puntos: 100, disponibleDesde: lima("2026-12-16") },
+      { puntos: -38, disponibleDesde: lima("2026-12-22") },
+    ];
+    expect(saldoPuntos(movs, lima("2026-12-16"))).toEqual({
+      saldo: 157,
+      porLiberar: 57,
+      reservado: 0,
+      disponible: 100,
+    });
+    expect(saldoPuntos(movs, lima("2026-12-22")).disponible).toBe(157);
   });
 
   it("PT-29: venta anulada que ganó 95 y usó 250 → revierte 95 y devuelve 250", () => {

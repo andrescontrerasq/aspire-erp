@@ -105,6 +105,7 @@ const DOCUMENTO: DocumentoNubefact = {
   enviar_automaticamente_a_la_sunat: true,
   enviar_automaticamente_al_cliente: false,
   cancelado: true,
+  observaciones: "",
   items: [
     {
       unidad_de_medida: "NIU",
