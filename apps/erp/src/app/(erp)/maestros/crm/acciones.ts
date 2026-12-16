@@ -31,6 +31,7 @@ export async function accionGuardarParametrosCrm(
           frecuenteMinCompras: entero(formulario, "frecuenteMinCompras"),
           ventanaDias: entero(formulario, "ventanaDias"),
           contactoPausaDias: entero(formulario, "contactoPausaDias"),
+          puntosRegaloMax: entero(formulario, "puntosRegaloMax"),
           plantillas: {
             en_riesgo: texto(formulario, "plantillaEnRiesgo") ?? "",
             dormido: texto(formulario, "plantillaDormido") ?? "",

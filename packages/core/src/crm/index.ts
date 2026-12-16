@@ -100,6 +100,7 @@ export {
   esquemaFiltrosTareas,
   esquemaTareaManual,
   listarTareas,
+  personasParaAsignar,
   reasignarTarea,
   type DatosCierreTarea,
   type DatosTareaManual,
