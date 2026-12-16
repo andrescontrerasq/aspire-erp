@@ -72,3 +72,17 @@ export {
   type ListaParaCliente,
   type ResultadoEdicion,
 } from "./servicio-ficha";
+export {
+  datosDeContactoFusion,
+  fichaQueQuedaPropuesta,
+  planPuntosFusion,
+  planVinculoFusion,
+  validarFusion,
+  validarMotivoFusion,
+  MOTIVO_FUSION_MAX,
+  MOTIVO_FUSION_MIN,
+  type CampoContactoFusion,
+  type CuentaPuntosFusion,
+  type FichaParaFusion,
+  type PendienteDeFusion,
+} from "./fusion";

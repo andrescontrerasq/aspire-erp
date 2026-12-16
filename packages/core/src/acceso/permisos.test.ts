@@ -50,6 +50,8 @@ const MATRIZ: Record<Accion, Fila> = {
   "clientes.exportar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // «Mis compras» (mis-compras.md, regla 9, aprobada el 2026-12-13): solo admin quita el vínculo.
   "clientes.quitar_vinculo_web": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Fusión de fichas (clientes.md, F1 y FU-P1; aprobada el 2026-12-16): solo admin.
+  "clientes.fusionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // CRM (crm.md, sección 5; aprobada por Andrés el 2026-12-15).
   "crm.ver": ["todos", "no", "local", "no", "no", "no", "todos", "todos"],
   "crm.ver_margen": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
@@ -366,6 +368,7 @@ describe("rol ventas_online (la vendedora online)", () => {
       "clientes.asignar_lista",
       "clientes.exportar",
       "clientes.quitar_vinculo_web",
+      "clientes.fusionar",
       "costos.ver",
       "catalogo.gestionar",
       "ventas.vender",
