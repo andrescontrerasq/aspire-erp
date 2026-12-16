@@ -52,6 +52,8 @@ const MATRIZ: Record<Accion, Fila> = {
   "clientes.quitar_vinculo_web": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Fusión de fichas (clientes.md, F1 y FU-P1; aprobada el 2026-12-16): solo admin.
   "clientes.fusionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Derecho de cancelación (clientes.md, C1 y CA-P1; aprobada el 2026-12-16): solo admin (CA-02).
+  "clientes.cancelar_datos": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // CRM (crm.md, sección 5; aprobada por Andrés el 2026-12-15).
   "crm.ver": ["todos", "no", "local", "no", "no", "no", "todos", "todos"],
   "crm.ver_margen": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
@@ -374,6 +376,7 @@ describe("rol ventas_online (la vendedora online)", () => {
       "clientes.exportar",
       "clientes.quitar_vinculo_web",
       "clientes.fusionar",
+      "clientes.cancelar_datos",
       "costos.ver",
       "catalogo.gestionar",
       "ventas.vender",

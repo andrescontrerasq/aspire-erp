@@ -64,6 +64,8 @@ const PERMISOS = {
   "clientes.quitar_vinculo_web": { admin: T },
   /** Unir dos fichas duplicadas (clientes.md, sección 13, F1 y FU-P1; aprobada el 2026-12-16). */
   "clientes.fusionar": { admin: T },
+  // Derecho de cancelación (clientes.md, C1 y CA-P1; aprobada el 2026-12-16): solo admin.
+  "clientes.cancelar_datos": { admin: T },
   // CRM (crm.md, sección 5; aprobada el 2026-12-15). «L» de la encargada: clientes con tienda
   // principal en una de sus tiendas o que compraron en ellas en 365 días (CR-P1).
   /** Ficha comercial, segmentos y resumen. */
