@@ -1,0 +1,173 @@
+# Módulo: contabilidad (ola 9)
+
+**Estado:** **BORRADOR para la reunión con el contador (L2).** No se programa nada de este módulo hasta que Andrés y el contador respondan las preguntas de la sección 9 y aprueben los casos de la sección 8. Los números de cuenta son una **propuesta** sobre el PCGE: los confirma el contador.
+**Roadmap:** `roadmap-maestro.md` §6.9 (ola 9, «después de L2») y carril local L2. Migraciones desde la **0054**, una por entrega.
+**Revisión manual: sí** (dinero, comprobantes y permisos).
+**Relacionadas:** `facturacion.md` §11 (preguntas para el contador), `pos.md` pregunta 13 (saldo de nota vencido), `puntos.md` regla 11 y P3 (canje y pasivo), `compras.md` (factura del proveedor, percepción, diferencias), `inventario.md` (kardex y costo promedio), `pago-web.md` (pasarela), `.claude/rules/datos.md` (asientos en la misma transacción), ADR 0018.
+
+## 1. Qué registra y qué decisión ayuda a tomar
+Hoy el ERP guarda cada venta, nota, compra, movimiento de kardex y de caja con sus montos ya separados (base, IGV, total y costo por línea). Lo que falta es convertirlos en **asientos de partida doble** sobre el plan de cuentas, para que el contador no vuelva a digitar lo que el ERP ya sabe.
+
+- **Registra:** un asiento por cada hecho con efecto contable (venta, nota de crédito, anulación, factura del proveedor, recepción, ajuste de inventario, movimiento y diferencia de caja, cobro por la pasarela), con su documento de origen, su periodo y su local.
+- **Decisiones que ayuda a tomar:** cuánto se gana de verdad por mes y por tienda (después del costo y de los gastos de caja), cuánto IGV se pagará el mes (débito menos crédito, antes de que lo diga el contador), cuánto se debe a cada proveedor y cuándo vence, cuánta plata está «en camino» (Izipay, tarjeta) y si el arqueo cuadra con lo que llegó al banco.
+
+## 2. Alcance de la ola 9
+| Entrega | Qué | Migración | Modelo |
+|---|---|---|---|
+| 9.1 | Esta spec, con el contador | — | Opus |
+| 9.2a | Reglas puras en `core/contabilidad`: de un documento a su asiento (TDD con los casos de la sección 8) | — | Opus |
+| 9.2b | Tablas (plan de cuentas, mapa de cuentas, periodo, asiento y sus líneas), servicios enganchados en cada operación y asientos de lo ya registrado desde la fecha de inicio | 0054 | Opus |
+| 9.2c | Pantallas: libro diario, mayor por cuenta, balance de comprobación y exportación al contador | — | Sonnet |
+| 9.3 | Cuentas por cobrar y por pagar (vencimientos, pagos a proveedores) | 0055 | Opus + Sonnet |
+| 9.4 | Conciliación: Yape, Plin, tarjeta e importación de abonos de Izipay contra el arqueo y la web | 0056 | Opus + Sonnet |
+| 9.5 | Registros del SIRE (ventas y compras) y libros electrónicos (PLE) | 0057 | Opus |
+| 9.6 | Cierre mensual y estados financieros | 0058 | Opus + Sonnet |
+
+El alcance de 9.3 a 9.6 depende de la pregunta CT-P1: si el contador lleva los libros en su propio programa, 9.5 y 9.6 se achican a exportar y cuadrar.
+
+**No entra:** planilla, activos fijos y depreciación, impuesto a la renta y pagos a cuenta (los calcula el contador), moneda extranjera (hoy todo es en soles; si una compra llega en dólares se agrega con su caso), centros de costo más allá del local.
+
+## 3. Reglas (propuesta)
+**Asiento**
+1. **Partida doble:** cada asiento tiene al menos dos líneas, cada línea va al debe **o** al haber (nunca a los dos, nunca cero) y la suma del debe es igual a la del haber, al céntimo. Uno descuadrado no se guarda (`ASIENTO_DESCUADRADO`).
+2. **Montos en `numeric(14,2)`**, tomados de lo que el documento ya guarda. El asiento **no recalcula** IGV ni bases: usa la suma de las líneas del comprobante (que es lo que se envió a SUNAT), aunque el IGV recalculado sobre el total diera un céntimo distinto (caso CT-20).
+3. **Mismo momento que la operación:** el asiento se crea en la misma transacción que el hecho que lo origina (`.claude/rules/datos.md`). Si la operación falla, no queda asiento; si el asiento no se puede armar (por ejemplo, falta una cuenta en el mapa), la operación **no** se cancela: el hecho queda «pendiente de contabilizar» con aviso al contador y al admin (ver CT-P11). Así una cuenta mal configurada no detiene la caja.
+4. **Un asiento por hecho:** el par (documento de origen, hecho) es único. Repetir la llamada no crea otro (idempotente).
+5. **Inmutable:** un asiento no se edita ni se borra. Una anulación, una nota de crédito o una corrección generan **otro** asiento (el inverso, o el que corresponda), que apunta al primero.
+6. **Fecha y periodo:** la fecha contable es la del hecho en Lima (la venta, la emisión de la nota, la fecha de emisión de la factura del proveedor). El periodo es el mes de esa fecha. Un periodo cerrado no recibe asientos (ver CT-P10 para un documento con fecha de un mes ya cerrado).
+7. **Local:** cada línea lleva el local (tienda, central, virtual, web) como dimensión, para tener resultado por tienda sin multiplicar las cuentas.
+8. **Cuentas configurables:** el código no lleva números de cuenta. Un **mapa de cuentas** dice qué cuenta usa cada concepto (venta de mercadería, IGV débito, caja de tal caja, Yape, etc.). Solo `admin` y `contador` lo cambian, con auditoría; un cambio vale para los asientos nuevos, nunca reescribe los viejos.
+9. **Fecha de inicio:** se contabiliza desde una fecha que define el contador (la de activación del RUC o el inicio del piloto). Lo anterior no tiene asiento, salvo el **asiento de apertura** que arma el contador (inventario inicial valorizado, caja, capital).
+
+**Ventas**
+10. La venta y su costo son **dos asientos** (ingreso y costo de ventas), los dos al emitir la venta. El costo usa `costo_total` de cada línea de producto (lo que guardó el kardex). Las líneas de servicio (envío) no tienen costo.
+11. El cobro entra a la cuenta de cada medio de pago: efectivo a la caja de esa caja, Yape y Plin a su cuenta (CT-P4), tarjeta y pasarela a «cobros por liquidar» hasta la conciliación (9.4), nota de crédito al saldo a favor del cliente.
+12. Una venta **anulada** (comunicación de baja) genera el asiento inverso de la venta y del costo con la fecha de la anulación.
+13. Una **nota de crédito** de devolución revierte el ingreso y el IGV por lo devuelto y devuelve el costo al inventario (con el costo con que salió). El dinero va a la cuenta del medio de reembolso o, si queda saldo, al **saldo a favor del cliente** (pasivo).
+
+**Compras e inventario**
+14. La **factura del proveedor** registra la compra, el IGV como crédito fiscal, la percepción y la cuenta por pagar.
+15. La **recepción** mueve el inventario (lo valoriza el kardex). Cómo se cruzan recepción y factura en el tiempo es la pregunta CT-P6.
+16. Los **ajustes** de inventario (merma, dañado, robo, conteo, diferencia de transferencia) van a gasto si son salida y a ingreso si son entrada, al costo del kardex.
+17. Las **transferencias** entre almacenes no generan asiento: el inventario sigue en la misma cuenta y solo cambia el local (regla 7). El faltante en tránsito se contabiliza con su ajuste.
+
+**Caja**
+18. Retiro a bóveda, ingreso de sencillo y pago menor generan asiento. Un pago menor necesita su **cuenta de gasto**: hoy solo tiene un motivo libre (CT-P8).
+19. La **diferencia de arqueo** (faltante o sobrante por medio de pago) va a gasto o a ingreso al cerrar el turno.
+
+## 4. Plan de cuentas propuesto (PCGE; el contador confirma las subcuentas)
+| Concepto del ERP | Cuenta propuesta |
+|---|---|
+| Efectivo de cada caja y bóveda | 101 Caja (una subcuenta por caja y una por bóveda, o una sola con el local como dimensión: CT-P5) |
+| Cuenta bancaria donde llegan Yape, Plin y transferencias | 104 Cuentas corrientes |
+| Cobros con tarjeta y por Izipay aún no abonados | 103 Efectivo en tránsito (o una 16x: CT-P4) |
+| Facturas por cobrar (si algún día hay crédito) | 121 Facturas, boletas y otros comprobantes por cobrar |
+| Saldo a favor del cliente por nota de crédito | 122 Anticipos de clientes |
+| Mercadería | 201 Mercaderías |
+| IGV débito y crédito | 40111 IGV cuenta propia |
+| Percepción del IGV que cobra el proveedor | 40113 IGV régimen de percepciones |
+| Facturas por pagar a proveedores | 4212 Facturas por pagar emitidas |
+| Recepción sin factura del proveedor | 4211 No emitidas (CT-P6) |
+| Pasivo de puntos vivos | 49x Pasivo diferido (CT-P9) |
+| Compra de mercadería | 6011 Mercaderías |
+| Variación de existencias | 6111 Mercaderías |
+| Comisión de Izipay y del POS de tarjeta | 639 Servicios prestados por terceros (gastos bancarios) |
+| Merma, robo, faltante de caja | 659 Otros gastos de gestión (CT-P7) |
+| Costo de ventas | 6911 Mercaderías |
+| Venta de mercadería | 7011 Mercaderías |
+| Envío cobrado | 704 Prestación de servicios |
+| Devoluciones sobre ventas | 709 Devoluciones sobre ventas (o directo en 7011: CT-P3) |
+| Descuentos concedidos | 74 Descuentos concedidos (o neto en 7011: CT-P2) |
+| Sobrante de inventario o de caja, saldo de nota vencido | 759 Otros ingresos de gestión (CT-P7, CT-P12) |
+
+## 5. Qué hecho genera qué asiento (propuesta)
+| Hecho (módulo) | Debe | Haber |
+|---|---|---|
+| Venta emitida (caja, chat, web) | Medio de cobro (101, 104, 103 o 122) | 7011 y 704 por la base; 40111 por el IGV |
+| Costo de esa venta | 6911 | 201 |
+| Nota de crédito por devolución | 709 (o 7011) y 704 por la base; 40111 por el IGV | Medio de reembolso o 122 |
+| Reingreso al inventario de esa nota | 201 | 6911 |
+| Anulación de venta | Inverso de la venta y del costo | |
+| Saldo de nota que vence sin usarse | 122 | 759 (CT-P12) |
+| Factura del proveedor | 6011 base; 40111 IGV; 40113 percepción | 4212 total |
+| Recepción de mercadería | 201 | 6111 (destino; CT-P6) |
+| Ajuste de salida (merma, robo, conteo) | 659 | 201 |
+| Ajuste de ingreso (sobrante) | 201 | 759 |
+| Retiro a bóveda | 101 bóveda | 101 caja |
+| Ingreso de sencillo | 101 caja | 101 bóveda (u origen) |
+| Pago menor | Cuenta de gasto (CT-P8) | 101 caja |
+| Faltante de arqueo | 659 | Cuenta del medio |
+| Sobrante de arqueo | Cuenta del medio | 759 |
+| Canje de puntos | Según CT-P9 | |
+| Abono de Izipay o del POS de tarjeta (9.4) | 104 neto; 639 comisión; 40111 IGV de la comisión | 103 |
+| Pago a proveedor (9.3) | 4212 | 104 |
+
+## 6. Permisos (nuevos; revisión manual)
+| Acción | admin | contador | gerente | resto |
+|---|---|---|---|---|
+| `contabilidad.ver` (diario, mayor, balance) | ✔ | ✔ | ✔ | — |
+| `contabilidad.exportar` | ✔ | ✔ | — | — |
+| `contabilidad.configurar` (plan y mapa de cuentas, fecha de inicio) | ✔ | ✔ | — | — |
+| `contabilidad.asiento_manual` (ajustes del contador) | — | ✔ | — | — |
+| `contabilidad.cerrar_periodo` | ✔ | ✔ | — | — |
+
+El contador sigue sin ver precios de lista ni stock por SKU (`CLAUDE.md`): los asientos muestran montos por documento y cuenta, no por SKU. El asiento manual lo hace solo el contador para que las correcciones queden con un solo responsable (CT-P13).
+
+## 7. Modelo de datos (borrador, migración 0054)
+- `cuenta_contable`: código, nombre, naturaleza (deudora o acreedora), si recibe asientos (las de último nivel), activa.
+- `mapa_cuenta`: concepto del ERP (lista fija en `core`) → cuenta, con vigencia desde; historial, nunca se sobreescribe.
+- `periodo_contable`: año y mes, estado (abierto, cerrado), quién y cuándo lo cerró.
+- `asiento`: fecha, periodo, glosa, origen (tipo y id del documento), hecho, asiento al que revierte, `created_by`; único por (origen, hecho).
+- `asiento_linea`: asiento, cuenta, local, debe, haber (`numeric(14,2)`, uno de los dos en cero), documento de tercero (RUC o DNI) cuando la cuenta lo pide (121, 122, 4212).
+- `contabilizacion_pendiente`: hecho que no se pudo contabilizar, con el motivo, hasta que se reintente.
+- Un trigger diferido comprueba que cada asiento cuadre al terminar la transacción, como ya se hace con `existencia` y el kardex.
+
+## 8. Casos de prueba (propuestos; se aprueban con la spec)
+Las cuentas se escriben con la propuesta de la sección 4; si el contador cambia una cuenta, el caso cambia de cuenta, no de monto.
+
+| Caso | Entrada | Asiento esperado |
+|---|---|---|
+| CT-01 | Boleta en caja: un polo a S/ 59.90, en efectivo. Costo del kardex 32.500000 | Debe 101 caja 59.90 · Haber 7011 50.76, 40111 9.14. Costo: Debe 6911 32.50 · Haber 201 32.50 |
+| CT-02 | Venta de S/ 150.00 pagada con 100.00 en efectivo y 50.00 por Yape | Debe 101 caja 100.00, 104 50.00 · Haber 7011 127.12, 40111 22.88 |
+| CT-03 | Pedido por chat: zapatilla S/ 89.90 más envío S/ 10.00, por Yape | Debe 104 99.90 · Haber 7011 76.19, 704 8.47, 40111 15.24 |
+| CT-04 | Línea de S/ 100.00 con 20% de descuento (cobrado 80.00 en efectivo) | Con CT-P2 = neto: Debe 101 80.00 · Haber 7011 67.80, 40111 12.20. Con CT-P2 = bruto: Debe 101 80.00, 74 16.95 · Haber 7011 84.75, 40111 12.20 |
+| CT-05 | Devolución total de CT-01 con nota de crédito que queda como saldo | Debe 709 50.76, 40111 9.14 · Haber 122 59.90. Reingreso: Debe 201 32.50 · Haber 6911 32.50 |
+| CT-06 | Ese saldo se usa entero en una venta de S/ 59.90 | Debe 122 59.90 · Haber 7011 50.76, 40111 9.14 (más su costo) |
+| CT-07 | Ese saldo vence sin usarse | Debe 122 59.90 · Haber 759 59.90 (si CT-P12 lo confirma) |
+| CT-08 | Devolución por falla de CT-02, reembolsada en efectivo | Debe 709 127.12, 40111 22.88 · Haber 101 caja 150.00 (más el reingreso al costo) |
+| CT-09 | Venta web de S/ 200.00 pagada por Izipay | Debe 103 200.00 · Haber 7011 169.49, 40111 30.51 |
+| CT-10 | Factura del proveedor: base 1,000.00, IGV 180.00, percepción 2% de 1,180.00 = 23.60 | Debe 6011 1,000.00, 40111 180.00, 40113 23.60 · Haber 4212 1,203.60 |
+| CT-11 | Recepción de esa compra, valorizada por el kardex en 1,000.00 | Debe 201 1,000.00 · Haber 6111 1,000.00 |
+| CT-12 | Ajuste por merma: 2 unidades a costo promedio 22.456789 | Debe 659 44.91 · Haber 201 44.91 (el total redondeado que guardó el kardex) |
+| CT-13 | Transferencia de TDA1 a TDA2, recibida completa | Sin asiento |
+| CT-14 | Retiro a bóveda de S/ 500.00 al cerrar el turno | Debe 101 bóveda 500.00 · Haber 101 caja 500.00 |
+| CT-15 | Arqueo con faltante de 5.00 en efectivo y sobrante de 0.50 en Yape | Debe 659 5.00 · Haber 101 caja 5.00. Debe 104 0.50 · Haber 759 0.50 |
+| CT-16 | Anulación de la venta de CT-01 por comunicación de baja | El inverso exacto de los dos asientos de CT-01, con la fecha de la baja y enlazado a ellos |
+| CT-17 | Se pide contabilizar dos veces la misma venta | Un solo asiento |
+| CT-18 | Un asiento con debe 100.00 y haber 99.99 | Se rechaza con `ASIENTO_DESCUADRADO` |
+| CT-19 | La cuenta de Plin no está en el mapa y se cobra una venta por Plin | La venta se guarda; queda «pendiente de contabilizar» con aviso; al completar el mapa y reintentar, se crea el asiento con la fecha de la venta (si su periodo sigue abierto) |
+| CT-20 | Venta de 3 medias a 12.90 con 10% y una camiseta a 59.90 con 5% (total 91.90) | Haber 7011 **77.89** y 40111 **14.01**, la suma de las líneas del comprobante (91.90 ÷ 1.18 daría 77.88) |
+| CT-21 | Venta con canje de 500 puntos (S/ 5.00) | Pendiente de CT-P9 |
+| CT-22 | Factura del proveedor con fecha de emisión de un mes ya cerrado | Pendiente de CT-P10 |
+
+## 9. Preguntas para el contador (CT-P1 a CT-P13) y propuesta
+Cada una con un ejemplo, para llevarlas tal cual a la reunión.
+
+1. **CT-P1 · ¿Dónde se llevan los libros?** ¿El contador usa su propio programa (Concar, Contasis, Siscont u otro) y solo quiere recibir los asientos, o los libros se llevan en el ERP? *Propuesta:* el ERP genera los asientos y los exporta en el formato de su programa (Excel o el que pida); los libros oficiales los presenta él. Si dice que sí, 9.5 y 9.6 se reducen a exportar y cuadrar.
+2. **CT-P2 · Descuentos.** Un polo de S/ 100 vendido en S/ 80: ¿se registra la venta neta (7011 por 67.80) o bruta con el descuento aparte (7011 por 84.75 y 74 por 16.95)? El comprobante ya sale neto. *Propuesta:* neto, igual que el comprobante; el ERP ya reporta los descuentos en Análisis.
+3. **CT-P3 · Devoluciones.** ¿Las notas de crédito van a 709 o restan directo de 7011? *Propuesta:* 709, para ver cuánto se devuelve.
+4. **CT-P4 · Yape, Plin y tarjeta.** ¿Yape y Plin llegan a una cuenta bancaria de la empresa (104) o a un celular personal? ¿La tarjeta del POS y la pasarela se registran como «por liquidar» hasta el abono? *Propuesta:* Yape y Plin a 104 (una subcuenta por cuenta), tarjeta e Izipay a 103 hasta conciliar en 9.4.
+5. **CT-P5 · Caja.** ¿Una subcuenta 101 por caja y por bóveda, o una sola con el local como dato? *Propuesta:* una por caja y una bóveda por tienda (son pocas y ayudan a cuadrar).
+6. **CT-P6 · Compras.** La mercadería suele llegar antes que la factura. ¿El inventario se registra al recibir (con una provisión 4211 hasta que llegue la factura) o todo al registrar la factura? ¿Usa el destino 60/61 o directo 201 contra 4212? *Propuesta:* al registrar la factura, 6011/40111/4212; al recibir, el destino 201/6111. Las compras sin factura (`compras.md`) son su decisión.
+7. **CT-P7 · Mermas, robos y diferencias.** ¿Qué subcuentas para merma, dañado, robo, faltante de caja y sobrantes? ¿Alguna necesita sustento para que sea gasto deducible (acta, denuncia)? *Propuesta:* 659 y 759 con subcuenta por motivo; el ERP ya guarda quién aprobó y por qué.
+8. **CT-P8 · Pagos menores de caja.** Hoy un egreso de caja solo tiene un motivo libre («agua», «taxi»). ¿Le sirve una lista corta de tipos de gasto (movilidad, útiles, limpieza, otros), cada uno con su cuenta, y que la vendedora pida comprobante? *Propuesta:* sí, lista corta que configura el contador; pide un cambio chico en caja (se aprueba aparte).
+9. **CT-P9 · Puntos.** Hoy el canje es un descuento «Canje de puntos» que baja el total y el IGV del comprobante (`puntos.md` P3). ¿Lo confirma? ¿Se registra un pasivo por los puntos vivos al darlos (ingreso diferido) o solo se reconoce al canjear? Ejemplo: se dan 1,000 puntos (S/ 10) en una venta de S/ 1,000; ¿se difieren S/ 10 del ingreso hasta el canje o el vencimiento? *Propuesta:* descuento al canjear (como hoy) y el pasivo solo como dato de gestión en el reporte de puntos, sin asiento, mientras el programa sea chico; se revisa al primer cierre anual.
+10. **CT-P10 · Periodo cerrado.** Llega en enero una factura de proveedor con fecha 28 de diciembre y diciembre ya está cerrado. ¿Se reabre diciembre o se registra en enero? *Propuesta:* el ERP no deja registrarla en un periodo cerrado; el contador decide reabrirlo (queda auditado) o registrarla en el periodo abierto con su fecha de emisión real para el registro de compras.
+11. **CT-P11 · Si falta una cuenta.** Si el mapa de cuentas está incompleto, ¿prefiere que la venta se detenga o que quede «pendiente de contabilizar» con aviso? *Propuesta:* pendiente con aviso (regla 3); la caja nunca se detiene por la contabilidad.
+12. **CT-P12 · Saldo de nota vencido** (es la pregunta 13 de `pos.md`). Un saldo a favor de S/ 59.90 vence sin usarse: ¿pasa a ingreso (759) o queda como pasivo hasta que prescriba? ¿Y le parece bien el cambio de talla como nota más venta nueva?
+13. **CT-P13 · Asientos manuales.** ¿Necesita registrar asientos a mano en el ERP (provisiones, ajustes de cierre), o eso lo hace en su programa? *Propuesta:* solo si CT-P1 dice que los libros se llevan en el ERP.
+
+**Preguntas que ya estaban abiertas y se llevan a la misma reunión** (no son de esta spec, pero bloquean producción): régimen tributario y fecha de activación del RUC (`facturacion.md` §11 pregunta 5; hoy se supone RMT); plazos de envío y resumen diario de boletas; DNI desde S/ 700; motivos de nota de crédito; código de producto SUNAT; bolsas (ICBPER); SIRE: si acepta las propuestas de SUNAT o quiere reemplazarlas con lo del ERP. Recordatorio para la reunión: en el RMT, con ingresos de hasta 300 UIT al año se llevan registro de ventas, registro de compras y libro diario simplificado; por encima, contabilidad completa. El contador confirma cuál aplica.
+
+## 10. Revisión
+- **2026-12-16:** borrador escrito para la reunión L2. Nada aprobado aún.
