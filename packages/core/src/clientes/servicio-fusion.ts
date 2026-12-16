@@ -33,6 +33,7 @@ import {
 } from "../ventas/cliente-ventas";
 import {
   datosDeContactoFusion,
+  fichaQueQuedaPropuesta,
   planPuntosFusion,
   planVinculoFusion,
   validarFusion,
@@ -277,4 +278,102 @@ export async function fichaQueRecibio(
     .from(cliente)
     .where(eq(cliente.id, actual));
   return destino ?? null;
+}
+
+/** Lo que la pantalla «Unir con otra ficha» muestra de cada ficha (13.5). */
+export interface FichaEnFusion {
+  id: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  nombre: string;
+  activo: boolean;
+  compras: number;
+  /** Puntos disponibles, o `null` si no está en el programa. */
+  puntos: number | null;
+  vinculoWeb: boolean;
+  telefono: string | null;
+  correo: string | null;
+  direccion: string | null;
+}
+
+export interface PreviaFusion {
+  a: FichaEnFusion;
+  b: FichaEnFusion;
+  /** La ficha que la pantalla propone que quede (F2). */
+  propuestaDestinoId: string;
+  /** Por qué no se pueden unir, o `null` (F4 a F9). Con la propuesta como ficha que queda. */
+  bloqueo: { codigo: string; mensaje: string } | null;
+}
+
+/** Las dos fichas lado a lado, sin cambiar nada (`clientes.fusionar`). */
+export async function previaFusion(actor: Actor, aId: string, bId: string): Promise<PreviaFusion> {
+  autorizar(actor, "clientes.fusionar");
+  const ids = z.tuple([z.uuid(), z.uuid()]).parse([aId, bId]);
+  return obtenerDb().transaction(async (tx) => {
+    const ahora = new Date();
+    const vista = async (id: string): Promise<{ ficha: FichaParaFusion; vista: FichaEnFusion }> => {
+      const ficha = await fichaBloqueada(tx, id);
+      const [extra] = await tx
+        .select({ nombre: cliente.nombre })
+        .from(cliente)
+        .where(eq(cliente.id, id));
+      const cuenta = await cuentaParaFusion(tx, id, ahora);
+      return {
+        ficha,
+        vista: {
+          id,
+          tipoDocumento: ficha.tipoDocumento,
+          numeroDocumento: ficha.numeroDocumento,
+          nombre: extra?.nombre ?? "",
+          activo: ficha.activo,
+          compras: ficha.compras,
+          puntos: cuenta?.inscrita ? cuenta.saldo : null,
+          vinculoWeb: ficha.vinculoWeb !== null,
+          telefono: ficha.telefono,
+          correo: ficha.correo,
+          direccion: ficha.direccion,
+        },
+      };
+    };
+    const [primero, segundo] = [...ids].sort();
+    const porId = new Map([
+      [primero!, await vista(primero!)],
+      [segundo!, await vista(segundo!)],
+    ]);
+    const a = porId.get(ids[0])!;
+    const b = porId.get(ids[1])!;
+    const propuestaDestinoId = fichaQueQuedaPropuesta(a.ficha, b.ficha);
+    const [destino, origen] = propuestaDestinoId === a.ficha.id ? [a, b] : [b, a];
+    let bloqueo: PreviaFusion["bloqueo"] = null;
+    try {
+      validarFusion({
+        origen: origen.ficha,
+        destino: { ...destino.ficha, activo: true },
+        pendientes: await pendientesDe(tx, [a.ficha.id, b.ficha.id], ahora),
+      });
+    } catch (error) {
+      if (!(error instanceof ErrorDeNegocio)) throw error;
+      bloqueo = { codigo: error.codigo, mensaje: error.message };
+    }
+    return { a: a.vista, b: b.vista, propuestaDestinoId, bloqueo };
+  });
+}
+
+/** Si la ficha fue absorbida: a cuál, cuándo y quién (F15, aviso de la ficha). `clientes.ver`. */
+export async function leerFusionDeFicha(
+  actor: Actor,
+  id: string,
+): Promise<{ destinoId: string; destinoNombre: string; fusionadoEn: Date } | null> {
+  autorizar(actor, "clientes.ver");
+  const db = obtenerDb();
+  const [f] = await db
+    .select({
+      destinoId: clienteFusion.destinoId,
+      destinoNombre: cliente.nombre,
+      fusionadoEn: clienteFusion.fusionadoEn,
+    })
+    .from(clienteFusion)
+    .innerJoin(cliente, eq(cliente.id, clienteFusion.destinoId))
+    .where(eq(clienteFusion.origenId, z.uuid().parse(id)));
+  return f ?? null;
 }

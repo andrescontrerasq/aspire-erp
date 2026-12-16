@@ -8,6 +8,7 @@ import {
   crearCliente,
   editarCliente,
   ErrorDeNegocio,
+  fusionarClientes,
   leerFichaCliente,
   quitarVinculoWeb,
   type Actor,
@@ -256,4 +257,39 @@ export async function accionAsignarLista(
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${id}`);
   return resultado.error ? resultado : { ok };
+}
+
+const eleccionFusion = z.enum(["destino", "origen"]).optional();
+
+/** Une la ficha absorbida en la que queda (clientes.md, sección 13; solo `admin`). */
+export async function accionFusionarClientes(
+  _previo: ResultadoAccion,
+  formulario: FormData,
+): Promise<ResultadoAccion> {
+  const { actor } = await requerirSesion();
+  const ip = await obtenerIp();
+  let destinoId: string | null = null;
+  const resultado = await ejecutar(async () => {
+    const elecciones = {
+      telefono: eleccionFusion.parse(texto(formulario, "telefono") ?? undefined),
+      correo: eleccionFusion.parse(texto(formulario, "correo") ?? undefined),
+      direccion: eleccionFusion.parse(texto(formulario, "direccion") ?? undefined),
+    };
+    const r = await fusionarClientes(
+      actor,
+      {
+        origenId: esquemaId.parse(texto(formulario, "origenId")),
+        destinoId: esquemaId.parse(texto(formulario, "destinoId")),
+        motivo: texto(formulario, "motivo") ?? "",
+        elecciones: Object.fromEntries(
+          Object.entries(elecciones).filter(([, v]) => v !== undefined),
+        ),
+      },
+      ip,
+    );
+    destinoId = r.destinoId;
+  });
+  if (resultado.error) return { ...resultado, valores: { motivo: texto(formulario, "motivo") } };
+  revalidatePath("/clientes");
+  redirect(`/clientes/${destinoId}?unida=1`);
 }

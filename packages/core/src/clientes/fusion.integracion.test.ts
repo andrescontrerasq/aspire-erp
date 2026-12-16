@@ -34,7 +34,16 @@ import { clavesCodigos, descifrarCodigo } from "../tienda/mis-compras";
 import { confirmarCodigoWeb, pedirCodigoWeb } from "../tienda/servicio-mis-compras";
 import { leerClienteParaVenta } from "../ventas/servicio-lineas";
 import { registrarVenta } from "../ventas/servicio-venta";
-import { crearCliente, documentosUnidosA, fichaQueRecibio, fusionarClientes } from ".";
+import {
+  cambiarEstadoCliente,
+  crearCliente,
+  documentosUnidosA,
+  editarCliente,
+  fichaQueRecibio,
+  fusionarClientes,
+  leerFusionDeFicha,
+  previaFusion,
+} from ".";
 
 const claves = clavesCodigos("clave-de-las-pruebas-de-integracion-0050");
 const urlApp = process.env.DATABASE_URL;
@@ -229,6 +238,41 @@ describe("fusionar (F1 a F19)", () => {
     expect(await codigoDe(leerClienteParaVenta(db(), b.id))).toBe("CLIENTE_INACTIVO");
     expect(await fichaQueRecibio(db(), b.id)).toMatchObject({ id: a.id, numeroDocumento: a.dni });
     expect(await fichaQueRecibio(db(), a.id)).toBeNull();
+  });
+
+  it("F16: el documento de la ficha absorbida lleva a la que lo recibió y la absorbida no se reactiva", async () => {
+    const a = await ficha();
+    const b = await ficha();
+    await fusionarClientes(admin, { origenId: b.id, destinoId: a.id, motivo: MOTIVO });
+    const alta = crearCliente(admin, {
+      tipoDocumento: "1",
+      numeroDocumento: b.dni,
+      nombre: "IT FUSION OTRA VEZ",
+      telefono: null,
+      email: null,
+      direccion: null,
+      aceptaMarketing: false,
+    });
+    await expect(alta).rejects.toThrow(`IT FUSION ${a.dni} (${a.dni})`);
+    expect(await codigoDe(cambiarEstadoCliente(admin, b.id, true))).toBe("CLIENTE_YA_FUSIONADO");
+    expect(await codigoDe(editarCliente(admin, b.id, { telefono: "999888777" }))).toBe(
+      "CLIENTE_YA_FUSIONADO",
+    );
+    expect(await leerFusionDeFicha(admin, b.id)).toMatchObject({ destinoId: a.id });
+    expect(await leerFusionDeFicha(admin, a.id)).toBeNull();
+  });
+
+  it("la vista previa propone la ficha con más compras y dice por qué no se unen", async () => {
+    const a = await ficha();
+    const b = await ficha();
+    await vender(b.id);
+    const previa = await previaFusion(admin, a.id, b.id);
+    expect(previa.propuestaDestinoId).toBe(b.id);
+    expect(previa.b.compras).toBe(1);
+    expect(previa.bloqueo).toBeNull();
+    const varios = await previaFusion(admin, a.id, a.id);
+    expect(varios.bloqueo?.codigo).toBe("MISMA_FICHA");
+    expect(await codigoDe(previaFusion(encargada, a.id, b.id))).toBe("NO_AUTORIZADO");
   });
 });
 

@@ -91,6 +91,10 @@ export {
   esquemaFusion,
   fichaQueRecibio,
   fusionarClientes,
+  leerFusionDeFicha,
+  previaFusion,
   type EntradaFusion,
+  type FichaEnFusion,
+  type PreviaFusion,
   type ResultadoFusion,
 } from "./servicio-fusion";
