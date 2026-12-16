@@ -357,7 +357,7 @@ F3. **Se pueden unir dos fichas a la vez.** Para unir tres, se hacen dos fusione
 
 **Qué no se puede fusionar (bloqueos)**
 F4. **VARIOS** no se fusiona nunca, ni como origen ni como destino.
-F5. **Una ficha ya absorbida** no se vuelve a usar como origen ni como destino (`CLIENTE_YA_FUSIONADO`); se usa la ficha que la recibió.
+F5. **Una ficha ya absorbida** no se vuelve a usar como origen ni como destino (`CLIENTE_YA_FUSIONADO`); se usa la ficha que la recibió. La ficha que queda debe estar activa (`CLIENTE_INACTIVO`: se reactiva antes); la absorbida puede estar desactivada (suele ser la sobrante). *Agregado al programar las reglas (8.1a, 2026-12-16).*
 F6. **Con algo abierto no se fusiona** (`CLIENTE_CON_PENDIENTES`): un pedido por chat en `nuevo`, `por_pagar` o pagado sin entregar; un pedido web sin cerrar; un canje de puntos reservado; o un pedido de aprobación pendiente. El mensaje dice cuál es, para cerrarlo primero. Así no se mueve nada que esté a medio camino (FU-P3).
 F7. **Persona y empresa no se mezclan:** un RUC que empieza en `20` solo se fusiona con otro RUC `20`.
 F8. **DNI y su RUC `10` no se fusionan** (FU-P2): son la misma persona, pero los dos documentos son válidos y siguen recibiendo comprobantes (boleta con el DNI, factura con el RUC). Si se fusionan, la caja ya no podría emitir con el documento absorbido (regla F16).
@@ -381,7 +381,7 @@ F19. **Auditoría:** una fila `cliente.fusionar` con las dos fichas, quién y cu
 F20. Tabla nueva **`cliente_fusion`** (solo inserción): `id`, `origen_id`, `destino_id`, `fusionado_por`, `fusionado_en`, `motivo` (texto, obligatorio, 5 a 300 caracteres) y `movidos` (jsonb con los ids movidos por tabla). `REVOKE UPDATE, DELETE` para `aspire_app`.
 F21. En `cliente`: `fusionada_en_id` (uuid, nulo) con su check: si tiene valor, la ficha está inactiva y no apunta a sí misma.
 F22. **Cómo se mueven las filas:** `venta`, `cupon_uso` y `puntos_movimiento` no admiten `UPDATE` de la app (son inmutables). La migración crea una función `SECURITY DEFINER` estrecha, `erp.fusionar_cliente(origen, destino, usuario, motivo, campos)`, con `EXECUTE` solo para `aspire_app`, que solo cambia la columna `cliente_id` (o `cuenta_id` en los puntos) de las filas del origen y nada más. Las reglas y los bloqueos (F1 a F19) viven en `core/clientes` y se vuelven a comprobar dentro de la función con candado de las dos fichas (para que dos fusiones a la vez no se crucen).
-F23. Permiso `clientes.fusionar` solo para `admin`, por migración.
+F23. Permiso `clientes.fusionar` solo para `admin`, en la matriz de `core/acceso/permisos.ts` (los permisos viven en el código, no en la base; corregido en la 8.1a).
 
 ### 13.5 Pantalla
 - En la ficha del cliente, para `admin`, botón **«Unir con otra ficha»**. También aparece junto al aviso de posible duplicado (regla 16).

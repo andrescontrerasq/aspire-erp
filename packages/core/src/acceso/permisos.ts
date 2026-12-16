@@ -62,6 +62,8 @@ const PERMISOS = {
   "clientes.exportar": { admin: T },
   /** Quitar el vínculo de la ficha con una cuenta de la web («Mis compras», mis-compras.md, regla 9). */
   "clientes.quitar_vinculo_web": { admin: T },
+  /** Unir dos fichas duplicadas (clientes.md, sección 13, F1 y FU-P1; aprobada el 2026-12-16). */
+  "clientes.fusionar": { admin: T },
   // CRM (crm.md, sección 5; aprobada el 2026-12-15). «L» de la encargada: clientes con tienda
   // principal en una de sus tiendas o que compraron en ellas en 365 días (CR-P1).
   /** Ficha comercial, segmentos y resumen. */
