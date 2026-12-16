@@ -107,7 +107,8 @@ export async function listarClientes(
 ): Promise<ListaClientes> {
   autorizar(actor, "clientes.ver");
   const f = esquemaFiltros.parse(filtros);
-  const condiciones: SQL[] = [ne(cliente.tipoDocumento, "0")];
+  // Las fichas anonimizadas no aparecen (clientes.md, C14).
+  const condiciones: SQL[] = [ne(cliente.tipoDocumento, "0"), isNull(cliente.anonimizadaEn)];
 
   if (f.documento !== undefined && f.documento !== "") {
     if (f.documento.length < 3) {
@@ -185,6 +186,8 @@ export interface ContactoCliente {
 export interface FichaCliente extends FilaClienteLista {
   createdAt: Date;
   updatedAt: Date;
+  /** Cuándo se anonimizó (clientes.md, sección 14), o `null`. */
+  anonimizadaEn: Date | null;
   /** Nulo si el actor no tiene `clientes.ver_contacto`. */
   contacto: ContactoCliente | null;
 }
@@ -208,6 +211,7 @@ export async function leerFichaCliente(actor: Actor, id: string): Promise<FichaC
       canalOrigen: cliente.canalOrigen,
       createdAt: cliente.createdAt,
       updatedAt: cliente.updatedAt,
+      anonimizadaEn: cliente.anonimizadaEn,
       telefono: cliente.telefono,
       email: cliente.email,
       direccion: cliente.direccion,
@@ -235,6 +239,7 @@ export async function leerFichaCliente(actor: Actor, id: string): Promise<FichaC
     canalOrigen: resto.canalOrigen,
     createdAt: resto.createdAt,
     updatedAt: resto.updatedAt,
+    anonimizadaEn: resto.anonimizadaEn,
     contacto: null,
   };
   if (!puede(actor, "clientes.ver_contacto")) return base;
@@ -607,6 +612,9 @@ export async function editarCliente(
           "Esta ficha se unió a otra y ya no se edita: usa la ficha que la recibió.",
         );
       }
+      if (actual.anonimizadaEn) {
+        throw new ErrorDeNegocio("CLIENTE_YA_ANONIMIZADO", "Esta ficha se anonimizó: no se edita.");
+      }
 
       const tipoDocumentoActual = actual.tipoDocumento as DatosClienteRapido["tipoDocumento"];
       const d = esquemaClienteRapido.parse({
@@ -720,11 +728,21 @@ export async function cambiarEstadoCliente(
   const clienteId = z.uuid().parse(id);
   return obtenerDb().transaction(async (tx) => {
     const [actual] = await tx
-      .select({ activo: cliente.activo, fusionadaEnId: cliente.fusionadaEnId })
+      .select({
+        activo: cliente.activo,
+        fusionadaEnId: cliente.fusionadaEnId,
+        anonimizadaEn: cliente.anonimizadaEn,
+      })
       .from(cliente)
       .where(and(eq(cliente.id, clienteId), ne(cliente.tipoDocumento, "0")))
       .for("update");
     if (!actual) throw new ErrorDeNegocio("CLIENTE_NO_EXISTE", "Ese cliente no existe.");
+    if (activo && actual.anonimizadaEn) {
+      throw new ErrorDeNegocio(
+        "CLIENTE_YA_ANONIMIZADO",
+        "Esta ficha se anonimizó: no se reactiva.",
+      );
+    }
     if (activo && actual.fusionadaEnId) {
       throw new ErrorDeNegocio(
         "CLIENTE_YA_FUSIONADO",

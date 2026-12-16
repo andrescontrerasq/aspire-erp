@@ -859,3 +859,48 @@ export async function puntosCanjeadosEntre(
     .groupBy(puntosCuenta.clienteId);
   return new Map(filas.map((f) => [f.clienteId, Math.max(0, f.puntos)]));
 }
+
+/**
+ * Cierra las cuentas de puntos de fichas que se anonimizan (clientes.md, sección 14, C10 y CA-07):
+ * los códigos sin confirmar se anulan, el saldo positivo se pierde con un «retiro» (como PP-2) y
+ * la cuenta queda retirada. Lo llama `core/clientes` dentro de su transacción, con las fichas ya
+ * bloqueadas y sin canjes reservados (C4). Devuelve cuántas cuentas cerró y cuántos puntos se
+ * perdieron.
+ */
+export async function cerrarCuentasPorCancelacion(
+  tx: Tx,
+  datos: { clienteIds: readonly string[]; actorId: string; ahora: Date },
+): Promise<{ cuentas: number; puntosPerdidos: number }> {
+  if (datos.clienteIds.length === 0) return { cuentas: 0, puntosPerdidos: 0 };
+  const cuentas = await tx
+    .select({ id: puntosCuenta.id, retiradoEn: puntosCuenta.retiradoEn })
+    .from(puntosCuenta)
+    .where(inArray(puntosCuenta.clienteId, [...datos.clienteIds]))
+    .orderBy(puntosCuenta.id)
+    .for("update");
+  let cerradas = 0;
+  let perdidos = 0;
+  for (const cuenta of cuentas) {
+    await liberarCanjesAbiertos(tx, eq(puntosCanje.cuentaId, cuenta.id), datos.ahora);
+    const { saldo } = await saldoDeCuenta(tx, cuenta.id, datos.ahora);
+    const retiro = puntosAlRetirarse(saldo);
+    if (retiro !== 0) {
+      await tx.insert(puntosMovimiento).values({
+        cuentaId: cuenta.id,
+        tipo: "retiro",
+        puntos: retiro,
+        disponibleDesde: datos.ahora,
+        createdBy: datos.actorId,
+      });
+      perdidos -= retiro;
+    }
+    if (cuenta.retiradoEn === null) {
+      await tx
+        .update(puntosCuenta)
+        .set({ retiradoEn: datos.ahora, updatedAt: datos.ahora })
+        .where(eq(puntosCuenta.id, cuenta.id));
+      cerradas++;
+    }
+  }
+  return { cuentas: cerradas, puntosPerdidos: perdidos };
+}

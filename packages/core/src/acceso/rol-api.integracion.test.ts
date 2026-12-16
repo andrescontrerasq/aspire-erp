@@ -353,6 +353,8 @@ const FUNCIONES_API = {
 const FUNCIONES_DEFINER_FUSION = {
   "erp.fusionar_cliente_mover(uuid,uuid,uuid,uuid)": "jsonb",
   "erp.documentos_unidos(text,text)": "TABLE(tipo_documento text, numero_documento text)",
+  // 0053: anonimizar al titular (clientes.md, sección 14).
+  "erp.anonimizar_cliente(uuid[],uuid,timestamp with time zone)": "jsonb",
 };
 
 describe("lectura estrecha por funciones (migraciones 0041, 0044 y 0049)", () => {
@@ -391,6 +393,11 @@ describe("lectura estrecha por funciones (migraciones 0041, 0044 y 0049)", () =>
     });
     expect(await permisos("erp.documentos_unidos(text,text)")).toEqual({
       api: true,
+      app: true,
+      publico: false,
+    });
+    expect(await permisos("erp.anonimizar_cliente(uuid[],uuid,timestamp with time zone)")).toEqual({
+      api: false,
       app: true,
       publico: false,
     });
@@ -438,6 +445,8 @@ describe("lectura estrecha por funciones (migraciones 0041, 0044 y 0049)", () =>
         // unidos para el límite del cupón por documento.
         "erp.en_fusion_cliente()",
         "erp.documentos_unidos(text,text)",
+        // 0053: la marca de la anonimización que leen los triggers (solo dice sí o no).
+        "erp.en_anonimizar_cliente()",
         ...Object.keys(FUNCIONES_API),
       ].sort(),
     );
