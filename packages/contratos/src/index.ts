@@ -13,6 +13,11 @@ import {
   respuestaConfirmarVerificacion,
   respuestaComprasCliente,
   respuestaDesvinculo,
+  respuestaPuntosCliente,
+  respuestaInscripcionPuntos,
+  respuestaCanjePuntos,
+  respuestaConfirmarCanjePuntos,
+  respuestaQuitarCanjePuntos,
 } from "./api";
 import { solicitudEventos } from "./lote";
 import {
@@ -56,6 +61,11 @@ export const esquemasDeSalida = {
   respuestaConfirmarVerificacion,
   respuestaComprasCliente,
   respuestaDesvinculo,
+  respuestaPuntosCliente,
+  respuestaInscripcionPuntos,
+  respuestaCanjePuntos,
+  respuestaConfirmarCanjePuntos,
+  respuestaQuitarCanjePuntos,
   solicitudEventos,
 };
 export * from "./firma";

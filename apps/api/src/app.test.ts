@@ -111,6 +111,25 @@ function dependencias(extra: Partial<Dependencias> = {}) {
     confirmarCodigo: vi.fn(() => Promise.resolve("vinculado" as const)),
     compras: vi.fn(() => Promise.resolve({ compras: [], siguiente: null })),
     desvincular: vi.fn(() => Promise.resolve(true)),
+    puntos: vi.fn(() =>
+      Promise.resolve({
+        inscrito: "si" as const,
+        disponible: 300,
+        porLiberar: 95,
+        valorDisponible: "6.00",
+        minimo: 100,
+        multiplo: 5,
+        valorPunto: "0.02",
+        topePorcentaje: 30,
+        terminos: { version: "borrador-2026-12-15", parrafos: ["Ganas 1 punto por sol."] },
+      }),
+    ),
+    inscribirPuntos: vi.fn(() => Promise.resolve({ inscrito: true as const })),
+    pedirCanje: vi.fn(() => Promise.resolve({ correo: "a**@x.pe", puntos: 250, monto: "5.00" })),
+    confirmarCanje: vi.fn(() =>
+      Promise.resolve({ puntos: 250, monto: "5.00", totalAPagar: "105.00" }),
+    ),
+    quitarCanje: vi.fn(() => Promise.resolve({ quitado: true as const })),
     ping: () => Promise.resolve(),
     ahoraMs: () => 1_000,
     registrar: (l) => registros.push(l),
@@ -1320,5 +1339,201 @@ describe("«Mis compras»", () => {
     for (const dato of ["45678912", "a**@x.pe", "ana@x.pe", "048213"]) {
       expect(todo).not.toContain(dato);
     }
+  });
+});
+
+describe("puntos en la web (puntos.md, sección 10)", () => {
+  const CUENTA_WEB = "00000000-0000-4000-8000-0000000000e9";
+
+  it("PT-43: el saldo con la forma del contrato", async () => {
+    const { app, dep } = dependencias();
+    const r = await app.request(`/v1/clientes/${CUENTA_WEB}/puntos`, { headers: cabeceras });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      inscrito: "si",
+      disponible: 300,
+      por_liberar: 95,
+      valor_disponible: "6.00",
+      minimo: 100,
+      multiplo: 5,
+      valor_punto: "0.02",
+      tope_porcentaje: 30,
+      terminos: { version: "borrador-2026-12-15", parrafos: ["Ganas 1 punto por sol."] },
+    });
+    expect(dep.puntos).toHaveBeenCalledWith(CUENTA_WEB);
+  });
+
+  it("PT-42: sin vínculo (o un id que no es uuid) responde 404", async () => {
+    const { app } = dependencias({ puntos: vi.fn(() => Promise.resolve(null)) });
+    for (const id of [CUENTA_WEB, "no-es-uuid"]) {
+      const r = await app.request(`/v1/clientes/${id}/puntos`, { headers: cabeceras });
+      expect(r.status, id).toBe(404);
+    }
+  });
+
+  it("PT-44: inscribe con los términos; sin aceptarlos, puntos_terminos 422", async () => {
+    const ok = dependencias();
+    const r = await ok.app.request(`/v1/clientes/${CUENTA_WEB}/puntos/inscripcion`, {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify({ acepta_terminos: true, terminos_version: "borrador-2026-12-15" }),
+    });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ inscrito: true });
+    expect(ok.dep.inscribirPuntos).toHaveBeenCalledWith({
+      clienteWebId: CUENTA_WEB,
+      aceptaTerminos: true,
+      terminosVersion: "borrador-2026-12-15",
+    });
+
+    const sin = dependencias({
+      inscribirPuntos: vi.fn(() => {
+        throw new ErrorDeNegocio("PUNTOS_TERMINOS", "El cliente debe aceptar los términos.");
+      }),
+    });
+    const r2 = await sin.app.request(`/v1/clientes/${CUENTA_WEB}/puntos/inscripcion`, {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify({ acepta_terminos: false, terminos_version: "borrador-2026-12-15" }),
+    });
+    expect(r2.status).toBe(422);
+    expect(await r2.json()).toEqual({
+      error: "puntos_terminos",
+      mensaje: "El cliente debe aceptar los términos.",
+    });
+  });
+
+  it("PT-45: pide el código y confirma; la respuesta trae el total a pagar", async () => {
+    const { app, dep } = dependencias();
+    const pedir = await app.request("/v1/pedidos/PW-000001/puntos", {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify({ cliente_web_id: CUENTA_WEB, puntos: 250 }),
+    });
+    expect(pedir.status).toBe(200);
+    expect(await pedir.json()).toEqual({
+      enviado: true,
+      correo: "a**@x.pe",
+      puntos: 250,
+      monto: "5.00",
+    });
+    expect(dep.pedirCanje).toHaveBeenCalledWith({
+      clienteWebId: CUENTA_WEB,
+      numero: "PW-000001",
+      puntos: 250,
+    });
+    const confirmar = await app.request("/v1/pedidos/PW-000001/puntos/confirmar", {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify({ cliente_web_id: CUENTA_WEB, codigo: "123456" }),
+    });
+    expect(confirmar.status).toBe(200);
+    expect(await confirmar.json()).toEqual({ puntos: 250, monto: "5.00", total_a_pagar: "105.00" });
+  });
+
+  it("PT-46: un pedido de otra cuenta web responde 404", async () => {
+    const { app } = dependencias({
+      pedirCanje: vi.fn(() => Promise.resolve(null)),
+      confirmarCanje: vi.fn(() => Promise.resolve(null)),
+      quitarCanje: vi.fn(() => Promise.resolve(null)),
+    });
+    const cuerpo = JSON.stringify({ cliente_web_id: CUENTA_WEB, puntos: 250 });
+    expect(
+      (
+        await app.request("/v1/pedidos/PW-000001/puntos", {
+          method: "POST",
+          headers: cabeceras,
+          body: cuerpo,
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await app.request("/v1/pedidos/PW-000001/puntos/confirmar", {
+          method: "POST",
+          headers: cabeceras,
+          body: JSON.stringify({ cliente_web_id: CUENTA_WEB, codigo: "123456" }),
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await app.request(`/v1/pedidos/PW-000001/puntos?cliente_web_id=${CUENTA_WEB}`, {
+          method: "DELETE",
+          headers: cabeceras,
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it("los errores de negocio salen con el código en minúsculas; el límite es 429", async () => {
+    const casos = [
+      ["PUNTOS_TOPE", 422, "puntos_tope"],
+      ["PUNTOS_CODIGO_INCORRECTO", 422, "puntos_codigo_incorrecto"],
+      ["PEDIDO_NO_EDITABLE", 409, "pedido_no_editable"],
+      ["PUNTOS_LIMITE", 429, "limite_excedido"],
+    ] as const;
+    for (const [codigo, estado, error] of casos) {
+      const { app } = dependencias({
+        pedirCanje: vi.fn(() => {
+          throw new ErrorDeNegocio(codigo, "mensaje");
+        }),
+      });
+      const r = await app.request("/v1/pedidos/PW-000001/puntos", {
+        method: "POST",
+        headers: cabeceras,
+        body: JSON.stringify({ cliente_web_id: CUENTA_WEB, puntos: 250 }),
+      });
+      expect(r.status, codigo).toBe(estado);
+      expect(((await r.json()) as { error: string }).error, codigo).toBe(error);
+    }
+  });
+
+  it("quitar el canje y validar el cuerpo (estricto)", async () => {
+    const { app, dep } = dependencias();
+    const r = await app.request(`/v1/pedidos/PW-000001/puntos?cliente_web_id=${CUENTA_WEB}`, {
+      method: "DELETE",
+      headers: cabeceras,
+    });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ quitado: true });
+    expect(dep.quitarCanje).toHaveBeenCalledWith({ clienteWebId: CUENTA_WEB, numero: "PW-000001" });
+    for (const cuerpo of [
+      { cliente_web_id: CUENTA_WEB, puntos: 0 },
+      { cliente_web_id: CUENTA_WEB, puntos: 2.5 },
+      { cliente_web_id: CUENTA_WEB, puntos: 250, monto: "5.00" },
+    ]) {
+      const m = await app.request("/v1/pedidos/PW-000001/puntos", {
+        method: "POST",
+        headers: cabeceras,
+        body: JSON.stringify(cuerpo),
+      });
+      expect(m.status, JSON.stringify(cuerpo)).toBe(422);
+    }
+  });
+
+  it("las rutas exigen token y los registros no llevan el código ni el correo", async () => {
+    const { app, registros } = dependencias();
+    for (const [ruta, method] of [
+      [`/v1/clientes/${CUENTA_WEB}/puntos`, "GET"],
+      [`/v1/clientes/${CUENTA_WEB}/puntos/inscripcion`, "POST"],
+      ["/v1/pedidos/PW-000001/puntos", "POST"],
+      ["/v1/pedidos/PW-000001/puntos/confirmar", "POST"],
+      ["/v1/pedidos/PW-000001/puntos", "DELETE"],
+    ] as const) {
+      expect((await app.request(ruta, { method })).status, ruta).toBe(401);
+    }
+    await app.request("/v1/pedidos/PW-000001/puntos", {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify({ cliente_web_id: CUENTA_WEB, puntos: 250 }),
+    });
+    await app.request("/v1/pedidos/PW-000001/puntos/confirmar", {
+      method: "POST",
+      headers: cabeceras,
+      body: JSON.stringify({ cliente_web_id: CUENTA_WEB, codigo: "048213" }),
+    });
+    const todo = registros.join("\n");
+    for (const dato of ["048213", "a**@x.pe"]) expect(todo).not.toContain(dato);
   });
 });

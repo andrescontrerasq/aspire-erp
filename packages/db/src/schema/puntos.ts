@@ -130,6 +130,8 @@ export const puntosCanje = erp.table(
     codigoHash: text("codigo_hash").notNull(),
     intentos: integer("intentos").notNull().default(0),
     venceCodigoEn: marcaTiempo("vence_codigo_en").notNull(),
+    /** Cuándo se confirmó el código (pasó a `reservado`); identifica el canje en un pago tardío. */
+    reservadoEn: marcaTiempo("reservado_en"),
     pedidoMensajeId: uuid("pedido_mensaje_id").references(() => pedidoMensaje.id),
     pedidoWebId: uuid("pedido_web_id").references(() => pedidoWeb.id),
     ventaId: uuid("venta_id").references(() => venta.id),
@@ -142,6 +144,10 @@ export const puntosCanje = erp.table(
     check("puntos_canje_estado_valido", enLista("estado", ESTADOS_CANJE_PUNTOS)),
     check("puntos_canje_positivo", sql`${t.puntos} > 0 AND ${t.monto} > 0`),
     check("puntos_canje_intentos", sql`${t.intentos} BETWEEN 0 AND 5`),
+    check(
+      "puntos_canje_reservado_en",
+      sql`${t.estado} = 'pedido' OR ${t.reservadoEn} IS NOT NULL OR ${t.estado} = 'liberado'`,
+    ),
     check(
       "puntos_canje_un_destino",
       sql`num_nonnulls(${t.pedidoMensajeId}, ${t.pedidoWebId}) <= 1`,
