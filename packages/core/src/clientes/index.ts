@@ -86,3 +86,11 @@ export {
   type FichaParaFusion,
   type PendienteDeFusion,
 } from "./fusion";
+export { documentosUnidosA } from "./documentos-unidos";
+export {
+  esquemaFusion,
+  fichaQueRecibio,
+  fusionarClientes,
+  type EntradaFusion,
+  type ResultadoFusion,
+} from "./servicio-fusion";

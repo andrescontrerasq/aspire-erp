@@ -447,7 +447,8 @@ export async function correoParaCanje(db: Ejecutor, clienteId: string): Promise<
   const [ficha] = await db
     .select({ canalOrigen: cliente.canalOrigen, email: cliente.email })
     .from(cliente)
-    .where(eq(cliente.id, clienteId));
+    // Una ficha absorbida por otra no recibe códigos (clientes.md, F12; migración 0050).
+    .where(and(eq(cliente.id, clienteId), isNull(cliente.fusionadaEnId)));
   if (!ficha) return null;
   const cambios = await db
     .select({

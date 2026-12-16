@@ -21,6 +21,7 @@ import {
   type DatosCupon,
   type ProductoParaBajoCosto,
 } from "./alta";
+import { documentosUnidosA } from "../clientes/documentos-unidos";
 import { aplicarCupon } from "./calculo";
 import {
   ALCANCES_CUPON,
@@ -648,7 +649,13 @@ export async function validarCuponEnTransaccion(
       )
     : [];
   const sinLimitePorDocumento = pedido.vistaPrevia === true && pedido.documento === null;
+  // Las fichas unidas a la del cliente cuentan como suyas (clientes.md, F17, FC-14).
+  const documentosUnidos =
+    datos?.usosPorDocumento != null && pedido.documento
+      ? await documentosUnidosA(tx, pedido.documento)
+      : [];
   validarUsoCupon({
+    documentosUnidos,
     cupon: datos && sinLimitePorDocumento ? { ...datos, usosPorDocumento: null } : datos,
     canal: pedido.canal,
     ahora: pedido.ahora,

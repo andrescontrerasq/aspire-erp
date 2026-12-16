@@ -6,6 +6,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   numeric,
   text,
   unique,
@@ -83,6 +84,11 @@ export const cliente = erp.table(
      * deja de estarlo sin tocar esta columna (migración 0046).
      */
     telefonoEquivocado: text("telefono_equivocado"),
+    /**
+     * La ficha que la recibió al unir dos duplicadas (clientes.md, F15; migración 0050). Con
+     * valor, la ficha está desactivada y no vuelve a usarse.
+     */
+    fusionadaEnId: uuid("fusionada_en_id").references((): AnyPgColumn => cliente.id),
     /** Solo dígitos, mantenido por core: sirve para buscar y detectar duplicados. */
     telefonoNormalizado: text("telefono_normalizado"),
     /** Sin tildes y en minúsculas, mantenido por core: sirve para buscar por nombre. */
@@ -121,6 +127,43 @@ export const cliente = erp.table(
     index("cliente_telefono_normalizado_idx").on(t.telefonoNormalizado),
     index("cliente_nombre_busqueda_idx").on(t.nombreBusqueda),
     index("cliente_cliente_web_idx").on(t.clienteWebId),
+    check(
+      "cliente_fusionada_inactiva",
+      sql`${t.fusionadaEnId} IS NULL OR (NOT ${t.activo} AND ${t.fusionadaEnId} <> ${t.id})`,
+    ),
+    index("cliente_fusionada_en_idx").on(t.fusionadaEnId),
+  ],
+);
+
+/**
+ * Cada fusión de dos fichas duplicadas (clientes.md, sección 13, F20; migración 0050): quién,
+ * cuándo, por qué y la lista exacta de filas movidas por tabla, para poder revertirla con una tarea
+ * revisada (F18). Solo se inserta. Sin datos personales: `movidos` guarda ids.
+ */
+export const clienteFusion = erp.table(
+  "cliente_fusion",
+  {
+    id: idPrimario(),
+    origenId: uuid("origen_id")
+      .notNull()
+      .references(() => cliente.id),
+    destinoId: uuid("destino_id")
+      .notNull()
+      .references(() => cliente.id),
+    motivo: text("motivo").notNull(),
+    /** `{ tabla: [ids] }` de lo que pasó de la ficha absorbida a la que queda. */
+    movidos: jsonb("movidos").notNull(),
+    fusionadoPor: uuid("fusionado_por")
+      .notNull()
+      .references(() => usuario.id),
+    fusionadoEn: marcaTiempo("fusionado_en").notNull().defaultNow(),
+  },
+  (t) => [
+    check("cliente_fusion_distintas", sql`${t.origenId} <> ${t.destinoId}`),
+    check("cliente_fusion_motivo", sql`length(btrim(${t.motivo})) BETWEEN 5 AND 300`),
+    uniqueIndex("cliente_fusion_origen").on(t.origenId),
+    index("cliente_fusion_destino_idx").on(t.destinoId),
+    index("cliente_fusion_fusionado_por_idx").on(t.fusionadoPor),
   ],
 );
 
