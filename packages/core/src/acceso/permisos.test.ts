@@ -58,6 +58,11 @@ const MATRIZ: Record<Accion, Fila> = {
   "crm.contactar": ["todos", "no", "local", "no", "no", "no", "no", "todos"],
   "crm.parametros": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   "crm.ver_en_caja": ["todos", "no", "local", "local", "no", "no", "no", "no"],
+  // Seguimiento y campañas (crm.md, sección 13.9; aprobada el 2026-12-16).
+  "crm.tareas": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "crm.tareas_asignar": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "crm.recordatorios": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "crm.campanas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Puntos (puntos.md, sección 3; aprobada por Andrés el 2026-12-15).
   "puntos.ver": ["todos", "no", "local", "local", "no", "no", "todos", "todos"],
   "puntos.inscribir": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
