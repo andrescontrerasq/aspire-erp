@@ -32,6 +32,7 @@ import {
   accionRetirarFechaNacimiento,
 } from "../acciones";
 import { FormularioCliente } from "../formulario-cliente";
+import { CancelacionDeCliente } from "./cancelacion";
 import { FichaComercialCliente } from "./ficha-comercial";
 import { PuntosDeCliente } from "./puntos";
 import { TareasDeCliente } from "./tareas";
@@ -59,11 +60,13 @@ export default async function PaginaCliente({
   const busqueda = await searchParams;
   const creado = busqueda.creado === "1";
   const unida = busqueda.unida === "1";
+  const anonimizada = c.anonimizadaEn !== null;
   const fusion = c.activo ? null : await leerFusionDeFicha(actor, c.id);
   const une = puedeEnAlgunLocal(actor, "clientes.fusionar") && c.activo;
-  // Una ficha unida solo queda como rastro (F15): se lee, pero ya no se edita.
-  const edita = puedeEnAlgunLocal(actor, "clientes.editar") && !fusion;
-  const asignaLista = puedeEnAlgunLocal(actor, "clientes.asignar_lista") && !fusion;
+  // Una ficha unida solo queda como rastro (F15) y una anonimizada no guarda datos (C7): se
+  // leen, pero ya no se editan.
+  const edita = puedeEnAlgunLocal(actor, "clientes.editar") && !fusion && !anonimizada;
+  const asignaLista = puedeEnAlgunLocal(actor, "clientes.asignar_lista") && !fusion && !anonimizada;
   const contacto = c.contacto;
   const listas = asignaLista ? await listarListasDeClientes(actor) : [];
   const quitaVinculo = puedeEnAlgunLocal(actor, "clientes.quitar_vinculo_web");
@@ -86,12 +89,29 @@ export default async function PaginaCliente({
           )}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {NOMBRE_TIPO_DOCUMENTO_IDENTIDAD[c.tipoDocumento]} {c.numeroDocumento} · Lista de precios:{" "}
-          {c.listaNombre ?? "Base"} · Llegó por {NOMBRE_CANAL_CLIENTE[c.canalOrigen]} el{" "}
-          {formatoFechaHora(c.createdAt)}
+          {anonimizada
+            ? "Documento borrado"
+            : `${NOMBRE_TIPO_DOCUMENTO_IDENTIDAD[c.tipoDocumento]} ${c.numeroDocumento}`}{" "}
+          · Lista de precios: {c.listaNombre ?? "Base"} · Llegó por{" "}
+          {NOMBRE_CANAL_CLIENTE[c.canalOrigen]} el {formatoFechaHora(c.createdAt)}
         </p>
       </div>
       {creado && <Mensaje estado={{ ok: "Cliente registrado." }} />}
+      {busqueda.anonimizada === "1" && (
+        <Mensaje
+          estado={{ ok: "Datos anonimizados. Los comprobantes y las ventas se conservan." }}
+        />
+      )}
+      {anonimizada && (
+        <div
+          className="rounded-lg bg-aspire-lavanda px-4 py-3 text-sm"
+          data-testid="ficha-anonimizada"
+        >
+          <span className="font-semibold">Datos anonimizados</span> el{" "}
+          {formatoFechaHora(c.anonimizadaEn!)} a pedido del titular (Ley 29733): sus ventas siguen
+          aquí sin datos personales.
+        </div>
+      )}
       {unida && (
         <Mensaje
           estado={{ ok: "Fichas unidas. Las compras y pedidos de la otra ficha están aquí." }}
@@ -124,6 +144,13 @@ export default async function PaginaCliente({
       <PuntosDeCliente actor={actor} id={c.id} tipoDocumento={c.tipoDocumento} activo={c.activo} />
 
       <TareasDeCliente actor={actor} id={c.id} activo={c.activo} />
+
+      <CancelacionDeCliente
+        actor={actor}
+        id={c.id}
+        tipoDocumento={c.tipoDocumento}
+        anonimizadaEn={c.anonimizadaEn}
+      />
 
       {contacto?.vinculoWeb && (
         <div
