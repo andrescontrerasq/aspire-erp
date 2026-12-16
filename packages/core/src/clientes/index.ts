@@ -112,3 +112,18 @@ export {
   type FichaParaCancelar,
   type PendienteDeCancelacion,
 } from "./cancelacion";
+export {
+  anonimizarCliente,
+  avisoSolicitudesCancelacion,
+  esquemaAnonimizar,
+  esquemaSolicitudCancelacion,
+  previaCancelacion,
+  registrarSolicitudCancelacion,
+  solicitudesCancelacionDeCliente,
+  type AvisoSolicitudesCancelacion,
+  type EntradaAnonimizar,
+  type EntradaSolicitudCancelacion,
+  type PreviaCancelacion,
+  type ResultadoAnonimizar,
+  type SolicitudCancelacionVista,
+} from "./servicio-cancelacion";

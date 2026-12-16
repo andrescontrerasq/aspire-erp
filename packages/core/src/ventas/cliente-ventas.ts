@@ -1,5 +1,5 @@
-import { aprobacion, venta } from "@aspire/db/schema";
-import { and, count, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { aprobacion, comprobante, devolucion, venta, ventaPago } from "@aspire/db/schema";
+import { and, count, eq, gt, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import type { Ejecutor } from "../auditoria";
 
 /** Si el cliente tiene al menos una venta (el módulo de clientes no toca la tabla de ventas). */
@@ -53,4 +53,35 @@ export async function moverAprobacionesDeCliente(
     .where(eq(aprobacion.clienteId, origenId))
     .returning({ id: aprobacion.id });
   return filas.map((f) => f.id).sort();
+}
+
+/**
+ * Saldo vivo de las notas de crédito de estas fichas: vigentes y sin usar (clientes.md, sección
+ * 14, C5). En soles, como texto con 2 decimales.
+ */
+export async function saldoNotasVigentesDeClientes(
+  db: Ejecutor,
+  clienteIds: readonly string[],
+  ahora: Date,
+): Promise<string> {
+  if (clienteIds.length === 0) return "0.00";
+  const [fila] = await db
+    .select({ total: sql<string>`coalesce(sum(${comprobante.total}), 0)::numeric(14,2)::text` })
+    .from(comprobante)
+    .innerJoin(devolucion, eq(devolucion.id, comprobante.devolucionId))
+    .innerJoin(venta, eq(venta.id, devolucion.ventaId))
+    .where(
+      and(
+        eq(comprobante.tipoDocumento, "07"),
+        inArray(venta.clienteId, [...clienteIds]),
+        gt(devolucion.saldoVenceEn, ahora),
+        notExists(
+          db
+            .select({ uno: sql`1` })
+            .from(ventaPago)
+            .where(eq(ventaPago.comprobanteId, comprobante.id)),
+        ),
+      ),
+    );
+  return fila?.total ?? "0.00";
 }
