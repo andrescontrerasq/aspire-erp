@@ -340,7 +340,7 @@ Con esto la spec queda lista para que Andrés apruebe los casos de prueba (secci
 
 ## 13. Fusión de fichas duplicadas (ola 8, entrega 8.1; migración 0050)
 
-**Estado:** **propuesta, por aprobar** (2026-12-16). Hasta que Andrés apruebe las preguntas FU-P1 a FU-P6 y los casos FC-01 a FC-20 no se programa nada.
+**Estado:** **aprobada por Andrés el 2026-12-16** (FU-P1 a FU-P6 tal como se proponen y casos FC-01 a FC-20; sección 13.9).
 
 ### 13.1 Qué registra y qué decisión ayuda a tomar
 **Registra** que dos fichas eran la misma persona o empresa, quién lo decidió, cuándo y qué se movió de una a otra. **Ayuda a decidir** con el historial completo: un cliente partido en dos fichas aparece en el CRM como «ocasional» en las dos cuando en realidad es «frecuente», y su ticket, su margen y sus puntos salen mal. Indicador nuevo en `core/clientes`: **fichas fusionadas por mes** (si crece, el alta en caja está creando duplicados y hay que corregir el proceso, no solo fusionar).
@@ -432,3 +432,6 @@ Fichas de ejemplo: **A** = DNI 41234567, «Rosa Quispe», 5 ventas. **B** = DNI 
 **FU-P5. ¿Se copian los consentimientos?** Ejemplo: B aceptó recibir promociones y A no. **Propuesta:** no se copian; se le vuelve a preguntar. Si las fichas resultaran ser de personas distintas, copiarlos sería usar un consentimiento que esa persona no dio.
 
 **FU-P6. ¿Se puede deshacer?** **Propuesta:** sin botón; la fusión guarda la lista de lo que movió y, si hubo error, se revierte con una tarea revisada.
+
+### 13.9 Revisión
+- **2026-12-16:** Andrés aprueba la sección 13 con las propuestas FU-P1 a FU-P6 tal como están y los casos FC-01 a FC-20 («ok», tras la recomendación).
