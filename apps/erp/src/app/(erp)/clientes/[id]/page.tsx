@@ -1,6 +1,7 @@
 import {
   esErrorDeNegocio,
   leerFichaCliente,
+  leerFusionDeFicha,
   listarListasDeClientes,
   puedeEnAlgunLocal,
 } from "@aspire/core";
@@ -54,10 +55,15 @@ export default async function PaginaCliente({
     if (esErrorDeNegocio(error) && error.codigo === "CLIENTE_NO_EXISTE") notFound();
     throw error;
   });
-  const creado = (await searchParams).creado === "1";
-  const edita = puedeEnAlgunLocal(actor, "clientes.editar");
+  const busqueda = await searchParams;
+  const creado = busqueda.creado === "1";
+  const unida = busqueda.unida === "1";
+  const fusion = c.activo ? null : await leerFusionDeFicha(actor, c.id);
+  const une = puedeEnAlgunLocal(actor, "clientes.fusionar") && c.activo;
+  // Una ficha unida solo queda como rastro (F15): se lee, pero ya no se edita.
+  const edita = puedeEnAlgunLocal(actor, "clientes.editar") && !fusion;
+  const asignaLista = puedeEnAlgunLocal(actor, "clientes.asignar_lista") && !fusion;
   const contacto = c.contacto;
-  const asignaLista = puedeEnAlgunLocal(actor, "clientes.asignar_lista");
   const listas = asignaLista ? await listarListasDeClientes(actor) : [];
   const quitaVinculo = puedeEnAlgunLocal(actor, "clientes.quitar_vinculo_web");
 
@@ -85,6 +91,32 @@ export default async function PaginaCliente({
         </p>
       </div>
       {creado && <Mensaje estado={{ ok: "Cliente registrado." }} />}
+      {unida && (
+        <Mensaje
+          estado={{ ok: "Fichas unidas. Las compras y pedidos de la otra ficha están aquí." }}
+        />
+      )}
+      {fusion && (
+        <div className="rounded-lg bg-aspire-lavanda px-4 py-3 text-sm" data-testid="ficha-unida">
+          <span className="font-semibold">Ficha unida</span> a{" "}
+          <Link
+            href={`/clientes/${fusion.destinoId}`}
+            className="text-aspire-indigo hover:underline"
+          >
+            {fusion.destinoNombre}
+          </Link>{" "}
+          el {formatoFechaHora(fusion.fusionadoEn)}: sus compras y pedidos están en esa ficha.
+        </div>
+      )}
+      {une && (
+        <Link
+          href={`/clientes/${c.id}/unir`}
+          className="inline-block text-sm text-aspire-indigo hover:underline"
+          data-testid="unir-ficha"
+        >
+          Unir con otra ficha duplicada
+        </Link>
+      )}
 
       <FichaComercialCliente actor={actor} id={c.id} />
 

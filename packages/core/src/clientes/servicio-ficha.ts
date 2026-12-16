@@ -41,6 +41,7 @@ import {
   type EstadoConsentimientos,
   type ResultadoDuplicados,
 } from "./reglas";
+import { fichaQueRecibio } from "./servicio-fusion";
 
 const POR_PAGINA = 25;
 const MENSAJE_DESACTIVADO =
@@ -379,7 +380,18 @@ export async function buscarDuplicados(
   return detectarDuplicados(candidata, await candidatosDuplicados(obtenerDb(), candidata));
 }
 
-function errorDocumentoExistente(existente: { activo: boolean }): ErrorDeNegocio {
+async function errorDocumentoExistente(
+  db: Parameters<typeof fichaQueRecibio>[0],
+  existente: { id: string; activo: boolean },
+): Promise<ErrorDeNegocio> {
+  // F16 (clientes.md, sección 13): un documento absorbido lleva a la ficha que lo recibió.
+  const destino = existente.activo ? null : await fichaQueRecibio(db, existente.id);
+  if (destino) {
+    return new ErrorDeNegocio(
+      "CLIENTE_YA_FUSIONADO",
+      `Este documento se unió a la ficha de ${destino.nombre} (${destino.numeroDocumento}): usa esa ficha.`,
+    );
+  }
   return new ErrorDeNegocio(
     "CLIENTE_YA_EXISTE",
     existente.activo ? MENSAJE_YA_EXISTE : MENSAJE_DESACTIVADO,
@@ -468,7 +480,7 @@ export async function insertarFichaCliente(
         telefono: d.telefono,
       };
       const dup = detectarDuplicados(candidata, await candidatosDuplicados(tx, candidata));
-      if (dup.documentoExistente) throw errorDocumentoExistente(dup.documentoExistente);
+      if (dup.documentoExistente) throw await errorDocumentoExistente(tx, dup.documentoExistente);
 
       const [creado] = await tx
         .insert(cliente)
@@ -589,6 +601,12 @@ export async function editarCliente(
         .where(and(eq(cliente.id, clienteId), ne(cliente.tipoDocumento, "0")))
         .for("update");
       if (!actual) throw new ErrorDeNegocio("CLIENTE_NO_EXISTE", "Ese cliente no existe.");
+      if (actual.fusionadaEnId) {
+        throw new ErrorDeNegocio(
+          "CLIENTE_YA_FUSIONADO",
+          "Esta ficha se unió a otra y ya no se edita: usa la ficha que la recibió.",
+        );
+      }
 
       const tipoDocumentoActual = actual.tipoDocumento as DatosClienteRapido["tipoDocumento"];
       const d = esquemaClienteRapido.parse({
@@ -630,7 +648,7 @@ export async function editarCliente(
         telefono: d.telefono,
       };
       const dup = detectarDuplicados(candidata, await candidatosDuplicados(tx, candidata));
-      if (dup.documentoExistente) throw errorDocumentoExistente(dup.documentoExistente);
+      if (dup.documentoExistente) throw await errorDocumentoExistente(tx, dup.documentoExistente);
 
       const ahora = new Date();
       const busqueda = columnasDeBusqueda(d.nombre, d.telefono);
@@ -702,11 +720,17 @@ export async function cambiarEstadoCliente(
   const clienteId = z.uuid().parse(id);
   return obtenerDb().transaction(async (tx) => {
     const [actual] = await tx
-      .select({ activo: cliente.activo })
+      .select({ activo: cliente.activo, fusionadaEnId: cliente.fusionadaEnId })
       .from(cliente)
       .where(and(eq(cliente.id, clienteId), ne(cliente.tipoDocumento, "0")))
       .for("update");
     if (!actual) throw new ErrorDeNegocio("CLIENTE_NO_EXISTE", "Ese cliente no existe.");
+    if (activo && actual.fusionadaEnId) {
+      throw new ErrorDeNegocio(
+        "CLIENTE_YA_FUSIONADO",
+        "Esta ficha se unió a otra y no se reactiva: usa la ficha que la recibió.",
+      );
+    }
     if (actual.activo === activo) return false;
     await tx
       .update(cliente)
