@@ -12,8 +12,12 @@ import {
   cancelarSolicitudes,
   consultarNotaCredito,
   consultarSolicitudes,
+  confirmarCodigoCanjeEnCaja,
   cotizarVenta,
+  inscribirEnPuntosEnCaja,
   leerClienteCrmEnCaja,
+  liberarCanjeEnCaja,
+  pedirCodigoCanjeEnCaja,
   leerClienteEnCaja,
   listarAprobadores,
   registrarClienteRapido,
@@ -141,6 +145,49 @@ export async function accionConsultarNota(datos: {
 export async function accionCancelarSolicitudes(ids: string[]): Promise<Respuesta<null>> {
   return responder(async (actor) => {
     await cancelarSolicitudes(actor, await tokenEquipo(), ids);
+    return null;
+  });
+}
+
+/** Inscribe al cliente en el programa de puntos, con los términos marcados (puntos.md, P4). */
+export async function accionInscribirPuntos(
+  clienteId: string,
+  aceptaTerminos: boolean,
+): Promise<Respuesta<{ terminosEnviados: boolean }>> {
+  return responder(async (actor) =>
+    inscribirEnPuntosEnCaja(
+      actor,
+      await tokenEquipo(),
+      { clienteId, aceptaTerminos },
+      await obtenerIp(),
+    ),
+  );
+}
+
+/** Pide el código del canje al correo del cliente; el tope se mide con el carrito del servidor. */
+export async function accionPedirCodigoPuntos(datos: {
+  puntos: number;
+  carrito: DatosCotizacion;
+}): Promise<Respuesta<{ canjeId: string; correo: string; monto: string; puntos: number }>> {
+  return responder(async (actor) =>
+    pedirCodigoCanjeEnCaja(actor, await tokenEquipo(), datos, await obtenerIp()),
+  );
+}
+
+/** Confirma el código: los puntos quedan reservados para esta venta. */
+export async function accionConfirmarCodigoPuntos(datos: {
+  canjeId: string;
+  codigo: string;
+}): Promise<Respuesta<{ puntos: number; monto: string }>> {
+  return responder(async (actor) =>
+    confirmarCodigoCanjeEnCaja(actor, await tokenEquipo(), datos, await obtenerIp()),
+  );
+}
+
+/** El cliente ya no usa sus puntos en esta venta. */
+export async function accionLiberarCanje(canjeId: string): Promise<Respuesta<null>> {
+  return responder(async (actor) => {
+    await liberarCanjeEnCaja(actor, await tokenEquipo(), canjeId);
     return null;
   });
 }

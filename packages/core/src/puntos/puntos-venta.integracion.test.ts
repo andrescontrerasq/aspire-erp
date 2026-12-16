@@ -32,6 +32,8 @@ import { clavesCodigos, descifrarCodigo } from "../tienda/mis-compras";
 import { anularVenta } from "../ventas/servicio-anulacion";
 import { registrarDevolucion } from "../ventas/servicio-devolucion";
 import { leerTicket } from "../ventas/servicio-ticket";
+import { cotizarVenta } from "../ventas/servicio-carrito";
+import { pedirCodigoCanjeEnCaja } from "../ventas/servicio-puntos-caja";
 import { registrarVenta, type DatosVenta } from "../ventas/servicio-venta";
 import {
   ajustarPuntos,
@@ -473,5 +475,76 @@ describe("pedidos por chat (reglas 8 y 18)", () => {
     const [canje] = await db().select().from(puntosCanje).where(eq(puntosCanje.id, canjeId));
     expect(canje?.estado).toBe("liberado");
     expect((await leerPuntosCliente(ped.online, clienteId)).saldo.disponible).toBe(500);
+  });
+});
+
+describe("la caja cotiza con los puntos (entrega 7.1d)", () => {
+  it("muestra saldo y máximo; con el canje, el total baja y lo reservado no se cuenta dos veces", async () => {
+    const clienteId = await inscrito(1000);
+    const s = await sku("100.00");
+    const { token } = await cajaLista();
+    const carrito = { clienteId, lineas: [{ skuId: s, cantidad: 1 }] };
+    const antes = await cotizarVenta(vendedora, token, carrito);
+    // Tope 30 % de S/ 100.00 = S/ 30.00 = 1 500 puntos; el disponible es 1 000.
+    expect(antes.puntos).toMatchObject({
+      estado: "inscrito",
+      maximo: { puntos: 1000, monto: "20.00" },
+      minimo: 100,
+      multiplo: 5,
+    });
+    expect(antes.puntos?.saldo.disponible).toBe(1000);
+    expect(antes.canjePuntos).toBeNull();
+
+    const canjeId = await canjeReservado(clienteId, 250, ["100.00"]);
+    const con = await cotizarVenta(vendedora, token, { ...carrito, canjePuntosId: canjeId });
+    expect(con).toMatchObject({
+      total: "95.00",
+      baseImponible: "80.51",
+      igv: "14.49",
+      descuento: "0.00",
+      canjePuntos: { id: canjeId, puntos: 250, monto: "5.00" },
+      avisoCanje: null,
+    });
+    expect(con.lineas[0]).toMatchObject({ total: "100.00", descuentoPuntos: "5.00" });
+    expect(con.puntos?.saldo).toMatchObject({ reservado: 250, disponible: 750 });
+    expect(con.puntos?.maximo.puntos).toBe(1000);
+  });
+
+  it("el canje que ya no entra en el carrito se avisa y no se aplica", async () => {
+    const clienteId = await inscrito(1000);
+    const { token } = await cajaLista();
+    const canjeId = await canjeReservado(clienteId, 1000, ["200.00"]);
+    const c = await cotizarVenta(vendedora, token, {
+      clienteId,
+      lineas: [{ skuId: await sku("50.00"), cantidad: 1 }],
+      canjePuntosId: canjeId,
+    });
+    expect(c.total).toBe("50.00");
+    expect(c.canjePuntos).toBeNull();
+    expect(c.avisoCanje).toContain("hasta 750 puntos");
+  });
+
+  it("el código se pide con el tope del carrito calculado en el servidor", async () => {
+    const clienteId = await inscrito(2000);
+    const { token } = await cajaLista();
+    const carrito = { clienteId, lineas: [{ skuId: await sku("50.00"), cantidad: 1 }] };
+    expect(
+      await codigoDe(pedirCodigoCanjeEnCaja(vendedora, token, { puntos: 1000, carrito }, null)),
+    ).toBe("PUNTOS_TOPE");
+    const ok = await pedirCodigoCanjeEnCaja(vendedora, token, { puntos: 750, carrito }, null, {
+      claves,
+    });
+    expect(ok).toMatchObject({ puntos: 750, monto: "15.00" });
+    expect(
+      await codigoDe(
+        pedirCodigoCanjeEnCaja(
+          vendedora,
+          token,
+          { puntos: 750, carrito: { ...carrito, clienteId: null } },
+          null,
+          { claves },
+        ),
+      ),
+    ).toBe("PUNTOS_SIN_CARRITO");
   });
 });

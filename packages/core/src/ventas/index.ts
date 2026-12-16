@@ -126,6 +126,12 @@ export {
   type SkuParaVender,
 } from "./servicio-carrito";
 export {
+  confirmarCodigoCanjeEnCaja,
+  inscribirEnPuntosEnCaja,
+  liberarCanjeEnCaja,
+  pedirCodigoCanjeEnCaja,
+} from "./servicio-puntos-caja";
+export {
   leerTicket,
   POLITICA_TICKET,
   type LineaTicket,

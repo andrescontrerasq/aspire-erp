@@ -169,9 +169,12 @@ jobs:
           done
           secreto="$(openssl rand -base64 32)"
           echo "::add-mask::$secreto"
+          codigos="$(openssl rand -hex 32)"
+          echo "::add-mask::$codigos"
           base="@localhost:5432/aspire_ci"
           {
             echo "BETTER_AUTH_SECRET=$secreto"
+            echo "CODIGOS_WEB_CLAVE=$codigos"
             echo "MIGRATION_DATABASE_URL=postgres://aspire_migrator:${CLAVE_MIGRATOR}${base}"
             echo "DATABASE_URL=postgres://aspire_app:${CLAVE_APP}${base}"
             echo "API_DATABASE_URL=postgres://aspire_api:${CLAVE_API}${base}"
