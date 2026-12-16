@@ -1,6 +1,6 @@
 # Módulo: programa de puntos (entregas 7.1 y 7.2)
 
-**Estado:** APROBADA por Andrés el 2026-12-15 (casos PT-01 a PT-38 y propuestas PP-1 a PP-4, sección 10). Las reglas base están aprobadas desde el 2026-12-09 (`tienda.md` §14, punto 30) y los detalles P1 a P10, el 2026-12-15 (sección 8).
+**Estado:** APROBADA por Andrés el 2026-12-15 (casos PT-01 a PT-38 y propuestas PP-1 a PP-4, sección 11). Las reglas base están aprobadas desde el 2026-12-09 (`tienda.md` §14, punto 30) y los detalles P1 a P10, el 2026-12-15 (sección 8).
 **Roadmap:** `roadmap-maestro.md` §6.7, entregas 7.1 (migración **0047**) y 7.2 (puntos por la API, W9); `roadmap-tienda.md` E7 y W9.
 **Revisión manual: sí** (dinero, comprobantes y datos personales).
 **Relacionadas:** `cupones.md` (descuento repartido por línea), `pos.md` §5 (montos y redondeo a S/ 0.10), `mis-compras.md` (código al correo verificable), `pedidos-mensaje.md` y `pedido-web.md` (reserva y pago), `correo.md` (cola), `clientes.md` (ficha y consentimiento), `crm.md` (ficha comercial).
