@@ -51,8 +51,6 @@ export const usuario = erp.table(
     bloqueadoHasta: marcaTiempo("bloqueado_hasta"),
     /** Hash del PIN de aprobación (encargada y admin). Nunca el PIN en texto. */
     pinAprobacionHash: text("pin_aprobacion_hash"),
-    pinIntentosFallidos: integer("pin_intentos_fallidos").notNull().default(0),
-    pinBloqueadoHasta: marcaTiempo("pin_bloqueado_hasta"),
     /** Plugin twoFactor de Better Auth: el usuario confirmó su app autenticadora (acceso.md, 13). */
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     ...tiempos(),
@@ -61,10 +59,7 @@ export const usuario = erp.table(
   (t) => [
     check("usuario_rol_valido", enLista("rol", ROLES_USUARIO)),
     check("usuario_formato_usuario", sql`${t.username} ~ '^[a-z0-9._]{3,30}$'`),
-    check(
-      "usuario_intentos_no_negativos",
-      sql`${t.intentosFallidos} >= 0 AND ${t.pinIntentosFallidos} >= 0`,
-    ),
+    check("usuario_intentos_no_negativos", sql`${t.intentosFallidos} >= 0`),
     check(
       "usuario_pin_solo_aprobadores",
       sql`${t.pinAprobacionHash} IS NULL OR ${t.rol} IN ('admin', 'encargada')`,

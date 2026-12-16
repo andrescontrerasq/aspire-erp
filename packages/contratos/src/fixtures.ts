@@ -63,6 +63,7 @@ export const datosTarifaEnvio = {
   plazo_dias_max: 2,
   activo: true,
 };
+export const datosClienteAnonimizado = { anonimizado_en: "2026-12-16T18:00:00.000Z" };
 
 export const lineaPedido = { sku_id: UUID_B, cantidad: 2, precio_unitario_esperado: "59.90" };
 export const clienteDni = {

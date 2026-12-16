@@ -62,6 +62,10 @@ const PERMISOS = {
   "clientes.exportar": { admin: T },
   /** Quitar el vínculo de la ficha con una cuenta de la web («Mis compras», mis-compras.md, regla 9). */
   "clientes.quitar_vinculo_web": { admin: T },
+  /** Unir dos fichas duplicadas (clientes.md, sección 13, F1 y FU-P1; aprobada el 2026-12-16). */
+  "clientes.fusionar": { admin: T },
+  // Derecho de cancelación (clientes.md, C1 y CA-P1; aprobada el 2026-12-16): solo admin.
+  "clientes.cancelar_datos": { admin: T },
   // CRM (crm.md, sección 5; aprobada el 2026-12-15). «L» de la encargada: clientes con tienda
   // principal en una de sus tiendas o que compraron en ellas en 365 días (CR-P1).
   /** Ficha comercial, segmentos y resumen. */
@@ -74,6 +78,15 @@ const PERMISOS = {
   "crm.parametros": { admin: T },
   /** Segmento y lo que suele comprar, en la caja. */
   "crm.ver_en_caja": { admin: T, encargada: L, vendedora: L },
+  // Seguimiento y campañas (crm.md, sección 13.9; aprobada el 2026-12-16, SG-P1).
+  /** Ver y cerrar tareas y crear manuales. Vendedora y ventas_online: solo las suyas (lo filtra el servicio). */
+  "crm.tareas": { admin: T, encargada: L, vendedora: L, ventas_online: T },
+  /** Reasignar, ver las del equipo y crear tareas para otra persona. */
+  "crm.tareas_asignar": { admin: T, encargada: L },
+  /** Recordatorios de temporada. */
+  "crm.recordatorios": { admin: T },
+  /** Crear y lanzar campañas (con puntos de regalo, solo admin: S21). */
+  "crm.campanas": { admin: T },
   // Puntos (puntos.md, sección 3; aprobada el 2026-12-15).
   /** Saldo y movimientos de un cliente. */
   "puntos.ver": { admin: T, encargada: L, vendedora: L, gerente: T, ventas_online: T },

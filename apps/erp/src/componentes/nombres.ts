@@ -240,4 +240,26 @@ export const NOMBRE_MOVIMIENTO_PUNTOS = {
   vence: "Vencieron",
   ajuste: "Ajuste",
   retiro: "Retiro del programa",
+  regalo: "Regalo de campaña",
+} as const;
+
+/** Origen de una tarea de seguimiento (crm.md, S1). */
+export const NOMBRE_ORIGEN_TAREA = {
+  manual: "Manual",
+  recordatorio: "Recordatorio",
+  campana: "Campaña",
+} as const;
+
+/** Estado de una campaña (crm.md, S15). */
+export const NOMBRE_ESTADO_CAMPANA = {
+  borrador: "Borrador",
+  lanzada: "Lanzada",
+  cerrada: "Cerrada",
+} as const;
+
+/** Roles que reciben tareas automáticas (crm.md, S8). */
+export const NOMBRE_ROL_TAREA = {
+  encargada: "Encargada",
+  vendedora: "Vendedora",
+  ventas_online: "Ventas online",
 } as const;

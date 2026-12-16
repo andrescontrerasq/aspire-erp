@@ -132,12 +132,20 @@ export const datosTarifaEnvio = z
     { message: "La tarifa y el plazo van juntos", path: ["tarifa"] },
   );
 
+/**
+ * La cuenta de la tienda cuyo titular pidió la cancelación de sus datos (clientes.md, sección
+ * 14, C10 y CA-P5; ola 8). `entidad_id` es el `cliente_web_id` de la tienda: la tienda borra la
+ * cuenta y sus datos. No viaja ningún dato personal.
+ */
+export const datosClienteAnonimizado = z.strictObject({ anonimizado_en: FechaHora });
+
 export const eventoCategoria = sobre("categoria", datosCategoria);
 export const eventoMarca = sobre("marca", datosMarca);
 export const eventoProducto = sobre("producto", datosProducto);
 export const eventoPrecio = sobre("precio", datosPrecio);
 export const eventoDisponibilidad = sobre("disponibilidad", datosDisponibilidad);
 export const eventoTarifaEnvio = sobre("tarifa_envio", datosTarifaEnvio);
+export const eventoClienteAnonimizado = sobre("cliente_anonimizado", datosClienteAnonimizado);
 
 export const esquemaEvento = z.discriminatedUnion("tipo", [
   eventoCategoria,
@@ -146,6 +154,7 @@ export const esquemaEvento = z.discriminatedUnion("tipo", [
   eventoPrecio,
   eventoDisponibilidad,
   eventoTarifaEnvio,
+  eventoClienteAnonimizado,
 ]);
 
 export type Evento = z.infer<typeof esquemaEvento>;

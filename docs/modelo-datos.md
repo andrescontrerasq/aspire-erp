@@ -78,7 +78,7 @@ Las tablas de sesión, cuenta y verificación las crea Better Auth (paso 3). Enc
 - `nombre`, `rol` (`admin` | `operaciones` | `encargada` | `vendedora` | `contador`), `activo`, `vigente_hasta` (fin de contrato de temporales: después de esa fecha no puede entrar).
 - `pin_aprobacion_hash`: PIN de la encargada para aprobar descuentos, guardado con hash (nunca en texto).
 - Roles agregados el 2026-11-12 (migración 0010, `docs/modulos/compras.md`, sección 9): `compras` y `gerente`.
-- Agregado al implementar el paso 3: `debe_cambiar_clave`, `intentos_fallidos` y `bloqueado_hasta` (login), `pin_intentos_fallidos` y `pin_bloqueado_hasta` (PIN). La sesión guarda `contexto` (`erp` | `pos`) y `ultima_actividad_en` para expirar por inactividad.
+- Agregado al implementar el paso 3: `debe_cambiar_clave`, `intentos_fallidos` y `bloqueado_hasta` (login) (los del PIN, `pin_intentos_fallidos` y `pin_bloqueado_hasta`, se retiraron en la 0051: el PIN se bloquea por caja en `pin_intento`, 0045). La sesión guarda `contexto` (`erp` | `pos`) y `ultima_actividad_en` para expirar por inactividad.
 
 ### `usuario_local`
 Qué locales puede operar cada usuario (`usuario_id`, `local_id`). Para `encargada` y `vendedora` limita lo que ven y hacen; `admin`, `operaciones` y `contador` ven todos. La autorización (rol × local × acción) se verifica en el servidor con estos datos.

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, numeric, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { cliente } from "./clientes";
+import { crmCampana } from "./crm";
 import { dinero, enLista, erp, idPrimario, marcaTiempo } from "./comunes";
 import { pedidoWeb } from "./pedido-web";
 import { pedidoMensaje } from "./pedidos";
@@ -22,6 +23,8 @@ export const TIPOS_MOVIMIENTO_PUNTOS = [
   "vence",
   "ajuste",
   "retiro",
+  // Regalo de una campaña del CRM (crm.md, S19; migración 0052).
+  "regalo",
 ] as const;
 
 /** Estado del canje (reglas 17 y 18). */
@@ -181,6 +184,8 @@ export const puntosMovimiento = erp.table(
     ventaId: uuid("venta_id").references(() => venta.id),
     devolucionId: uuid("devolucion_id").references(() => devolucion.id),
     canjeId: uuid("canje_id").references(() => puntosCanje.id),
+    /** La campaña del regalo (crm.md, S19). */
+    campanaId: uuid("campana_id").references(() => crmCampana.id),
     /** Obligatorio en el ajuste (regla 27). */
     motivo: text("motivo"),
     /** Nulo si lo hizo el sistema (vencimiento, pago web). */
@@ -194,6 +199,7 @@ export const puntosMovimiento = erp.table(
       sql`CASE ${t.tipo}
         WHEN 'gana' THEN ${t.puntos} > 0
         WHEN 'devuelve_canje' THEN ${t.puntos} > 0
+        WHEN 'regalo' THEN ${t.puntos} > 0
         WHEN 'ajuste' THEN ${t.puntos} <> 0
         ELSE ${t.puntos} < 0 END`,
     ),
@@ -204,7 +210,8 @@ export const puntosMovimiento = erp.table(
         WHEN 'canjea' THEN ${t.ventaId} IS NOT NULL AND ${t.canjeId} IS NOT NULL
         WHEN 'revierte' THEN ${t.ventaId} IS NOT NULL
         WHEN 'devuelve_canje' THEN ${t.ventaId} IS NOT NULL AND ${t.canjeId} IS NOT NULL
-        ELSE true END`,
+        WHEN 'regalo' THEN ${t.campanaId} IS NOT NULL
+        ELSE ${t.campanaId} IS NULL END`,
     ),
     check(
       "puntos_movimiento_ajuste_con_motivo",
@@ -215,6 +222,10 @@ export const puntosMovimiento = erp.table(
     index("puntos_movimiento_venta").on(t.ventaId),
     index("puntos_movimiento_devolucion").on(t.devolucionId),
     index("puntos_movimiento_canje").on(t.canjeId),
+    // Un regalo por cuenta y campaña (lanzar dos veces no abona dos veces, CS-25).
+    uniqueIndex("puntos_movimiento_regalo_una_vez")
+      .on(t.cuentaId, t.campanaId)
+      .where(sql`${t.tipo} = 'regalo'`),
     index("puntos_movimiento_created_by_idx").on(t.createdBy),
     // Idempotencia: una venta gana y canjea una sola vez.
     uniqueIndex("puntos_movimiento_gana_una_vez")

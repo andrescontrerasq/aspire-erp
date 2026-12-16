@@ -30,6 +30,8 @@ const NOMBRE_ACCION: Record<string, string> = {
   liberar: "Liberó",
   rechazar: "Rechazó",
   cerrar: "Cerró",
+  fusionar: "Unió fichas",
+  anonimizar: "Anonimizó",
 };
 
 const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {

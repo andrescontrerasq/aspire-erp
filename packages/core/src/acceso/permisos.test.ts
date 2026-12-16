@@ -50,12 +50,21 @@ const MATRIZ: Record<Accion, Fila> = {
   "clientes.exportar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // «Mis compras» (mis-compras.md, regla 9, aprobada el 2026-12-13): solo admin quita el vínculo.
   "clientes.quitar_vinculo_web": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Fusión de fichas (clientes.md, F1 y FU-P1; aprobada el 2026-12-16): solo admin.
+  "clientes.fusionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Derecho de cancelación (clientes.md, C1 y CA-P1; aprobada el 2026-12-16): solo admin (CA-02).
+  "clientes.cancelar_datos": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // CRM (crm.md, sección 5; aprobada por Andrés el 2026-12-15).
   "crm.ver": ["todos", "no", "local", "no", "no", "no", "todos", "todos"],
   "crm.ver_margen": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
   "crm.contactar": ["todos", "no", "local", "no", "no", "no", "no", "todos"],
   "crm.parametros": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   "crm.ver_en_caja": ["todos", "no", "local", "local", "no", "no", "no", "no"],
+  // Seguimiento y campañas (crm.md, sección 13.9; aprobada el 2026-12-16).
+  "crm.tareas": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "crm.tareas_asignar": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "crm.recordatorios": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "crm.campanas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Puntos (puntos.md, sección 3; aprobada por Andrés el 2026-12-15).
   "puntos.ver": ["todos", "no", "local", "local", "no", "no", "todos", "todos"],
   "puntos.inscribir": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
@@ -366,6 +375,8 @@ describe("rol ventas_online (la vendedora online)", () => {
       "clientes.asignar_lista",
       "clientes.exportar",
       "clientes.quitar_vinculo_web",
+      "clientes.fusionar",
+      "clientes.cancelar_datos",
       "costos.ver",
       "catalogo.gestionar",
       "ventas.vender",

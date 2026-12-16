@@ -72,3 +72,58 @@ export {
   type ListaParaCliente,
   type ResultadoEdicion,
 } from "./servicio-ficha";
+export {
+  datosDeContactoFusion,
+  fichaQueQuedaPropuesta,
+  planPuntosFusion,
+  planVinculoFusion,
+  validarFusion,
+  validarMotivoFusion,
+  MOTIVO_FUSION_MAX,
+  MOTIVO_FUSION_MIN,
+  type CampoContactoFusion,
+  type CuentaPuntosFusion,
+  type FichaParaFusion,
+  type PendienteDeFusion,
+} from "./fusion";
+export { documentosUnidosA } from "./documentos-unidos";
+export {
+  esquemaFusion,
+  fichaQueRecibio,
+  fusionarClientes,
+  leerFusionDeFicha,
+  previaFusion,
+  type EntradaFusion,
+  type FichaEnFusion,
+  type PreviaFusion,
+  type ResultadoFusion,
+} from "./servicio-fusion";
+export {
+  CANALES_SOLICITUD_CANCELACION,
+  CONFIRMACION_CANCELACION,
+  diasHabilesRestantes,
+  estadoSolicitudCancelacion,
+  NOMBRE_ANONIMIZADO,
+  PLAZO_CANCELACION_DIAS_HABILES,
+  validarCancelacion,
+  validarSolicitudCancelacion,
+  venceSolicitudCancelacion,
+  type CanalSolicitudCancelacion,
+  type FichaParaCancelar,
+  type PendienteDeCancelacion,
+} from "./cancelacion";
+export {
+  anonimizarCliente,
+  avisoSolicitudesCancelacion,
+  esquemaAnonimizar,
+  esquemaSolicitudCancelacion,
+  previaCancelacion,
+  registrarSolicitudCancelacion,
+  solicitudesCancelacionDeCliente,
+  type AvisoSolicitudesCancelacion,
+  type EntradaAnonimizar,
+  type EntradaSolicitudCancelacion,
+  type PreviaCancelacion,
+  type ResultadoAnonimizar,
+  type SolicitudCancelacionVista,
+} from "./servicio-cancelacion";
