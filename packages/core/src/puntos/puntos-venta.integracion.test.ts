@@ -529,7 +529,9 @@ describe("la caja cotiza con los puntos (entrega 7.1d)", () => {
     const { token } = await cajaLista();
     const carrito = { clienteId, lineas: [{ skuId: await sku("50.00"), cantidad: 1 }] };
     expect(
-      await codigoDe(pedirCodigoCanjeEnCaja(vendedora, token, { puntos: 1000, carrito }, null)),
+      await codigoDe(
+        pedirCodigoCanjeEnCaja(vendedora, token, { puntos: 1000, carrito }, null, { claves }),
+      ),
     ).toBe("PUNTOS_TOPE");
     const ok = await pedirCodigoCanjeEnCaja(vendedora, token, { puntos: 750, carrito }, null, {
       claves,
