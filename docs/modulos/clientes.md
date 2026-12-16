@@ -435,3 +435,74 @@ Fichas de ejemplo: **A** = DNI 41234567, «Rosa Quispe», 5 ventas. **B** = DNI 
 
 ### 13.9 Revisión
 - **2026-12-16:** Andrés aprueba la sección 13 con las propuestas FU-P1 a FU-P6 tal como están y los casos FC-01 a FC-20 («ok», tras la recomendación).
+
+## 14. Derecho de cancelación del titular (ola 8, entrega 8.4)
+
+**Estado:** **aprobada por Andrés el 2026-12-16** (CA-P1 a CA-P6 tal como se proponen y casos CA-01 a CA-14; sección 14.6). Pendiente: que un abogado confirme el plazo y lo que se conserva (CA-P2).
+
+### 14.1 Qué registra y qué decisión ayuda a tomar
+**Registra** cada solicitud de cancelación (supresión) de datos personales que hace un cliente: cuándo llegó, por qué canal, quién la atendió, cuándo y qué se borró. Cumple la Ley 29733 y su reglamento (DS 016-2024-JUS), que reemplaza la regla 10 («se desactiva»). **Ayuda a decidir:** cuántas solicitudes llegan y si se responden a tiempo (indicador «solicitudes vencidas sin atender», que debe ser cero).
+
+### 14.2 Reglas
+**Solicitud**
+C1. **Solo `admin`** registra y ejecuta la cancelación, con el permiso nuevo `clientes.cancelar_datos` (CA-P1). Cualquiera que reciba el pedido (en tienda, por chat o correo) se lo pasa al admin.
+C2. **Se registra la solicitud** en la ficha: fecha en que llegó, canal (`tienda`, `chat`, `correo`, `web`) y cómo se verificó que es el titular (texto corto, sin copiar el documento escaneado). Desde ese momento corre el plazo de respuesta (parámetro, CA-P2) y la ficha muestra cuántos días quedan.
+C3. **Aviso en el encabezado** del admin mientras haya solicitudes sin atender, en rojo si ya pasó el plazo.
+
+**Bloqueos (se resuelven antes de anonimizar)**
+C4. **Con algo abierto no se anonimiza** (`CLIENTE_CON_PENDIENTES`, igual que la fusión F6): pedido por chat o web sin cerrar, canje reservado, aprobación pendiente.
+C5. **Saldo de nota de crédito vigente:** es plata del cliente. La pantalla lo muestra y pide confirmar que se le informó (y, si se le devuelve, eso se hace antes por el camino normal). Con «confirmar», el saldo sigue en la nota (que no se borra) pero ya no se puede buscar por cliente (CA-P4).
+C6. **VARIOS** no se anonimiza.
+
+**Qué se borra (anonimizar, en una transacción)**
+C7. **Ficha:** nombre → «Cliente anonimizado», teléfono, correo, dirección, fecha de nacimiento, campos de búsqueda y consentimientos → vacíos; lista de precios quitada; ficha desactivada con `anonimizada_en` y `anonimizada_por`. El documento: ver CA-P3.
+C8. **Historial de contacto** (regla 22) y **contactos del CRM:** se borran los valores (teléfono, correo, dirección, notas); queda la fila con la fecha y quién, para que se vea que hubo cambios sin decir cuáles.
+C9. **Pedidos por chat y web cerrados:** nombre, teléfono, dirección y referencia de entrega se vacían. Quedan los montos, los productos y el estado.
+C10. **Puntos:** la cuenta se cierra; el saldo positivo se pierde con un movimiento «retiro» (como PP-2). **Vínculo web** cerrado y códigos vigentes anulados. La tienda web recibe un evento para borrar lo suyo (CA-P5).
+
+**Qué se conserva (obligación legal)**
+C11. **Comprobantes y notas de crédito** no se tocan: llevan su copia del documento, nombre y dirección, y SUNAT exige conservarlos (regla de oro 4). Las ventas siguen apuntando a la ficha anonimizada, así el stock, el margen y Análisis no cambian.
+C12. **Auditoría:** una fila `cliente.cancelar_datos` con la ficha, quién, cuándo y cuántas filas se vaciaron por tipo. Sin ningún dato personal. La solicitud (C2) queda guardada como constancia.
+C13. **No se deshace.** La pantalla pide escribir «ANONIMIZAR» para confirmar.
+C15. **Fichas unidas (decidido por Andrés el 2026-12-16):** anonimizar una ficha anonimiza también, en la misma transacción, las fichas duplicadas que se le unieron (fusión, sección 13): son la misma persona y conservan sus datos.
+C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona vuelve a comprar, se crea una ficha nueva (depende de CA-P3).
+
+### 14.3 Modelo de datos (migración, CA-P6)
+- Tabla **`cliente_solicitud_cancelacion`** (solo inserción salvo `atendida_en`/`atendida_por`): cliente, recibida_en, canal, verificación, registrada_por.
+- En `cliente`: `anonimizada_en`, `anonimizada_por`; check: anonimizada ⇒ inactiva y sin contacto.
+- El historial de contacto, `cliente_contacto`, `pedido_mensaje` y `pedido_web` no admiten esos `UPDATE` hoy: una función `SECURITY DEFINER` estrecha, `erp.anonimizar_cliente(cliente, usuario)`, solo vacía esas columnas. Las reglas viven en `core/clientes`.
+
+### 14.4 Casos de prueba (CA)
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| CA-01 | Admin registra la solicitud de Rosa (DNI 41234567) recibida por correo | Fila de solicitud; la ficha muestra «Quedan N días» |
+| CA-02 | Encargada intenta anonimizar | `SIN_PERMISO` |
+| CA-03 | Rosa tiene un pedido por chat por pagar | `CLIENTE_CON_PENDIENTES` |
+| CA-04 | Rosa tiene S/ 40.00 de saldo en una nota vigente, sin confirmar | No deja seguir hasta confirmar que se le informó |
+| CA-05 | Anonimizar a Rosa con 5 ventas | Ficha «Cliente anonimizado», sin contacto ni consentimientos, inactiva; las 5 ventas siguen; los 5 comprobantes con su DNI y nombre originales |
+| CA-06 | Rosa tenía 3 cambios de teléfono en el historial | 3 filas con fecha y usuario, sin valores |
+| CA-07 | Rosa tenía 300 puntos | Movimiento «retiro» de 300; cuenta cerrada |
+| CA-08 | Rosa tenía vínculo web | Vínculo cerrado; evento a la tienda |
+| CA-09 | Un pedido por chat entregado de Rosa | Sin nombre, teléfono ni dirección; montos y productos iguales |
+| CA-10 | Buscar «Rosa» o su teléfono en clientes, pedidos o CRM | No aparece |
+| CA-11 | Análisis de margen del mes antes y después | Mismos totales |
+| CA-12 | La auditoría y los logs | Sin nombre, teléfono, correo ni dirección |
+| CA-13 | Solicitud sin atender y pasa el plazo | Aviso en rojo para el admin |
+| CA-14 | Anonimizar VARIOS | `CLIENTE_VARIOS` |
+
+### 14.5 Preguntas para Andrés
+**CA-P1. ¿Quién la atiende?** **Propuesta:** solo `admin`. Es irreversible.
+
+**CA-P2. ¿Qué plazo de respuesta?** El reglamento fija un plazo en días hábiles para responder la cancelación. **Propuesta:** un parámetro con el plazo que confirme el abogado (lo dejamos en 10 días hábiles mientras tanto) y el aviso de C3.
+
+**CA-P3. ¿Qué pasa con el documento de la ficha?** Ejemplo: Rosa pide que la borren y en un año vuelve a comprar con su DNI. **Propuesta:** el documento de la ficha se reemplaza por una marca sin datos, así Rosa puede volver como cliente nueva y la ficha no guarda su DNI. Su DNI sigue solo en los comprobantes, que la ley obliga a conservar. La otra opción (conservarlo para reconocerla) guarda un dato que pidió borrar.
+
+**CA-P4. ¿Y su saldo de nota de crédito?** **Propuesta:** se le informa antes; la nota sigue valiendo (es su plata) y la puede usar presentándola, aunque ya no se busque por su nombre.
+
+**CA-P5. ¿La web también borra?** **Propuesta:** sí, el ERP manda un evento `cliente_anonimizado` y Aspire-Shop borra su cuenta y datos (se programa en ese repo, con tu sí).
+
+**CA-P6. Migración.** Necesita una (tabla de solicitudes y la función). **Propuesta:** la **0053**, después del seguimiento del CRM; la contabilidad pasa a la **0054+**.
+
+### 14.6 Revisión
+- **2026-12-16 (tarjeta, «Sí, todas juntas»):** al anonimizar se anonimizan también las fichas unidas a la que se anonimiza (C15).
+- **2026-12-16:** Andrés aprueba la sección 14 con las propuestas CA-P1 a CA-P6 tal como están (plazo provisional de 10 días hábiles como parámetro) y los casos CA-01 a CA-14 («ok», tras la recomendación). La migración es la 0053 y la contabilidad pasa a la 0054+.
