@@ -106,3 +106,14 @@ export {
   type FilaTareaCrm,
   type FiltrosTareas,
 } from "./servicio-tareas";
+export {
+  cambiarEstadoRecordatorio,
+  correrRecordatorioAhora,
+  correrRecordatorios,
+  crearRecordatorio,
+  editarRecordatorio,
+  esquemaRecordatorio,
+  listarRecordatorios,
+  type DatosRecordatorio,
+  type RecordatorioCrm,
+} from "./servicio-recordatorios";
