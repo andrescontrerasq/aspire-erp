@@ -649,7 +649,10 @@ export async function liberarCanjesDelPedido(
   return liberarCanjesAbiertos(tx, and(condicion), ahora);
 }
 
-/** Libera un canje a pedido de quien atiende (el cliente ya no quiere usar sus puntos). */
+/**
+ * Libera un canje de caja a pedido de quien atiende (el cliente ya no quiere usar sus puntos). El
+ * de un pedido se suelta con el pedido (`liberarCanjeDelPedido`), que revisa que siga nuevo.
+ */
 export async function liberarCanje(
   actor: Actor,
   canjeId: string,
@@ -658,7 +661,15 @@ export async function liberarCanje(
   autorizarEn(actor, "puntos.canjear", ctx);
   const id = z.uuid().parse(canjeId);
   await obtenerDb().transaction(async (tx) => {
-    await liberarCanjesAbiertos(tx, and(eq(puntosCanje.id, id)), new Date());
+    await liberarCanjesAbiertos(
+      tx,
+      and(
+        eq(puntosCanje.id, id),
+        isNull(puntosCanje.pedidoMensajeId),
+        isNull(puntosCanje.pedidoWebId),
+      ),
+      new Date(),
+    );
   });
 }
 

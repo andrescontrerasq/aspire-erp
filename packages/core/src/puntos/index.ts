@@ -3,4 +3,5 @@ export * from "./reglas";
 export * from "./servicio";
 export * from "./servicio-venta";
 export * from "./servicio-caja";
+export * from "./servicio-pedido";
 export { TERMINOS_PUNTOS } from "./terminos";
