@@ -230,3 +230,14 @@ export const NOMBRE_RESULTADO_CONTACTO = {
   numero_equivocado: "Número equivocado",
   no_contactar: "Pidió no recibir mensajes",
 } as const;
+
+/** Tipo de movimiento de puntos (puntos.md, sección 4). */
+export const NOMBRE_MOVIMIENTO_PUNTOS = {
+  gana: "Ganó",
+  revierte: "Devolución de compra",
+  canjea: "Canjeó",
+  devuelve_canje: "Canje devuelto",
+  vence: "Vencieron",
+  ajuste: "Ajuste",
+  retiro: "Retiro del programa",
+} as const;
