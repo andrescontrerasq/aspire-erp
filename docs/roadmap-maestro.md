@@ -104,7 +104,7 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0050 | Fusión de clientes | 8 |
 | 0051 | Retirar `pedido_mensaje_linea.aprobacion_id` (plan de migración aprobado antes) | 8 |
 | 0052 | Seguimiento del CRM: recordatorios y tareas | 8 |
-| 0053 | Derecho de cancelación: solicitudes y anonimizar (`clientes.md` §14, CA-P6, propuesta 2026-12-16; si se aprueba, corre la fila una posición) | 8 |
+| 0053 | Derecho de cancelación: solicitudes y anonimizar (`clientes.md` §14, CA-P6, aprobada por Andrés el 2026-12-16; corre la fila una posición) | 8 |
 | 0054+ | Contabilidad (una por entrega) | 9 |
 | — | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13) | pendiente |
 

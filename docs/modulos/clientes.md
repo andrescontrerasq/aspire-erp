@@ -339,7 +339,7 @@ Con esto la spec queda lista para que Andrés apruebe los casos de prueba (secci
 
 ## 14. Derecho de cancelación del titular (ola 8, entrega 8.4)
 
-**Estado:** **propuesta, por aprobar** (2026-12-16). No se programa sin el sí de Andrés a CA-P1 a CA-P6 y a los casos CA-01 a CA-14. Conviene que un abogado revise el plazo y lo que se conserva (CA-P2).
+**Estado:** **aprobada por Andrés el 2026-12-16** (CA-P1 a CA-P6 tal como se proponen y casos CA-01 a CA-14; sección 14.6). Pendiente: que un abogado confirme el plazo y lo que se conserva (CA-P2).
 
 ### 14.1 Qué registra y qué decisión ayuda a tomar
 **Registra** cada solicitud de cancelación (supresión) de datos personales que hace un cliente: cuándo llegó, por qué canal, quién la atendió, cuándo y qué se borró. Cumple la Ley 29733 y su reglamento (DS 016-2024-JUS), que reemplaza la regla 10 («se desactiva»). **Ayuda a decidir:** cuántas solicitudes llegan y si se responden a tiempo (indicador «solicitudes vencidas sin atender», que debe ser cero).
@@ -402,3 +402,6 @@ C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona
 **CA-P5. ¿La web también borra?** **Propuesta:** sí, el ERP manda un evento `cliente_anonimizado` y Aspire-Shop borra su cuenta y datos (se programa en ese repo, con tu sí).
 
 **CA-P6. Migración.** Necesita una (tabla de solicitudes y la función). **Propuesta:** la **0053**, después del seguimiento del CRM; la contabilidad pasa a la **0054+**.
+
+### 14.6 Revisión
+- **2026-12-16:** Andrés aprueba la sección 14 con las propuestas CA-P1 a CA-P6 tal como están (plazo provisional de 10 días hábiles como parámetro) y los casos CA-01 a CA-14 («ok», tras la recomendación). La migración es la 0053 y la contabilidad pasa a la 0054+.
