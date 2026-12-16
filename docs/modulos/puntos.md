@@ -134,6 +134,9 @@ Valores por defecto de la regla 26. «Productos» es la suma de las líneas de p
 | PT-22 | Pedido web con 400 reservados vence sin pagar | Reserva liberada; disponible 500 otra vez |
 | PT-23 | Código incorrecto 5 veces / de hace 11 minutos / ya usado | Rechazado en los tres |
 | PT-24 | Cliente sin correo verificable | No puede pedir código |
+| PT-39 | Pedido por chat: productos S/ 100.00, envío S/ 10.00 y canje de 250 reservado con el código | El mensaje de pago dice S/ 105.00; al confirmar el pago de S/ 105.00 la venta lleva «Canje de puntos» S/ 5.00, el canje queda aplicado y gana 95 |
+| PT-40 | Pago tardío de ese pedido con los 250 aún disponibles / ya usados en otra compra (PP-7) | Se vuelven a reservar y se confirma con S/ 105.00 / se cancela con «pago tardío sin puntos» |
+| PT-41 | Pedido nuevo con canje de 500 (S/ 10.00) sobre S/ 40.00; se edita a S/ 20.00 (tope S/ 6.00) / se cambia el cliente / se edita a S/ 50.00 (PP-8) | Canje liberado con aviso / liberado / se mantiene |
 
 **Devolver y anular**
 | N.º | Caso | Resultado |
@@ -187,6 +190,11 @@ Valores por defecto de la regla 26. «Productos» es la suma de las líneas de p
 **PP-5. Valor del punto y múltiplo.** El canje se reparte en décimos de sol (regla 15), así que el múltiplo de canje debe valer un múltiplo de S/ 0.10. Ejemplo: si el punto pasa a valer S/ 0.03, con múltiplo 5 un canje de 105 puntos valdría S/ 3.15 y no se puede repartir. **Propuesta:** al cambiar los parámetros, el ERP no deja guardar un valor y un múltiplo que no den S/ 0.10 exactos (con S/ 0.03, el múltiplo pasa a 10). El caso PT-35 se prueba así.
 
 **PP-6. Devolver parte de una línea con canje.** Ejemplo: 3 medias en una línea con S/ 1.00 de canje (50 puntos); la clienta devuelve una a la vez. **Propuesta:** regresan 16, 17 y 17 puntos (la misma resta de partes enteras de la regla 19), así la suma es 50 y nunca regresa más de lo usado.
+
+### Propuestas PP-7 y PP-8 (aparecieron al programar el canje en el pedido por chat, 7.1c-3; por aprobar)
+**PP-7. Pago tardío de un pedido con canje.** Ejemplo: pedido por chat con canje de 250 puntos (S/ 5.00), total S/ 105.00. A las 3 horas vence y los puntos se liberan (regla 18); la cliente paga S/ 105.00 a las 4 horas. **Propuesta:** al reabrir, el ERP vuelve a reservar los mismos 250 puntos si siguen disponibles y confirma con S/ 105.00. Si ya no alcanzan (los usó en otra compra), el pedido se cancela con motivo «pago tardío sin puntos» y el dinero se devuelve fuera del ERP, igual que el pago tardío sin stock.
+
+**PP-8. Editar un pedido nuevo que ya tiene canje.** Ejemplo: pedido con canje de 500 puntos (S/ 10.00) sobre S/ 40.00 de productos; la vendedora quita una prenda y quedan S/ 20.00, cuyo tope es S/ 6.00. **Propuesta:** al guardar el cambio, el canje se mantiene si el cliente es el mismo y cabe en el nuevo tope; si no, se libera y la pantalla avisa que hay que pedir un código nuevo. Mientras el pedido siga «nuevo», los puntos quedan reservados hasta enviarlo a pago, cancelarlo o quitar el canje.
 
 ## 10. Revisión
 - **2026-12-15:** Andrés aprueba la spec con los casos PT-01 a PT-38 y las propuestas PP-1 a PP-4 tal como están en la sección 9 («Ok continúa», tras pedirle el sí a PP-1..PP-4). Pendiente del contador (L2): el tratamiento contable del canje (regla 11).
