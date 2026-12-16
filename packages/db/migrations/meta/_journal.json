@@ -344,6 +344,13 @@
       "when": 1797400803779,
       "tag": "0048_canje_pedido_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797424360652,
+      "tag": "0049_puntos_web",
+      "breakpoints": true
     }
   ]
 }

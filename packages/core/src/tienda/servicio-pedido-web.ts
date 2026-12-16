@@ -26,6 +26,7 @@ import {
   validarCuponEnTransaccion,
 } from "../cupones/servicio";
 import { liberarCanjesDelPedido } from "../puntos/servicio";
+import { liberarCanjesDePedidoWebCancelado } from "../puntos/servicio-web";
 import type { CuponParaUso } from "../cupones/tipos";
 import { comparar, monto } from "../dinero";
 import { leerTarifario } from "../envios/servicio";
@@ -508,8 +509,6 @@ export async function cancelarPedidoWeb(
         ),
       );
     await liberarUsoDePedidoWeb(tx, [p.id], ahora);
-    // La reserva de puntos de un pedido web llega con la 7.2 (W9): esta cancelación corre como
-    // `aspire_api`, sin acceso a `puntos_canje`, y la liberará su función SECURITY DEFINER.
     await tx
       .update(pedidoWeb)
       .set({
@@ -520,6 +519,9 @@ export async function cancelarPedidoWeb(
         updatedAt: ahora,
       })
       .where(eq(pedidoWeb.id, p.id));
+    // La reserva de puntos (PP-12, PT-47): corre como `aspire_api`, sin acceso a `puntos_canje`, y
+    // la suelta su función SECURITY DEFINER de la 0049 (solo con el pedido ya cancelado).
+    await liberarCanjesDePedidoWebCancelado(tx, p.id);
     return { pedidoId: numero, estado: "cancelado" };
   });
 }

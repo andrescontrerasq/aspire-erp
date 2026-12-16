@@ -189,6 +189,28 @@ export const respuestaCotizacionEnvio = z.strictObject({
 
 const mensaje = z.string().min(1);
 
+/** Errores de negocio de los puntos en la web (puntos.md, sección 10, regla 4 de la API). */
+export const ERRORES_PUNTOS = [
+  "puntos_invalidos",
+  "puntos_minimo",
+  "puntos_multiplo",
+  "puntos_tope",
+  "puntos_saldo_insuficiente",
+  "puntos_sin_correo",
+  "puntos_sin_codigo",
+  "puntos_codigo_incorrecto",
+  "puntos_codigo_vencido",
+  "puntos_codigo_usado",
+  "puntos_codigo_bloqueado",
+  "puntos_ya_canjeado",
+  "puntos_no_inscrito",
+  "puntos_ya_inscrito",
+  "puntos_documento",
+  "puntos_terminos",
+  "puntos_otro_documento",
+  "pedido_no_editable",
+] as const;
+
 export const errorApi = z.discriminatedUnion("error", [
   z.strictObject({
     error: z.literal("sin_stock"),
@@ -244,6 +266,8 @@ export const errorApi = z.discriminatedUnion("error", [
       motivo: z.enum(["incorrecto", "agotado", "vencido", "usado", "sin_codigo"]),
     }),
   }),
+  // Puntos (puntos.md, sección 10, regla 4 de la API): los mismos códigos de la caja, en minúsculas.
+  z.strictObject({ error: z.enum(ERRORES_PUNTOS), mensaje }),
   // Errores propios de la frontera (autenticación, límites y formato), sin detalle.
   z.strictObject({
     error: z.enum([
@@ -479,3 +503,77 @@ export type SolicitudVerificacion = z.infer<typeof solicitudVerificacion>;
 export type RespuestaVerificacion = z.infer<typeof respuestaVerificacion>;
 export type CompraCliente = z.infer<typeof compraCliente>;
 export type RespuestaComprasCliente = z.infer<typeof respuestaComprasCliente>;
+
+// ── Puntos (puntos.md, sección 10; entrega 7.2, W9) ─────────────────────────
+// Solo con el vínculo de «Mis compras» (PP-9): sin vínculo, 404. Nada de movimientos ni de otras
+// compras: el saldo, lo que vale y las reglas para pedir el canje.
+
+/** `GET /v1/clientes/{cliente_web_id}/puntos`. */
+export const respuestaPuntosCliente = z.strictObject({
+  inscrito: z.enum(["no", "si", "retirado"]),
+  disponible: z.number().int().nonnegative(),
+  por_liberar: z.number().int().nonnegative(),
+  /** Lo que vale el disponible hoy. */
+  valor_disponible: Monto,
+  minimo: z.number().int().positive(),
+  multiplo: z.number().int().positive(),
+  /** Soles por punto (`0.02`). */
+  valor_punto: z.string().regex(/^\d+\.\d{2,4}$/),
+  tope_porcentaje: z.number().int().min(1).max(100),
+  /** Los términos vigentes: la web los muestra y manda su versión al inscribir (P4). */
+  terminos: z.strictObject({
+    version: z.string().min(1).max(40),
+    parrafos: z.array(z.string().min(1)).min(1),
+  }),
+});
+
+/** `POST /v1/clientes/{cliente_web_id}/puntos/inscripcion`. Sin aceptar, `puntos_terminos`. */
+export const solicitudInscripcionPuntos = z.strictObject({
+  acepta_terminos: z.boolean(),
+  terminos_version: z.string().min(1).max(40),
+});
+
+export const respuestaInscripcionPuntos = z.strictObject({ inscrito: z.literal(true) });
+
+/**
+ * `POST /v1/pedidos/{id}/puntos` (PP-10): con el pedido creado y esperando el pago. Manda el
+ * código al correo verificable de la ficha.
+ */
+export const solicitudCanjePuntos = z.strictObject({
+  cliente_web_id: Uuid,
+  puntos: z.number().int().positive().max(10_000_000),
+});
+
+export const respuestaCanjePuntos = z.strictObject({
+  enviado: z.literal(true),
+  /** Enmascarado (`a**@x.pe`). */
+  correo: z
+    .string()
+    .min(3)
+    .max(254)
+    .regex(/^[^@\s]+@[^@\s]+$/),
+  puntos: z.number().int().positive(),
+  monto: Monto,
+});
+
+/** `POST /v1/pedidos/{id}/puntos/confirmar`: el código de 6 dígitos del correo. */
+export const solicitudConfirmarCanjePuntos = z.strictObject({
+  cliente_web_id: Uuid,
+  codigo: z.string().regex(/^\d{6}$/),
+});
+
+/** Los puntos quedan reservados para el pedido; `total_a_pagar` es lo que cobra la pasarela. */
+export const respuestaConfirmarCanjePuntos = z.strictObject({
+  puntos: z.number().int().positive(),
+  monto: Monto,
+  total_a_pagar: Monto,
+});
+
+/** `DELETE /v1/pedidos/{id}/puntos?cliente_web_id=`: el pedido queda sin canje. */
+export const consultaQuitarCanjePuntos = z.strictObject({ cliente_web_id: Uuid });
+
+export const respuestaQuitarCanjePuntos = z.strictObject({ quitado: z.literal(true) });
+
+export type RespuestaPuntosCliente = z.infer<typeof respuestaPuntosCliente>;
+export type SolicitudCanjePuntos = z.infer<typeof solicitudCanjePuntos>;
+export type RespuestaConfirmarCanjePuntos = z.infer<typeof respuestaConfirmarCanjePuntos>;

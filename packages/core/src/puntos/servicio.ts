@@ -467,7 +467,7 @@ export async function correoParaCanje(db: Ejecutor, clienteId: string): Promise<
 }
 
 /** Hash del código atado al canje (no a una cuenta web): un hash de 6 dígitos solo se rompe. */
-function hashCanje(claves: ClavesCodigos, canjeId: string, codigo: string): string {
+export function hashCanje(claves: ClavesCodigos, canjeId: string, codigo: string): string {
   return hashCodigo(claves, `puntos:${canjeId}`, codigo);
 }
 
@@ -610,7 +610,7 @@ export async function confirmarCodigoCanje(
     }
     await tx
       .update(puntosCanje)
-      .set({ estado: "reservado", updatedAt: ahora })
+      .set({ estado: "reservado", reservadoEn: ahora, updatedAt: ahora })
       .where(eq(puntosCanje.id, canjeId));
     return { ok: true, puntos: canje.puntos, monto: canje.monto };
   });

@@ -4,10 +4,10 @@
 // cambian una vez enviado a pago, así que el reparto es siempre el mismo). Se llama dentro de la
 // transacción del pedido, que ya tiene su candado; el orden de candados es cuenta y luego canje.
 import { puntosCanje, puntosCuenta } from "@aspire/db/schema";
-import { and, desc, eq, gt, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull } from "drizzle-orm";
 import type { Tx } from "../catalogo/productos";
 import type { Ejecutor } from "../auditoria";
-import { comparar, monto } from "../dinero";
+import { comparar, monto, restar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import { canjeEnLineas, validarCanje, type LineaCanjeada, type LineaParaCanje } from "./reglas";
 import { parametrosPuntosEn, saldoDeCuenta } from "./servicio";
@@ -269,8 +269,77 @@ export async function reservarDeNuevoParaPagoTardio(
     if (b.canje.puntos > disponible) return null;
     await tx
       .update(puntosCanje)
-      .set({ estado: "reservado", updatedAt: ahora })
+      .set({ estado: "reservado", reservadoEn: ahora, updatedAt: ahora })
       .where(eq(puntosCanje.id, canjeId));
   }
   return { id: canjeId, cuentaId: b.cuenta.id, puntos: b.canje.puntos, monto: b.canje.monto };
+}
+
+// ---------------------------------------------------------------- Pedido web (7.2, PP-10 y PP-11)
+
+/**
+ * El canje que explica el monto de un cobro del pedido web: el reservado (o el aplicado, si ya se
+ * pagó) o, si se liberó (venció o se quitó), el último que se había reservado y cuyo monto deja el
+ * total igual a lo cobrado (PP-11). Solo cuenta un canje que se llegó a reservar (`reservado_en`):
+ * un código pedido y nunca confirmado no descuenta nada. Sin candado: solo para decidir.
+ */
+export async function canjeDelCobroWeb(
+  db: Ejecutor,
+  pedidoWebId: string,
+  total: string,
+  montoCobro: string,
+): Promise<CanjeDePedido | null> {
+  const canjes = await db
+    .select({
+      id: puntosCanje.id,
+      puntos: puntosCanje.puntos,
+      monto: puntosCanje.monto,
+      estado: puntosCanje.estado,
+    })
+    .from(puntosCanje)
+    .where(
+      and(
+        eq(puntosCanje.pedidoWebId, pedidoWebId),
+        inArray(puntosCanje.estado, ["reservado", "aplicado", "liberado"]),
+        isNotNull(puntosCanje.reservadoEn),
+      ),
+    )
+    .orderBy(desc(puntosCanje.reservadoEn), desc(puntosCanje.id));
+  const vivo = canjes.find((c) => c.estado !== "liberado");
+  if (vivo) return { id: vivo.id, puntos: vivo.puntos, monto: vivo.monto };
+  const liberado = canjes.find(
+    (c) => comparar(restar(monto(total), monto(c.monto)), monto(montoCobro)) === 0,
+  );
+  return liberado ? { id: liberado.id, puntos: liberado.puntos, monto: liberado.monto } : null;
+}
+
+/**
+ * Al confirmarse el pago del pedido web: el canje que pagó la clienta, bloqueado y reservado (si
+ * venció o se quitó, se vuelve a reservar como en PP-7). Debe ser de la ficha de la venta. Si ya no
+ * hay puntos, lanza: el cobro queda «a revisar» para el admin (PP-11).
+ */
+export async function tomarCanjeWebParaPago(
+  tx: Tx,
+  canje: CanjeDePedido,
+  clienteId: string,
+  ahora: Date,
+): Promise<CanjeDeVenta> {
+  const tomado = await reservarDeNuevoParaPagoTardio(tx, canje.id, ahora);
+  if (!tomado) {
+    throw new ErrorDeNegocio(
+      "PUNTOS_PAGO_SIN_PUNTOS",
+      "El pago incluía un canje de puntos que ya no está disponible.",
+    );
+  }
+  const [cuenta] = await tx
+    .select({ clienteId: puntosCuenta.clienteId })
+    .from(puntosCuenta)
+    .where(eq(puntosCuenta.id, tomado.cuentaId));
+  if (cuenta?.clienteId !== clienteId) {
+    throw new ErrorDeNegocio(
+      "PUNTOS_OTRO_DOCUMENTO",
+      "El canje de puntos es de otra ficha que la del comprobante.",
+    );
+  }
+  return tomado;
 }
