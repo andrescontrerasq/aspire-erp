@@ -46,6 +46,16 @@ import {
 import type { MotivoDescuentoLinea } from "../ventas/motivos-descuento";
 import { desglosarTotal } from "../ventas/montos";
 import { liberarUsoDePedido, leerCupon, registrarUsoCupon } from "../cupones/servicio";
+import { liberarCanjesDelPedido } from "../puntos/servicio";
+import {
+  canjeDelEnvioAPago,
+  canjeReservadoDelPedido,
+  canjeVigenteDelPedido,
+  lineasConCanje,
+  revisarCanjeAlEditarPedido,
+  soltarCodigosSinConfirmar,
+} from "../puntos/servicio-pedido";
+import { prepararCanjeDeVenta } from "../puntos/servicio-venta";
 import {
   aplicarCuponALineas,
   documentoDeCupon,
@@ -182,6 +192,7 @@ export async function bloquearPedido(tx: Tx, pedidoId: string) {
       createdBy: pedidoMensaje.createdBy,
       createdAt: pedidoMensaje.createdAt,
       venceEn: pedidoMensaje.venceEn,
+      enviadoAPagoEn: pedidoMensaje.enviadoAPagoEn,
       localOrigenId: almacen.localId,
     })
     .from(pedidoMensaje)
@@ -387,16 +398,19 @@ export async function crearPedido(
   });
 }
 
-/** Cambia un pedido mientras está `nuevo`: reemplaza sus datos y sus líneas. */
+/**
+ * Cambia un pedido mientras está `nuevo`: reemplaza sus datos y sus líneas. Devuelve
+ * `canjeLiberado` si el canje de puntos ya no cabía y se liberó (puntos.md, PP-8).
+ */
 export async function editarPedido(
   actor: Actor,
   pedidoId: string,
   datos: DatosPedido,
   ip: string | null,
-): Promise<void> {
+): Promise<{ canjeLiberado: boolean }> {
   const entrada = esquemaPedido.parse(datos);
   const ahora = new Date();
-  await obtenerDb().transaction(async (tx) => {
+  return obtenerDb().transaction(async (tx) => {
     const actual = await bloquearPedido(tx, pedidoId);
     autorizarSobrePedido(actor, "pedidos.crear", actual, ahora);
     if (actual.estado !== "nuevo") {
@@ -436,14 +450,22 @@ export async function editarPedido(
       .values(filasDeLineas(pedidoId, lineas, aprobaciones, ahora));
     // Las solicitudes de lo que ya no existe en el pedido no se pueden aprobar (sección 15).
     await vencerSolicitudesObsoletas(tx, pedidoId, lineas, entrada.clienteId, ahora);
+    // PP-8: el canje sigue si es el mismo cliente y cabe en el tope de los productos nuevos.
+    const canjeLiberado = await revisarCanjeAlEditarPedido(tx, {
+      pedidoMensajeId: pedidoId,
+      clienteId: entrada.clienteId,
+      productos: lineas.map((l) => l.total),
+      ahora,
+    });
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",
       entidad: "pedido_mensaje",
       entidadId: pedidoId,
-      despues: { total: totales.total },
+      despues: { total: totales.total, ...(canjeLiberado ? { canjeLiberado } : {}) },
       ip,
     });
+    return { canjeLiberado };
   });
 }
 
@@ -490,7 +512,21 @@ export async function enviarAPago(
       .where(eq(pedidoMensajeLinea.pedidoId, pedidoId))
       .orderBy(pedidoMensajeLinea.createdAt, pedidoMensajeLinea.id);
     if (lineas.length === 0) throw new ErrorDeNegocio("SIN_LINEAS", "Agrega al menos un producto.");
-    const totales = totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio);
+
+    // El canje de puntos reservado se valida con los productos del pedido (regla 18) y entra en el
+    // total que paga la cliente. Un código pedido y no confirmado se suelta (PP-7).
+    await soltarCodigosSinConfirmar(tx, pedidoId, ahora);
+    const canjeId = await canjeReservadoDelPedido(tx, pedidoId);
+    const canje = canjeId
+      ? await prepararCanjeDeVenta(tx, {
+          canjeId,
+          clienteId: p.clienteId,
+          destino: { tipo: "pedido_mensaje", id: pedidoId },
+          productos: lineas.map((l) => l.total),
+          ahora,
+        })
+      : null;
+    const totales = totalesGuardados(lineasConCanje(lineas, canje), p.costoEnvio, p.descuentoEnvio);
 
     // El cupón se vuelve a validar (vigencia, usos y montos) antes de reservar su uso (CU-68).
     const cuponDelPedido = p.cuponId
@@ -567,7 +603,11 @@ export async function enviarAPago(
       accion: "reservar",
       entidad: "pedido_mensaje",
       entidadId: pedidoId,
-      despues: { total: totales.total, venceEn: venceEn.toISOString() },
+      despues: {
+        total: totales.total,
+        venceEn: venceEn.toISOString(),
+        ...(canje ? { canjePuntos: canje.puntos } : {}),
+      },
       ip,
     });
     return { venceEn, total: totales.total, texto };
@@ -756,6 +796,7 @@ export async function cancelarPedido(
     await vencerSolicitudesPendientes(tx, pedidoId, ahora);
     // El uso reservado del cupón vuelve (CU-46). Un pedido pagado se cancela con nota de crédito.
     await liberarUsoDePedido(tx, pedidoId, ahora);
+    await liberarCanjesDelPedido(tx, { pedidoMensajeId: pedidoId }, ahora);
     await tx
       .update(pedidoMensaje)
       .set({ estado: "cancelado", motivoCancelacion: texto, updatedAt: ahora })
@@ -804,7 +845,10 @@ export async function vencerReservas(
       .update(pedidoMensaje)
       .set({ estado: "vencido", updatedAt: ahora })
       .where(inArray(pedidoMensaje.id, ids));
-    for (const id of ids) await liberarUsoDePedido(tx, id, ahora);
+    for (const id of ids) {
+      await liberarUsoDePedido(tx, id, ahora);
+      await liberarCanjesDelPedido(tx, { pedidoMensajeId: id }, ahora);
+    }
     await tx.insert(pedidoMensajeEstado).values(
       ids.map((id) => ({
         pedidoId: id,
@@ -925,6 +969,8 @@ export interface DetallePedido {
     descuentoMotivoTexto: string | null;
     total: string;
   }[];
+  /** El canje de puntos reservado o aplicado; los totales ya lo restan (las líneas, no). */
+  canjePuntos: { puntos: number; monto: string } | null;
   totales: ReturnType<typeof totalesGuardados>;
   /** El pago confirmado (Yape o Plin), si ya se confirmó. */
   pago: {
@@ -1061,6 +1107,12 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
         .where(inArray(usuario.id, usuarioIds))
     ).map((u) => [u.id, u.nombre]),
   );
+  // El canje de puntos del pedido (reservado o ya aplicado) entra en sus totales (7.1c-3). Un
+  // pedido vencido muestra el que tenía al enviarse a pago: es lo que pagará la cliente (PP-7).
+  const canje =
+    e.estado === "vencido"
+      ? await canjeDelEnvioAPago(db, e.id, e.enviadoAPagoEn)
+      : await canjeVigenteDelPedido(db, e.id);
   const [origen] = await db
     .select({ nombre: almacen.nombre })
     .from(almacen)
@@ -1101,7 +1153,8 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
       descuentoMotivoTexto: l.descuentoMotivoTexto,
       total: l.total,
     })),
-    totales: totalesGuardados(lineas, e.costoEnvio, e.descuentoEnvio),
+    canjePuntos: canje ? { puntos: canje.puntos, monto: canje.monto } : null,
+    totales: totalesGuardados(lineasConCanje(lineas, canje), e.costoEnvio, e.descuentoEnvio),
     pago: pagoFila
       ? {
           medio: pagoFila.medio,

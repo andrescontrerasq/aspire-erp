@@ -6,6 +6,8 @@ export * from "./auditoria";
 export * from "./caja";
 export * from "./catalogo";
 export * from "./clientes";
+export * from "./crm";
+export * from "./puntos";
 export * from "./cupones";
 export * from "./envios";
 export * from "./compras";

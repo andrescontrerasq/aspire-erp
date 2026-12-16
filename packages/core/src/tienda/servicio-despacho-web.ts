@@ -32,6 +32,7 @@ import { randomUUID } from "node:crypto";
 import { autorizar, ErrorNoAutorizado, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria } from "../auditoria";
+import { puntosAlDevolver } from "../puntos/servicio-venta";
 import type { Tx } from "../catalogo/productos";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
@@ -405,6 +406,9 @@ async function anularPedidoPagado(
         : [],
     ),
   });
+
+  // Puntos: la cancelación devuelve todo (puntos.md, reglas 19 y 20).
+  await puntosAlDevolver(tx, { devolucionId, ahora, actorId });
 
   // Regla 9: la devolución por la pasarela se pide en la misma transacción, enlazada a su
   // devolución de origen (0041). Sin `onConflict`: si algo ya se devolvió de este cobro, el tope de

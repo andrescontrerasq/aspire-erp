@@ -20,6 +20,7 @@ import {
   registrarFalloDeEnvio,
   tomarLote,
   vencerPedidosWeb,
+  vencerPuntos,
   vencerReservas,
   type MotivoDetencion,
 } from "@aspire/core";
@@ -36,6 +37,7 @@ import {
   type DependenciasFacturacion,
 } from "./facturacion";
 import { COLAS_FOTOS, manejarLimpiarFotos } from "./fotos";
+import { COLAS_PUNTOS, manejarVencerPuntos } from "./puntos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
 import { COLAS_PAGOS_WEB, INTERVALO_AVISOS_MS, manejarAvisos, repetirCada } from "./pagos-web";
 import { COLAS_PEDIDOS_WEB, manejarPedidosWeb } from "./pedidos-web";
@@ -105,6 +107,7 @@ await asegurarCola(COLAS_FACTURACION.emitir.name, COLAS_FACTURACION.emitir.optio
 await asegurarCola(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.conciliar.options);
 await asegurarCola(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.vencer.options);
 await asegurarCola(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.limpiar.options);
+await asegurarCola(COLAS_PUNTOS.vencer.name, COLAS_PUNTOS.vencer.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.minuto.name, COLAS_PEDIDOS_WEB.minuto.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.limpiarClaves.name, COLAS_PEDIDOS_WEB.limpiarClaves.options);
 await asegurarCola(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.devoluciones.options);
@@ -272,6 +275,22 @@ await boss.work(
 );
 await boss.schedule(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.cron, undefined, {
   tz: COLAS_FOTOS.zonaHoraria,
+});
+
+// Puntos: cada día vence el saldo de 12 meses sin comprar y encola los avisos (puntos.md, 23 a 25).
+await boss.work(
+  COLAS_PUNTOS.vencer.name,
+  seguro(async () => {
+    const r = await manejarVencerPuntos({ vencer: () => vencerPuntos() });
+    if (r.vencidas > 0 || r.avisos > 0) {
+      console.info(
+        `[worker] puntos: ${String(r.vencidas)} cuenta(s) vencida(s) (${String(r.puntosVencidos)} puntos), ${String(r.avisos)} aviso(s).`,
+      );
+    }
+  }),
+);
+await boss.schedule(COLAS_PUNTOS.vencer.name, COLAS_PUNTOS.cron, undefined, {
+  tz: COLAS_PUNTOS.zonaHoraria,
 });
 
 // Avisos de la pasarela: cada pocos segundos, fuera de pg-boss (como el publicador de la tienda),

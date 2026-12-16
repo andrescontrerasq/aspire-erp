@@ -497,8 +497,17 @@ export async function pedidoPorCore(
     skuId?: string;
     /** Un descuento por porcentaje en la línea (por ejemplo "10"), con motivo de liquidación. */
     descuentoPorcentaje?: string;
+    /** El correo de la cliente (el código de puntos llega ahí). */
+    email?: string;
   } = {},
-): Promise<{ id: string; numero: string; arma: ActorConDatos; skuId: string; total: string }> {
+): Promise<{
+  id: string;
+  numero: string;
+  arma: ActorConDatos;
+  skuId: string;
+  total: string;
+  clienteId: string;
+}> {
   const arma = await actorDe(opciones.quien ?? "ventas_online");
   const admin = await actorDe("admin");
   const skuId =
@@ -515,7 +524,7 @@ export async function pedidoPorCore(
     nombre: `Cliente ${sufijo(4)}`,
     direccion: null,
     telefono: "999111222",
-    email: null,
+    email: opciones.email ?? null,
     aceptaMarketing: false,
   });
   const recojo = opciones.entrega === "recojo";
@@ -549,5 +558,12 @@ export async function pedidoPorCore(
     null,
   );
   const detalle = await obtenerPedido(arma, id);
-  return { id, numero: detalle.numero, arma, skuId, total: detalle.totales.total };
+  return {
+    id,
+    numero: detalle.numero,
+    arma,
+    skuId,
+    total: detalle.totales.total,
+    clienteId: cliente.id,
+  };
 }

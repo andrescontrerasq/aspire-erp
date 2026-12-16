@@ -24,6 +24,7 @@ import { z } from "zod";
 import { autorizar, ErrorNoAutorizado, localesPermitidos, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
+import { puntosAlDevolver } from "../puntos/servicio-venta";
 import { obtenerActor } from "../acceso/servicio";
 import { verificarPinAprobador } from "../acceso/servicio-pin";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
@@ -906,6 +907,9 @@ export async function registrarDevolucion(
       })),
     });
 
+    // Puntos: revierte lo ganado por lo devuelto y regresa el canje de esas unidades (reglas 19-21).
+    const puntos = await puntosAlDevolver(tx, { devolucionId, ahora, actorId: actor.id });
+
     await registrarAuditoria(tx, {
       usuarioId: aprobador?.id ?? actor.id,
       accion: "crear",
@@ -923,6 +927,7 @@ export async function registrarDevolucion(
           ventaLineaId: l.ventaLineaId,
           cantidad: l.cantidad,
         })),
+        ...(puntos.revertidos > 0 || puntos.devueltos > 0 ? { puntos } : {}),
       },
       ip,
     });

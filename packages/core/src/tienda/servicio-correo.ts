@@ -21,6 +21,7 @@ import { and, asc, eq, isNotNull, lte } from "drizzle-orm";
 import type { Tx } from "../catalogo/productos";
 import { cotizarEnvioActual } from "../envios/servicio";
 import { ErrorDeNegocio } from "../errores";
+import { armarCorreoPuntos, esCorreoPuntos } from "../puntos/correo";
 import { errorRegistrable } from "../errores/registro";
 import { datosCorreoPedido, type PedidoParaCorreo, type TipoCorreoPedido } from "./correo";
 import { CODIGO_WEB, descifrarCodigo, type ClavesCodigos } from "./mis-compras";
@@ -233,6 +234,16 @@ export async function enviarCorreosPendientes(
           // Sin el detalle: podría traer el texto cifrado.
           return fallar("No se pudo descifrar el código (revisa CODIGOS_WEB_CLAVE).");
         }
+      } else if (esCorreoPuntos(fila.tipo)) {
+        // Puntos (puntos.md, reglas 2, 17 y 24): código del canje, términos y aviso.
+        const r = await armarCorreoPuntos(
+          tx,
+          { tipo: fila.tipo, entidadId: fila.entidadId, codigoCifrado: fila.codigoCifrado },
+          ahora,
+          () => opciones.clavesCodigos ?? clavesCodigosDelEntorno(),
+        );
+        if ("fallo" in r) return fallar(r.fallo);
+        armado = r.armado;
       } else if (
         fila.entidad === "pedido_web" &&
         fila.tipo !== "alerta_tienda" &&

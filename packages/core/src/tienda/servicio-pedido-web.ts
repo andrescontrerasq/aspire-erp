@@ -25,6 +25,8 @@ import {
   registrarUsoCupon,
   validarCuponEnTransaccion,
 } from "../cupones/servicio";
+import { liberarCanjesDelPedido } from "../puntos/servicio";
+import { liberarCanjesDePedidoWebCancelado } from "../puntos/servicio-web";
 import type { CuponParaUso } from "../cupones/tipos";
 import { comparar, monto } from "../dinero";
 import { leerTarifario } from "../envios/servicio";
@@ -517,6 +519,9 @@ export async function cancelarPedidoWeb(
         updatedAt: ahora,
       })
       .where(eq(pedidoWeb.id, p.id));
+    // La reserva de puntos (PP-12, PT-47): corre como `aspire_api`, sin acceso a `puntos_canje`, y
+    // la suelta su función SECURITY DEFINER de la 0049 (solo con el pedido ya cancelado).
+    await liberarCanjesDePedidoWebCancelado(tx, p.id);
     return { pedidoId: numero, estado: "cancelado" };
   });
 }
@@ -550,6 +555,7 @@ export async function vencerPedidosWeb(
         ),
       );
     await liberarUsoDePedidoWeb(tx, ids, ahora);
+    for (const id of ids) await liberarCanjesDelPedido(tx, { pedidoWebId: id }, ahora);
     await tx
       .update(pedidoWeb)
       .set({ estado: "vencido", nivelesPendientes: true, updatedAt: ahora })

@@ -12,6 +12,7 @@ import {
   DETENCIONES_ENVIO_SUNAT,
   envioSunat,
   MENSAJE_ENVIO_SUNAT_MAX,
+  puntosCanje,
   sku,
   venta,
   type ESTADOS_SUNAT,
@@ -481,6 +482,14 @@ class Envio {
       };
     }
 
+    const [canjePuntos] =
+      c.ventaId === null
+        ? []
+        : await this.tx
+            .select({ puntos: puntosCanje.puntos, monto: puntosCanje.monto })
+            .from(puntosCanje)
+            .where(eq(puntosCanje.ventaId, c.ventaId));
+
     return {
       tipoDocumento: c.tipoDocumento,
       serie: c.serie,
@@ -498,6 +507,7 @@ class Envio {
       referencia,
       motivoNota: c.motivoNota,
       correoCliente: c.enviarAlCliente ? c.clienteEmail : null,
+      canjePuntos: canjePuntos ?? null,
       lineas,
     };
   }

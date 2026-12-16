@@ -38,6 +38,7 @@ import { NOMBRE_MOTIVO_DESCUENTO, NOMBRE_TIPO_COMPROBANTE } from "@/componentes/
 import {
   accionBuscarParaVender,
   accionCancelarSolicitudes,
+  accionLiberarCanje,
   accionCobrar,
   accionConsultarSolicitudes,
   accionCotizar,
@@ -54,6 +55,8 @@ import {
   type SolicitudEnCaja,
 } from "./aprobacion";
 import { DialogoCliente, documentoDe } from "./cliente";
+import { CrmCliente } from "./crm-cliente";
+import { PuntosCliente } from "./puntos-cliente";
 import { Cobro, type CorreoEnCobro, type NotaEnCobro, type PagoDigitado } from "./cobro";
 import {
   DialogoDescuentoLinea,
@@ -95,6 +98,8 @@ interface CarritoGuardado {
   tipoComprobante: TipoComprobanteVenta;
   /** El código del cupón aplicado (uno por venta). */
   cupon: string | null;
+  /** El canje de puntos reservado con el código del cliente (puntos.md, regla 18). */
+  canjePuntosId: string | null;
 }
 
 type DialogoAbierto =
@@ -124,6 +129,7 @@ function datosCotizacion(carrito: {
   descuentoTotal: DescuentoTotal | null;
   clienteId: string | null;
   cupon: string | null;
+  canjePuntosId: string | null;
 }) {
   return {
     clienteId: carrito.clienteId,
@@ -140,6 +146,7 @@ function datosCotizacion(carrito: {
     })),
     descuentoTotal: carrito.descuentoTotal,
     cupon: carrito.cupon,
+    canjePuntosId: carrito.canjePuntosId,
   };
 }
 
@@ -240,6 +247,7 @@ function leerGuardado(clave: string): CarritoGuardado | null {
       clienteId: esTexto(datos.clienteId) ? datos.clienteId : null,
       tipoComprobante: datos.tipoComprobante === "01" ? "01" : "03",
       cupon: esTexto(datos.cupon) ? datos.cupon : null,
+      canjePuntosId: esTexto(datos.canjePuntosId) ? datos.canjePuntosId : null,
     };
   } catch {
     return null;
@@ -321,6 +329,9 @@ function Carrito({
   const [codigoCupon, setCodigoCupon] = useState("");
   const [errorCupon, setErrorCupon] = useState<string | null>(null);
   const [aplicandoCupon, setAplicandoCupon] = useState(false);
+  const [canjePuntosId, setCanjePuntosId] = useState<string | null>(inicial?.canjePuntosId ?? null);
+  /** Sube cuando cambia algo fuera del carrito (se inscribió en puntos): se vuelve a cotizar. */
+  const [version, setVersion] = useState(0);
   const [datosCliente, setDatosCliente] = useState<ClienteEnCaja | null>(null);
   const [tipoComprobante, setTipoComprobante] = useState<TipoComprobanteVenta>(
     inicial?.tipoComprobante ?? "03",
@@ -339,8 +350,8 @@ function Carrito({
 
   /** Lo que se cotiza: las líneas con su descuento, el descuento sobre el total y el cliente. */
   const carrito = useMemo(
-    () => ({ lineas, descuentoTotal, clienteId, cupon }),
-    [lineas, descuentoTotal, clienteId, cupon],
+    () => ({ lineas, descuentoTotal, clienteId, cupon, canjePuntosId, version }),
+    [lineas, descuentoTotal, clienteId, cupon, canjePuntosId, version],
   );
   /** La última cotización y para qué carrito es (si no es el de ahora, se está cotizando). */
   const [resultado, setResultado] = useState<{
@@ -372,6 +383,7 @@ function Carrito({
       clienteId,
       tipoComprobante,
       cupon,
+      canjePuntosId,
     });
   }, [
     clave,
@@ -383,6 +395,7 @@ function Carrito({
     clienteId,
     tipoComprobante,
     cupon,
+    canjePuntosId,
   ]);
 
   // El carrito recuperado de la pestaña trae solo el id del cliente: sus datos se leen de nuevo.
@@ -613,6 +626,12 @@ function Carrito({
     cambiarLineas((actuales) => actuales.map((l) => (l.skuId === skuId ? { ...l, cantidad } : l)));
   }
 
+  /** Suelta en el servidor el canje reservado de este carrito, si hay (no espera la respuesta). */
+  function soltarCanje() {
+    if (canjePuntosId !== null) void accionLiberarCanje(canjePuntosId);
+    setCanjePuntosId(null);
+  }
+
   function cancelarVenta() {
     if (lineas.length === 0) return;
     if (!window.confirm("¿Cancelar la venta? Se vacía el carrito.")) return;
@@ -628,6 +647,7 @@ function Carrito({
     setCupon(null);
     setCodigoCupon("");
     setErrorCupon(null);
+    soltarCanje();
     setNotaCredito(null);
     setSeleccion(null);
     setAviso(null);
@@ -641,6 +661,8 @@ function Carrito({
    */
   function elegirCliente(c: ClienteEnCaja | null) {
     const nuevoId = c?.id ?? null;
+    // Los puntos reservados son del cliente anterior: se sueltan.
+    if (nuevoId !== clienteId) soltarCanje();
     if (nuevoId !== clienteId && (aprobaciones.length > 0 || solicitud)) {
       if (solicitud?.estado === "pendiente") void accionCancelarSolicitudes(solicitud.ids);
       setAprobaciones([]);
@@ -870,6 +892,7 @@ function Carrito({
       })),
       descuentoTotal,
       cupon,
+      canjePuntosId,
       pagos: pagos.map((p) => ({
         medio: p.medio,
         monto: p.monto,
@@ -1190,6 +1213,20 @@ function Carrito({
                 <>
                   <p className="font-semibold">{datosCliente.nombre}</p>
                   <p className="text-xs text-muted-foreground">{documentoDe(datosCliente)}</p>
+                  <CrmCliente clienteId={datosCliente.id} />
+                  {cotizacion && (
+                    <PuntosCliente
+                      key={datosCliente.id}
+                      clienteId={datosCliente.id}
+                      puntos={cotizacion.puntos}
+                      canje={cotizacion.canjePuntos}
+                      avisoCanje={cotizacion.avisoCanje}
+                      carrito={datosCotizacion({ ...carrito, canjePuntosId: null })}
+                      revisar={revisar}
+                      onCanje={setCanjePuntosId}
+                      onCambio={() => setVersion((v) => v + 1)}
+                    />
+                  )}
                   {datosCliente.listaNombre && (
                     <p
                       className="text-xs font-semibold text-aspire-indigo"
@@ -1255,6 +1292,16 @@ function Carrito({
                   de ello, cupón {cotizacion.cupon.codigo}
                 </dt>
                 <dd data-testid="descuento-cupon">−{formatoSoles(cotizacion.cupon.descuento)}</dd>
+              </div>
+            )}
+            {cotizacion?.canjePuntos && (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">
+                  Canje de puntos ({cotizacion.canjePuntos.puntos})
+                </dt>
+                <dd data-testid="descuento-puntos">
+                  −{formatoSoles(cotizacion.canjePuntos.monto)}
+                </dd>
               </div>
             )}
             <div className="flex justify-between">

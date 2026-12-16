@@ -26,6 +26,16 @@ import {
   respuestaVerificacion,
   solicitudConfirmarVerificacion,
   solicitudVerificacion,
+  consultaQuitarCanjePuntos,
+  ERRORES_PUNTOS,
+  respuestaCanjePuntos,
+  respuestaConfirmarCanjePuntos,
+  respuestaInscripcionPuntos,
+  respuestaPuntosCliente,
+  respuestaQuitarCanjePuntos,
+  solicitudCanjePuntos,
+  solicitudConfirmarCanjePuntos,
+  solicitudInscripcionPuntos,
 } from "@aspire/contratos";
 import {
   autenticarTokenServicio,
@@ -49,6 +59,11 @@ import {
   desvincularWeb,
   leerCursorCompras,
   pedirCodigoWeb,
+  confirmarCanjeWeb,
+  inscribirEnPuntosWeb,
+  pedirCanjeWeb,
+  puntosWeb,
+  quitarCanjeWeb,
   type ResultadoConfirmacion,
 } from "@aspire/core";
 import { pingBaseDatos } from "@aspire/db";
@@ -92,6 +107,11 @@ export const LIMITES = {
     verificacion_confirmar: 30,
     compras: 60,
     vinculo: 20,
+    // Puntos (puntos.md, sección 10): además, 5 códigos por cuenta web por hora (en la base).
+    puntos: 60,
+    puntos_inscripcion: 20,
+    puntos_canje: 20,
+    puntos_confirmar: 30,
   },
   /**
    * El aviso de la pasarela (`POST /v1/pasarela/aviso`): la única ruta sin token. Su límite es
@@ -123,6 +143,13 @@ export interface Dependencias {
   ) => ReturnType<typeof confirmarCodigoWeb>;
   compras: typeof comprasWeb;
   desvincular: typeof desvincularWeb;
+  puntos: (id: string) => ReturnType<typeof puntosWeb>;
+  inscribirPuntos: typeof inscribirEnPuntosWeb;
+  pedirCanje: (e: Parameters<typeof pedirCanjeWeb>[0]) => ReturnType<typeof pedirCanjeWeb>;
+  confirmarCanje: (
+    e: Parameters<typeof confirmarCanjeWeb>[0],
+  ) => ReturnType<typeof confirmarCanjeWeb>;
+  quitarCanje: typeof quitarCanjeWeb;
   ping: () => Promise<void>;
   /** Para las pruebas: hora en milisegundos. */
   ahoraMs: () => number;
@@ -162,6 +189,11 @@ export const dependenciasReales: Dependencias = {
   confirmarCodigo: (e) => confirmarCodigoWeb(e),
   compras: (id, cursor) => comprasWeb(id, cursor),
   desvincular: (id) => desvincularWeb(id),
+  puntos: (id) => puntosWeb(id),
+  inscribirPuntos: (e) => inscribirEnPuntosWeb(e),
+  pedirCanje: (e) => pedirCanjeWeb(e),
+  confirmarCanje: (e) => confirmarCanjeWeb(e),
+  quitarCanje: (e) => quitarCanjeWeb(e),
   ping: pingBaseDatos,
   ahoraMs: () => Date.now(),
   registrar: (linea) => console.log(linea),
@@ -778,6 +810,122 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
     return c.json(respuestaDesvinculo.parse({ vinculado: false }));
   });
 
+  // ── Puntos (puntos.md, sección 10; entrega 7.2) ─────────────────────────────────────────────
+  // Solo con el vínculo de «Mis compras» (PP-9). Nada del cuerpo se registra: ni los puntos, ni
+  // el código. Un pedido de otra cuenta web responde 404, como uno que no existe (regla 2).
+
+  const NO_HAY_PUNTOS = "No hay puntos vinculados a esa cuenta.";
+  const NO_HAY_PEDIDO = "No existe ese pedido.";
+
+  async function leerCuerpo(c: Context): Promise<unknown> {
+    try {
+      return (await c.req.json()) as unknown;
+    } catch {
+      return undefined;
+    }
+  }
+
+  v1.get("/clientes/:id/puntos", ...protegida("puntos"), async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return fallo(404, "no_encontrado", NO_HAY_PUNTOS);
+    const p = await conTiempo(dep.puntos(id.data));
+    if (!p) return fallo(404, "no_encontrado", NO_HAY_PUNTOS);
+    return c.json(
+      respuestaPuntosCliente.parse({
+        inscrito: p.inscrito,
+        disponible: p.disponible,
+        por_liberar: p.porLiberar,
+        valor_disponible: p.valorDisponible,
+        minimo: p.minimo,
+        multiplo: p.multiplo,
+        valor_punto: p.valorPunto,
+        tope_porcentaje: p.topePorcentaje,
+        terminos: { version: p.terminos.version, parrafos: [...p.terminos.parrafos] },
+      }),
+    );
+  });
+
+  v1.post("/clientes/:id/puntos/inscripcion", ...protegida("puntos_inscripcion"), async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return fallo(404, "no_encontrado", NO_HAY_PUNTOS);
+    const entrada = solicitudInscripcionPuntos.safeParse(await leerCuerpo(c));
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const r = await conTiempo(
+      dep.inscribirPuntos({
+        clienteWebId: id.data,
+        aceptaTerminos: entrada.data.acepta_terminos,
+        terminosVersion: entrada.data.terminos_version,
+      }),
+    );
+    if (!r) return fallo(404, "no_encontrado", NO_HAY_PUNTOS);
+    return c.json(respuestaInscripcionPuntos.parse(r));
+  });
+
+  v1.post("/pedidos/:id/puntos", ...protegida("puntos_canje"), async (c) => {
+    const numero = NumeroPedidoWeb.safeParse(c.req.param("id"));
+    if (!numero.success) return fallo(404, "no_encontrado", NO_HAY_PEDIDO);
+    const entrada = solicitudCanjePuntos.safeParse(await leerCuerpo(c));
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const r = await conTiempo(
+      dep.pedirCanje({
+        clienteWebId: entrada.data.cliente_web_id,
+        numero: numero.data,
+        puntos: entrada.data.puntos,
+      }),
+    );
+    if (!r) return fallo(404, "no_encontrado", NO_HAY_PEDIDO);
+    return c.json(
+      respuestaCanjePuntos.parse({
+        enviado: true,
+        correo: r.correo,
+        puntos: r.puntos,
+        monto: r.monto,
+      }),
+    );
+  });
+
+  v1.post("/pedidos/:id/puntos/confirmar", ...protegida("puntos_confirmar"), async (c) => {
+    const numero = NumeroPedidoWeb.safeParse(c.req.param("id"));
+    if (!numero.success) return fallo(404, "no_encontrado", NO_HAY_PEDIDO);
+    const entrada = solicitudConfirmarCanjePuntos.safeParse(await leerCuerpo(c));
+    if (!entrada.success) {
+      return fallo(422, "solicitud_invalida", "El cuerpo no cumple el formato esperado.");
+    }
+    const r = await conTiempo(
+      dep.confirmarCanje({
+        clienteWebId: entrada.data.cliente_web_id,
+        numero: numero.data,
+        codigo: entrada.data.codigo,
+      }),
+    );
+    if (!r) return fallo(404, "no_encontrado", NO_HAY_PEDIDO);
+    return c.json(
+      respuestaConfirmarCanjePuntos.parse({
+        puntos: r.puntos,
+        monto: r.monto,
+        total_a_pagar: r.totalAPagar,
+      }),
+    );
+  });
+
+  v1.delete("/pedidos/:id/puntos", ...protegida("puntos_canje"), async (c) => {
+    const numero = NumeroPedidoWeb.safeParse(c.req.param("id"));
+    if (!numero.success) return fallo(404, "no_encontrado", NO_HAY_PEDIDO);
+    const consulta = consultaQuitarCanjePuntos.safeParse(c.req.query());
+    if (!consulta.success) {
+      return fallo(422, "solicitud_invalida", "Los parámetros no cumplen el formato esperado.");
+    }
+    const r = await conTiempo(
+      dep.quitarCanje({ clienteWebId: consulta.data.cliente_web_id, numero: numero.data }),
+    );
+    if (!r) return fallo(404, "no_encontrado", NO_HAY_PEDIDO);
+    return c.json(respuestaQuitarCanjePuntos.parse(r));
+  });
+
   app.route("/v1", v1);
 
   app.notFound(() => fallo(404, "no_encontrado", "No existe esa ruta."));
@@ -807,6 +955,22 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
           detalle: { motivo: error.codigo },
         }),
         { status: 422, headers: { "content-type": "application/json" } },
+      );
+    }
+    // Puntos (puntos.md, sección 10, regla 4 de la API): el código de la caja, en minúsculas.
+    if (esErrorDeNegocio(error) && error.codigo === "PUNTOS_LIMITE") {
+      return fallo(429, "limite_excedido", error.message);
+    }
+    const codigoPuntos = esErrorDeNegocio(error)
+      ? ERRORES_PUNTOS.find((e) => e === error.codigo.toLowerCase())
+      : undefined;
+    if (codigoPuntos && esErrorDeNegocio(error)) {
+      return new Response(
+        JSON.stringify(errorApi.parse({ error: codigoPuntos, mensaje: error.message })),
+        {
+          status: codigoPuntos === "pedido_no_editable" ? 409 : 422,
+          headers: { "content-type": "application/json" },
+        },
       );
     }
     if (esErrorDeNegocio(error) && error.codigo === "PEDIDO_NO_EXISTE") {

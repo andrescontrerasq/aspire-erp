@@ -202,3 +202,42 @@ export const NOMBRE_CANAL_CLIENTE = {
   web: "Tienda web",
   sin_dato: "Sin dato",
 } as const;
+
+/** Canal de una venta (crm.md, regla 9): los de mensaje van por separado. */
+export const NOMBRE_CANAL_VENTA: Record<string, string> = {
+  tienda: "Tienda",
+  whatsapp: "WhatsApp",
+  instagram: "Instagram",
+  telefono: "Teléfono",
+  web: "Web",
+};
+
+/** Segmentos del CRM (crm.md, regla 12). */
+export const NOMBRE_SEGMENTO = {
+  nuevo: "Nuevo",
+  frecuente: "Frecuente",
+  en_riesgo: "En riesgo",
+  dormido: "Dormido",
+  ocasional: "Ocasional",
+  sin_compras: "Sin compras",
+} as const;
+
+/** Resultado de un contacto del CRM (crm.md, regla 24). */
+export const NOMBRE_RESULTADO_CONTACTO = {
+  escrito: "Escrito (sin respuesta aún)",
+  respondio: "Respondió",
+  no_interesa: "No le interesa",
+  numero_equivocado: "Número equivocado",
+  no_contactar: "Pidió no recibir mensajes",
+} as const;
+
+/** Tipo de movimiento de puntos (puntos.md, sección 4). */
+export const NOMBRE_MOVIMIENTO_PUNTOS = {
+  gana: "Ganó",
+  revierte: "Devolución de compra",
+  canjea: "Canjeó",
+  devuelve_canje: "Canje devuelto",
+  vence: "Vencieron",
+  ajuste: "Ajuste",
+  retiro: "Retiro del programa",
+} as const;

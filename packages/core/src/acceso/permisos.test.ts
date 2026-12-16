@@ -50,6 +50,19 @@ const MATRIZ: Record<Accion, Fila> = {
   "clientes.exportar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // «Mis compras» (mis-compras.md, regla 9, aprobada el 2026-12-13): solo admin quita el vínculo.
   "clientes.quitar_vinculo_web": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // CRM (crm.md, sección 5; aprobada por Andrés el 2026-12-15).
+  "crm.ver": ["todos", "no", "local", "no", "no", "no", "todos", "todos"],
+  "crm.ver_margen": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  "crm.contactar": ["todos", "no", "local", "no", "no", "no", "no", "todos"],
+  "crm.parametros": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "crm.ver_en_caja": ["todos", "no", "local", "local", "no", "no", "no", "no"],
+  // Puntos (puntos.md, sección 3; aprobada por Andrés el 2026-12-15).
+  "puntos.ver": ["todos", "no", "local", "local", "no", "no", "todos", "todos"],
+  "puntos.inscribir": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "puntos.canjear": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "puntos.ajustar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "puntos.parametros": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "puntos.reportes": ["todos", "no", "no", "no", "todos", "no", "todos", "no"],
   // Proveedores
   "proveedores.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no", "no"],
   // Inventario
@@ -404,6 +417,14 @@ describe("clientes: datos personales (Ley 29733; clientes.md, sección 5)", () =
       if (editar === "no") continue;
       expect(MATRIZ["clientes.ver"][i], `${rol}: clientes.ver`).toBe(editar);
       expect(MATRIZ["clientes.ver_contacto"][i], `${rol}: clientes.ver_contacto`).toBe(editar);
+    }
+  });
+
+  it("contactar desde el CRM exige ver el contacto (crm.md, sección 5)", () => {
+    for (const [i, rol] of ROLES.entries()) {
+      if (MATRIZ["crm.contactar"][i] === "no") continue;
+      expect(MATRIZ["clientes.ver_contacto"][i], rol).not.toBe("no");
+      expect(MATRIZ["crm.ver"][i], rol).not.toBe("no");
     }
   });
 

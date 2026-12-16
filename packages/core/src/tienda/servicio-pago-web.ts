@@ -39,7 +39,15 @@ import { registrarAuditoria } from "../auditoria";
 import type { Tx } from "../catalogo/productos";
 import { columnasDeBusqueda, diferenciasContacto, normalizarTelefono } from "../clientes/reglas";
 import { liberarUsoDePedidoWeb, registrarUsoCupon } from "../cupones/servicio";
-import { aTexto, comparar, monto, multiplicar, sumar } from "../dinero";
+import { liberarCanjesDelPedido } from "../puntos/servicio";
+import {
+  canjeDelCobroWeb,
+  lineasConCanje,
+  tomarCanjeWebParaPago,
+  type CanjeDePedido,
+} from "../puntos/servicio-pedido";
+import { registrarPuntosDeVenta } from "../puntos/servicio-venta";
+import { aTexto, comparar, monto, multiplicar, restar, sumar } from "../dinero";
 import { ErrorDeNegocio, esErrorDeNegocio, exigir } from "../errores";
 import { insertarPorColumna } from "../errores/insertar-por-columna";
 import { StockInsuficiente, type Faltante } from "../inventario/errores";
@@ -215,11 +223,14 @@ export async function procesarAvisoPago(
           ne(pagoPasarela.id, cobro.id),
         ),
       );
+    // El canje de puntos que explica el monto (PP-10 y PP-11): el cobro esperado es el total menos
+    // ese canje. Sin canje, el total del pedido.
+    const canje = await canjeDelCobroWeb(tx, p.id, p.total, cobro.monto);
     const decision: DecisionAviso = decidirAviso(
       {
         estado: p.estado,
         motivoCancelacion: p.motivoCancelacion,
-        total: p.total,
+        total: canje ? aTexto(restar(monto(p.total), monto(canje.monto))) : p.total,
         venceEn: p.venceEn,
         transaccionesRegistradas: otros.map((o) => o.transaccionId),
       },
@@ -262,8 +273,8 @@ export async function procesarAvisoPago(
     try {
       const resultado = await tx.transaction(async (sp) =>
         decision.accion === "pagar"
-          ? (await confirmarPagoWeb(sp, { pedido: p, cobro, ahora }), "pagado" as const)
-          : pagoTardio(sp, { pedido: p, cobro, ahora }),
+          ? (await confirmarPagoWeb(sp, { pedido: p, cobro, ahora, canje }), "pagado" as const)
+          : pagoTardio(sp, { pedido: p, cobro, ahora, canje }),
       );
       return cerrarCobro(tx, cobro.id, resultado, ahora);
     } catch (error) {
@@ -301,7 +312,7 @@ export async function procesarAvisosPendientes(
  */
 async function pagoTardio(
   tx: Tx,
-  d: { pedido: PedidoBloqueado; cobro: CobroLeido; ahora: Date },
+  d: { pedido: PedidoBloqueado; cobro: CobroLeido; ahora: Date; canje: CanjeDePedido | null },
 ): Promise<ResultadoPagoPasarela> {
   const { pedido: p, cobro, ahora } = d;
   // Si la tarea aún no lo venció, se vence ahora: su reserva ya no aparta nada.
@@ -335,6 +346,7 @@ async function pagoTardio(
   );
   if (!alcanza) {
     await liberarUsoDePedidoWeb(tx, [p.id], ahora);
+    await liberarCanjesDelPedido(tx, { pedidoWebId: p.id }, ahora);
     await tx
       .update(pedidoWeb)
       .set({
@@ -375,7 +387,9 @@ async function pagoTardio(
       updatedAt: ahora,
     })),
   );
-  await confirmarPagoWeb(tx, { pedido: p, cobro, ahora });
+  // PP-11: si el cobro traía un canje, sus puntos se vuelven a reservar al confirmar; si ya no
+  // están, `confirmarPagoWeb` lanza y el cobro queda «a revisar».
+  await confirmarPagoWeb(tx, { pedido: p, cobro, ahora, canje: d.canje });
   return "pagado";
 }
 
@@ -407,12 +421,18 @@ export interface PagoWebConfirmado {
  */
 export async function confirmarPagoWeb(
   tx: Tx,
-  d: { pedido: PedidoBloqueado; cobro: CobroLeido; ahora: Date },
+  d: {
+    pedido: PedidoBloqueado;
+    cobro: CobroLeido;
+    ahora: Date;
+    /** El canje de puntos que pagó la clienta (`canjeDelCobroWeb`), o nulo (7.2). */
+    canje?: CanjeDePedido | null;
+  },
 ): Promise<PagoWebConfirmado> {
   const { pedido: p, cobro, ahora } = d;
   const lineas = await leerLineas(tx, p.id);
-  const totales = totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio);
-  if (comparar(monto(totales.total), monto(p.total)) !== 0) {
+  const totalesSinCanje = totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio);
+  if (comparar(monto(totalesSinCanje.total), monto(p.total)) !== 0) {
     throw new ErrorDeNegocio("TOTAL_NO_CUADRA", "Las líneas del pedido no suman su total.");
   }
 
@@ -463,6 +483,11 @@ export async function confirmarPagoWeb(
   if (!web) throw new ErrorDeNegocio("SIN_SERIE", "No hay un local «Tienda web» activo.");
 
   const ficha = await fichaDelPedido(tx, p, ahora);
+  // El canje de puntos (regla 15): la venta y el comprobante llevan los montos con el canje
+  // repartido; el bajo costo se midió antes, con las líneas guardadas (PP-4).
+  const canje = d.canje ? await tomarCanjeWebParaPago(tx, d.canje, ficha.id, ahora) : null;
+  const lineasVenta = lineasConCanje(lineas, canje);
+  const totales = totalesGuardados(lineasVenta, p.costoEnvio, p.descuentoEnvio);
   const factura = p.tipoComprobante === "01";
   const datosComprobante = {
     tipoDocumento: ficha.tipoDocumento,
@@ -506,7 +531,7 @@ export async function confirmarPagoWeb(
   const hayEnvio = comparar(monto(totales.envio), monto("0")) > 0;
   const envio = desglosarTotal(monto(totales.envio), "10");
   await tx.insert(ventaLinea).values([
-    ...lineas.map((l, i) => {
+    ...lineasVenta.map((l, i) => {
       const costoUnitario = exigir(costos.get(l.skuId), "Falta el costo de una línea.");
       const conDescuento = comparar(monto(l.descuento), monto("0")) > 0;
       return {
@@ -521,6 +546,7 @@ export async function confirmarPagoWeb(
         descuento: l.descuento,
         descuentoMotivo: conDescuento ? ("cupon" as const) : null,
         cuponId: conDescuento ? l.cuponId : null,
+        descuentoPuntos: l.descuentoPuntos,
         afectacionIgv: l.afectacionIgv,
         valorUnitario: l.valorUnitario,
         baseImponible: l.baseImponible,
@@ -557,6 +583,17 @@ export async function confirmarPagoWeb(
       : []),
   ]);
 
+  // Puntos ganados con la venta web (puntos.md, reglas 5 a 9): sin el envío, sin usuario.
+  await registrarPuntosDeVenta(tx, {
+    ventaId,
+    clienteId: ficha.id,
+    tipoComprobante: p.tipoComprobante,
+    fecha: ahora,
+    lineasProducto: lineasVenta.map((l) => l.total),
+    canje,
+    actorId: null,
+  });
+
   // P8: el pago por la pasarela con su transacción (no entra al arqueo).
   await tx.insert(ventaPago).values({
     ventaId,
@@ -592,7 +629,7 @@ export async function confirmarPagoWeb(
     lineas.map((l) => l.skuId),
   );
   await tx.insert(comprobanteLinea).values([
-    ...lineas.map((l) => {
+    ...lineasVenta.map((l) => {
       const s = exigir(skus.get(l.skuId), "Falta el SKU de una línea.");
       return {
         comprobanteId,

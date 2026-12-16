@@ -647,3 +647,35 @@ describe("guardas de montos y datos (revisión de código del 2026-11-27)", () =
     ).toThrow(expect.objectContaining({ codigo: "DATOS_INCONSISTENTES" }));
   });
 });
+
+describe("armarDocumentoNubefact: canje de puntos (puntos.md, regla 11)", () => {
+  // PT-18: una línea de S/ 100.00 con S/ 5.00 de canje → total 95.00, base 80.51, IGV 14.49.
+  const conCanje: LineaParaEmitir = {
+    ...LINEA_POLO,
+    precioUnitario: "100.00",
+    baseImponible: "80.51",
+    igv: "14.49",
+    total: "95.00",
+  };
+
+  it("el canje baja la línea como descuento y queda anotado en las observaciones", () => {
+    const doc = armarDocumentoNubefact(
+      boleta({
+        lineas: [conCanje],
+        baseImponible: "80.51",
+        igv: "14.49",
+        total: "95.00",
+        canjePuntos: { puntos: 250, monto: "5.00" },
+      }),
+    );
+    expect(doc.items[0]).toMatchObject({ descuento: "4.24", subtotal: "80.51", total: "95.00" });
+    expect(doc.total_descuento).toBe("4.24");
+    expect(doc.observaciones).toBe(
+      "Canje de puntos: S/ 5.00 (250 puntos), incluido en los descuentos.",
+    );
+  });
+
+  it("sin canje, las observaciones van vacías", () => {
+    expect(armarDocumentoNubefact(boleta()).observaciones).toBe("");
+  });
+});
