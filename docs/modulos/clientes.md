@@ -72,7 +72,7 @@ Numeradas para citarlas en las pruebas. «Ficha» = una fila de `cliente`.
 15. **Mismo documento = no se crea otra ficha.** Si la ficha existe pero está **desactivada**, el mensaje dice «Ese documento ya está registrado y desactivado: pide que lo reactiven» (hoy la caja diría «búscalo», y la búsqueda no lo encuentra porque excluye a los desactivados).
 16. **Aviso, no bloqueo:** al crear o editar se avisa si hay otra ficha con (a) el mismo teléfono normalizado, (b) un RUC de persona natural (empieza con `10`) cuyo DNI —los 8 dígitos siguientes— ya tiene ficha, o al revés, o (c) el mismo nombre normalizado (sin tildes, mayúsculas, espacios juntados) con otro documento. Quien registra puede continuar y queda anotado «posible duplicado de» en la auditoría.
 17. **Teléfono normalizado:** solo dígitos; si tiene 11 dígitos y empieza con `51`, se le quita el `51`. Se usa solo para buscar y detectar duplicados; lo que se muestra es lo que se escribió.
-18. **Fusionar no entra** (pregunta 3). Mientras tanto, la forma de corregir un duplicado es desactivar la ficha sobrante; los comprobantes emitidos no se tocan (regla de oro 4).
+18. **Fusionar no entra** (pregunta 3). Mientras tanto, la forma de corregir un duplicado es desactivar la ficha sobrante; los comprobantes emitidos no se tocan (regla de oro 4). *Actualización 2026-12-16:* la fusión llega con la ola 8 (entrega 8.1, migración 0050) y sus reglas están en la sección 13.
 
 **Edición, desactivación y búsqueda**
 19. **El documento de una ficha con ventas o pedidos no se edita:** el comprobante emitido ya lo lleva y no se puede corregir. Si se registró mal, se desactiva y se crea la correcta. Editarlo en una ficha sin movimientos la hace solo `admin` (propuesta, pregunta 6) y queda en auditoría.
@@ -336,3 +336,102 @@ Con esto la spec queda lista para que Andrés apruebe los casos de prueba (secci
 2. **Errores de la base con datos personales en los logs** (de todo el ERP, no solo de clientes). Un error inesperado de Drizzle (`DrizzleQueryError`) lleva en su mensaje los parámetros de la consulta: DNI, teléfono, correo, dirección o fecha de nacimiento. `ejecutar` lo deja pasar (bien: no se traga) y Next lo escribe en el log del servidor. Va contra `seguridad.md` («nunca datos personales en logs»). Propuesta: limpiar `params` en un solo punto (`instrumentation.ts` de Next y el worker) antes de producción; anotarlo en el roadmap maestro.
 3. **La base no impide cambiar `canal_origen`, `local_origen_id` ni `created_by`** (regla 6: «no cambia»): lo asegura solo `core`. Riesgo bajo; si se quiere la segunda barrera, un `REVOKE UPDATE` por columna en una migración futura.
 4. **Derecho de cancelación (regla 10):** sigue pendiente con el CRM. Al anonimizar habrá que tratar también `cliente_contacto_historial`, que hoy guarda los valores anteriores para siempre y no se puede borrar (trigger).
+
+
+## 13. Fusión de fichas duplicadas (ola 8, entrega 8.1; migración 0050)
+
+**Estado:** **aprobada por Andrés el 2026-12-16** (FU-P1 a FU-P6 tal como se proponen y casos FC-01 a FC-20; sección 13.9).
+
+### 13.1 Qué registra y qué decisión ayuda a tomar
+**Registra** que dos fichas eran la misma persona o empresa, quién lo decidió, cuándo y qué se movió de una a otra. **Ayuda a decidir** con el historial completo: un cliente partido en dos fichas aparece en el CRM como «ocasional» en las dos cuando en realidad es «frecuente», y su ticket, su margen y sus puntos salen mal. Indicador nuevo en `core/clientes`: **fichas fusionadas por mes** (si crece, el alta en caja está creando duplicados y hay que corregir el proceso, no solo fusionar).
+
+### 13.2 Palabras
+- **Ficha que queda** (destino): la que sigue activa y recibe todo.
+- **Ficha absorbida** (origen): la que se une a la que queda. No se borra: queda desactivada, con la marca «unida a» la que queda.
+
+### 13.3 Reglas
+**Quién y cuándo**
+F1. **Solo `admin`** fusiona, con el permiso nuevo `clientes.fusionar` (FU-P1). La encargada y `ventas_online` ven el aviso de posible duplicado y se lo piden al admin.
+F2. **Se elige a mano qué ficha queda.** La pantalla propone como ficha que queda la de **más compras** (si empatan, la más antigua), y el admin la puede cambiar.
+F3. **Se pueden unir dos fichas a la vez.** Para unir tres, se hacen dos fusiones.
+
+**Qué no se puede fusionar (bloqueos)**
+F4. **VARIOS** no se fusiona nunca, ni como origen ni como destino.
+F5. **Una ficha ya absorbida** no se vuelve a usar como origen ni como destino (`CLIENTE_YA_FUSIONADO`); se usa la ficha que la recibió.
+F6. **Con algo abierto no se fusiona** (`CLIENTE_CON_PENDIENTES`): un pedido por chat en `nuevo`, `por_pagar` o pagado sin entregar; un pedido web sin cerrar; un canje de puntos reservado; o un pedido de aprobación pendiente. El mensaje dice cuál es, para cerrarlo primero. Así no se mueve nada que esté a medio camino (FU-P3).
+F7. **Persona y empresa no se mezclan:** un RUC que empieza en `20` solo se fusiona con otro RUC `20`.
+F8. **DNI y su RUC `10` no se fusionan** (FU-P2): son la misma persona, pero los dos documentos son válidos y siguen recibiendo comprobantes (boleta con el DNI, factura con el RUC). Si se fusionan, la caja ya no podría emitir con el documento absorbido (regla F16).
+F9. **Dos vínculos web distintos** («Mis compras», cuentas web diferentes en cada ficha) bloquean la fusión (`VINCULOS_WEB_DISTINTOS`): no se sabe cuál cuenta es de la persona. Se desvincula una desde su ficha y luego se fusiona.
+
+**Qué se mueve a la ficha que queda (todo en una transacción)**
+F10. **Historial de compras y pedidos:** las ventas, los pedidos por chat, los pedidos web, los usos de cupón, las aprobaciones, los contactos del CRM y el historial de cambios de contacto de la ficha absorbida pasan a la que queda. **Los comprobantes no cambian:** cada comprobante guarda su propia copia del documento y del nombre con los que se emitió (regla de oro 4); solo cambia a qué ficha pertenece la venta.
+F11. **Puntos:** si solo la absorbida tiene cuenta de puntos, la cuenta pasa a la que queda. Si las dos tienen cuenta, los movimientos de la absorbida pasan a la cuenta de la que queda **con sus fechas originales** (así «por liberar», los 7 días y el vencimiento de 12 meses se siguen calculando igual) y la cuenta absorbida queda cerrada. El saldo de la que queda es la suma de los dos (FU-P4). Si una de las dos estaba retirada del programa y la otra no, la que queda sigue inscrita; si la que queda estaba retirada, sigue retirada y el saldo positivo que llega se pierde con un movimiento «retiro» (como PP-2).
+F12. **Vínculo web:** si solo la absorbida tiene vínculo, pasa a la que queda. Los códigos de «Mis compras» y de canje vigentes de la absorbida quedan anulados.
+F13. **Datos de la ficha:** el documento, el nombre y la lista de precios son los de la ficha que queda. Teléfono, correo y dirección: el admin elige, campo por campo, cuál conservar (por defecto, el de la que queda; si está vacío, el de la absorbida). Cada dato que cambia deja su fila en el historial de contacto (regla 22), con origen `erp`.
+F14. **Consentimientos (Ley 29733):** se conservan los de la ficha que queda. Los de la absorbida **no se copian** (FU-P5): si la que queda no aceptó marketing o no dio su fecha de nacimiento, se le pregunta de nuevo. La fecha de nacimiento de la absorbida no se copia.
+F15. **La ficha absorbida** queda desactivada, con `fusionada_en_id` (la que queda), quién y cuándo. Conserva su documento y su nombre (para que su rastro y sus comprobantes se entiendan) y su lista de precios se quita.
+
+**Después de fusionar**
+F16. **Buscar el documento absorbido** en la caja, en pedidos o en la lista de clientes muestra «Este documento se unió a la ficha de <nombre> (<documento>)» y lleva a esa ficha. La caja no emite con el documento absorbido: si la persona lo vuelve a dar, la vendedora usa la ficha que queda (con su documento).
+F17. **El CRM, los puntos y Análisis** se recalculan solos: todo se lee de las ventas, que ya apuntan a la ficha que queda. El cupón con límite por documento cuenta los usos de las dos fichas juntas desde la fusión.
+F18. **No hay botón de deshacer** (FU-P6). La fusión guarda la lista exacta de lo que movió (tabla de la regla F20), así que si hubo un error, un admin la puede revertir con una tarea aparte y revisada.
+F19. **Auditoría:** una fila `cliente.fusionar` con las dos fichas, quién y cuántas filas se movieron por tipo. Sin teléfono, correo, dirección ni fecha de nacimiento (regla 23).
+
+### 13.4 Modelo de datos (migración 0050)
+F20. Tabla nueva **`cliente_fusion`** (solo inserción): `id`, `origen_id`, `destino_id`, `fusionado_por`, `fusionado_en`, `motivo` (texto, obligatorio, 5 a 300 caracteres) y `movidos` (jsonb con los ids movidos por tabla). `REVOKE UPDATE, DELETE` para `aspire_app`.
+F21. En `cliente`: `fusionada_en_id` (uuid, nulo) con su check: si tiene valor, la ficha está inactiva y no apunta a sí misma.
+F22. **Cómo se mueven las filas:** `venta`, `cupon_uso` y `puntos_movimiento` no admiten `UPDATE` de la app (son inmutables). La migración crea una función `SECURITY DEFINER` estrecha, `erp.fusionar_cliente(origen, destino, usuario, motivo, campos)`, con `EXECUTE` solo para `aspire_app`, que solo cambia la columna `cliente_id` (o `cuenta_id` en los puntos) de las filas del origen y nada más. Las reglas y los bloqueos (F1 a F19) viven en `core/clientes` y se vuelven a comprobar dentro de la función con candado de las dos fichas (para que dos fusiones a la vez no se crucen).
+F23. Permiso `clientes.fusionar` solo para `admin`, por migración.
+
+### 13.5 Pantalla
+- En la ficha del cliente, para `admin`, botón **«Unir con otra ficha»**. También aparece junto al aviso de posible duplicado (regla 16).
+- Paso 1: buscar la otra ficha. Paso 2: las dos lado a lado (documento, nombre, compras, total, puntos, vínculo web, contacto) con la ficha que queda marcada y los campos de contacto para elegir. Paso 3: motivo y confirmar («Esto no se puede deshacer desde la pantalla»).
+- La ficha absorbida muestra un aviso arriba: «Unida a <nombre> el <fecha> por <usuario>», con enlace.
+
+### 13.6 Casos de prueba (FC)
+Fichas de ejemplo: **A** = DNI 41234567, «Rosa Quispe», 5 ventas. **B** = DNI 41234576 (dígitos invertidos al registrar), «Rosa Quispe Mamani», 2 ventas.
+
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| FC-01 | Admin une B en A | B inactiva con `fusionada_en_id` = A; A tiene 7 ventas; los 2 comprobantes de B siguen con el DNI 41234576 |
+| FC-02 | Encargada intenta unir B en A | `SIN_PERMISO` |
+| FC-03 | Unir con VARIOS (origen o destino) | `CLIENTE_VARIOS` |
+| FC-04 | Unir A consigo misma | `MISMA_FICHA` |
+| FC-05 | Unir B (ya absorbida) en otra ficha C | `CLIENTE_YA_FUSIONADO` |
+| FC-06 | B tiene un pedido por chat `por_pagar` | `CLIENTE_CON_PENDIENTES`, «Pedido P-… por pagar» |
+| FC-07 | A tiene un canje de puntos reservado | `CLIENTE_CON_PENDIENTES` |
+| FC-08 | Unir un RUC `20` con un DNI | `PERSONA_Y_EMPRESA` |
+| FC-09 | Unir DNI 41234567 con RUC 10412345678 | `DNI_Y_SU_RUC` (FU-P2) |
+| FC-10 | Solo B tiene cuenta de puntos (300 disponibles) | La cuenta pasa a A; A tiene 300 disponibles |
+| FC-11 | A tiene 500 disponibles; B tiene 300 disponibles y 100 ganados hace 3 días | A: 800 disponibles y 100 por liberar, que se liberan en 4 días; la cuenta de B queda cerrada |
+| FC-12 | B compró hace 11 meses y nunca más; A compró hace 2 meses | Tras fusionar, el vencimiento de 12 meses se mide desde la compra de hace 2 meses (la última de las dos) |
+| FC-13 | A estaba retirada del programa y B tenía 300 | A sigue retirada; los 300 se pierden con movimiento «retiro» |
+| FC-14 | B tenía usado 1 vez UNOXDNI; A no | Después, A no puede usar UNOXDNI (ya cuenta 1 uso) |
+| FC-15 | Solo B tiene vínculo web | El vínculo pasa a A; la web ve las compras de las dos fichas |
+| FC-16 | A y B con vínculos web a cuentas distintas | `VINCULOS_WEB_DISTINTOS` |
+| FC-17 | A sin teléfono; B con teléfono; el admin no cambia nada | A toma el teléfono de B; una fila en el historial de contacto |
+| FC-18 | B aceptó marketing; A no | A sigue sin marketing |
+| FC-19 | Dos fusiones a la vez: B en A y A en B | Una gana; la otra falla con `CLIENTE_YA_FUSIONADO` |
+| FC-20 | La caja busca el DNI 41234576 | «Este documento se unió a la ficha de Rosa Quispe (DNI 41234567)»; no deja vender con B |
+
+### 13.7 Entregas
+- **8.1a** (Opus): reglas puras de la fusión en `core/clientes` con TDD sobre FC-01 a FC-20.
+- **8.1b** (Opus): migración 0050, función `fusionar_cliente`, servicio y pruebas de integración.
+- **8.1c** (Sonnet, revisa Opus): pantalla «Unir con otra ficha», aviso en la ficha absorbida y mensaje de la regla F16 en caja y pedidos.
+- Revisión manual: sí (permisos, datos personales, puntos).
+
+### 13.8 Preguntas para Andrés
+**FU-P1. ¿Quién fusiona?** **Propuesta:** solo `admin`. Mover ventas y puntos de una persona a otra es delicado; si se une a dos personas distintas, una ve las compras y los puntos de la otra.
+
+**FU-P2. ¿Se une el DNI con su RUC 10?** Ejemplo: Rosa compra con boleta (DNI 41234567) y a veces pide factura con su RUC 10412345678; hoy son dos fichas. **Propuesta:** no se fusionan, porque los dos documentos siguen recibiendo comprobantes. Más adelante el CRM podría sumarlas como «misma persona» sin fusionar.
+
+**FU-P3. ¿Se fusiona con pedidos o canjes abiertos?** **Propuesta:** no; primero se cierran (se entrega, se cancela o vence). Así no se mueve una reserva a medio camino.
+
+**FU-P4. ¿Se suman los puntos?** Ejemplo: A tiene 500 puntos y B tiene 300. **Propuesta:** sí, A queda con 800, y los movimientos conservan sus fechas para que «por liberar» y el vencimiento sigan igual (FC-11, FC-12). *Esto toca dinero (los puntos son un pasivo).*
+
+**FU-P5. ¿Se copian los consentimientos?** Ejemplo: B aceptó recibir promociones y A no. **Propuesta:** no se copian; se le vuelve a preguntar. Si las fichas resultaran ser de personas distintas, copiarlos sería usar un consentimiento que esa persona no dio.
+
+**FU-P6. ¿Se puede deshacer?** **Propuesta:** sin botón; la fusión guarda la lista de lo que movió y, si hubo error, se revierte con una tarea revisada.
+
+### 13.9 Revisión
+- **2026-12-16:** Andrés aprueba la sección 13 con las propuestas FU-P1 a FU-P6 tal como están y los casos FC-01 a FC-20 («ok», tras la recomendación).
