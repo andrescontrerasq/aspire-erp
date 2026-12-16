@@ -442,7 +442,8 @@ const esquemaPedirCodigo = z.object({
   ]),
 });
 
-async function correoVerificableDe(db: Ejecutor, clienteId: string): Promise<string | null> {
+/** El correo verificable de la ficha (la regla 3 de `mis-compras.md`), o `null`. */
+export async function correoParaCanje(db: Ejecutor, clienteId: string): Promise<string | null> {
   const [ficha] = await db
     .select({ canalOrigen: cliente.canalOrigen, email: cliente.email })
     .from(cliente)
@@ -490,7 +491,7 @@ export async function pedirCodigoCanje(
     if (!cuenta || cuenta.retiradoEn !== null) {
       throw new ErrorDeNegocio("PUNTOS_NO_INSCRITO", "El cliente no está en el programa.");
     }
-    const para = await correoVerificableDe(tx, d.clienteId);
+    const para = await correoParaCanje(tx, d.clienteId);
     exigirCorreoParaCanje(para);
     await liberarCanjesAbiertos(
       tx,

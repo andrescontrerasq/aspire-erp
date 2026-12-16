@@ -95,7 +95,9 @@ correo: tipos codigo_puntos, terminos_puntos y aviso_vencimiento_puntos
 | 7.1c-1 | Migración 0047 y servicios: inscribir, retirar, saldo, ajuste, parámetros, código, reserva, vencimiento y correos, con integración | Opus |
 | 7.1c-2 | Ganar al emitir (caja, chat y web), aplicar el canje en la venta de caja, devolver y anular, liberar la reserva del pedido por chat vencido o cancelado | Opus |
 | 7.1c-3 | Aplicar el canje reservado en el pedido por chat al confirmarse el pago (montos del pedido con el canje) | Opus |
-| 7.1d | Caja y chat: inscribir, ver saldo y canjear; ficha del cliente | Sonnet, revisión Opus |
+| 7.1d-a | Caja: inscribir, ver saldo y canjear con el código (la cotización ya trae el canje) | Opus |
+| 7.1d-b | Ficha del cliente (saldo, movimientos, retirar, ajuste del admin) y pantalla de parámetros | Sonnet, revisión Opus |
+| 7.1d-c | Chat: inscribir y canjear en el pedido (con la 7.1c-3) | Sonnet, revisión Opus |
 | 7.2 | API para la web: saldo, pedir código, reservar canje en el pedido web (W9) | Opus |
 
 ## 6. Casos de prueba
