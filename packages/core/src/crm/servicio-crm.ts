@@ -109,7 +109,7 @@ function desdeFila(f: FilaParametro): ParametrosCrm {
 }
 
 /** Regla 17: el juego vigente a la fecha de corte; sin filas, los valores de la spec. */
-async function parametrosA(db: Ejecutor, corte: Date): Promise<ParametrosCrm> {
+export async function parametrosA(db: Ejecutor, corte: Date): Promise<ParametrosCrm> {
   const filas = await db.select().from(crmParametro);
   return parametrosVigentes(
     filas.map((f) => ({ ...desdeFila(f), vigenteDesde: f.vigenteDesde })),
@@ -219,7 +219,7 @@ export async function guardarParametrosCrm(
 // ------------------------------------------------------------------------- Lecturas
 
 /** Ventas de los clientes (reglas 1 a 4), con lo devuelto por nota de crédito. Sin VARIOS. */
-async function ventasPorCliente(
+export async function ventasPorCliente(
   db: Ejecutor,
   clienteIds: readonly string[] | "todos",
 ): Promise<Map<string, VentaCliente[]>> {
@@ -269,7 +269,7 @@ async function ventasPorCliente(
   return porCliente;
 }
 
-async function nombresDeLocales(db: Ejecutor): Promise<Map<string, string>> {
+export async function nombresDeLocales(db: Ejecutor): Promise<Map<string, string>> {
   const filas = await db.select({ id: local.id, nombre: local.nombre }).from(local);
   return new Map(filas.map((f) => [f.id, f.nombre]));
 }
@@ -743,42 +743,66 @@ export async function registrarContacto(
     throw new ErrorNoAutorizado("crm.contactar", "local");
   }
   return obtenerDb().transaction(async (tx) => {
-    const [ficha] = await tx
-      .select({ id: cliente.id, activo: cliente.activo })
-      .from(cliente)
-      .where(and(eq(cliente.id, d.clienteId), ne(cliente.tipoDocumento, "0")))
-      .for("update");
-    if (!ficha) throw new ErrorDeNegocio("CLIENTE_NO_EXISTE", "Ese cliente no existe.");
-    if (!ficha.activo) {
-      throw new ErrorDeNegocio("CLIENTE_INACTIVO", "Ese cliente está desactivado.");
-    }
-    const compras = comprasDelCliente(
-      (await ventasPorCliente(tx, [d.clienteId])).get(d.clienteId) ?? [],
-    );
+    const compras = await comprasParaContacto(tx, d.clienteId);
     if (!clienteEnAlcance(compras, locales, ahora)) {
       throw new ErrorNoAutorizado("crm.contactar", "local");
     }
-    const segmento =
-      segmentoCliente(compras, ahora, await parametrosA(tx, ahora), true) ?? "sin_compras";
-    const [fila] = await tx
-      .insert(clienteContacto)
-      .values({
-        clienteId: d.clienteId,
-        usuarioId: actor.id,
-        localId: d.localId,
-        segmento,
-        resultado,
-        nota,
-        createdAt: ahora,
-      })
-      .returning({ id: clienteContacto.id });
-    if (resultado === "no_contactar") await retirarMarketingEn(tx, actor.id, d.clienteId, ip);
-    if (resultado === "numero_equivocado") {
-      await marcarTelefonoARevisarEn(tx, actor.id, d.clienteId, ip);
-    }
-    if (!fila) throw new ErrorDeNegocio("INVARIANTE_ROTA", "No se guardó el contacto.");
-    return { id: fila.id };
+    return registrarContactoEn(tx, actor.id, { ...d, resultado, nota }, ip, ahora, compras);
   });
+}
+
+/** Bloquea la ficha (activa, no VARIOS) y lee sus compras (reglas 1 a 4). */
+export async function comprasParaContacto(tx: Ejecutor, clienteId: string): Promise<CompraCrm[]> {
+  const [ficha] = await tx
+    .select({ id: cliente.id, activo: cliente.activo })
+    .from(cliente)
+    .where(and(eq(cliente.id, clienteId), ne(cliente.tipoDocumento, "0")))
+    .for("update");
+  if (!ficha) throw new ErrorDeNegocio("CLIENTE_NO_EXISTE", "Ese cliente no existe.");
+  if (!ficha.activo) {
+    throw new ErrorDeNegocio("CLIENTE_INACTIVO", "Ese cliente está desactivado.");
+  }
+  return comprasDelCliente((await ventasPorCliente(tx, [clienteId])).get(clienteId) ?? []);
+}
+
+/**
+ * Reglas 24 a 26 dentro de una transacción ya abierta, sin permisos (los verifica quien llama:
+ * la lista para contactar o el cierre de una tarea, sección 13, S4). `compras` viene de
+ * `comprasParaContacto`, que ya bloqueó la ficha.
+ */
+export async function registrarContactoEn(
+  tx: Ejecutor,
+  usuarioId: string,
+  d: {
+    clienteId: string;
+    resultado: ResultadoContacto;
+    nota: string | null;
+    localId: string | null;
+  },
+  ip: string | null,
+  ahora: Date,
+  compras: readonly CompraCrm[],
+): Promise<{ id: string; segmento: string }> {
+  const segmento =
+    segmentoCliente([...compras], ahora, await parametrosA(tx, ahora), true) ?? "sin_compras";
+  const [fila] = await tx
+    .insert(clienteContacto)
+    .values({
+      clienteId: d.clienteId,
+      usuarioId,
+      localId: d.localId,
+      segmento,
+      resultado: d.resultado,
+      nota: d.nota,
+      createdAt: ahora,
+    })
+    .returning({ id: clienteContacto.id });
+  if (d.resultado === "no_contactar") await retirarMarketingEn(tx, usuarioId, d.clienteId, ip);
+  if (d.resultado === "numero_equivocado") {
+    await marcarTelefonoARevisarEn(tx, usuarioId, d.clienteId, ip);
+  }
+  if (!fila) throw new ErrorDeNegocio("INVARIANTE_ROTA", "No se guardó el contacto.");
+  return { id: fila.id, segmento };
 }
 
 /** Para las pantallas: si el usuario ve algo del CRM. */

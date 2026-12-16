@@ -91,3 +91,18 @@ export {
   type OrigenTarea,
   type RolTarea,
 } from "./seguimiento";
+export {
+  accesoTareas,
+  cerrarTarea,
+  crearTareaManual,
+  descartarTarea,
+  esquemaCierreTarea,
+  esquemaFiltrosTareas,
+  esquemaTareaManual,
+  listarTareas,
+  reasignarTarea,
+  type DatosCierreTarea,
+  type DatosTareaManual,
+  type FilaTareaCrm,
+  type FiltrosTareas,
+} from "./servicio-tareas";

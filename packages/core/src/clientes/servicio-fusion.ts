@@ -11,6 +11,7 @@ import {
 } from "@aspire/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { moverTareasDeCliente } from "../crm/servicio-tareas";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import type { Tx } from "../catalogo/productos";
@@ -162,6 +163,15 @@ export async function fusionarClientes(
     movidos.pedido_web = await moverPedidosWebDeCliente(tx, origen.id, destino.id);
     movidos.cupon_uso = await moverUsosDeCuponDeCliente(tx, origen.id, destino.id);
     movidos.aprobacion = await moverAprobacionesDeCliente(tx, origen.id, destino.id);
+    // Tareas del CRM pendientes (crm.md, S28): pasan a la que queda o se descartan si chocan.
+    const tareas = await moverTareasDeCliente(tx, {
+      origenId: origen.id,
+      destinoId: destino.id,
+      usuarioId: actor.id,
+      ahora,
+    });
+    movidos.crm_tarea = tareas.movidas;
+    movidos.crm_tarea_descartada = tareas.descartadas;
     Object.assign(
       movidos,
       await completarFusionPuntos(tx, {

@@ -240,4 +240,5 @@ export const NOMBRE_MOVIMIENTO_PUNTOS = {
   vence: "Vencieron",
   ajuste: "Ajuste",
   retiro: "Retiro del programa",
+  regalo: "Regalo de campaña",
 } as const;
