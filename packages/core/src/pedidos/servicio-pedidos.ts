@@ -90,8 +90,6 @@ const esquemaLinea = z
     skuId: z.uuid(),
     cantidad: z.number().int().positive().max(9999),
     descuento: esquemaDescuento.nullish(),
-    /** La aprobación (de la encargada o del admin) cuando el descuento pasa el tope. */
-    aprobacionId: z.uuid().nullish(),
   })
   .extend(esquemaMotivoDescuento.shape);
 
@@ -312,17 +310,11 @@ async function prepararPedido(
     cuponId: conCupon?.cupon?.id ?? null,
     descuentoEnvio: conCupon?.envio?.descuento ?? "0",
     origen,
-    aprobaciones: entrada.lineas.map((l) => l.aprobacionId ?? null),
   };
 }
 
-function filasDeLineas(
-  pedidoId: string,
-  lineas: readonly LineaConCupon[],
-  aprobaciones: readonly (string | null)[],
-  ahora: Date,
-) {
-  return lineas.map((l, i) => ({
+function filasDeLineas(pedidoId: string, lineas: readonly LineaConCupon[], ahora: Date) {
+  return lineas.map((l) => ({
     pedidoId,
     skuId: l.skuId,
     cantidad: l.cantidad,
@@ -333,7 +325,6 @@ function filasDeLineas(
     descuentoMotivo: l.motivo,
     descuentoMotivoTexto: l.motivoTexto,
     cuponId: l.cuponId,
-    aprobacionId: aprobaciones[i] ?? null,
     afectacionIgv: l.afectacionIgv,
     valorUnitario: l.valorUnitario,
     baseImponible: l.baseImponible,
@@ -353,7 +344,7 @@ export async function crearPedido(
   const entrada = esquemaPedido.parse(datos);
   const ahora = opciones.ahora ?? new Date();
   return obtenerDb().transaction(async (tx) => {
-    const { lineas, totales, aprobaciones, cuponId, descuentoEnvio } = await prepararPedido(
+    const { lineas, totales, cuponId, descuentoEnvio } = await prepararPedido(
       tx,
       actor,
       entrada,
@@ -382,9 +373,7 @@ export async function crearPedido(
       })
       .returning({ id: pedidoMensaje.id, numero: pedidoMensaje.numero });
     if (!creado) throw new Error("No se creó el pedido.");
-    await tx
-      .insert(pedidoMensajeLinea)
-      .values(filasDeLineas(creado.id, lineas, aprobaciones, ahora));
+    await tx.insert(pedidoMensajeLinea).values(filasDeLineas(creado.id, lineas, ahora));
     await registrarEstado(tx, creado.id, "nuevo", actor.id, ahora);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
@@ -419,7 +408,7 @@ export async function editarPedido(
         "Solo se edita un pedido nuevo: cancela este y crea otro.",
       );
     }
-    const { lineas, totales, aprobaciones, cuponId, descuentoEnvio } = await prepararPedido(
+    const { lineas, totales, cuponId, descuentoEnvio } = await prepararPedido(
       tx,
       actor,
       entrada,
@@ -445,9 +434,7 @@ export async function editarPedido(
       })
       .where(eq(pedidoMensaje.id, pedidoId));
     await tx.delete(pedidoMensajeLinea).where(eq(pedidoMensajeLinea.pedidoId, pedidoId));
-    await tx
-      .insert(pedidoMensajeLinea)
-      .values(filasDeLineas(pedidoId, lineas, aprobaciones, ahora));
+    await tx.insert(pedidoMensajeLinea).values(filasDeLineas(pedidoId, lineas, ahora));
     // Las solicitudes de lo que ya no existe en el pedido no se pueden aprobar (sección 15).
     await vencerSolicitudesObsoletas(tx, pedidoId, lineas, entrada.clienteId, ahora);
     // PP-8: el canje sigue si es el mismo cliente y cabe en el tope de los productos nuevos.
