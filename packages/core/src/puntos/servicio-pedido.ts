@@ -4,7 +4,7 @@
 // cambian una vez enviado a pago, así que el reparto es siempre el mismo). Se llama dentro de la
 // transacción del pedido, que ya tiene su candado; el orden de candados es cuenta y luego canje.
 import { puntosCanje, puntosCuenta } from "@aspire/db/schema";
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray } from "drizzle-orm";
 import type { Tx } from "../catalogo/productos";
 import type { Ejecutor } from "../auditoria";
 import { comparar, monto } from "../dinero";
@@ -155,6 +155,27 @@ export async function soltarCodigosSinConfirmar(
     .update(puntosCanje)
     .set({ estado: "liberado", updatedAt: ahora })
     .where(and(eq(puntosCanje.pedidoMensajeId, pedidoMensajeId), eq(puntosCanje.estado, "pedido")));
+}
+
+/** El código pedido para el pedido y aún sin confirmar ni vencer (se confirma con su id). */
+export async function codigoPendienteDelPedido(
+  db: Ejecutor,
+  pedidoMensajeId: string,
+  ahora: Date,
+): Promise<CanjeDePedido | null> {
+  const [c] = await db
+    .select({ id: puntosCanje.id, puntos: puntosCanje.puntos, monto: puntosCanje.monto })
+    .from(puntosCanje)
+    .where(
+      and(
+        eq(puntosCanje.pedidoMensajeId, pedidoMensajeId),
+        eq(puntosCanje.estado, "pedido"),
+        gt(puntosCanje.venceCodigoEn, ahora),
+      ),
+    )
+    .orderBy(desc(puntosCanje.createdAt))
+    .limit(1);
+  return c ?? null;
 }
 
 /** Si el canje se pidió para este pedido por chat. */

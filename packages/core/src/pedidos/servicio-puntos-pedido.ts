@@ -3,27 +3,40 @@
 // líneas guardadas del pedido, no con lo que mande la pantalla; enviar a pago lo vuelve a validar
 // y la edición lo revisa (PP-8). La tienda del permiso «L» es la del pedido.
 import { obtenerDb } from "@aspire/db";
-import { pedidoMensajeLinea } from "@aspire/db/schema";
+import { almacen, pedidoMensaje, pedidoMensajeLinea } from "@aspire/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { localesPermitidos, type Actor } from "../acceso/permisos";
+import { localesPermitidos, type Accion, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import {
   confirmarCodigoCanje,
+  inscribirEnPuntos,
   liberarCanjesDelPedido,
   pedirCodigoCanje,
   type ContextoPuntos,
 } from "../puntos/servicio";
-import { canjeEsDelPedido, canjeReservadoDelPedido } from "../puntos/servicio-pedido";
+import { puntosParaCaja, type PuntosEnCaja } from "../puntos/servicio-caja";
+import {
+  canjeEsDelPedido,
+  canjeReservadoDelPedido,
+  canjeVigenteDelPedido,
+  codigoPendienteDelPedido,
+  type CanjeDePedido,
+} from "../puntos/servicio-pedido";
 import type { ClavesCodigos } from "../tienda/mis-compras";
 import { autorizarSobrePedido, bloquearPedido } from "./servicio-pedidos";
 
-type PedidoBloqueado = Awaited<ReturnType<typeof bloquearPedido>>;
+type LocalesDelPedido = { localOrigenId: string | null; localRecojoId: string | null };
 
-/** La tienda desde la que se canjea: la del pedido que sea del usuario (permiso «L»). */
-function contextoDelPedido(actor: Actor, p: PedidoBloqueado, ip: string | null): ContextoPuntos {
-  const locales = localesPermitidos(actor, "puntos.canjear");
+/** La tienda desde la que se actúa: la del pedido que sea del usuario (permiso «L»). */
+function contextoDelPedido(
+  actor: Actor,
+  p: LocalesDelPedido,
+  ip: string | null,
+  accion: Accion = "puntos.canjear",
+): ContextoPuntos {
+  const locales = localesPermitidos(actor, accion);
   if (locales === "todos") return { ip };
   const propio = [p.localOrigenId, p.localRecojoId].find((id) => id && locales.includes(id));
   return { localId: propio ?? p.localOrigenId ?? "", ip };
@@ -139,4 +152,69 @@ export async function liberarCanjeDelPedido(
       });
     }
   });
+}
+
+export interface PuntosDelPedido extends PuntosEnCaja {
+  /** El canje reservado en el pedido, o `null`. */
+  canje: CanjeDePedido | null;
+  /** El código enviado y aún sin confirmar (vence a los 10 minutos), o `null`. */
+  codigoPendiente: CanjeDePedido | null;
+}
+
+/**
+ * Los puntos del cliente del pedido nuevo, para el formulario del chat (entrega 7.1d-c): estado,
+ * saldo y cuánto puede canjear con las líneas guardadas. `null` si el rol no los ve, el pedido no
+ * es nuevo o no tiene cliente. Solo lee: enviar a pago vuelve a validar el canje.
+ */
+export async function puntosParaPedido(
+  actor: Actor,
+  pedidoId: string,
+  ahora: Date = new Date(),
+): Promise<PuntosDelPedido | null> {
+  const id = z.uuid().parse(pedidoId);
+  const db = obtenerDb();
+  const [p] = await db
+    .select({
+      estado: pedidoMensaje.estado,
+      clienteId: pedidoMensaje.clienteId,
+      atendidoPor: pedidoMensaje.atendidoPor,
+      localRecojoId: pedidoMensaje.localRecojoId,
+      localOrigenId: almacen.localId,
+    })
+    .from(pedidoMensaje)
+    .innerJoin(almacen, eq(almacen.id, pedidoMensaje.almacenOrigenId))
+    .where(eq(pedidoMensaje.id, id));
+  if (!p || p.estado !== "nuevo" || !p.clienteId) return null;
+  autorizarSobrePedido(actor, "pedidos.ver", p, ahora);
+  const lineas = await db
+    .select({ total: pedidoMensajeLinea.total })
+    .from(pedidoMensajeLinea)
+    .where(eq(pedidoMensajeLinea.pedidoId, id));
+  const canje = await canjeVigenteDelPedido(db, id);
+  const ctx = contextoDelPedido(actor, p, null, "puntos.ver");
+  const puntos = await puntosParaCaja(db, actor, {
+    localId: ctx.localId ?? "",
+    clienteId: p.clienteId,
+    productos: lineas.map((l) => l.total),
+    canjeId: canje?.id ?? null,
+    ahora,
+  });
+  const codigoPendiente = canje ? null : await codigoPendienteDelPedido(db, id, ahora);
+  return puntos ? { ...puntos, canje, codigoPendiente } : null;
+}
+
+/** Inscribe al cliente del pedido nuevo desde el chat, con los términos marcados (P4). */
+export async function inscribirEnPuntosDesdePedido(
+  actor: Actor,
+  datos: { pedidoId: string; aceptaTerminos: boolean },
+  ip: string | null,
+): Promise<{ terminosEnviados: boolean }> {
+  const ahora = new Date();
+  const { p, clienteId } = await pedidoNuevo(actor, datos.pedidoId, ahora);
+  const r = await inscribirEnPuntos(
+    actor,
+    { clienteId, aceptaTerminos: datos.aceptaTerminos, canal: "chat" },
+    contextoDelPedido(actor, p, ip, "puntos.inscribir"),
+  );
+  return { terminosEnviados: r.terminosEnviados };
 }

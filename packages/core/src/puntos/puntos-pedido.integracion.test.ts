@@ -30,8 +30,10 @@ import {
 } from "../pedidos/servicio-pedidos";
 import {
   confirmarCodigoCanjeEnPedido,
+  inscribirEnPuntosDesdePedido,
   liberarCanjeDelPedido,
   pedirCodigoCanjeEnPedido,
+  puntosParaPedido,
 } from "../pedidos/servicio-puntos-pedido";
 import { codigoDe } from "../pruebas/integracion";
 import {
@@ -322,5 +324,65 @@ describe("PT-41 (PP-8): editar el pedido nuevo con canje", () => {
     });
     expect(await estadoCanje(canje2)).toBe("liberado");
     expect(await disponible(clienteId)).toBe(1000);
+  });
+});
+
+describe("lo que el pedido nuevo muestra de los puntos (7.1d-c)", () => {
+  it("inscribe desde el pedido; muestra máximo, el código pendiente y luego el canje", async () => {
+    const c = await crearCliente(ped.admin, {
+      tipoDocumento: "1",
+      numeroDocumento: dni(),
+      nombre: "ROSA PRUEBA PUNTOS PEDIDO",
+      telefono: null,
+      email: `ptsped.${randomBytes(4).toString("hex")}@example.com`,
+      direccion: null,
+      aceptaMarketing: false,
+    });
+    const s = await skuConStock(ped, { centro: 5, precio: "100.00" });
+    const pedidoId = await pedidoNuevo(c.id, [[s, 1]]);
+    expect(await puntosParaPedido(ped.online, pedidoId)).toMatchObject({
+      estado: "no_inscrito",
+      puedeInscribirse: true,
+    });
+    expect(
+      await codigoDe(
+        inscribirEnPuntosDesdePedido(ped.online, { pedidoId, aceptaTerminos: false }, null),
+      ),
+    ).toBe("PUNTOS_TERMINOS");
+    expect(
+      await inscribirEnPuntosDesdePedido(ped.online, { pedidoId, aceptaTerminos: true }, null),
+    ).toEqual({ terminosEnviados: true });
+    await ajustarPuntos(ped.admin, c.id, { puntos: 2000, motivo: "Saldo de prueba" });
+
+    // Tope: 30 % de S/ 100.00 = S/ 30.00 = 1 500 puntos.
+    const antes = await puntosParaPedido(ped.online, pedidoId);
+    expect(antes).toMatchObject({
+      estado: "inscrito",
+      maximo: { puntos: 1500, monto: "30.00" },
+      canje: null,
+      codigoPendiente: null,
+    });
+    const { canjeId } = await pedirCodigoCanjeEnPedido(
+      ped.online,
+      { pedidoId, puntos: 500 },
+      null,
+      { claves },
+    );
+    expect((await puntosParaPedido(ped.online, pedidoId))?.codigoPendiente).toEqual({
+      id: canjeId,
+      puntos: 500,
+      monto: "10.00",
+    });
+    await liberarCanjeDelPedido(ped.online, pedidoId, null);
+    expect((await puntosParaPedido(ped.online, pedidoId))?.codigoPendiente).toBeNull();
+    await canjearEnPedido(pedidoId, 500);
+    const despues = await puntosParaPedido(ped.online, pedidoId);
+    expect(despues?.canje).toMatchObject({ puntos: 500, monto: "10.00" });
+    expect(despues?.saldo).toMatchObject({ reservado: 500, disponible: 1500 });
+
+    await enviarAPago(ped.online, pedidoId, null, {
+      cuentasDePago: { yape: "999888777", plin: null },
+    });
+    expect(await puntosParaPedido(ped.online, pedidoId)).toBeNull();
   });
 });
