@@ -103,7 +103,7 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0049 | Puntos por la web: funciones para `aspire_api` y `reservado_en` del canje (`puntos.md` PP-12, aprobado por Andrés el 2026-12-16; corre la fila una posición) | 7 |
 | 0050 | Fusión de clientes | 8 |
 | 0051 | Retirar `pedido_mensaje_linea.aprobacion_id` y `usuario.pin_intentos_fallidos` y `pin_bloqueado_hasta` (plan en `pedidos-mensaje.md` §15.6, aprobado por Andrés el 2026-12-16) | 8 |
-| 0052 | Seguimiento del CRM: recordatorios y tareas | 8 |
+| 0052 | Seguimiento del CRM: tareas, recordatorios, campañas y puntos de regalo (`crm.md` §13) | 8 |
 | 0053 | Derecho de cancelación: solicitudes y anonimizar (`clientes.md` §14, CA-P6, aprobada por Andrés el 2026-12-16; corre la fila una posición) | 8 |
 | 0054+ | Contabilidad (una por entrega) | 9 |
 | — | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13). Va en la 0051 (aprobado 2026-12-16) | 8 |
@@ -333,7 +333,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 - **8.1 Fusión de duplicados** (migración 0050; Opus): spec en `clientes.md`; une ventas, pedidos, puntos e historial; queda auditada. Revisión manual: sí.
 - **8.2 Retirar `pedido_mensaje_linea.aprobacion_id`** (migración 0051; Opus): plan de migración aprobado antes.
-- **8.3 CRM: seguimiento y campañas** (migración 0052): recordatorios (por ejemplo, uniformes en marzo), tareas por vendedora, campañas por segmento con puntos de regalo, medición de quién volvió a comprar. Se evalúa Brevo para campañas.
+- **8.3 CRM: seguimiento y campañas** (migración 0052): recordatorios (por ejemplo, uniformes en marzo), tareas por vendedora, campañas por segmento con puntos de regalo, medición de quién volvió a comprar. Se evalúa Brevo para campañas. Spec: `crm.md` §13 (aprobada 2026-12-16; Brevo no se integra aún, SG-P5).
 - **8.4 Derecho de cancelación** (Opus): anonimizar al titular conservando los comprobantes (Ley 29733). Revisión manual: sí.
 
 ### 6.9 Ola 9 · Contabilidad (después de L2)
