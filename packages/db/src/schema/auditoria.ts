@@ -23,6 +23,10 @@ export const ACCIONES_AUDITORIA = [
   "reabrir",
   "despachar",
   "cancelar",
+  // Unir dos fichas de cliente duplicadas (clientes.md, F19; migración 0050).
+  "fusionar",
+  // Cancelación de datos del titular (clientes.md, C12; migración 0053).
+  "anonimizar",
 ] as const;
 
 export const registroAuditoria = auditoriaSchema.table(

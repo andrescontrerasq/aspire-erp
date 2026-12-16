@@ -472,7 +472,7 @@ export function puntosCanjeADevolver(datos: {
 }
 
 export type TipoMovimientoPuntos =
-  "gana" | "revierte" | "canjea" | "devuelve_canje" | "vence" | "ajuste" | "retiro";
+  "gana" | "revierte" | "canjea" | "devuelve_canje" | "vence" | "ajuste" | "retiro" | "regalo";
 
 /** Regla 22: lo que falta revertir y devolver de una venta anulada, según sus movimientos. */
 export function anulacionPuntos(

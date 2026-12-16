@@ -6,6 +6,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   numeric,
   text,
   unique,
@@ -83,6 +84,18 @@ export const cliente = erp.table(
      * deja de estarlo sin tocar esta columna (migración 0046).
      */
     telefonoEquivocado: text("telefono_equivocado"),
+    /**
+     * La ficha que la recibió al unir dos duplicadas (clientes.md, F15; migración 0050). Con
+     * valor, la ficha está desactivada y no vuelve a usarse.
+     */
+    fusionadaEnId: uuid("fusionada_en_id").references((): AnyPgColumn => cliente.id),
+    /**
+     * Derecho de cancelación (clientes.md, sección 14; migración 0053): cuándo y quién borró sus
+     * datos personales. Con valor, la ficha queda inactiva, sin contacto y con un documento
+     * `ANON-…` que no identifica a nadie (CA-P3).
+     */
+    anonimizadaEn: marcaTiempo("anonimizada_en"),
+    anonimizadaPor: uuid("anonimizada_por").references(() => usuario.id),
     /** Solo dígitos, mantenido por core: sirve para buscar y detectar duplicados. */
     telefonoNormalizado: text("telefono_normalizado"),
     /** Sin tildes y en minúsculas, mantenido por core: sirve para buscar por nombre. */
@@ -100,6 +113,7 @@ export const cliente = erp.table(
     check(
       "cliente_documento_formato",
       sql`(${t.tipoDocumento} = '0')
+        OR (${t.anonimizadaEn} IS NOT NULL AND ${t.numeroDocumento} ~ '^ANON-[0-9a-f-]{36}$')
         OR (${t.tipoDocumento} = '1' AND ${t.numeroDocumento} ~ '^[0-9]{8}$')
         OR (${t.tipoDocumento} = '6' AND ${t.numeroDocumento} ~ '^[0-9]{11}$')
         OR (${t.tipoDocumento} IN ('4', '7') AND btrim(${t.numeroDocumento}) <> '')`,
@@ -121,6 +135,100 @@ export const cliente = erp.table(
     index("cliente_telefono_normalizado_idx").on(t.telefonoNormalizado),
     index("cliente_nombre_busqueda_idx").on(t.nombreBusqueda),
     index("cliente_cliente_web_idx").on(t.clienteWebId),
+    check(
+      "cliente_fusionada_inactiva",
+      sql`${t.fusionadaEnId} IS NULL OR (NOT ${t.activo} AND ${t.fusionadaEnId} <> ${t.id})`,
+    ),
+    index("cliente_fusionada_en_idx").on(t.fusionadaEnId),
+    // C7: anonimizada ⇒ inactiva, sin contacto ni consentimientos y con el documento ANON-.
+    check(
+      "cliente_anonimizada",
+      sql`${t.anonimizadaEn} IS NULL
+        OR (NOT ${t.activo} AND ${t.anonimizadaPor} IS NOT NULL
+          AND ${t.telefono} IS NULL AND ${t.email} IS NULL AND ${t.direccion} IS NULL
+          AND ${t.fechaNacimiento} IS NULL AND NOT ${t.aceptaMarketing}
+          AND ${t.numeroDocumento} = 'ANON-' || ${t.id}::text)`,
+    ),
+    index("cliente_anonimizada_por_idx").on(t.anonimizadaPor),
+  ],
+);
+
+/** C2: por dónde llegó la solicitud de cancelación. */
+export const CANALES_SOLICITUD_CANCELACION = ["tienda", "chat", "correo", "web"] as const;
+
+/**
+ * Solicitud de cancelación de datos del titular (clientes.md, sección 14, C2; migración 0053).
+ * Constancia del pedido: solo se inserta, salvo marcarla atendida una vez. Sin copias del
+ * documento: `verificacion` dice cómo se comprobó que es el titular.
+ */
+export const clienteSolicitudCancelacion = erp.table(
+  "cliente_solicitud_cancelacion",
+  {
+    id: idPrimario(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id),
+    recibidaEl: date("recibida_el", { mode: "string" }).notNull(),
+    canal: text("canal", { enum: CANALES_SOLICITUD_CANCELACION }).notNull(),
+    verificacion: text("verificacion").notNull(),
+    /** Último día para responder (plazo en días hábiles al registrarla, CA-P2). */
+    venceEl: date("vence_el", { mode: "string" }).notNull(),
+    registradaPor: uuid("registrada_por")
+      .notNull()
+      .references(() => usuario.id),
+    atendidaEn: marcaTiempo("atendida_en"),
+    atendidaPor: uuid("atendida_por").references(() => usuario.id),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("cliente_solicitud_cancelacion_canal", enLista("canal", CANALES_SOLICITUD_CANCELACION)),
+    check(
+      "cliente_solicitud_cancelacion_verificacion",
+      sql`length(btrim(${t.verificacion})) BETWEEN 5 AND 300`,
+    ),
+    check("cliente_solicitud_cancelacion_vence", sql`${t.venceEl} >= ${t.recibidaEl}`),
+    check(
+      "cliente_solicitud_cancelacion_atendida",
+      sql`(${t.atendidaEn} IS NULL) = (${t.atendidaPor} IS NULL)`,
+    ),
+    index("cliente_solicitud_cancelacion_cliente_idx").on(t.clienteId),
+    index("cliente_solicitud_cancelacion_pendientes")
+      .on(t.venceEl)
+      .where(sql`${t.atendidaEn} IS NULL`),
+    index("cliente_solicitud_cancelacion_registrada_por_idx").on(t.registradaPor),
+    index("cliente_solicitud_cancelacion_atendida_por_idx").on(t.atendidaPor),
+  ],
+);
+
+/**
+ * Cada fusión de dos fichas duplicadas (clientes.md, sección 13, F20; migración 0050): quién,
+ * cuándo, por qué y la lista exacta de filas movidas por tabla, para poder revertirla con una tarea
+ * revisada (F18). Solo se inserta. Sin datos personales: `movidos` guarda ids.
+ */
+export const clienteFusion = erp.table(
+  "cliente_fusion",
+  {
+    id: idPrimario(),
+    origenId: uuid("origen_id")
+      .notNull()
+      .references(() => cliente.id),
+    destinoId: uuid("destino_id")
+      .notNull()
+      .references(() => cliente.id),
+    motivo: text("motivo").notNull(),
+    /** `{ tabla: [ids] }` de lo que pasó de la ficha absorbida a la que queda. */
+    movidos: jsonb("movidos").notNull(),
+    fusionadoPor: uuid("fusionado_por")
+      .notNull()
+      .references(() => usuario.id),
+    fusionadoEn: marcaTiempo("fusionado_en").notNull().defaultNow(),
+  },
+  (t) => [
+    check("cliente_fusion_distintas", sql`${t.origenId} <> ${t.destinoId}`),
+    check("cliente_fusion_motivo", sql`length(btrim(${t.motivo})) BETWEEN 5 AND 300`),
+    uniqueIndex("cliente_fusion_origen").on(t.origenId),
+    index("cliente_fusion_destino_idx").on(t.destinoId),
+    index("cliente_fusion_fusionado_por_idx").on(t.fusionadoPor),
   ],
 );
 

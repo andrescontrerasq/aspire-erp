@@ -15,7 +15,7 @@ import {
   usuario,
   venta,
 } from "@aspire/db/schema";
-import { and, desc, eq, inArray, isNull, lte, ne, sql, sum } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, ne, sql, sum } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
@@ -447,7 +447,8 @@ export async function correoParaCanje(db: Ejecutor, clienteId: string): Promise<
   const [ficha] = await db
     .select({ canalOrigen: cliente.canalOrigen, email: cliente.email })
     .from(cliente)
-    .where(eq(cliente.id, clienteId));
+    // Una ficha absorbida por otra no recibe códigos (clientes.md, F12; migración 0050).
+    .where(and(eq(cliente.id, clienteId), isNull(cliente.fusionadaEnId)));
   if (!ficha) return null;
   const cambios = await db
     .select({
@@ -776,4 +777,130 @@ export async function cuentasActivas(db: Ejecutor, clienteIds: readonly string[]
     .from(puntosCuenta)
     .where(and(inArray(puntosCuenta.clienteId, [...clienteIds]), isNull(puntosCuenta.retiradoEn)));
   return new Map(filas.map((f) => [f.clienteId, f.id]));
+}
+
+// ---------------------------------------------------------- Regalo de campaña (crm.md, S19)
+
+/**
+ * S19: abona `puntos` a cada cliente con cuenta viva, como movimiento `regalo` de la campaña,
+ * disponible al instante. El índice único (cuenta, campaña) frena un segundo abono. Devuelve los
+ * clientes que lo recibieron. Lo llama el CRM dentro de la transacción del lanzamiento.
+ */
+export async function abonarRegaloDeCampana(
+  tx: Ejecutor,
+  datos: {
+    campanaId: string;
+    clienteIds: readonly string[];
+    puntos: number;
+    usuarioId: string;
+    ahora: Date;
+  },
+): Promise<string[]> {
+  const cuentas = await cuentasActivas(tx, datos.clienteIds);
+  if (cuentas.size === 0) return [];
+  const porCuenta = new Map([...cuentas].map(([clienteId, cuentaId]) => [cuentaId, clienteId]));
+  const hechas: string[] = [];
+  const filas = [...cuentas.values()].map((cuentaId) => ({
+    cuentaId,
+    tipo: "regalo" as const,
+    puntos: datos.puntos,
+    disponibleDesde: datos.ahora,
+    campanaId: datos.campanaId,
+    createdBy: datos.usuarioId,
+    createdAt: datos.ahora,
+  }));
+  for (let i = 0; i < filas.length; i += 500) {
+    const insertadas = await tx
+      .insert(puntosMovimiento)
+      .values(filas.slice(i, i + 500))
+      .onConflictDoNothing()
+      .returning({ cuentaId: puntosMovimiento.cuentaId });
+    for (const f of insertadas) hechas.push(porCuenta.get(f.cuentaId)!);
+  }
+  return hechas;
+}
+
+/** S24: puntos de regalo abonados por la campaña, por cliente. */
+export async function regalosDeCampana(
+  db: Ejecutor,
+  campanaId: string,
+): Promise<Map<string, number>> {
+  const filas = await db
+    .select({ clienteId: puntosCuenta.clienteId, puntos: puntosMovimiento.puntos })
+    .from(puntosMovimiento)
+    .innerJoin(puntosCuenta, eq(puntosCuenta.id, puntosMovimiento.cuentaId))
+    .where(and(eq(puntosMovimiento.campanaId, campanaId), eq(puntosMovimiento.tipo, "regalo")));
+  return new Map(filas.map((f) => [f.clienteId, f.puntos]));
+}
+
+/** S24: puntos canjeados (netos de canjes devueltos) por cliente entre dos instantes. */
+export async function puntosCanjeadosEntre(
+  db: Ejecutor,
+  clienteIds: readonly string[],
+  desde: Date,
+  hasta: Date,
+): Promise<Map<string, number>> {
+  if (clienteIds.length === 0) return new Map();
+  const filas = await db
+    .select({
+      clienteId: puntosCuenta.clienteId,
+      puntos: sql<number>`(-sum(${puntosMovimiento.puntos}))::int`,
+    })
+    .from(puntosMovimiento)
+    .innerJoin(puntosCuenta, eq(puntosCuenta.id, puntosMovimiento.cuentaId))
+    .where(
+      and(
+        inArray(puntosCuenta.clienteId, [...clienteIds]),
+        inArray(puntosMovimiento.tipo, ["canjea", "devuelve_canje"]),
+        gte(puntosMovimiento.createdAt, desde),
+        lte(puntosMovimiento.createdAt, hasta),
+      ),
+    )
+    .groupBy(puntosCuenta.clienteId);
+  return new Map(filas.map((f) => [f.clienteId, Math.max(0, f.puntos)]));
+}
+
+/**
+ * Cierra las cuentas de puntos de fichas que se anonimizan (clientes.md, sección 14, C10 y CA-07):
+ * los códigos sin confirmar se anulan, el saldo positivo se pierde con un «retiro» (como PP-2) y
+ * la cuenta queda retirada. Lo llama `core/clientes` dentro de su transacción, con las fichas ya
+ * bloqueadas y sin canjes reservados (C4). Devuelve cuántas cuentas cerró y cuántos puntos se
+ * perdieron.
+ */
+export async function cerrarCuentasPorCancelacion(
+  tx: Tx,
+  datos: { clienteIds: readonly string[]; actorId: string; ahora: Date },
+): Promise<{ cuentas: number; puntosPerdidos: number }> {
+  if (datos.clienteIds.length === 0) return { cuentas: 0, puntosPerdidos: 0 };
+  const cuentas = await tx
+    .select({ id: puntosCuenta.id, retiradoEn: puntosCuenta.retiradoEn })
+    .from(puntosCuenta)
+    .where(inArray(puntosCuenta.clienteId, [...datos.clienteIds]))
+    .orderBy(puntosCuenta.id)
+    .for("update");
+  let cerradas = 0;
+  let perdidos = 0;
+  for (const cuenta of cuentas) {
+    await liberarCanjesAbiertos(tx, eq(puntosCanje.cuentaId, cuenta.id), datos.ahora);
+    const { saldo } = await saldoDeCuenta(tx, cuenta.id, datos.ahora);
+    const retiro = puntosAlRetirarse(saldo);
+    if (retiro !== 0) {
+      await tx.insert(puntosMovimiento).values({
+        cuentaId: cuenta.id,
+        tipo: "retiro",
+        puntos: retiro,
+        disponibleDesde: datos.ahora,
+        createdBy: datos.actorId,
+      });
+      perdidos -= retiro;
+    }
+    if (cuenta.retiradoEn === null) {
+      await tx
+        .update(puntosCuenta)
+        .set({ retiradoEn: datos.ahora, updatedAt: datos.ahora })
+        .where(eq(puntosCuenta.id, cuenta.id));
+      cerradas++;
+    }
+  }
+  return { cuentas: cerradas, puntosPerdidos: perdidos };
 }

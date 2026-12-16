@@ -2,18 +2,20 @@
 // pedirlas desde el pedido, responderlas de forma remota y exigirlas al enviar a pago. Se corren
 // con `pnpm test:integracion`.
 import { cerrarDb, obtenerDb } from "@aspire/db";
-import { aprobacion, caja, local } from "@aspire/db/schema";
+import { aprobacion, caja, local, ventaLinea } from "@aspire/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ErrorNoAutorizado } from "../acceso";
 import { pedidoBase, prepararPedidos, skuConStock, type ContextoPedidos } from "../pruebas/pedidos";
 import {
   cancelarPedido,
+  confirmarPago,
   crearPedido,
   editarPedido,
   enviarAPago,
   aprobacionesFaltantes,
   listarAprobacionesPedido,
+  obtenerPedido,
   pedirAprobacionesPedido,
   responderAprobacionPedido,
   type DatosPedido,
@@ -431,6 +433,47 @@ describe("la aprobación vale mientras la línea no cambie", () => {
     await expect(
       responderAprobacionPedido(ctx.encargada, aprobacionIds, { aprobar: true }, null),
     ).rejects.toMatchObject({ codigo: "SOLICITUD_VENCIDA" });
+  });
+});
+
+describe("el pago copia quién aprobó (plan 0051, paso 1)", () => {
+  async function pagar(id: string) {
+    const { totales } = await obtenerPedido(ctx.admin, id);
+    const r = await confirmarPago(
+      ctx.gerente,
+      id,
+      {
+        medio: "yape",
+        numeroOperacion: String(Date.now()).slice(-9) + String(Math.random()).slice(2, 5),
+        monto: totales.total,
+        pagadoEn: new Date(),
+      },
+      null,
+    );
+    return obtenerDb().select().from(ventaLinea).where(eq(ventaLinea.ventaId, r.ventaId));
+  }
+
+  it("descuento sobre el tope aprobado por la encargada: la línea de la venta la nombra", async () => {
+    const skuId = await skuDeTienda();
+    const id = await crearPedido(ctx.online, pedidoConDescuento(skuId, "10"), null);
+    const { aprobacionIds } = await pedirAprobacionesPedido(ctx.online, id, null);
+    await responderAprobacionPedido(ctx.encargada, aprobacionIds, { aprobar: true }, null);
+    await enviarAPago(ctx.online, id, null);
+    const [linea] = await pagar(id);
+    expect(linea).toMatchObject({ descuentoAutorizadoPor: ctx.encargada.id });
+  });
+
+  it("bajo costo aprobado por el admin: el pago lo confirma otra persona y la línea nombra al admin", async () => {
+    const skuId = await skuDeTienda("50.000000");
+    const id = await crearPedido(ctx.online, pedidoConDescuento(skuId, "10"), null);
+    const { aprobacionIds } = await pedirAprobacionesPedido(ctx.online, id, null);
+    await responderAprobacionPedido(ctx.admin, aprobacionIds, { aprobar: true }, null);
+    await enviarAPago(ctx.online, id, null);
+    const [linea] = await pagar(id);
+    expect(linea).toMatchObject({
+      descuentoAutorizadoPor: ctx.admin.id,
+      bajoCostoAutorizadoPor: ctx.admin.id,
+    });
   });
 });
 

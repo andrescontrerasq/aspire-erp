@@ -25,13 +25,7 @@ import {
 } from "./comunes";
 import { almacen, local } from "./organizacion";
 import { usuario } from "./usuarios";
-import {
-  aprobacion,
-  MOTIVOS_DESCUENTO,
-  ORIGENES_PRECIO,
-  TIPOS_COMPROBANTE_VENTA,
-  venta,
-} from "./ventas";
+import { MOTIVOS_DESCUENTO, ORIGENES_PRECIO, TIPOS_COMPROBANTE_VENTA, venta } from "./ventas";
 
 // docs/modulos/pedidos-mensaje.md, sección 11. Las listas repiten las de @aspire/core (pedidos).
 
@@ -187,8 +181,6 @@ export const pedidoMensajeLinea = erp.table(
     descuentoAutorizadoPor: refUsuario("descuento_autorizado_por"),
     /** El cupón que dio el descuento (motivo `cupon`). */
     cuponId: uuid("cupon_id").references((): AnyPgColumn => cupon.id),
-    /** Aprobación de la encargada cuando el descuento pasa el tope; bloquea el envío a pago. */
-    aprobacionId: uuid("aprobacion_id").references(() => aprobacion.id),
     afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV })
       .notNull()
       .default("10"),
@@ -225,7 +217,6 @@ export const pedidoMensajeLinea = erp.table(
     check("pedido_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
     index("pedido_linea_sku").on(t.skuId),
     index("pedido_linea_descuento_autorizado_por").on(t.descuentoAutorizadoPor),
-    index("pedido_linea_aprobacion").on(t.aprobacionId),
     index("pedido_linea_cupon").on(t.cuponId),
   ],
 );

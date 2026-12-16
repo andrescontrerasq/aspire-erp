@@ -1,4 +1,6 @@
 import {
+  cerrarCampanasVencidas,
+  correrRecordatorios,
   actualizarNivelesDePedidosWeb,
   borrarDestinatariosVencidos,
   cancelarRecojosVencidos,
@@ -37,6 +39,7 @@ import {
   type DependenciasFacturacion,
 } from "./facturacion";
 import { COLAS_FOTOS, manejarLimpiarFotos } from "./fotos";
+import { COLAS_CRM, manejarCrmDiario } from "./crm";
 import { COLAS_PUNTOS, manejarVencerPuntos } from "./puntos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
 import { COLAS_PAGOS_WEB, INTERVALO_AVISOS_MS, manejarAvisos, repetirCada } from "./pagos-web";
@@ -108,6 +111,7 @@ await asegurarCola(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.conciliar
 await asegurarCola(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.vencer.options);
 await asegurarCola(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.limpiar.options);
 await asegurarCola(COLAS_PUNTOS.vencer.name, COLAS_PUNTOS.vencer.options);
+await asegurarCola(COLAS_CRM.recordatorios.name, COLAS_CRM.recordatorios.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.minuto.name, COLAS_PEDIDOS_WEB.minuto.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.limpiarClaves.name, COLAS_PEDIDOS_WEB.limpiarClaves.options);
 await asegurarCola(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.devoluciones.options);
@@ -291,6 +295,26 @@ await boss.work(
 );
 await boss.schedule(COLAS_PUNTOS.vencer.name, COLAS_PUNTOS.cron, undefined, {
   tz: COLAS_PUNTOS.zonaHoraria,
+});
+
+// CRM: cada día crea las tareas de los recordatorios de temporada que tocan y cierra las campañas
+// cuya ventana terminó (crm.md, S12 y S15).
+await boss.work(
+  COLAS_CRM.recordatorios.name,
+  seguro(async () => {
+    const r = await manejarCrmDiario({
+      correr: () => correrRecordatorios(),
+      cerrar: () => cerrarCampanasVencidas(),
+    });
+    if (r.recordatorios > 0 || r.campanasCerradas > 0) {
+      console.info(
+        `[worker] crm: ${String(r.recordatorios)} recordatorio(s) corrido(s), ${String(r.tareas)} tarea(s), ${String(r.campanasCerradas)} campaña(s) cerrada(s).`,
+      );
+    }
+  }),
+);
+await boss.schedule(COLAS_CRM.recordatorios.name, COLAS_CRM.cron, undefined, {
+  tz: COLAS_CRM.zonaHoraria,
 });
 
 // Avisos de la pasarela: cada pocos segundos, fuera de pg-boss (como el publicador de la tienda),
