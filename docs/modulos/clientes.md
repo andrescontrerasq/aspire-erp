@@ -365,6 +365,7 @@ C10. **Puntos:** la cuenta se cierra; el saldo positivo se pierde con un movimie
 C11. **Comprobantes y notas de crédito** no se tocan: llevan su copia del documento, nombre y dirección, y SUNAT exige conservarlos (regla de oro 4). Las ventas siguen apuntando a la ficha anonimizada, así el stock, el margen y Análisis no cambian.
 C12. **Auditoría:** una fila `cliente.cancelar_datos` con la ficha, quién, cuándo y cuántas filas se vaciaron por tipo. Sin ningún dato personal. La solicitud (C2) queda guardada como constancia.
 C13. **No se deshace.** La pantalla pide escribir «ANONIMIZAR» para confirmar.
+C15. **Fichas unidas (decidido por Andrés el 2026-12-16):** anonimizar una ficha anonimiza también, en la misma transacción, las fichas duplicadas que se le unieron (fusión, sección 13): son la misma persona y conservan sus datos.
 C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona vuelve a comprar, se crea una ficha nueva (depende de CA-P3).
 
 ### 14.3 Modelo de datos (migración, CA-P6)
@@ -404,4 +405,5 @@ C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona
 **CA-P6. Migración.** Necesita una (tabla de solicitudes y la función). **Propuesta:** la **0053**, después del seguimiento del CRM; la contabilidad pasa a la **0054+**.
 
 ### 14.6 Revisión
+- **2026-12-16 (tarjeta, «Sí, todas juntas»):** al anonimizar se anonimizan también las fichas unidas a la que se anonimiza (C15).
 - **2026-12-16:** Andrés aprueba la sección 14 con las propuestas CA-P1 a CA-P6 tal como están (plazo provisional de 10 días hábiles como parámetro) y los casos CA-01 a CA-14 («ok», tras la recomendación). La migración es la 0053 y la contabilidad pasa a la 0054+.
