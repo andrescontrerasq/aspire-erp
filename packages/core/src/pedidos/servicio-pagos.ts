@@ -51,7 +51,13 @@ import {
 import { reservasActivasPorAlmacenSku } from "./reservas";
 import { consumirUsoDePedido, leerCupon, liberarUsoDePedido } from "../cupones/servicio";
 import { liberarCanjesDelPedido } from "../puntos/servicio";
-import { registrarPuntosDeVenta } from "../puntos/servicio-venta";
+import { registrarPuntosDeVenta, type CanjeDeVenta } from "../puntos/servicio-venta";
+import {
+  canjeDelEnvioAPago,
+  lineasConCanje,
+  reservarDeNuevoParaPagoTardio,
+  tomarCanjeParaPago,
+} from "../puntos/servicio-pedido";
 import { esBajoCosto } from "../ventas/aprobaciones";
 import {
   bloquearPedido,
@@ -82,6 +88,8 @@ export type ResultadoPagoTardio =
   ({ resultado: "pagado" } & PagoConfirmado) | { resultado: "cancelado"; motivo: string };
 
 export const MOTIVO_PAGO_TARDIO_SIN_STOCK = "pago tardío sin stock";
+/** PP-7: los puntos del canje ya no estaban disponibles al llegar el pago tardío. */
+export const MOTIVO_PAGO_TARDIO_SIN_PUNTOS = "pago tardío sin puntos";
 const TOLERANCIA_RELOJ_MS = 60_000;
 
 type PedidoBloqueado = Awaited<ReturnType<typeof bloquearPedido>>;
@@ -165,11 +173,16 @@ async function registrarPagoDelPedido(
     lineas: LineaDePedido[];
     existencias: ExistenciasBloqueadas;
     pago: DatosPago;
+    /** El canje de puntos reservado del pedido, ya bloqueado (7.1c-3). */
+    canje: CanjeDeVenta | null;
     ahora: Date;
     ip: string | null;
   },
 ): Promise<PagoConfirmado> {
-  const { actor, p, lineas, existencias, pago, ahora, ip } = d;
+  const { actor, p, existencias, pago, canje, ahora, ip } = d;
+  // Las líneas con el canje repartido (regla 15): la venta y el comprobante llevan esos montos; los
+  // topes y el bajo costo se miden antes del canje (PP-1 y PP-4), con `d.lineas`.
+  const lineas = lineasConCanje(d.lineas, canje);
   const totales = totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio);
   const numeroOperacion = pago.numeroOperacion.trim();
   // Vale lo reservado aunque el cupón haya vencido entretanto (CU-39, P13): no se revalida.
@@ -202,7 +215,7 @@ async function registrarPagoDelPedido(
 
   const politica = await leerPoliticaDescuento(tx);
   const aprobadas = await aprobacionesDeLineas(tx, lineas);
-  const autorizaciones = lineas.map((l) => {
+  const autorizaciones = d.lineas.map((l) => {
     const dada = l.aprobacionId ? aprobadas.get(l.aprobacionId) : undefined;
     const requisitos = requisitosDeLinea(
       {
@@ -327,6 +340,7 @@ async function registrarPagoDelPedido(
         descuentoMotivo: l.descuentoMotivo,
         descuentoMotivoTexto: l.descuentoMotivoTexto,
         cuponId: l.cuponId,
+        descuentoPuntos: l.descuentoPuntos,
         descuentoAutorizadoPor: autorizaciones[i]?.descuentoPor ?? l.descuentoAutorizadoPor,
         afectacionIgv: l.afectacionIgv,
         valorUnitario: l.valorUnitario,
@@ -373,7 +387,7 @@ async function registrarPagoDelPedido(
     tipoComprobante: p.tipoComprobante,
     fecha: ahora,
     lineasProducto: lineas.map((l) => l.total),
-    canje: null,
+    canje,
     actorId: actor.id,
   });
 
@@ -535,10 +549,12 @@ export async function confirmarPago(
     }
     validarTransicionPedido(p.estado, "pagado");
     const lineas = await leerLineas(tx, pedidoId);
+    // El canje reservado al enviar a pago entra en el monto que pagó la cliente (7.1c-3).
+    const canje = await tomarCanjeParaPago(tx, pedidoId);
     validarPago(
       pago,
       p,
-      totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio).total,
+      totalesGuardados(lineasConCanje(lineas, canje), p.costoEnvio, p.descuentoEnvio).total,
       actor,
       ahora,
     );
@@ -546,7 +562,7 @@ export async function confirmarPago(
       tx,
       lineas.map((l) => ({ almacenId: p.almacenOrigenId, skuId: l.skuId })),
     );
-    return registrarPagoDelPedido(tx, { actor, p, lineas, existencias, pago, ahora, ip });
+    return registrarPagoDelPedido(tx, { actor, p, lineas, existencias, pago, canje, ahora, ip });
   });
 }
 
@@ -578,10 +594,12 @@ export async function reabrirYConfirmar(
     }
     if (p.estado !== "esperando_pago") validarTransicionPedido(p.estado, "esperando_pago");
     const lineas = await leerLineas(tx, pedidoId);
+    // PP-7: el monto que se le pidió incluía el canje que tenía al enviarse a pago.
+    const canjeEnviado = await canjeDelEnvioAPago(tx, pedidoId, p.enviadoAPagoEn);
     validarPago(
       pago,
       p,
-      totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio).total,
+      totalesGuardados(lineasConCanje(lineas, canjeEnviado), p.costoEnvio, p.descuentoEnvio).total,
       actor,
       ahora,
     );
@@ -632,17 +650,12 @@ export async function reabrirYConfirmar(
           (apartado.get(`${p.almacenOrigenId}:${l.skuId}`) ?? 0),
       ),
     }));
-    try {
-      validarDisponibilidad(conDisponible);
-    } catch {
-      // Sin stock: no se confirma. Se cancela con motivo y se devuelve (no se lanza) para que quede.
+    // Sin stock o sin puntos: no se confirma. Se cancela con motivo y se devuelve (no se lanza)
+    // para que quede; el dinero se devuelve fuera del ERP.
+    const cancelar = async (motivo: string): Promise<ResultadoPagoTardio> => {
       await tx
         .update(pedidoMensaje)
-        .set({
-          estado: "cancelado",
-          motivoCancelacion: MOTIVO_PAGO_TARDIO_SIN_STOCK,
-          updatedAt: ahora,
-        })
+        .set({ estado: "cancelado", motivoCancelacion: motivo, updatedAt: ahora })
         .where(eq(pedidoMensaje.id, pedidoId));
       await registrarEstado(tx, pedidoId, "cancelado", actor.id, ahora);
       await registrarAuditoria(tx, {
@@ -651,15 +664,21 @@ export async function reabrirYConfirmar(
         entidad: "pedido_mensaje",
         entidadId: pedidoId,
         antes: { estado: "vencido" },
-        despues: {
-          motivo: MOTIVO_PAGO_TARDIO_SIN_STOCK,
-          operacion: pago.numeroOperacion.trim(),
-          monto: pago.monto,
-        },
+        despues: { motivo, operacion: pago.numeroOperacion.trim(), monto: pago.monto },
         ip,
       });
-      return { resultado: "cancelado", motivo: MOTIVO_PAGO_TARDIO_SIN_STOCK };
+      return { resultado: "cancelado", motivo };
+    };
+    try {
+      validarDisponibilidad(conDisponible);
+    } catch {
+      return cancelar(MOTIVO_PAGO_TARDIO_SIN_STOCK);
     }
+    // PP-7: los mismos puntos se vuelven a reservar si siguen disponibles.
+    const canje = canjeEnviado
+      ? await reservarDeNuevoParaPagoTardio(tx, canjeEnviado.id, ahora)
+      : null;
+    if (canjeEnviado && !canje) return cancelar(MOTIVO_PAGO_TARDIO_SIN_PUNTOS);
 
     const venceEn = venceEnReserva(ahora);
     await tx.insert(reservaStock).values(
@@ -687,7 +706,7 @@ export async function reabrirYConfirmar(
       accion: "reabrir",
       entidad: "pedido_mensaje",
       entidadId: pedidoId,
-      despues: { venceEn: venceEn.toISOString() },
+      despues: { venceEn: venceEn.toISOString(), ...(canje ? { canjePuntos: canje.puntos } : {}) },
       ip,
     });
     const confirmado = await registrarPagoDelPedido(tx, {
@@ -696,6 +715,7 @@ export async function reabrirYConfirmar(
       lineas,
       existencias,
       pago,
+      canje,
       ahora,
       ip,
     });

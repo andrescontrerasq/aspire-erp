@@ -10,3 +10,4 @@ export * from "./aprobaciones";
 export * from "./servicio-aprobaciones-pedido";
 export * from "./aviso-aprobaciones";
 export { clienteTienePedidos } from "./cliente-pedidos";
+export * from "./servicio-puntos-pedido";
