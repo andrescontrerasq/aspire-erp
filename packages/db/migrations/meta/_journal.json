@@ -351,6 +351,13 @@
       "when": 1797424360652,
       "tag": "0049_puntos_web",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797436493276,
+      "tag": "0050_fusion_clientes",
+      "breakpoints": true
     }
   ]
 }

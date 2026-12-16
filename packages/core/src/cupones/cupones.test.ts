@@ -658,6 +658,21 @@ describe("4.8 Usos, documento, canales y uno por pedido", () => {
     expect(() => validar(UNOXDNI, usos, DNI_2, "web")).not.toThrow();
   });
 
+  it("FC-14 (clientes.md, F17): un uso de una ficha unida a la del cliente cuenta como suyo", () => {
+    const usos = [consumido(DNI_2)];
+    expect(() =>
+      validarUsoCupon({
+        cupon: UNOXDNI,
+        canal: "tienda",
+        ahora,
+        documento: DNI_1,
+        documentosUnidos: [DNI_2],
+        usos,
+      }),
+    ).toThrow(codigo("CUPON_YA_USADO"));
+    expect(() => validar(UNOXDNI, usos, DNI_1, "tienda")).not.toThrow();
+  });
+
   it("CU-46: con un pedido por chat reservado, la web lo rechaza; si vence, aplica", () => {
     expect(() => validar(UNOXDNI, [reservado(enUnaHora, DNI_1)], DNI_1)).toThrow(
       codigo("CUPON_YA_USADO"),
