@@ -71,9 +71,9 @@ Cada ola: hasta 3 agentes en paralelo, una migración a la vez. Una ola termina 
 | **4 · Pedido web** | 0039 pedido web | Bandeja de pedidos web · reportes de rotación y ABC | `POST /v1/pedidos` (W5) | Dos compras del último SKU: gana una; un reintento no duplica |
 | **5 · Pago y despacho** | 0040 pago · 0041 ajustes del pago (lectura del pedido a pagar, devoluciones parciales, cerrar «a revisar»; 2026-12-12) | Comprobante y despacho del pedido web · correo transaccional | Pago (W6), seguimiento y correos (W7) | Un pedido web pagado en modo de pruebas llega a comprobante y despacho |
 | **6 · Reposición y seguridad** | 0042 stock mínimo · 0043 2FA · 0044 «Mis compras» (2026-12-13) · 0045 bloqueo del PIN por caja (2026-12-13) | Compras del cliente por la API · e2e en la CI · deuda técnica | «Mis compras» (W8) | La operación ve qué reponer; `admin` y `contador` entran con 2FA |
-| **7 · Puntos y CRM** | 0046 CRM (contactos y parámetros) · 0047 puntos (2026-12-15) · 0048 canje en el pedido por chat (2026-12-16) | Puntos por la API · CRM: ficha con historial, segmentos y lista para contactar | Puntos (W9) | Una venta suma puntos y la nota de crédito los revierte; se lista a los dormidos de una tienda |
-| **8 · Clientes a fondo** | 0049 fusión de duplicados · 0050 retirar `aprobacion_id` · 0051 seguimiento del CRM | Derecho de cancelación (Ley 29733) | — | Dos fichas duplicadas se fusionan sin perder historial |
-| **9 · Contabilidad** | 0052+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
+| **7 · Puntos y CRM** | 0046 CRM (contactos y parámetros) · 0047 puntos (2026-12-15) · 0048 canje en el pedido por chat (2026-12-16) · 0049 puntos por la web (2026-12-16) | Puntos por la API · CRM: ficha con historial, segmentos y lista para contactar | Puntos (W9) | Una venta suma puntos y la nota de crédito los revierte; se lista a los dormidos de una tienda |
+| **8 · Clientes a fondo** | 0050 fusión de duplicados · 0051 retirar `aprobacion_id` · 0052 seguimiento del CRM | Derecho de cancelación (Ley 29733) | — | Dos fichas duplicadas se fusionan sin perder historial |
+| **9 · Contabilidad** | 0053+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
 | **10 · Operación ampliada** | una por módulo | — | — | Cada módulo con su spec aprobada y en uso |
 
 Los números de migración son **tentativos**: el coordinador confirma el número al abrir la entrega.
@@ -100,10 +100,11 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0046 | CRM: registro de contactos, parámetros de segmentos con historial y «número a revisar» (`crm.md` CR-P5, aprobado por Andrés el 2026-12-15; corre la fila una posición) | 7 |
 | 0047 | Programa de puntos: inscripción, movimientos, parámetros | 7 |
 | 0048 | Canje de puntos en el pedido por chat: el pago descuenta el canje reservado (2026-12-16) | 7 |
-| 0049 | Fusión de clientes | 8 |
-| 0050 | Retirar `pedido_mensaje_linea.aprobacion_id` (plan de migración aprobado antes) | 8 |
-| 0051 | Seguimiento del CRM: recordatorios y tareas | 8 |
-| 0052+ | Contabilidad (una por entrega) | 9 |
+| 0049 | Puntos por la web: funciones para `aspire_api` y `reservado_en` del canje (`puntos.md` PP-12, aprobado por Andrés el 2026-12-16; corre la fila una posición) | 7 |
+| 0050 | Fusión de clientes | 8 |
+| 0051 | Retirar `pedido_mensaje_linea.aprobacion_id` (plan de migración aprobado antes) | 8 |
+| 0052 | Seguimiento del CRM: recordatorios y tareas | 8 |
+| 0053+ | Contabilidad (una por entrega) | 9 |
 | — | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13) | pendiente |
 
 ---
@@ -307,7 +308,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 - Pruebas: compra con cupón y envío; canje en el 30% exacto y un céntimo por encima; devolución parcial con puntos usados; dos canjes simultáneos del mismo saldo; vencimiento a los 12 meses.
 - Revisión manual: sí (dinero, datos personales).
 
-**7.2 Puntos por la API** (Opus, sin migración) — saldo y canje con reserva para la web (W9).
+**7.2 Puntos por la API** (Opus, migración 0049 por PP-12) — saldo y canje con reserva para la web (W9).
 
 **7.3 CRM: ficha, segmentos y lista para contactar** (migración 0046, aprobada el 2026-12-15; spec `crm.md`; decisión 6)
 - Subtareas: Opus spec `crm.md` → **Andrés aprueba**; Opus definiciones en `core`; Sonnet pantallas.
@@ -329,9 +330,9 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 
 ### 6.8 Ola 8 · Clientes a fondo
 
-- **8.1 Fusión de duplicados** (migración 0049; Opus): spec en `clientes.md`; une ventas, pedidos, puntos e historial; queda auditada. Revisión manual: sí.
-- **8.2 Retirar `pedido_mensaje_linea.aprobacion_id`** (migración 0050; Opus): plan de migración aprobado antes.
-- **8.3 CRM: seguimiento y campañas** (migración 0051): recordatorios (por ejemplo, uniformes en marzo), tareas por vendedora, campañas por segmento con puntos de regalo, medición de quién volvió a comprar. Se evalúa Brevo para campañas.
+- **8.1 Fusión de duplicados** (migración 0050; Opus): spec en `clientes.md`; une ventas, pedidos, puntos e historial; queda auditada. Revisión manual: sí.
+- **8.2 Retirar `pedido_mensaje_linea.aprobacion_id`** (migración 0051; Opus): plan de migración aprobado antes.
+- **8.3 CRM: seguimiento y campañas** (migración 0052): recordatorios (por ejemplo, uniformes en marzo), tareas por vendedora, campañas por segmento con puntos de regalo, medición de quién volvió a comprar. Se evalúa Brevo para campañas.
 - **8.4 Derecho de cancelación** (Opus): anonimizar al titular conservando los comprobantes (Ley 29733). Revisión manual: sí.
 
 ### 6.9 Ola 9 · Contabilidad (después de L2)

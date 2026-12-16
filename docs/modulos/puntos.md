@@ -196,7 +196,7 @@ Valores por defecto de la regla 26. «Productos» es la suma de las líneas de p
 
 **PP-8. Editar un pedido nuevo que ya tiene canje.** Ejemplo: pedido con canje de 500 puntos (S/ 10.00) sobre S/ 40.00 de productos; la vendedora quita una prenda y quedan S/ 20.00, cuyo tope es S/ 6.00. **Propuesta:** al guardar el cambio, el canje se mantiene si el cliente es el mismo y cabe en el nuevo tope; si no, se libera y la pantalla avisa que hay que pedir un código nuevo. Mientras el pedido siga «nuevo», los puntos quedan reservados hasta enviarlo a pago, cancelarlo o quitar el canje.
 
-## 10. Puntos por la API de la tienda (entrega 7.2, W9; por aprobar)
+## 10. Puntos por la API de la tienda (entrega 7.2, W9)
 Lo que la tienda web necesita del ERP para que la clienta vea su saldo, se inscriba y canjee en su compra. Sigue las reglas 1 a 28: solo cambia por dónde entra.
 
 **Flujo**
@@ -216,8 +216,14 @@ Lo que la tienda web necesita del ERP para que la clienta vea su saldo, se inscr
 3. Respuesta del saldo: `inscrito` (`no` | `si` | `retirado`), `disponible`, `por_liberar`, `valor_disponible` (soles), `minimo`, `multiplo`, `valor_punto`, `tope_porcentaje` y la versión vigente de los términos. Nada de movimientos ni de otras compras.
 4. Errores de negocio con los mismos códigos de la caja, en minúsculas: `puntos_minimo`, `puntos_multiplo`, `puntos_tope`, `puntos_saldo_insuficiente`, `puntos_sin_correo`, `puntos_codigo_incorrecto`, `puntos_codigo_vencido`, `puntos_ya_canjeado`, `pedido_no_editable`.
 5. Límites: 5 códigos de puntos por cuenta web por hora, además del límite por IP.
+6. Al programarla (2026-12-16) se precisó, sin cambiar las reglas 1 a 28:
+   - El canje se pide solo si el pedido está a nombre del documento de la ficha vinculada (los puntos son del cliente de la venta, como en caja y chat). Si no, `puntos_otro_documento`.
+   - Un segundo canje con uno ya reservado responde `puntos_ya_canjeado` (como en el chat): primero se quita. Además de los códigos de la regla 4, pueden salir `puntos_invalidos`, `puntos_sin_codigo`, `puntos_codigo_usado`, `puntos_codigo_bloqueado`, `puntos_no_inscrito`, `puntos_ya_inscrito`, `puntos_documento` y `puntos_terminos` (si la versión no es la vigente); `pedido_no_editable` es `409` y el límite de códigos, `429`.
+   - El saldo trae el texto de los términos vigentes (versión y párrafos) para que la web los muestre.
+   - `DELETE /v1/pedidos/{id}/puntos` lleva la cuenta en la consulta: `?cliente_web_id=`.
+   - El canje guarda cuándo se reservó (`reservado_en`, 0049): en un pago tardío (PP-11) solo cuenta un canje que se llegó a reservar y cuyo monto explica lo cobrado.
 
-**Propuestas (por aprobar)**
+**Propuestas (aprobadas 2026-12-16)**
 
 **PP-9. Solo con la cuenta vinculada.** Ejemplo: alguien crea una cuenta en la web y escribe el DNI de otra persona. **Propuesta:** el saldo y el canje solo se ven con el vínculo de «Mis compras», que ya exige el código al correo de la ficha. Sin vínculo, la web muestra «Vincula tus compras para ver tus puntos».
 
@@ -227,7 +233,7 @@ Lo que la tienda web necesita del ERP para que la clienta vea su saldo, se inscr
 
 **PP-12. Cómo entra la API a las tablas de puntos.** El rol `aspire_api` hoy no tiene acceso a ellas (0047). **Propuesta:** funciones `SECURITY DEFINER` estrechas (como las de la 0041 y «Mis compras»), con `EXECUTE` solo para `aspire_api`, y las reglas en `core`. Necesita la **migración 0049** (la fila se corre: fusión 0050, `aprobacion_id` 0051, seguimiento del CRM 0052 y contabilidad 0053+). En el mismo cambio, cancelar el pedido web libera su reserva (hoy no puede).
 
-**Casos (por aprobar)**
+**Casos (aprobados 2026-12-16)**
 | N.º | Caso | Resultado |
 |---|---|---|
 | PT-42 | Cuenta web sin vínculo pide el saldo | `404` |
@@ -243,3 +249,4 @@ Lo que la tienda web necesita del ERP para que la clienta vea su saldo, se inscr
 - **2026-12-15:** Andrés aprueba la spec con los casos PT-01 a PT-38 y las propuestas PP-1 a PP-4 tal como están en la sección 9 («Ok continúa», tras pedirle el sí a PP-1..PP-4). Pendiente del contador (L2): el tratamiento contable del canje (regla 11).
 - **2026-12-15:** Andrés aprueba PP-5 y PP-6 tal como están en la sección 9 («Ok fusiona», tras pedirle el sí a las dos).
 - **2026-12-16:** Andrés aprueba PP-7 y PP-8 tal como están en la sección 9, con los casos PT-39 a PT-41.
+- **2026-12-16:** Andrés aprueba PP-9 a PP-12 tal como están en la sección 10, con los casos PT-42 a PT-49 («Ok», tras la explicación de PP-11).
