@@ -50,8 +50,9 @@ Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): 
 | `precio` | SKU | cambio en la lista base | el precio con IGV **desde 1 unidad** (`"59.90"`, texto) y `precio_anterior` (texto o `null`, sección 4.1b); las escalas no viajan (punto 3) |
 | `disponibilidad` | SKU | cambia el disponible web (sección 4.6) por kardex, reserva o vencimiento | **nivel**: `disponible` \| `ultimas` \| `agotado` (punto 6); nunca la cantidad |
 | `tarifa_envio` | zona de envío | cambio del tarifario | sección 10 |
+| `cliente_anonimizado` | cuenta de la tienda (`cliente_web_id`) | el admin anonimiza al titular (derecho de cancelación, `clientes.md` sección 14, CA-P5; 2026-12-16) | solo `anonimizado_en`; la tienda borra la cuenta y sus datos |
 
-- **No viajan** el código de barras, el costo, los proveedores, el stock por almacén ni nada de clientes.
+- **No viajan** el código de barras, el costo, los proveedores, el stock por almacén ni datos de clientes (`cliente_anonimizado` lleva solo el id de la cuenta de la tienda y la fecha).
 - **Qué se publica (punto 2):** el producto tiene la casilla **«Publicar en la web»**, desmarcada por defecto (un uniforme hecho para un colegio no sale). Solo un producto marcado, activo y con precio base emite eventos de precio y disponibilidad. Al desmarcarlo se envía una vez con `publicado = false` (la tienda lo oculta) y deja de emitir.
 - Fotos: sección 4.7.
 
