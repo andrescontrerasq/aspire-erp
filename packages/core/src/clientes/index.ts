@@ -98,3 +98,17 @@ export {
   type PreviaFusion,
   type ResultadoFusion,
 } from "./servicio-fusion";
+export {
+  CANALES_SOLICITUD_CANCELACION,
+  CONFIRMACION_CANCELACION,
+  diasHabilesRestantes,
+  estadoSolicitudCancelacion,
+  NOMBRE_ANONIMIZADO,
+  PLAZO_CANCELACION_DIAS_HABILES,
+  validarCancelacion,
+  validarSolicitudCancelacion,
+  venceSolicitudCancelacion,
+  type CanalSolicitudCancelacion,
+  type FichaParaCancelar,
+  type PendienteDeCancelacion,
+} from "./cancelacion";
