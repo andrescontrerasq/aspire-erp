@@ -1,6 +1,6 @@
 # Módulo: CRM (ficha comercial, segmentos y lista para contactar)
 
-**Estado:** **aprobada por Andrés el 2026-12-15** (reglas, casos de la sección 9 y propuestas CR-P1 a CR-P5; sección 12).
+**Estado:** **aprobada por Andrés el 2026-12-15** (reglas, casos de la sección 9 y propuestas CR-P1 a CR-P5; sección 12). La sección 13 (seguimiento y campañas, 8.3) está **por aprobar**.
 **Roadmap:** `roadmap-maestro.md` §6.7, entrega 7.3 (decisión 6: «empezar por consultar + lista para contactar»); `roadmap-tienda.md` E5c. El seguimiento con tareas, recordatorios y campañas es la 8.3 (ola 8), con su propia entrega.
 **Revisión manual: sí** (datos personales y permisos).
 **Relacionadas:** `clientes.md` (la ficha, el consentimiento de marketing y el historial de contacto), `analisis.md` (reglas comunes: una sola definición en `core`, fechas en Lima), `pos.md` (caja), `pedidos-mensaje.md` y `pedido-web.md` (canales), ADR 0018 (operar y decidir).
@@ -210,3 +210,186 @@ Más índices para las consultas por cliente de las ventas (`venta(cliente_id, f
 3. **CR-P3:** las cuatro plantillas de la regla 23, editables por `admin`.
 4. **CR-P4:** las empresas (RUC 20) se segmentan igual; la lista muestra solo personas por defecto.
 5. **CR-P5:** el CRM toma la migración **0046** y los puntos pasan a la **0047**; la fila corre una (fusión 0048, retirar `aprobacion_id` 0049, seguimiento del CRM 0050).
+
+## 13. Seguimiento y campañas (entrega 8.3, ola 8; migración 0052)
+**Estado:** **por aprobar** (2026-12-16). Reglas S1 a S30, casos CS-01 a CS-30 y preguntas SG-P1 a SG-P6.
+**Revisión manual: sí** (datos personales, permisos y puntos de regalo, que son dinero).
+
+### 13.1 Qué registra y qué decisión ayuda a tomar
+La 7.3 dice **a quién** escribir hoy. La 8.3 agrega **cuándo** y **si sirvió**:
+- **Tareas:** quién tiene que escribirle a quién y para cuándo, y si lo hizo.
+- **Recordatorios de temporada:** cada año, en la fecha elegida, se crean tareas para los clientes que compraron cierta categoría o marca en esa temporada (por ejemplo, uniformes y zapatillas escolares en febrero y marzo).
+- **Campañas:** un mensaje a un segmento, con o sin puntos de regalo, y la **medición** de cuántos volvieron a comprar frente a un grupo que no recibió nada.
+- **Decisiones:** qué campañas repetir (las que hicieron volver a más gente que el grupo de control), si los puntos de regalo pagan lo que cuestan, quién del equipo cumple sus tareas y qué temporada conviene preparar con stock.
+
+**No entra:** envío automático por la API de WhatsApp o correo masivo (sección 13.8, Brevo), SMS, campañas en la web de la tienda (banners) y cupones por campaña (se puede usar un cupón existente y nombrarlo en el mensaje).
+
+### 13.2 Tareas
+S1. Una **tarea** es «escribirle a este cliente por este motivo antes de esta fecha». Tiene cliente, **asignada a** (un usuario activo), motivo (de 5 a 200 caracteres), **fecha límite** (día en Lima), origen (`manual`, `recordatorio` o `campaña`) y estado (`pendiente`, `hecha` o `descartada`).
+S2. **Tarea manual:** la crea quien tiene `crm.contactar`, desde la ficha o la lista para contactar, para sí o para otra persona de su tienda (la encargada) o de cualquier tienda (`admin`). Sirve también para lo que el cliente **pidió** («avisarle cuando llegue la talla 42»): ese aviso no es marketing, así que la tarea manual **no** exige el consentimiento de marketing, pero su motivo queda escrito y la pantalla lo recuerda: «Si no aceptó promociones, escríbele solo por lo que pidió».
+S3. Las tareas de **recordatorio** y de **campaña** solo se crean para clientes **activos, con consentimiento de marketing y teléfono apto para WhatsApp** (reglas 19 y 22), fuera de la pausa de contacto (regla 20) y sin otra tarea pendiente del mismo origen.
+S4. **Cerrar una tarea** = registrar el resultado del contacto (regla 24) desde la tarea: en **una transacción** se crea la fila de `cliente_contacto` y la tarea pasa a `hecha` con ese contacto. «Pidió no recibir mensajes» y «Número equivocado» hacen lo mismo que en la 7.3 (reglas 25 y 26) y, además, **descartan las demás tareas pendientes** de marketing de ese cliente (no las manuales).
+S5. **Descartar** una tarea pide un motivo (de 5 a 200 caracteres). Una tarea hecha o descartada no se edita ni se reabre; si hace falta, se crea otra.
+S6. **Vencida** = pendiente con fecha límite anterior a hoy. Se sigue pudiendo cerrar; los indicadores la cuentan como «cerrada tarde».
+S7. **Reasignar:** la encargada, entre las personas de su tienda; `admin`, a cualquiera con permiso para recibirla. Queda en la auditoría (quién, de quién a quién).
+S8. **Quién recibe las tareas automáticas** (recordatorio y campaña; SG-P1 y SG-P6): si el canal principal del cliente es de mensaje o web, la recibe una persona con rol `ventas_online`; si no, una de su **tienda principal**, de los roles elegidos en el recordatorio o la campaña. Entre varias personas posibles, la que tenga **menos tareas pendientes** (empate: orden alfabético). Si no hay nadie activo, la tarea queda **sin asignar** y la ve la encargada (o `admin`) para asignarla.
+S9. **Mis tareas** (`/clientes/tareas`): las pendientes de quien entra, vencidas primero y luego por fecha límite; con el nombre, el segmento, lo que suele comprar, el motivo y el botón «Escribir por WhatsApp» con el mensaje del origen (o el de su segmento si es manual).
+
+### 13.3 Recordatorios de temporada
+S10. Un **recordatorio** tiene nombre («Vuelta al cole»), **qué compraron** (una o más categorías y, si se quiere, marcas), **en qué meses** (por ejemplo, de febrero a marzo), **la fecha de aviso** de cada año (día y mes, por ejemplo 20 de enero), **días para hacerlo** (fecha límite = aviso + N días, por defecto 14), los roles que reciben las tareas, una tienda opcional y el texto del mensaje.
+S11. **Quién entra:** los clientes que cumplen la regla S3 y que tienen una **compra** (regla 1, con unidades netas mayores que cero en esas categorías o marcas) en esos meses de **cualquiera de los 2 años anteriores** al aviso. Ejemplo: aviso el 20 de enero de 2027 y meses febrero a marzo → cuentan las compras de febrero y marzo de 2025 y de 2026.
+S12. **Cuándo corre:** una tarea diaria del worker (después de las 6:00 a. m. de Lima) crea las tareas de cada recordatorio activo cuya fecha de aviso es hoy o ya pasó este año y que **todavía no corrió este año** (una corrida por recordatorio y año; si el worker no corrió ese día, lo hace al siguiente). Un recordatorio creado después de su fecha de aviso corre recién el año siguiente, salvo que se pida «Correr ahora».
+S13. Cambiar un recordatorio no cambia las tareas ya creadas. Se desactiva; no se borra.
+
+### 13.4 Campañas
+S14. Una **campaña** tiene nombre, **a quién** (los mismos filtros de la lista para contactar: segmento, tienda principal, canal principal y persona o empresa; reglas 19 a 21), mensaje (plantilla con el primer nombre y, si hay regalo, los puntos), fecha límite de las tareas, roles que las reciben, **puntos de regalo** opcionales y la **ventana de medición** (por defecto **30 días**, SG-P4).
+S15. **Estados:** `borrador` (se edita y se ve cuántos clientes entrarían, sin crear nada) → `lanzada` (ya no se edita) → `cerrada` (al terminar la ventana; las tareas pendientes se descartan con «La campaña terminó»). Un borrador se puede eliminar; una campaña lanzada no.
+S16. **Al lanzar**, en **una transacción**: se fija la **audiencia** (la lista de clientes de ese momento, con su segmento), se separa el **grupo de control** (S17), se crean las tareas del grupo objetivo (S3 y S8) y se abonan los puntos de regalo (S19). Lanzar dos veces la misma campaña no crea nada nuevo.
+S17. **Grupo de control** (SG-P3): si la audiencia tiene **50 o más** clientes, el **10 %** (redondeado hacia abajo) se elige **al azar** y **no recibe nada** (ni tarea ni puntos). Sirve para saber si la gente volvió por la campaña o habría vuelto igual. Con menos de 50 no hay control y el resultado se muestra sin comparación.
+S18. Un cliente puede estar en varias campañas, pero no en dos **lanzadas** con ventanas que se cruzan: la segunda lo deja fuera (y lo dice al ver el borrador). Así la medición no se mezcla.
+
+### 13.5 Puntos de regalo
+S19. Solo para clientes del grupo objetivo **inscritos en puntos** con cuenta vigente (no retirada). Se abonan **al lanzar** como movimiento nuevo **`regalo`**, con la campaña como referencia, **disponibles al instante** y con la regla de vencimiento normal (regla 23 de `puntos.md`). Los no inscritos reciben la tarea sin regalo.
+S20. **Tope:** de 1 a **500 puntos** por cliente y campaña (S/ 10.00 al valor actual), parámetro de `crm.parametros`. El borrador muestra el **costo máximo** = puntos × valor vigente del punto × clientes inscritos de la audiencia (antes de separar el control).
+S21. Solo `admin` lanza una campaña con puntos (SG-P2). Queda en la auditoría con la cantidad de clientes y de puntos, sin datos personales.
+S22. **Contabilidad:** los puntos de regalo son, como el canje, **pendiente del contador (L2)**; el ERP registra el movimiento y el costo máximo, y el asiento se define en la ola 9.
+
+### 13.6 Medición
+S23. **Volvió** = tiene al menos una **compra** (regla 1) con fecha entre el **lanzamiento** y el fin de la ventana (ambos inclusive, días de Lima). Se mide igual en el grupo objetivo y en el de control, desde el lanzamiento (no desde el contacto), para que la comparación sea justa.
+S24. **Resultado de la campaña** (una sola definición en `core/crm`):
+  - Audiencia, objetivo y control.
+  - **Contactados** = clientes del objetivo con un contacto registrado desde su tarea; y por resultado (regla 24).
+  - **Tasa de vuelta** de cada grupo = volvieron ÷ clientes del grupo, en porcentaje con 1 decimal.
+  - **Diferencia** = tasa del objetivo − tasa del control, en puntos porcentuales. Es «lo que hizo la campaña».
+  - **Venta de los que volvieron** = total comprado (regla 5) dentro de la ventana, por grupo, y **por cliente** de la audiencia.
+  - **Puntos de regalo:** abonados, canjeados dentro de la ventana y costo (puntos abonados × valor del punto al lanzar).
+S25. La medición se calcula al consultar mientras la campaña está lanzada; al **cerrarse** se guarda una copia del resultado (para que una devolución tardía o una fusión no cambie lo que se informó).
+S26. **Fuera de campañas:** el informe semanal de contactos (sección 10) suma «volvió a comprar en 30 días» por resultado y por quién escribió.
+S27. **Tareas por persona:** creadas, hechas a tiempo, hechas tarde, descartadas y pendientes vencidas, por persona y mes. Sirve para repartir mejor, no para sancionar: no se muestra a las vendedoras la de otras.
+
+### 13.7 Relación con fusión y cancelación
+S28. **Fusión (8.1):** las tareas **pendientes** de la ficha absorbida pasan a la que queda (si ya tiene una pendiente del mismo origen, la de la absorbida se descarta); las cerradas y la audiencia de campañas se quedan donde estaban (son historia). Se agrega a la función de la 0050 en la 0052.
+S29. **Cancelación (8.4):** al anonimizar, se descartan las tareas pendientes y se borran sus motivos y notas (pueden tener datos personales); la audiencia de campañas queda sin datos personales (solo el id).
+S30. Nunca se registran en logs el teléfono, el enlace de WhatsApp, el motivo ni las notas.
+
+### 13.8 Brevo (evaluación pedida por el roadmap)
+- **Qué ofrece:** correo masivo con plantillas, bajas automáticas y estadísticas; también SMS y WhatsApp (por la API oficial de Meta). Plan gratis: 300 correos al día con el pie «Powered by Brevo»; Starter desde unos US$ 9 al mes por 20 000 correos, sin el pie. WhatsApp se paga aparte por mensaje: en Perú, Meta cobra S/ 0.2339 por mensaje de marketing (tarifa vigente desde el 2026-10-01).
+- **Qué implica:** enviar a Brevo el nombre, el correo o el teléfono de los clientes con consentimiento (un **flujo transfronterizo** de datos personales según la Ley 29733 y su reglamento, que hay que informar en la política de privacidad y revisar con quien lleve lo legal); sincronizar bajas en los dos sentidos (una baja en Brevo debe quitar el consentimiento en el ERP) y validar las firmas de sus webhooks.
+- **Hoy:** el ERP ya envía correos transaccionales por Resend; muchos clientes de tienda no tienen correo, y en el chat se vende por WhatsApp. Un correo masivo desde el mismo dominio que los comprobantes puede dañar la entrega de esos correos.
+- **Propuesta (SG-P5):** **no integrar Brevo en la 8.3.** Las campañas salen por WhatsApp escrito por una persona (como la 7.3) y se miden aquí. Brevo se reevalúa cuando la web esté en producción y haya **500 o más** clientes con correo y consentimiento; entonces sería su propia entrega, con subdominio de envío aparte y la sincronización de bajas. El modelo de campaña deja un campo `canal` (`whatsapp_manual` hoy) para sumarlo sin rehacer nada.
+
+### 13.9 Permisos (nuevos; revisión manual)
+**L** = su tienda (como en la sección 5). **Propias** = solo las tareas asignadas a ella.
+
+| Acción | admin | operaciones | encargada | vendedora | contador | compras | gerente | ventas_online |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `crm.tareas` (ver y cerrar tareas; crear manuales) **nueva** | ✔ | — | L | Propias | — | — | — | Propias |
+| `crm.tareas_asignar` (reasignar y ver las de otros) **nueva** | ✔ | — | L | — | — | — | — | — |
+| `crm.recordatorios` (crear, editar, desactivar, correr ahora) **nueva** | ✔ | — | — | — | — | — | — | — |
+| `crm.campanas` (crear y lanzar; con puntos solo admin) **nueva** | ✔ | — | — | — | — | — | — | — |
+| Ver resultados de campañas y tareas por persona (`crm.ver`) | ✔ | — | L | — | — | — | ✔ | ✔ (sin tareas por persona) |
+
+- **La vendedora de tienda** (SG-P1) ve en «Mis tareas» solo sus tareas abiertas: el nombre, el segmento, lo que suele comprar, el motivo y el botón de WhatsApp (que lleva el teléfono). No ve la lista para contactar, ni totales, ni el teléfono de otros clientes; al cerrarse la tarea, deja de verlo. Esto le da a `vendedora` una lectura acotada del teléfono que hoy no tiene (`clientes.md`, decisión 4): por eso se pregunta.
+- Crear una tarea manual para otra persona exige `crm.tareas_asignar`.
+- Todo se verifica en el servidor; las consultas filtran por usuario o tienda en la base, no en la pantalla.
+
+### 13.10 Pantallas
+- **Clientes → Mis tareas** (`/clientes/tareas`): S9, pensada para el celular. Con `crm.tareas_asignar`, pestaña «Del equipo» con filtros por persona y estado, y reasignar.
+- **Ficha del cliente:** bloque «Tareas» (pendientes y cerradas) y «Crear tarea».
+- **Clientes → Campañas** (`/clientes/campanas`): lista, borrador con conteo y costo máximo, lanzar (con confirmación) y resultado (S24) con exportación a Excel sin datos personales.
+- **Administración → Parámetros del CRM:** pestaña «Recordatorios» (S10) y el tope de puntos de regalo (S20).
+
+### 13.11 Modelo de datos (migración 0052)
+```
+crm_tarea                  -- se actualiza solo para cerrar o reasignar (auditado)
+  id, cliente_id FK, asignada_a FK usuario NULL, local_id FK NULL, origen text CHECK (manual|recordatorio|campana),
+  recordatorio_id FK NULL, recordatorio_anio int NULL, campana_id FK NULL, motivo text (5-200),
+  vence_el date, estado text CHECK (pendiente|hecha|descartada), contacto_id FK cliente_contacto NULL,
+  motivo_descarte text NULL, cerrada_por FK NULL, cerrada_en NULL, created_by, created_at, updated_at
+  UNIQUE parcial (cliente_id, campana_id) y (cliente_id, recordatorio_id, recordatorio_anio)
+  índice (asignada_a, estado, vence_el)
+crm_recordatorio           -- id, nombre, categorias uuid[], marcas uuid[], mes_desde, mes_hasta, aviso_dia, aviso_mes,
+                           -- dias_para_hacer, roles text[], local_id NULL, plantilla, activo, created_by, created_at, updated_at
+crm_recordatorio_corrida   -- (recordatorio_id, anio) PK, corrida_en, tareas int; solo se inserta
+crm_campana                -- id, nombre, filtros jsonb, plantilla, canal (whatsapp_manual), roles text[], vence_el,
+                           -- puntos_regalo int NULL, ventana_dias, estado, lanzada_en/por, cierra_el, resultado jsonb NULL, ...
+crm_campana_cliente        -- (campana_id, cliente_id) PK, grupo (objetivo|control), segmento, puntos_movimiento_id NULL; solo se inserta
+crm_parametro + puntos_regalo_max int (nuevo juego vigente)
+puntos_movimiento.tipo     -- suma «regalo» (positivo) al CHECK
+```
+Más la función de fusión (S28) y la cola diaria `crm_recordatorios` del worker.
+
+### 13.12 Entregas
+| Entrega | Qué | Modelo |
+|---|---|---|
+| 8.3a | Esta sección → Andrés aprueba | Opus |
+| 8.3b | Reglas puras en `core/crm` (audiencia, control, asignación, recordatorio, medición, regalo) con los casos CS y permisos | Opus |
+| 8.3c | Migración 0052, servicios, tarea diaria del worker e integración | Opus |
+| 8.3d | Pantallas de 13.10 y e2e (cerrar una tarea; lanzar una campaña) | Sonnet, revisión Opus |
+
+### 13.13 Casos de prueba (hoy = 2026-12-16 salvo que se diga otra cosa)
+**Tareas**
+| N.º | Caso | Resultado |
+|---|---|---|
+| CS-01 | La encargada de San Miguel crea una tarea manual «Avisar que llegó la talla 42» para un cliente sin consentimiento de marketing | Se crea; la pantalla muestra el aviso de S2 |
+| CS-02 | Motivo de 4 caracteres | Rechazado |
+| CS-03 | Cerrar una tarea con «Respondió» | En una transacción: contacto nuevo y tarea `hecha` con ese contacto |
+| CS-04 | Cerrar con «Pidió no recibir mensajes» teniendo otra tarea de campaña y una manual pendientes | Consentimiento retirado; la de campaña se descarta; la manual sigue |
+| CS-05 | Cerrar una tarea ya hecha | Rechazado (TAREA_CERRADA) |
+| CS-06 | Tarea con fecha límite 2026-12-15, cerrada el 2026-12-16 | `hecha`; cuenta como «cerrada tarde» |
+| CS-07 | La vendedora pide una tarea de otra vendedora | 403 |
+| CS-08 | La vendedora abre su tarea | Ve nombre, segmento, hábitos, motivo y enlace de WhatsApp; la respuesta no trae totales ni otros clientes |
+| CS-09 | La encargada de San Miguel reasigna una tarea a una vendedora de Surco | Rechazado (fuera de su tienda) |
+
+**Asignación**
+| N.º | Caso | Resultado |
+|---|---|---|
+| CS-10 | Cliente con tienda principal San Miguel; vendedoras de San Miguel con 3 y 1 pendientes | La recibe la de 1 |
+| CS-11 | Cliente con canal principal WhatsApp | La recibe `ventas_online` |
+| CS-12 | Tienda sin nadie activo de los roles elegidos | Sin asignar; la ve la encargada |
+
+**Recordatorios**
+| N.º | Caso | Resultado |
+|---|---|---|
+| CS-13 | Recordatorio «Vuelta al cole», categoría Zapatillas escolares, febrero a marzo, aviso 20/01; cliente compró 2 pares el 2026-03-05 | Tarea el 2027-01-20 con fecha límite 2027-02-03 |
+| CS-14 | Compró el 2025-02-10 (no en 2026) | Entra (2 años anteriores) |
+| CS-15 | Compró el 2024-03-01 | No entra |
+| CS-16 | Compró el 2026-03-05 y lo devolvió completo | No entra (unidades netas 0) |
+| CS-17 | El worker no corrió el 20/01 y corre el 21/01 | Crea las tareas el 21; el 22 no repite |
+| CS-18 | Cliente contactado hace 10 días (pausa 30) | No entra |
+
+**Campañas y regalo**
+| N.º | Caso | Resultado |
+|---|---|---|
+| CS-19 | Borrador «En riesgo, San Miguel» con 120 clientes | Muestra 120 y no crea nada |
+| CS-20 | Lanzarla | 12 en control, 108 en objetivo con tarea; audiencia fija |
+| CS-21 | Audiencia de 49 | Sin control; 49 tareas |
+| CS-22 | 200 puntos de regalo; la audiencia tiene 45 inscritos (y 1 retirado del programa); tras separar el control quedan 40 inscritos en el objetivo | Borrador: costo máximo S/ 180.00 (45 × 200 × S/ 0.02). Al lanzar: 40 movimientos `regalo` de 200, disponibles al instante; costo S/ 160.00; el retirado no recibe |
+| CS-23 | 501 puntos | Rechazado (tope S20) |
+| CS-24 | Encargada lanza con puntos | 403 |
+| CS-25 | Lanzar dos veces | La segunda no crea nada |
+| CS-26 | Cliente en una campaña lanzada que mide hasta el 2027-01-15; otra se lanza el 2027-01-10 | Queda fuera de la segunda |
+
+**Medición**
+| N.º | Caso | Resultado |
+|---|---|---|
+| CS-27 | Objetivo 108 (27 volvieron), control 12 (2 volvieron) | Objetivo 25.0 %, control 16.7 %, diferencia +8.3 puntos |
+| CS-28 | Compra el último día de la ventana / el día siguiente | Cuenta / no cuenta |
+| CS-29 | Volvió solo con una compra devuelta por completo | No volvió (regla 3) |
+| CS-30 | Campaña cerrada; luego una devolución de un cliente que volvió | El resultado guardado no cambia |
+
+### 13.14 Preguntas para Andrés
+**SG-P1. ¿La vendedora de tienda recibe tareas?** El roadmap dice «tareas por vendedora». Hoy la vendedora no ve teléfonos. **Propuesta:** sí, solo sus tareas abiertas, con el botón de WhatsApp (que lleva el teléfono) y sin lista ni totales. Alternativa: solo encargada y `ventas_online`.
+
+**SG-P2. Puntos de regalo.** **Propuesta:** se abonan al lanzar, solo a inscritos, disponibles al instante, tope 500 puntos (S/ 10) por cliente y campaña, y solo `admin` lanza con puntos. Alternativa: «el doble de puntos en la próxima compra» (más complejo y difícil de medir).
+
+**SG-P3. Grupo de control.** Ejemplo: de 120 clientes en riesgo, 12 no reciben nada; si vuelve el 25 % de los contactados y el 17 % de los que no, la campaña sumó unos 8 puntos. **Propuesta:** 10 % al azar con 50 o más clientes. Sin control no se sabe si la campaña sirvió.
+
+**SG-P4. Ventana de medición.** **Propuesta:** 30 días desde el lanzamiento, editable por campaña (de 7 a 90).
+
+**SG-P5. Brevo.** **Propuesta:** no en la 8.3 (sección 13.8); se reevalúa con la web en producción y 500 o más correos con consentimiento.
+
+**SG-P6. Reparto automático.** **Propuesta:** regla S8 (canal de mensaje → `ventas_online`; si no, su tienda principal; la persona con menos pendientes).
+
+### 13.15 Revisión
+(Pendiente de la aprobación de Andrés.)
