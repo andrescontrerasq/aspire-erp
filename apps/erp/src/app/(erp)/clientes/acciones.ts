@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  anonimizarCliente,
   asignarListaPrecio,
   buscarDuplicados,
   cambiarConsentimiento,
@@ -11,7 +12,9 @@ import {
   fusionarClientes,
   leerFichaCliente,
   quitarVinculoWeb,
+  registrarSolicitudCancelacion,
   type Actor,
+  type CanalSolicitudCancelacion,
   type AvisoDuplicado,
   type CambiosCliente,
   type DatosClienteNuevo,
@@ -292,4 +295,63 @@ export async function accionFusionarClientes(
   if (resultado.error) return { ...resultado, valores: { motivo: texto(formulario, "motivo") } };
   revalidatePath("/clientes");
   redirect(`/clientes/${destinoId}?unida=1`);
+}
+
+// --- Derecho de cancelación (clientes.md, sección 14) ----------------------------------------
+
+/** C2: registra la solicitud del titular (solo admin; lo revisa `core`). */
+export async function accionRegistrarSolicitudCancelacion(
+  id: string,
+  _previo: ResultadoAccion,
+  formulario: FormData,
+): Promise<ResultadoAccion> {
+  const { actor } = await requerirSesion();
+  const ip = await obtenerIp();
+  const valores = {
+    canal: texto(formulario, "canal"),
+    recibidaEl: texto(formulario, "recibidaEl"),
+    verificacion: texto(formulario, "verificacion"),
+  };
+  const resultado = await ejecutar(
+    () =>
+      registrarSolicitudCancelacion(
+        actor,
+        {
+          clienteId: esquemaId.parse(id),
+          canal: (valores.canal ?? "") as CanalSolicitudCancelacion,
+          recibidaEl: valores.recibidaEl ?? "",
+          verificacion: valores.verificacion ?? "",
+        },
+        ip,
+      ),
+    "Solicitud registrada: el plazo ya corre.",
+  );
+  if (resultado.error) return { ...resultado, valores };
+  revalidatePath(`/clientes/${id}`);
+  return resultado;
+}
+
+/** C13: anonimiza la ficha (y sus fichas unidas). No se deshace. */
+export async function accionAnonimizarCliente(
+  id: string,
+  _previo: ResultadoAccion,
+  formulario: FormData,
+): Promise<ResultadoAccion> {
+  const { actor } = await requerirSesion();
+  const ip = await obtenerIp();
+  const clienteId = esquemaId.parse(id);
+  const resultado = await ejecutar(() =>
+    anonimizarCliente(
+      actor,
+      {
+        clienteId,
+        confirmacion: texto(formulario, "confirmacion") ?? "",
+        saldoInformado: formulario.get("saldoInformado") === "on",
+      },
+      ip,
+    ),
+  );
+  if (resultado.error) return resultado;
+  revalidatePath("/clientes");
+  redirect(`/clientes/${clienteId}?anonimizada=1`);
 }
