@@ -165,6 +165,7 @@ const MODULOS: ModuloMenu[] = [
       },
       { href: "/maestros/envios", etiqueta: "Envíos", accion: "envios.gestionar" },
       { href: "/maestros/crm", etiqueta: "Parámetros del CRM", accion: "crm.parametros" },
+      { href: "/maestros/puntos", etiqueta: "Parámetros de puntos", accion: "puntos.parametros" },
       { href: "/auditoria", etiqueta: "Auditoría", accion: "auditoria.ver" },
     ],
   },
