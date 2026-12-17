@@ -178,5 +178,16 @@ Para cada trabajador y día (calendario de Lima):
 | **AS-P11** | Horas extra | Cuentan si pasan **30 minutos** sobre lo programado del día y la encargada las marca «autorizadas» o no. Lo informativo va al contador. |
 | **AS-P12** | ¿La encargada arma los horarios de su tienda? | **Sí** (con `personal.horarios`); el admin para todas. Las vendedoras solo ven el suyo en «Mi asistencia». |
 
+## 10b. Agregado al implementar la 10.2b (2026-12-17)
+
+- Reglas en `packages/core/src/personal/reglas.ts`; permisos `personal.*` en la matriz de `acceso`.
+- El refrigerio se descuenta solo con **un tramo** de más de 6 horas trabajadas: el del turno o, sin turno, 45 minutos. Con dos tramos o más, la pausa ya está marcada.
+- Un turno de más de 6 horas propone 45 minutos de refrigerio; uno de 6 horas exactas, ninguno.
+- En un **día extra** (descanso o sin horario) todo lo trabajado es extra, aunque sean menos de 30 minutos: el umbral es sobre un turno programado.
+- Una salida sin entrada abierta (por una corrección mal puesta) no suma minutos.
+- El trabajador cesado marca hasta su fecha de cese inclusive.
+- La encargada corrige hasta el día 5 del mes siguiente inclusive (Lima).
+- AS-04, AS-05, AS-06, AS-10, AS-28 y AS-30 necesitan la base y el equipo de caja: se prueban en la integración de la 10.2c.
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos AS-01 a AS-30 (sección 7) y las decisiones AS-P1 a AS-P12 tal como las recomienda la sección 10. AS-P1, AS-P6 y AS-P9 se programan así y se confirman con el contador (L2).

@@ -109,6 +109,13 @@ const MATRIZ: Record<Accion, Fila> = {
   "personalizacion.gestionar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
   "personalizacion.cancelar": ["todos", "no", "local", "no", "no", "no", "no", "no"],
   "personalizacion.tarifas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Personal y asistencia (trabajador.md, sección 9; aprobada el 2026-12-17).
+  "personal.fichas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "personal.datos_personales": ["todos", "no", "no", "no", "todos", "no", "no", "no"],
+  "personal.horarios": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "personal.corregir": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "personal.asistencia": ["todos", "no", "local", "no", "todos", "no", "todos", "no"],
+  "personal.analisis": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
   // Pedidos por mensaje
   "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
   "pedidos.ver": ["todos", "todos", "local", "local", "no", "no", "todos", "todos"],

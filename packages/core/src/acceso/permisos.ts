@@ -152,6 +152,19 @@ const PERMISOS = {
   /** Cancelar con devolución del adelanto y marcar abandonado. */
   "personalizacion.cancelar": { admin: T, encargada: L },
   "personalizacion.tarifas": { admin: T },
+  // Personal y asistencia (trabajador.md, sección 9; aprobada el 2026-12-17)
+  /** Crear y editar fichas, cese, PIN de asistencia y feriados. */
+  "personal.fichas": { admin: T },
+  /** Ver documento, teléfono y contacto de emergencia del trabajador. */
+  "personal.datos_personales": { admin: T, contador: T },
+  /** Horarios y cambios de un día. */
+  "personal.horarios": { admin: T, encargada: L },
+  /** Corregir y anular marcas, autorizar horas extra (nunca las propias: lo verifica core). */
+  "personal.corregir": { admin: T, encargada: L },
+  /** Ver asistencia y resúmenes y bajar el Excel. */
+  "personal.asistencia": { admin: T, encargada: L, contador: T, gerente: T },
+  /** Análisis → Personal (ventas por hora-persona). */
+  "personal.analisis": { admin: T, gerente: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   /** La vendedora, los de su tienda (pedido-web.md, PW10; tienda.md 11b). */
