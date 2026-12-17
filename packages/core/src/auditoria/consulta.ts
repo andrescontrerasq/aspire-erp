@@ -52,6 +52,12 @@ export const ENTIDADES_AUDITADAS = [
   "puntos_parametro",
   "pedido_personalizacion",
   "personalizacion_tarifa",
+  "trabajador",
+  "horario",
+  "asistencia_excepcion",
+  "feriado",
+  "marca_asistencia",
+  "asistencia_extra",
 ] as const;
 
 const LIMA_UTC_OFFSET_HORAS = 5; // Lima no tiene horario de verano.

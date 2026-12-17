@@ -80,6 +80,12 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   puntos_parametro: "Parámetros de puntos",
   pedido_personalizacion: "Pedido de personalización",
   personalizacion_tarifa: "Tarifa de personalización",
+  trabajador: "Ficha de trabajador",
+  horario: "Horario",
+  asistencia_excepcion: "Cambio de día de asistencia",
+  feriado: "Feriado",
+  marca_asistencia: "Marca de asistencia",
+  asistencia_extra: "Horas extra",
 };
 
 function primero(valor: string | string[] | undefined): string | null {
