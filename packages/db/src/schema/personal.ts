@@ -180,7 +180,10 @@ export const asistenciaExcepcion = erp.table(
           AND ${t.refrigerioMinutos} * interval '1 minute' < ${t.salida} - ${t.entrada}))`,
     ),
     check("asistencia_excepcion_nota", sql`${t.nota} IS NULL OR length(${t.nota}) <= 200`),
-    check("asistencia_excepcion_anulada", sql`(${t.anuladoEn} IS NULL) = (${t.anuladoPor} IS NULL)`),
+    check(
+      "asistencia_excepcion_anulada",
+      sql`(${t.anuladoEn} IS NULL) = (${t.anuladoPor} IS NULL)`,
+    ),
     uniqueIndex("asistencia_excepcion_unica")
       .on(t.trabajadorId, t.dia)
       .where(sql`${t.anuladoEn} IS NULL`),
