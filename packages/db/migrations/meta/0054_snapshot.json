@@ -1,5 +1,5 @@
 {
-  "id": "b95ec7bb-6f25-487b-bc10-c7b393f9b87f",
+  "id": "919e2c95-89b5-4770-ac70-14f4594fdb1d",
   "prevId": "9e0d017e-25a2-45c2-9f53-32f5707be556",
   "version": "7",
   "dialect": "postgresql",
@@ -18109,7 +18109,7 @@
       "checkConstraints": {
         "devolucion_motivo_valido": {
           "name": "devolucion_motivo_valido",
-          "value": "motivo IN ('cambio', 'falla', 'cancelacion', 'recojo_vencido')"
+          "value": "motivo IN ('cambio', 'falla', 'cancelacion', 'recojo_vencido', 'anticipo')"
         },
         "devolucion_tipo_valido": {
           "name": "devolucion_tipo_valido",
@@ -18121,7 +18121,7 @@
         },
         "devolucion_condiciones": {
           "name": "devolucion_condiciones",
-          "value": "\"erp\".\"devolucion\".\"condiciones_confirmadas\" OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion', 'recojo_vencido')"
+          "value": "\"erp\".\"devolucion\".\"condiciones_confirmadas\"\n        OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion', 'recojo_vencido', 'anticipo')"
         },
         "devolucion_total_positivo": {
           "name": "devolucion_total_positivo",
@@ -18133,7 +18133,11 @@
         },
         "devolucion_reembolso_solo_falla": {
           "name": "devolucion_reembolso_solo_falla",
-          "value": "\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NULL OR \"erp\".\"devolucion\".\"reembolso_medio_pago\" = 'pasarela'\n        OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion', 'recojo_vencido')"
+          "value": "\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NULL OR \"erp\".\"devolucion\".\"reembolso_medio_pago\" = 'pasarela'\n        OR \"erp\".\"devolucion\".\"motivo\" IN ('falla', 'cancelacion', 'recojo_vencido', 'anticipo')"
+        },
+        "devolucion_anticipo_reembolsado": {
+          "name": "devolucion_anticipo_reembolsado",
+          "value": "\"erp\".\"devolucion\".\"motivo\" <> 'anticipo'\n        OR (\"erp\".\"devolucion\".\"reembolso_medio_pago\" IS NOT NULL AND \"erp\".\"devolucion\".\"reembolso_medio_pago\" <> 'pasarela'\n          AND \"erp\".\"devolucion\".\"turno_caja_id\" IS NOT NULL AND \"erp\".\"devolucion\".\"tipo\" = 'total')"
         },
         "devolucion_pasarela_sin_turno": {
           "name": "devolucion_pasarela_sin_turno",

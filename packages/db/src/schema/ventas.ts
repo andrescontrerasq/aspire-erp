@@ -88,7 +88,14 @@ export const CANALES_APROBACION = ["pin", "remota"] as const;
  * sección 14; pago-web.md, DW-08). `recojo_vencido`: la cancelación automática de un pedido web
  * que no se recogió a tiempo (pago-web.md, DW-06); la hace el worker, sin usuario (ADR 0021).
  */
-export const MOTIVOS_DEVOLUCION = ["cambio", "falla", "cancelacion", "recojo_vencido"] as const;
+/** `anticipo`: se cancela un pedido de personalización y se devuelve su adelanto (migración 0054). */
+export const MOTIVOS_DEVOLUCION = [
+  "cambio",
+  "falla",
+  "cancelacion",
+  "recojo_vencido",
+  "anticipo",
+] as const;
 export const TIPOS_DEVOLUCION = ["parcial", "total"] as const;
 /** Catálogo SUNAT 01: factura, boleta y nota de crédito. */
 export const TIPOS_COMPROBANTE = ["01", "03", "07"] as const;
@@ -604,7 +611,8 @@ export const devolucion = erp.table(
     ),
     check(
       "devolucion_condiciones",
-      sql`${t.condicionesConfirmadas} OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
+      sql`${t.condicionesConfirmadas}
+        OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido', 'anticipo')`,
     ),
     check("devolucion_total_positivo", sql`${t.total} > 0`),
     check("devolucion_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
@@ -613,7 +621,15 @@ export const devolucion = erp.table(
     check(
       "devolucion_reembolso_solo_falla",
       sql`${t.reembolsoMedioPago} IS NULL OR ${t.reembolsoMedioPago} = 'pasarela'
-        OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
+        OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido', 'anticipo')`,
+    ),
+    // El adelanto de un pedido de personalización cancelado vuelve entero desde la caja, por el
+    // medio que se elija (personalizacion.md §6.5): entra al arqueo como reembolso.
+    check(
+      "devolucion_anticipo_reembolsado",
+      sql`${t.motivo} <> 'anticipo'
+        OR (${t.reembolsoMedioPago} IS NOT NULL AND ${t.reembolsoMedioPago} <> 'pasarela'
+          AND ${t.turnoCajaId} IS NOT NULL AND ${t.tipo} = 'total')`,
     ),
     // La pasarela devuelve a la tarjeta, no desde una caja: nunca es salida de un turno ni entra a
     // su arqueo, aunque la devolución se registre en una tienda (DW-11).

@@ -241,6 +241,7 @@ Toca dinero, comprobantes, stock y permisos: **revisión manual** en 10.1b, 10.1
 - **Comprobante:** `total_anticipo` y `anticipo_comprobante_id` (el anticipo que regulariza). Sus montos ya llevan el anticipo descontado; puede salir en S/ 0.00 solo si regulariza uno (PZ-13).
 - **Pedido:** número `PZ-000001`; el adelanto es la mitad o más del total también en la base; un pedido cerrado no cambia y ninguno se borra; de las líneas solo cambia el detalle; el historial solo se inserta. La API de la tienda y analytics no leen estas tablas.
 - **Kardex:** `movimiento_kardex.personalizacion_linea_id` es el origen de los movimientos de la prenda al entrar o salir del almacén «Personalización» (tipos `salida_transferencia` e `ingreso_transferencia`, sin documento de transferencia).
+- **Devolución del adelanto:** motivo nuevo de devolución `anticipo` (nota de crédito 01 sobre el comprobante de anticipo): siempre total, reembolsado desde el turno abierto por cualquier medio del arqueo, sin pasarela. Así entra al arqueo como reembolso, igual que la falla. En «Devoluciones» se lee «Adelanto devuelto».
 - **Análisis y CRM ya excluyen las líneas de anticipo** (margen, ficha del cliente): la venta final lleva el ingreso completo.
 
 ## 11. Revisión

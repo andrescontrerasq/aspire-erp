@@ -103,6 +103,9 @@ CREATE TABLE "erp"."personalizacion_tarifa" (
 ALTER TABLE "erp"."movimiento_kardex" DROP CONSTRAINT "kardex_un_solo_origen";--> statement-breakpoint
 ALTER TABLE "erp"."almacen" DROP CONSTRAINT "almacen_tipo_valido";--> statement-breakpoint
 ALTER TABLE "erp"."comprobante" DROP CONSTRAINT "comprobante_total_positivo";--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" DROP CONSTRAINT "devolucion_motivo_valido";--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" DROP CONSTRAINT "devolucion_condiciones";--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" DROP CONSTRAINT "devolucion_reembolso_solo_falla";--> statement-breakpoint
 ALTER TABLE "erp"."venta_linea" DROP CONSTRAINT "venta_linea_tipo_valido";--> statement-breakpoint
 ALTER TABLE "erp"."venta_linea" DROP CONSTRAINT "venta_linea_servicio_sin_sku";--> statement-breakpoint
 ALTER TABLE "erp"."movimiento_kardex" ADD COLUMN "personalizacion_linea_id" uuid;--> statement-breakpoint
@@ -146,6 +149,14 @@ ALTER TABLE "erp"."almacen" ADD CONSTRAINT "almacen_tipo_valido" CHECK (tipo IN 
 ALTER TABLE "erp"."comprobante" ADD CONSTRAINT "comprobante_total_anticipo" CHECK ("erp"."comprobante"."total_anticipo" >= 0
         AND ("erp"."comprobante"."anticipo_comprobante_id" IS NULL) = ("erp"."comprobante"."total_anticipo" = 0));--> statement-breakpoint
 ALTER TABLE "erp"."comprobante" ADD CONSTRAINT "comprobante_total_positivo" CHECK ("erp"."comprobante"."total" > 0 OR ("erp"."comprobante"."total" = 0 AND "erp"."comprobante"."total_anticipo" > 0));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_anticipo_reembolsado" CHECK ("erp"."devolucion"."motivo" <> 'anticipo'
+        OR ("erp"."devolucion"."reembolso_medio_pago" IS NOT NULL AND "erp"."devolucion"."reembolso_medio_pago" <> 'pasarela'
+          AND "erp"."devolucion"."turno_caja_id" IS NOT NULL AND "erp"."devolucion"."tipo" = 'total'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_motivo_valido" CHECK (motivo IN ('cambio', 'falla', 'cancelacion', 'recojo_vencido', 'anticipo'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_condiciones" CHECK ("erp"."devolucion"."condiciones_confirmadas"
+        OR "erp"."devolucion"."motivo" IN ('falla', 'cancelacion', 'recojo_vencido', 'anticipo'));--> statement-breakpoint
+ALTER TABLE "erp"."devolucion" ADD CONSTRAINT "devolucion_reembolso_solo_falla" CHECK ("erp"."devolucion"."reembolso_medio_pago" IS NULL OR "erp"."devolucion"."reembolso_medio_pago" = 'pasarela'
+        OR "erp"."devolucion"."motivo" IN ('falla', 'cancelacion', 'recojo_vencido', 'anticipo'));--> statement-breakpoint
 ALTER TABLE "erp"."venta" ADD CONSTRAINT "venta_tipo_valido" CHECK (tipo IN ('normal', 'anticipo'));--> statement-breakpoint
 ALTER TABLE "erp"."venta" ADD CONSTRAINT "venta_anticipo_valido" CHECK (("erp"."venta"."anticipo_venta_id" IS NULL) = ("erp"."venta"."total_anticipo" = 0)
         AND "erp"."venta"."total_anticipo" >= 0 AND "erp"."venta"."total_anticipo" <= "erp"."venta"."total"

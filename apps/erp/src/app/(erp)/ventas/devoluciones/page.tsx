@@ -30,6 +30,7 @@ const NOMBRE_MOTIVO_DEVOLUCION = {
   falla: "Falla",
   cancelacion: "Cancelación",
   recojo_vencido: "Recojo no retirado",
+  anticipo: "Adelanto devuelto",
 } as const;
 
 const prendas = (n: number) => `${String(n)} ${n === 1 ? "prenda" : "prendas"}`;
@@ -132,6 +133,7 @@ export default async function PaginaDevoluciones({
             <option value="falla">Falla</option>
             <option value="cancelacion">Cancelación</option>
             <option value="recojo_vencido">Recojo no retirado</option>
+            <option value="anticipo">Adelanto devuelto</option>
           </Selector>
         </label>
         <label className="flex flex-col gap-1 text-sm">
