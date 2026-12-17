@@ -78,6 +78,8 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   reconciliacion_web: "Reconciliación de la web",
   puntos_cuenta: "Cuenta de puntos",
   puntos_parametro: "Parámetros de puntos",
+  pedido_personalizacion: "Pedido de personalización",
+  personalizacion_tarifa: "Tarifa de personalización",
 };
 
 function primero(valor: string | string[] | undefined): string | null {
