@@ -1,5 +1,5 @@
 {
-  "id": "055fdb4d-8099-46b1-8519-183ffceea251",
+  "id": "b95ec7bb-6f25-487b-bc10-c7b393f9b87f",
   "prevId": "9e0d017e-25a2-45c2-9f53-32f5707be556",
   "version": "7",
   "dialect": "postgresql",
@@ -9215,6 +9215,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "personalizacion_linea_id": {
+          "name": "personalizacion_linea_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9298,6 +9304,21 @@
           "columns": [
             {
               "expression": "devolucion_linea_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "kardex_personalizacion_linea": {
+          "name": "kardex_personalizacion_linea",
+          "columns": [
+            {
+              "expression": "personalizacion_linea_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -9480,6 +9501,20 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "movimiento_kardex_personalizacion_linea_id_pedido_personalizacion_linea_id_fk": {
+          "name": "movimiento_kardex_personalizacion_linea_id_pedido_personalizacion_linea_id_fk",
+          "tableFrom": "movimiento_kardex",
+          "tableTo": "pedido_personalizacion_linea",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "personalizacion_linea_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "movimiento_kardex_created_by_usuario_id_fk": {
           "name": "movimiento_kardex_created_by_usuario_id_fk",
           "tableFrom": "movimiento_kardex",
@@ -9525,7 +9560,7 @@
         },
         "kardex_un_solo_origen": {
           "name": "kardex_un_solo_origen",
-          "value": "num_nonnulls(\"erp\".\"movimiento_kardex\".\"transferencia_linea_id\", \"erp\".\"movimiento_kardex\".\"ajuste_linea_id\", \"erp\".\"movimiento_kardex\".\"recepcion_linea_id\", \"erp\".\"movimiento_kardex\".\"venta_linea_id\", \"erp\".\"movimiento_kardex\".\"devolucion_linea_id\") = 1"
+          "value": "num_nonnulls(\"erp\".\"movimiento_kardex\".\"transferencia_linea_id\", \"erp\".\"movimiento_kardex\".\"ajuste_linea_id\", \"erp\".\"movimiento_kardex\".\"recepcion_linea_id\", \"erp\".\"movimiento_kardex\".\"venta_linea_id\", \"erp\".\"movimiento_kardex\".\"devolucion_linea_id\", \"erp\".\"movimiento_kardex\".\"personalizacion_linea_id\") = 1"
         }
       },
       "isRLSEnabled": false

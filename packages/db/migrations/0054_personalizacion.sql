@@ -100,10 +100,12 @@ CREATE TABLE "erp"."personalizacion_tarifa" (
 	CONSTRAINT "personalizacion_tarifa_precio" CHECK ("erp"."personalizacion_tarifa"."precio" > 0 AND "erp"."personalizacion_tarifa"."precio" * 10 = trunc("erp"."personalizacion_tarifa"."precio" * 10))
 );
 --> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" DROP CONSTRAINT "kardex_un_solo_origen";--> statement-breakpoint
 ALTER TABLE "erp"."almacen" DROP CONSTRAINT "almacen_tipo_valido";--> statement-breakpoint
 ALTER TABLE "erp"."comprobante" DROP CONSTRAINT "comprobante_total_positivo";--> statement-breakpoint
 ALTER TABLE "erp"."venta_linea" DROP CONSTRAINT "venta_linea_tipo_valido";--> statement-breakpoint
 ALTER TABLE "erp"."venta_linea" DROP CONSTRAINT "venta_linea_servicio_sin_sku";--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" ADD COLUMN "personalizacion_linea_id" uuid;--> statement-breakpoint
 ALTER TABLE "erp"."comprobante" ADD COLUMN "total_anticipo" numeric(14, 2) DEFAULT '0' NOT NULL;--> statement-breakpoint
 ALTER TABLE "erp"."comprobante" ADD COLUMN "anticipo_comprobante_id" uuid;--> statement-breakpoint
 ALTER TABLE "erp"."venta" ADD COLUMN "tipo" text DEFAULT 'normal' NOT NULL;--> statement-breakpoint
@@ -133,10 +135,13 @@ CREATE INDEX "pedido_personalizacion_taller" ON "erp"."pedido_personalizacion" U
 CREATE INDEX "pedido_personalizacion_evento_pedido" ON "erp"."pedido_personalizacion_evento" USING btree ("pedido_id","fecha");--> statement-breakpoint
 CREATE UNIQUE INDEX "pedido_personalizacion_linea_orden" ON "erp"."pedido_personalizacion_linea" USING btree ("pedido_id","orden");--> statement-breakpoint
 CREATE UNIQUE INDEX "personalizacion_tarifa_nombre_unico" ON "erp"."personalizacion_tarifa" USING btree (lower(btrim("nombre")));--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" ADD CONSTRAINT "movimiento_kardex_personalizacion_linea_id_pedido_personalizacion_linea_id_fk" FOREIGN KEY ("personalizacion_linea_id") REFERENCES "erp"."pedido_personalizacion_linea"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "erp"."comprobante" ADD CONSTRAINT "comprobante_anticipo_comprobante_id_comprobante_id_fk" FOREIGN KEY ("anticipo_comprobante_id") REFERENCES "erp"."comprobante"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "erp"."venta" ADD CONSTRAINT "venta_anticipo_venta_id_venta_id_fk" FOREIGN KEY ("anticipo_venta_id") REFERENCES "erp"."venta"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "kardex_personalizacion_linea" ON "erp"."movimiento_kardex" USING btree ("personalizacion_linea_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "almacen_una_personalizacion_por_local" ON "erp"."almacen" USING btree ("local_id") WHERE "erp"."almacen"."tipo" = 'personalizacion';--> statement-breakpoint
 CREATE UNIQUE INDEX "venta_un_final_por_anticipo" ON "erp"."venta" USING btree ("anticipo_venta_id") WHERE "erp"."venta"."anticipo_venta_id" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" ADD CONSTRAINT "kardex_un_solo_origen" CHECK (num_nonnulls("erp"."movimiento_kardex"."transferencia_linea_id", "erp"."movimiento_kardex"."ajuste_linea_id", "erp"."movimiento_kardex"."recepcion_linea_id", "erp"."movimiento_kardex"."venta_linea_id", "erp"."movimiento_kardex"."devolucion_linea_id", "erp"."movimiento_kardex"."personalizacion_linea_id") = 1);--> statement-breakpoint
 ALTER TABLE "erp"."almacen" ADD CONSTRAINT "almacen_tipo_valido" CHECK (tipo IN ('normal', 'transito', 'personalizacion'));--> statement-breakpoint
 ALTER TABLE "erp"."comprobante" ADD CONSTRAINT "comprobante_total_anticipo" CHECK ("erp"."comprobante"."total_anticipo" >= 0
         AND ("erp"."comprobante"."anticipo_comprobante_id" IS NULL) = ("erp"."comprobante"."total_anticipo" = 0));--> statement-breakpoint
