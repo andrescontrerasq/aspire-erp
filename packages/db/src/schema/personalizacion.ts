@@ -6,7 +6,7 @@ import { proveedor } from "./compras";
 import { dinero, enLista, erp, idPrimario, marcaTiempo, numeroLegible, tiempos } from "./comunes";
 import { local } from "./organizacion";
 import { usuario } from "./usuarios";
-import { comprobante, MOTIVOS_DESCUENTO, venta } from "./ventas";
+import { comprobante, MOTIVOS_DESCUENTO, ORIGENES_PRECIO, venta } from "./ventas";
 
 // docs/modulos/personalizacion.md, sección 7 (migración 0054). Las listas repiten las de
 // @aspire/core (personalizacion/reglas.ts); una prueba de core revisa que coincidan.
@@ -152,6 +152,8 @@ export const pedidoPersonalizacionLinea = erp.table(
     descripcion: text("descripcion"),
     cantidad: integer("cantidad").notNull(),
     precioLista: dinero("precio_lista"),
+    /** De dónde salió el precio (la venta final lo copia). La prenda de la clienta no tiene. */
+    origenPrecio: text("origen_precio", { enum: ORIGENES_PRECIO }),
     precioUnitario: dinero("precio_unitario"),
     descuento: dinero("descuento").notNull().default("0"),
     descuentoMotivo: text("descuento_motivo", { enum: MOTIVOS_DESCUENTO }),
@@ -170,13 +172,20 @@ export const pedidoPersonalizacionLinea = erp.table(
       sql`CASE ${t.tipo}
         WHEN 'prenda_stock' THEN ${t.skuId} IS NOT NULL AND ${t.tarifaId} IS NULL
           AND ${t.descripcion} IS NULL AND ${t.precioUnitario} > 0 AND ${t.total} > 0
+          AND ${t.precioLista} > 0 AND ${t.origenPrecio} IS NOT NULL
         WHEN 'prenda_cliente' THEN ${t.skuId} IS NULL AND ${t.tarifaId} IS NULL
           AND btrim(coalesce(${t.descripcion}, '')) <> '' AND ${t.precioUnitario} IS NULL
+          AND ${t.precioLista} IS NULL AND ${t.origenPrecio} IS NULL
           AND ${t.total} = 0 AND ${t.descuento} = 0
         ELSE ${t.skuId} IS NULL AND ${t.tarifaId} IS NOT NULL AND ${t.descripcion} IS NULL
-          AND ${t.precioUnitario} > 0 AND ${t.total} > 0 END`,
+          AND ${t.precioUnitario} > 0 AND ${t.total} > 0
+          AND ${t.precioLista} > 0 AND ${t.origenPrecio} = 'base' END`,
     ),
     check("pedido_personalizacion_linea_cantidad", sql`${t.cantidad} BETWEEN 1 AND 9999`),
+    check(
+      "pedido_personalizacion_linea_origen_valido",
+      sql`${t.origenPrecio} IS NULL OR ${enLista("origen_precio", ORIGENES_PRECIO)}`,
+    ),
     check(
       "pedido_personalizacion_linea_descuento",
       sql`${t.descuento} >= 0 AND (${t.descuento} > 0) = (${t.descuentoMotivo} IS NOT NULL)`,

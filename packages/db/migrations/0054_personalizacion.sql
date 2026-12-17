@@ -66,6 +66,7 @@ CREATE TABLE "erp"."pedido_personalizacion_linea" (
 	"descripcion" text,
 	"cantidad" integer NOT NULL,
 	"precio_lista" numeric(14, 2),
+	"origen_precio" text,
 	"precio_unitario" numeric(14, 2),
 	"descuento" numeric(14, 2) DEFAULT '0' NOT NULL,
 	"descuento_motivo" text,
@@ -78,12 +79,16 @@ CREATE TABLE "erp"."pedido_personalizacion_linea" (
 	CONSTRAINT "pedido_personalizacion_linea_segun_tipo" CHECK (CASE "erp"."pedido_personalizacion_linea"."tipo"
         WHEN 'prenda_stock' THEN "erp"."pedido_personalizacion_linea"."sku_id" IS NOT NULL AND "erp"."pedido_personalizacion_linea"."tarifa_id" IS NULL
           AND "erp"."pedido_personalizacion_linea"."descripcion" IS NULL AND "erp"."pedido_personalizacion_linea"."precio_unitario" > 0 AND "erp"."pedido_personalizacion_linea"."total" > 0
+          AND "erp"."pedido_personalizacion_linea"."precio_lista" > 0 AND "erp"."pedido_personalizacion_linea"."origen_precio" IS NOT NULL
         WHEN 'prenda_cliente' THEN "erp"."pedido_personalizacion_linea"."sku_id" IS NULL AND "erp"."pedido_personalizacion_linea"."tarifa_id" IS NULL
           AND btrim(coalesce("erp"."pedido_personalizacion_linea"."descripcion", '')) <> '' AND "erp"."pedido_personalizacion_linea"."precio_unitario" IS NULL
+          AND "erp"."pedido_personalizacion_linea"."precio_lista" IS NULL AND "erp"."pedido_personalizacion_linea"."origen_precio" IS NULL
           AND "erp"."pedido_personalizacion_linea"."total" = 0 AND "erp"."pedido_personalizacion_linea"."descuento" = 0
         ELSE "erp"."pedido_personalizacion_linea"."sku_id" IS NULL AND "erp"."pedido_personalizacion_linea"."tarifa_id" IS NOT NULL AND "erp"."pedido_personalizacion_linea"."descripcion" IS NULL
-          AND "erp"."pedido_personalizacion_linea"."precio_unitario" > 0 AND "erp"."pedido_personalizacion_linea"."total" > 0 END),
+          AND "erp"."pedido_personalizacion_linea"."precio_unitario" > 0 AND "erp"."pedido_personalizacion_linea"."total" > 0
+          AND "erp"."pedido_personalizacion_linea"."precio_lista" > 0 AND "erp"."pedido_personalizacion_linea"."origen_precio" = 'base' END),
 	CONSTRAINT "pedido_personalizacion_linea_cantidad" CHECK ("erp"."pedido_personalizacion_linea"."cantidad" BETWEEN 1 AND 9999),
+	CONSTRAINT "pedido_personalizacion_linea_origen_valido" CHECK ("erp"."pedido_personalizacion_linea"."origen_precio" IS NULL OR origen_precio IN ('base', 'escala', 'lista_cliente')),
 	CONSTRAINT "pedido_personalizacion_linea_descuento" CHECK ("erp"."pedido_personalizacion_linea"."descuento" >= 0 AND ("erp"."pedido_personalizacion_linea"."descuento" > 0) = ("erp"."pedido_personalizacion_linea"."descuento_motivo" IS NOT NULL)),
 	CONSTRAINT "pedido_personalizacion_linea_detalle" CHECK ("erp"."pedido_personalizacion_linea"."detalle" IS NULL OR length("erp"."pedido_personalizacion_linea"."detalle") <= 2000)
 );

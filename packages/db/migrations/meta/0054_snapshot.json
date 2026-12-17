@@ -1,5 +1,5 @@
 {
-  "id": "919e2c95-89b5-4770-ac70-14f4594fdb1d",
+  "id": "1a27df93-6301-4634-911f-6ef2d0f0c1f2",
   "prevId": "9e0d017e-25a2-45c2-9f53-32f5707be556",
   "version": "7",
   "dialect": "postgresql",
@@ -15195,6 +15195,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "origen_precio": {
+          "name": "origen_precio",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "precio_unitario": {
           "name": "precio_unitario",
           "type": "numeric(14, 2)",
@@ -15337,11 +15343,15 @@
         },
         "pedido_personalizacion_linea_segun_tipo": {
           "name": "pedido_personalizacion_linea_segun_tipo",
-          "value": "CASE \"erp\".\"pedido_personalizacion_linea\".\"tipo\"\n        WHEN 'prenda_stock' THEN \"erp\".\"pedido_personalizacion_linea\".\"sku_id\" IS NOT NULL AND \"erp\".\"pedido_personalizacion_linea\".\"tarifa_id\" IS NULL\n          AND \"erp\".\"pedido_personalizacion_linea\".\"descripcion\" IS NULL AND \"erp\".\"pedido_personalizacion_linea\".\"precio_unitario\" > 0 AND \"erp\".\"pedido_personalizacion_linea\".\"total\" > 0\n        WHEN 'prenda_cliente' THEN \"erp\".\"pedido_personalizacion_linea\".\"sku_id\" IS NULL AND \"erp\".\"pedido_personalizacion_linea\".\"tarifa_id\" IS NULL\n          AND btrim(coalesce(\"erp\".\"pedido_personalizacion_linea\".\"descripcion\", '')) <> '' AND \"erp\".\"pedido_personalizacion_linea\".\"precio_unitario\" IS NULL\n          AND \"erp\".\"pedido_personalizacion_linea\".\"total\" = 0 AND \"erp\".\"pedido_personalizacion_linea\".\"descuento\" = 0\n        ELSE \"erp\".\"pedido_personalizacion_linea\".\"sku_id\" IS NULL AND \"erp\".\"pedido_personalizacion_linea\".\"tarifa_id\" IS NOT NULL AND \"erp\".\"pedido_personalizacion_linea\".\"descripcion\" IS NULL\n          AND \"erp\".\"pedido_personalizacion_linea\".\"precio_unitario\" > 0 AND \"erp\".\"pedido_personalizacion_linea\".\"total\" > 0 END"
+          "value": "CASE \"erp\".\"pedido_personalizacion_linea\".\"tipo\"\n        WHEN 'prenda_stock' THEN \"erp\".\"pedido_personalizacion_linea\".\"sku_id\" IS NOT NULL AND \"erp\".\"pedido_personalizacion_linea\".\"tarifa_id\" IS NULL\n          AND \"erp\".\"pedido_personalizacion_linea\".\"descripcion\" IS NULL AND \"erp\".\"pedido_personalizacion_linea\".\"precio_unitario\" > 0 AND \"erp\".\"pedido_personalizacion_linea\".\"total\" > 0\n          AND \"erp\".\"pedido_personalizacion_linea\".\"precio_lista\" > 0 AND \"erp\".\"pedido_personalizacion_linea\".\"origen_precio\" IS NOT NULL\n        WHEN 'prenda_cliente' THEN \"erp\".\"pedido_personalizacion_linea\".\"sku_id\" IS NULL AND \"erp\".\"pedido_personalizacion_linea\".\"tarifa_id\" IS NULL\n          AND btrim(coalesce(\"erp\".\"pedido_personalizacion_linea\".\"descripcion\", '')) <> '' AND \"erp\".\"pedido_personalizacion_linea\".\"precio_unitario\" IS NULL\n          AND \"erp\".\"pedido_personalizacion_linea\".\"precio_lista\" IS NULL AND \"erp\".\"pedido_personalizacion_linea\".\"origen_precio\" IS NULL\n          AND \"erp\".\"pedido_personalizacion_linea\".\"total\" = 0 AND \"erp\".\"pedido_personalizacion_linea\".\"descuento\" = 0\n        ELSE \"erp\".\"pedido_personalizacion_linea\".\"sku_id\" IS NULL AND \"erp\".\"pedido_personalizacion_linea\".\"tarifa_id\" IS NOT NULL AND \"erp\".\"pedido_personalizacion_linea\".\"descripcion\" IS NULL\n          AND \"erp\".\"pedido_personalizacion_linea\".\"precio_unitario\" > 0 AND \"erp\".\"pedido_personalizacion_linea\".\"total\" > 0\n          AND \"erp\".\"pedido_personalizacion_linea\".\"precio_lista\" > 0 AND \"erp\".\"pedido_personalizacion_linea\".\"origen_precio\" = 'base' END"
         },
         "pedido_personalizacion_linea_cantidad": {
           "name": "pedido_personalizacion_linea_cantidad",
           "value": "\"erp\".\"pedido_personalizacion_linea\".\"cantidad\" BETWEEN 1 AND 9999"
+        },
+        "pedido_personalizacion_linea_origen_valido": {
+          "name": "pedido_personalizacion_linea_origen_valido",
+          "value": "\"erp\".\"pedido_personalizacion_linea\".\"origen_precio\" IS NULL OR origen_precio IN ('base', 'escala', 'lista_cliente')"
         },
         "pedido_personalizacion_linea_descuento": {
           "name": "pedido_personalizacion_linea_descuento",
