@@ -1,6 +1,7 @@
 import { rutaDestinoSegura } from "@aspire/core";
 import { Logo } from "@aspire/ui/logo";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { obtenerSesionActual } from "@/servidor/sesion";
 import { FormularioIngreso } from "./formulario";
@@ -26,6 +27,11 @@ export default async function PaginaIngresar({
           </span>
         </h1>
         <FormularioIngreso desde={destino} />
+        <p className="mt-6 text-center text-sm">
+          <Link href="/marcar" className="text-aspire-indigo hover:underline">
+            Marcar asistencia
+          </Link>
+        </p>
       </section>
     </main>
   );

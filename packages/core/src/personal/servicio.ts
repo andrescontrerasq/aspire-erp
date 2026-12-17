@@ -22,7 +22,7 @@ import { autorizar, localesPermitidos, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria } from "../auditoria";
 import { rangoLima } from "../auditoria/consulta";
-import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
+import { cajaDelEquipo, exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { ErrorDeNegocio } from "../errores";
 import {
   calcularDia,
@@ -1274,4 +1274,12 @@ export async function resumenDeAsistencia(
     const suyos = dias.filter((x) => x.trabajadorId === f.id);
     return { trabajadorId: f.id, nombres: f.nombres, dias: suyos, resumen: resumenDelMes(suyos) };
   });
+}
+
+/** La tienda y la caja del equipo, para la pantalla de marcar; nulo si no está vinculado. */
+export async function equipoDeMarcacion(
+  tokenEquipo: string | null | undefined,
+): Promise<{ local: string; caja: string } | null> {
+  const e = await cajaDelEquipo(obtenerDb(), tokenEquipo);
+  return e ? { local: e.localNombre, caja: e.cajaNombre } : null;
 }

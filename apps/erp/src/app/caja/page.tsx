@@ -139,6 +139,13 @@ export default async function PaginaCaja() {
         </Tarjeta>
       )}
 
+      <p className="text-sm">
+        <Link href="/marcar" className="font-semibold text-aspire-indigo hover:underline">
+          Marcar asistencia
+        </Link>{" "}
+        <span className="text-muted-foreground">· entrada y salida de cada trabajador, aquí.</span>
+      </p>
+
       {esAdmin && (
         <p className="text-sm text-muted-foreground">
           <Link href="/caja/vincular" className="text-aspire-indigo hover:underline">
