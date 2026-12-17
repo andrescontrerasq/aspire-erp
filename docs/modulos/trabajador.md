@@ -1,6 +1,6 @@
 # Módulo: ficha de trabajador y asistencia por turno
 
-**Estado:** **BORRADOR, por aprobar** (casos AS-01 a AS-30 y decisiones AS-P1 a AS-P12, sección 10). Las preguntas marcadas «contador» tocan la planilla o la ley laboral: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de usar el registro como prueba ante SUNAFIL.
+**Estado:** **aprobada por Andrés el 2026-12-17** (casos AS-01 a AS-30 y las recomendaciones AS-P1 a AS-P12, sección 11). Las preguntas marcadas «contador» tocan la planilla o la ley laboral: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de usar el registro como prueba ante SUNAFIL.
 **Roadmap:** `roadmap-maestro.md`, sección 6.10, entrega 10.2 (segunda de la ola 10). Migración **0055**.
 **Relacionadas:** `negocio.md` (las vendedoras trabajan por turnos; las temporales tienen usuario solo mientras dura su contrato), `organizacion.md` (la planilla la lleva el contador fuera del ERP; planilla completa es Fase 3), `acceso.md` (usuarios, `vigente_hasta`, datos personales), `pos.md` sección 3 (equipo de caja vinculado), `analisis.md`.
 
@@ -179,4 +179,4 @@ Para cada trabajador y día (calendario de Lima):
 | **AS-P12** | ¿La encargada arma los horarios de su tienda? | **Sí** (con `personal.horarios`); el admin para todas. Las vendedoras solo ven el suyo en «Mi asistencia». |
 
 ## 11. Revisión
-- *(pendiente: aprobación de Andrés de los casos AS-01 a AS-30 y las decisiones AS-P1 a AS-P12)*
+- **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos AS-01 a AS-30 (sección 7) y las decisiones AS-P1 a AS-P12 tal como las recomienda la sección 10. AS-P1, AS-P6 y AS-P9 se programan así y se confirman con el contador (L2).
