@@ -41,6 +41,7 @@ const CAMPOS_NUMERICOS = new Set([
   "total_inafecta",
   "total_igv",
   "total_descuento",
+  "total_anticipo",
   "total",
   "cantidad",
   "valor_unitario",

@@ -255,6 +255,7 @@ Toca dinero, comprobantes, stock y permisos: **revisión manual** en 10.1b, 10.1
 ## 10e. Agregado al implementar la 10.1c3 (2026-12-17)
 
 - **Margen (Análisis y ficha CRM):** el servicio de una venta que regulariza un adelanto (el sublimado) entra al margen como producto, con su costo (PZ-18), y en Análisis se agrupa como «Servicio de personalización» (salvo al agrupar por tienda). El envío sigue fuera del margen como antes.
+- **Nubefact:** el comprobante del adelanto va con `sunat_transaction` 4 (venta interna – anticipos). El final lleva sus líneas completas, la cabecera ya descontada (`total_gravada`, `total_igv` y `total` netos), `total_anticipo` y al final una línea `anticipo_regularizacion: true` con los montos del anticipo y su serie y número. Armado según los campos de la guía JSON de Nubefact (`docs/Proveedor PSE/`); sus ejemplos 14 y 15 no están en el repo: **comprobarlo en el carril local contra el demo de Nubefact** antes de cobrar adelantos reales.
 - **Inicio (ventas del periodo) y compras por cliente del CRM:** la venta de anticipo no cuenta; el ingreso completo entra con la venta final. La devolución de un adelanto (motivo `anticipo`) tampoco cuenta.
 
 ## 11. Revisión

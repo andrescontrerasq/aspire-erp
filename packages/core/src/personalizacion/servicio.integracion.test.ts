@@ -19,6 +19,9 @@ import { and, asc, eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
+import type { DocumentoNubefact } from "../facturacion/documento";
+import { procesarComprobante } from "../facturacion/servicio-envio";
+import { crearProveedorDePrueba } from "../pruebas/proveedor";
 import { ventasDelTurnoParaArqueo } from "../ventas/turno-ventas";
 import { codigoDe, rucAlAzar } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, stockDe } from "../pruebas/pos";
@@ -409,5 +412,50 @@ describe("cancelar y abandonar", () => {
     // El adelanto no se devuelve: la venta de anticipo sigue vigente.
     const [v] = await db().select().from(venta).where(eq(venta.id, r.ventaId));
     expect(v?.estado).not.toBe("anulada");
+  });
+});
+
+describe("envío a Nubefact", () => {
+  it("el adelanto sale como anticipo y el final lo regulariza citando su serie y número", async () => {
+    const { token } = await cajaLista();
+    const skuId = await skuConStock({ precio: "59.90", stock: 1, costo: "20" });
+    const r = await registrarPedidoPersonalizacion(
+      vendedora,
+      token,
+      pedido(await clienteDePrueba(), skuId),
+      null,
+    );
+    const p = crearProveedorDePrueba();
+    await procesarComprobante(r.comprobanteId, { proveedor: p.proveedor, origen: "worker" });
+    await enviarAlTaller(encargada, r.pedidoId, { tallerId }, null);
+    await recibirDelTaller(encargada, r.pedidoId, { monto: "10.00", conFactura: false }, null);
+    const e = await entregarPedidoPersonalizacion(
+      vendedora,
+      token,
+      r.pedidoId,
+      { pagos: [{ medio: "efectivo", monto: "39.90" }] },
+      null,
+    );
+    await procesarComprobante(e.comprobanteId, { proveedor: p.proveedor, origen: "worker" });
+
+    const docs = p.llamadas
+      .filter((l) => l.operacion === "emitir")
+      .map((l) => l.cuerpo as DocumentoNubefact);
+    expect(docs).toHaveLength(2);
+    const [anticipo, final] = docs;
+    expect(anticipo).toMatchObject({ sunat_transaction: 4, total: "45.00" });
+    expect(final).toMatchObject({
+      sunat_transaction: 1,
+      total_anticipo: "45.00",
+      total: "39.90",
+      total_gravada: "33.81",
+      total_igv: "6.09",
+    });
+    expect(final?.items.at(-1)).toMatchObject({
+      anticipo_regularizacion: true,
+      anticipo_documento_serie: anticipo?.serie,
+      anticipo_documento_numero: anticipo?.numero,
+      total: "45.00",
+    });
   });
 });
