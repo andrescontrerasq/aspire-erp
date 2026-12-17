@@ -162,7 +162,7 @@ async function main(): Promise<void> {
           .select({ id: almacen.id })
           .from(almacen)
           .innerJoin(local, eq(local.id, almacen.localId))
-          .where(eq(local.codigo, codigoLocal)),
+          .where(and(eq(local.codigo, codigoLocal), eq(almacen.tipo, "normal"))),
         `el almacén de ${codigoLocal}`,
       );
       const conMovimientos = await db

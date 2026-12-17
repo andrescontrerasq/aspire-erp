@@ -18,7 +18,8 @@ import { usuario } from "./usuarios";
 // docs/modelo-datos.md, sección 4.
 
 export const TIPOS_LOCAL = ["tienda", "almacen", "virtual"] as const;
-export const TIPOS_ALMACEN = ["normal", "transito"] as const;
+/** `personalizacion`: uno por tienda, con las prendas apartadas o en el taller (personalizacion.md §5). */
+export const TIPOS_ALMACEN = ["normal", "transito", "personalizacion"] as const;
 export const TIPOS_DOCUMENTO_SERIE = ["01", "03", "07", "09"] as const;
 /** Qué vende un local virtual: los pedidos por chat o la tienda web (pago-web.md, P9). */
 export const CANALES_VIRTUALES = ["chat", "web"] as const;
@@ -138,6 +139,9 @@ export const almacen = erp.table(
     uniqueIndex("almacen_un_solo_transito")
       .on(t.tipo)
       .where(sql`${t.tipo} = 'transito'`),
+    uniqueIndex("almacen_una_personalizacion_por_local")
+      .on(t.localId)
+      .where(sql`${t.tipo} = 'personalizacion'`),
     unique("almacen_nombre_por_local").on(t.localId, t.nombre),
   ],
 );

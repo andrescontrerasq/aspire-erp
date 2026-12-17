@@ -28,7 +28,8 @@ export async function almacenDeLocal(codigoLocal: string): Promise<string> {
     .select({ id: almacen.id })
     .from(almacen)
     .innerJoin(local, eq(local.id, almacen.localId))
-    .where(eq(local.codigo, codigoLocal));
+    // El principal: desde la 0054 una tienda puede tener también su almacén «Personalización».
+    .where(and(eq(local.codigo, codigoLocal), eq(almacen.tipo, "normal")));
   if (!fila) throw new Error(`Falta el local ${codigoLocal}: corre pnpm db:seed:demo.`);
   return fila.id;
 }

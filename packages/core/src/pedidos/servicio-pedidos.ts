@@ -157,7 +157,7 @@ async function leerAlmacenDeOrigen(tx: Tx, almacenId: string) {
     })
     .from(almacen)
     .where(eq(almacen.id, almacenId));
-  if (!fila || !fila.activo || fila.tipo === "transito" || !fila.localId) {
+  if (!fila || !fila.activo || fila.tipo !== "normal" || !fila.localId) {
     throw new ErrorDeNegocio("ALMACEN_INVALIDO", "El almacén de origen no existe o no sirve.");
   }
   return { id: fila.id, localId: fila.localId };

@@ -15,6 +15,7 @@ import { sku } from "./catalogo";
 import { recepcionLinea } from "./compras";
 import { costo, enLista, erp, idPrimario, marcaTiempo, numeroLegible, tiempos } from "./comunes";
 import { almacen } from "./organizacion";
+import { pedidoPersonalizacionLinea } from "./personalizacion";
 import { usuario } from "./usuarios";
 import { devolucionLinea, ventaLinea } from "./ventas";
 
@@ -373,6 +374,10 @@ export const movimientoKardex = erp.table(
     /** Salida de una venta, o su reingreso si se anula (al costo de la venta). */
     ventaLineaId: uuid("venta_linea_id").references(() => ventaLinea.id),
     devolucionLineaId: uuid("devolucion_linea_id").references(() => devolucionLinea.id),
+    /** La prenda que entra o sale del almacén «Personalización» por su pedido (migración 0054). */
+    personalizacionLineaId: uuid("personalizacion_linea_id").references(
+      (): AnyPgColumn => pedidoPersonalizacionLinea.id,
+    ),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
     createdBy: refUsuario("created_by"),
   },
@@ -395,11 +400,12 @@ export const movimientoKardex = erp.table(
     ),
     check(
       "kardex_un_solo_origen",
-      sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}, ${t.recepcionLineaId}, ${t.ventaLineaId}, ${t.devolucionLineaId}) = 1`,
+      sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}, ${t.recepcionLineaId}, ${t.ventaLineaId}, ${t.devolucionLineaId}, ${t.personalizacionLineaId}) = 1`,
     ),
     index("kardex_recepcion_linea").on(t.recepcionLineaId),
     index("kardex_venta_linea").on(t.ventaLineaId),
     index("kardex_devolucion_linea").on(t.devolucionLineaId),
+    index("kardex_personalizacion_linea").on(t.personalizacionLineaId),
     // El último movimiento de un par (el mayor id, uuidv7) lo busca el trigger que cuadra existencia.
     index("kardex_almacen_sku_id").on(t.almacenId, t.skuId, t.id),
     index("movimiento_kardex_sku_idx").on(t.skuId),

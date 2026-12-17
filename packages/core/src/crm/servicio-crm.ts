@@ -21,6 +21,7 @@ import {
 } from "@aspire/db/schema";
 import { and, desc, eq, inArray, isNull, lte, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { esLineaDeIngreso } from "../ventas/montos";
 import {
   autorizar,
   ErrorNoAutorizado,
@@ -360,7 +361,13 @@ async function lineasDelCliente(
       .leftJoin(categoria, eq(categoria.id, producto.categoriaId))
       .leftJoin(marca, eq(marca.id, producto.marcaId))
       .leftJoin(talla, eq(talla.id, sku.tallaId))
-      .where(and(eq(venta.clienteId, clienteId), eq(venta.estado, "completada"))),
+      .where(
+        and(
+          eq(venta.clienteId, clienteId),
+          eq(venta.estado, "completada"),
+          ne(ventaLinea.tipo, "anticipo"),
+        ),
+      ),
     db
       .select({
         tipo: ventaLinea.tipo,
@@ -374,10 +381,16 @@ async function lineasDelCliente(
       .innerJoin(devolucion, eq(devolucion.id, devolucionLinea.devolucionId))
       .innerJoin(ventaLinea, eq(ventaLinea.id, devolucionLinea.ventaLineaId))
       .innerJoin(venta, eq(venta.id, ventaLinea.ventaId))
-      .where(and(eq(venta.clienteId, clienteId), eq(venta.estado, "completada"))),
+      .where(
+        and(
+          eq(venta.clienteId, clienteId),
+          eq(venta.estado, "completada"),
+          ne(ventaLinea.tipo, "anticipo"),
+        ),
+      ),
   ]);
   const margen: LineaMargen[] = [
-    ...ventas.map((v) => ({
+    ...ventas.filter(esLineaDeIngreso).map((v) => ({
       grupo: "cliente",
       tipo: v.tipo,
       documento: "venta" as const,
@@ -388,7 +401,7 @@ async function lineasDelCliente(
       descuento: v.descuento,
       costo: v.costo,
     })),
-    ...notas.map((n) => ({
+    ...notas.filter(esLineaDeIngreso).map((n) => ({
       grupo: "cliente",
       tipo: n.tipo,
       documento: "nota" as const,
