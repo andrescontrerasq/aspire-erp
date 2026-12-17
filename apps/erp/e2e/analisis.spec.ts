@@ -102,3 +102,22 @@ test("stock parado: el admin ve la comparación con hace N días", async ({ page
   await page.goto("/analisis/stock-parado?dias=90");
   await expect(page.getByTestId("parado-comparado")).toContainText("Al cierre del");
 });
+
+test("personalización: el gerente ve pedidos, talleres y pendientes y baja el Excel; la encargada no", async ({
+  page,
+}) => {
+  await ingresarComo(page, "gerente");
+  await menu(page).getByRole("link", { name: "Personalización" }).click();
+  await expect(page.getByRole("heading", { name: "Personalización", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("tabla-pz-meses")).toContainText("Total");
+  await expect(page.getByTestId("tabla-pz-talleres")).toBeVisible();
+  await expect(page.getByTestId("pz-margen")).toBeVisible();
+
+  const descarga = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Descargar Excel" }).click();
+  expect((await descarga).suggestedFilename()).toMatch(/^personalizacion-.*\.xlsx$/);
+
+  await ingresarComo(page, "encargada");
+  await page.goto("/analisis/personalizacion");
+  await expect(page.getByTestId("sin-permiso")).toBeVisible();
+});

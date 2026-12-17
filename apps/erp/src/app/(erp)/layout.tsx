@@ -56,6 +56,7 @@ const MODULOS: ModuloMenu[] = [
       { href: "/analisis/stock-parado", etiqueta: "Stock parado", accion: "reportes.stock" },
       { href: "/analisis/rotacion", etiqueta: "Rotación", accion: "reportes.margen" },
       { href: "/analisis/abc", etiqueta: "ABC", accion: "reportes.ventas" },
+      { href: "/analisis/personalizacion", etiqueta: "Personalización", accion: "reportes.margen" },
       {
         href: "/analisis/curva-tallas",
         etiqueta: "Curva de tallas",
