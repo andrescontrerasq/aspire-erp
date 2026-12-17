@@ -226,5 +226,13 @@ Toca dinero, comprobantes, stock y permisos: **revisión manual** en 10.1b, 10.1
 | **PZ-P11** (contador) | Adelanto del 100 % | Se permite; el comprobante final sale en S/ 0.00 regularizando el anticipo. |
 | **PZ-P12** | Fecha prometida por defecto | Hoy + 7 días, editable. |
 
+## 10b. Agregado al implementar la 10.1b (2026-12-17)
+- **PZ-12:** el error es `PAGO_INSUFICIENTE`, el mismo de la caja (`validarPagos`), no un código nuevo. Con saldo S/ 0.00 (PZ-13) un pago de más es `PAGO_EXCEDE`.
+- Reglas sin cambio de dinero que la spec daba por hechas: el adelanto es mayor que cero y múltiplo de S/ 0.10 (`ADELANTO_INVALIDO`); un pedido sin servicio no es personalización (`SIN_SERVICIO`); el costo no se registra antes de que el pedido vaya al taller (`PEDIDO_NO_EN_TALLER`); la prenda de la clienta lleva descripción (`FALTA_DESCRIPCION_PRENDA`).
+- El adelanto tampoco se paga por la pasarela web (`MEDIO_NO_PERMITIDO_EN_ADELANTO`): la 10.1 es solo de caja.
+- Los días (abandono, aviso por recoger, atraso, fecha prometida) se cuentan por día de calendario en Lima.
+- Con el 100 % adelantado, la base y el IGV del comprobante final se dejan en 0.00 aunque el redondeo por línea dejara un céntimo de diferencia entre ellos.
+- Las reglas están en `packages/core/src/personalizacion/reglas.ts`; PZ-07, PZ-08, PZ-21 a PZ-24 y PZ-28 se prueban en la integración de la 10.1c (necesitan la base).
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos PZ-01 a PZ-38 (sección 8) y las decisiones PZ-P1 a PZ-P12 tal como las recomienda la sección 10. PZ-P1, PZ-P6 y PZ-P11 se programan así y se confirman con el contador (L2) antes de emitir comprobantes reales.
