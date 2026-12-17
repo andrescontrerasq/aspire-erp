@@ -165,6 +165,18 @@ interface Acumulado {
   sinCostoVenta: Monto;
 }
 
+/**
+ * Tipo de la línea para el margen. El servicio de una venta que regulariza un adelanto (el
+ * sublimado de personalización) lleva su costo y es parte del margen real, no un envío
+ * (personalizacion.md, 8.3 y PZ-18): cuenta como producto.
+ */
+export function tipoParaMargen(
+  tipo: "producto" | "servicio",
+  regularizaAnticipo: boolean,
+): "producto" | "servicio" {
+  return tipo === "servicio" && regularizaAnticipo ? "producto" : tipo;
+}
+
 export function margenPorGrupo(lineas: readonly LineaMargen[]): Map<string, MargenDeGrupo> {
   const acumulados = new Map<string, Acumulado>();
   for (const l of lineas) {

@@ -51,6 +51,7 @@ import {
   curvaTallas,
   margenPorGrupo,
   stockParado,
+  tipoParaMargen,
   type Curva,
   type LineaMargen,
   type MargenDeGrupo,
@@ -386,6 +387,8 @@ export type FiltrosMargen = Partial<z.input<typeof esquemaFiltrosMargen>>;
 const VENDEDORA_WEB = "Tienda web";
 
 interface LineaLeida extends LineaMargen {
+  /** Servicio de un pedido de personalización: va al margen como producto. */
+  personalizacion: boolean;
   productoId: string | null;
   producto: string | null;
   categoriaId: string | null;
@@ -429,6 +432,7 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
         localId: venta.localId,
         // La venta web no tiene vendedora (ADR 0021): se agrupa como «Tienda web».
         vendedora: sql<string>`coalesce(${usuario.name}, ${VENDEDORA_WEB})`,
+        regularizaAnticipo: sql<boolean>`${venta.anticipoVentaId} is not null`,
       })
       .from(ventaLinea)
       .innerJoin(venta, eq(venta.id, ventaLinea.ventaId))
@@ -452,6 +456,7 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
         localId: almacen.localId,
         // La venta web no tiene vendedora (ADR 0021): se agrupa como «Tienda web».
         vendedora: sql<string>`coalesce(${usuario.name}, ${VENDEDORA_WEB})`,
+        regularizaAnticipo: sql<boolean>`${venta.anticipoVentaId} is not null`,
       })
       .from(devolucionLinea)
       .innerJoin(devolucion, eq(devolucion.id, devolucionLinea.devolucionId))
@@ -466,14 +471,18 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
   ]);
 
   return [
-    ...ventas.filter(esLineaDeIngreso).map((v) => ({
+    ...ventas.filter(esLineaDeIngreso).map(({ regularizaAnticipo, ...v }) => ({
       ...v,
+      tipo: tipoParaMargen(v.tipo, regularizaAnticipo),
+      personalizacion: v.tipo === "servicio" && regularizaAnticipo,
       grupo: "",
       documento: "venta" as const,
       localId: v.localId,
     })),
-    ...notas.filter(esLineaDeIngreso).map(({ costoUnitario, ...n }) => ({
+    ...notas.filter(esLineaDeIngreso).map(({ costoUnitario, regularizaAnticipo, ...n }) => ({
       ...n,
+      tipo: tipoParaMargen(n.tipo, regularizaAnticipo),
+      personalizacion: n.tipo === "servicio" && regularizaAnticipo,
       grupo: "",
       documento: "nota" as const,
       descuento: "0.00",
@@ -552,6 +561,7 @@ export async function reporteMargen(
 
   const nombreDeGrupo = (l: LineaLeida): string => {
     if (l.tipo === "servicio") return "Envío";
+    if (l.personalizacion && filtros.agrupar !== "tienda") return "Servicio de personalización";
     switch (filtros.agrupar) {
       case "categoria":
         return (l.categoriaId && categorias.get(l.categoriaId)) ?? "—";

@@ -29,7 +29,7 @@ import {
   type Accion,
   type Actor,
 } from "../acceso/permisos";
-import { margenPorGrupo, type LineaMargen } from "../analisis/reportes";
+import { margenPorGrupo, tipoParaMargen, type LineaMargen } from "../analisis/reportes";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
 import { exigirCajaDelEquipo } from "../caja/servicio-equipos";
 import { marcarTelefonoARevisarEn, retirarMarketingEn } from "../clientes/servicio-ficha";
@@ -271,6 +271,8 @@ export async function ventasPorCliente(
     .where(
       and(
         ne(cliente.tipoDocumento, "0"),
+        // El adelanto de personalización no es una compra aparte: cuenta la venta final.
+        eq(venta.tipo, "normal"),
         clienteIds === "todos" ? undefined : inArray(venta.clienteId, [...clienteIds]),
       ),
     );
@@ -352,6 +354,7 @@ async function lineasDelCliente(
         categoria: categoria.nombre,
         marca: marca.nombre,
         talla: talla.codigo,
+        regularizaAnticipo: sql<boolean>`${venta.anticipoVentaId} is not null`,
       })
       .from(ventaLinea)
       .innerJoin(venta, eq(venta.id, ventaLinea.ventaId))
@@ -376,6 +379,7 @@ async function lineasDelCliente(
         base: devolucionLinea.baseImponible,
         costoUnitario: devolucionLinea.costoUnitario,
         precioLista: ventaLinea.precioLista,
+        regularizaAnticipo: sql<boolean>`${venta.anticipoVentaId} is not null`,
       })
       .from(devolucionLinea)
       .innerJoin(devolucion, eq(devolucion.id, devolucionLinea.devolucionId))
@@ -392,7 +396,7 @@ async function lineasDelCliente(
   const margen: LineaMargen[] = [
     ...ventas.filter(esLineaDeIngreso).map((v) => ({
       grupo: "cliente",
-      tipo: v.tipo,
+      tipo: tipoParaMargen(v.tipo, v.regularizaAnticipo),
       documento: "venta" as const,
       cantidad: v.cantidad,
       precioLista: v.precioLista,
@@ -403,7 +407,7 @@ async function lineasDelCliente(
     })),
     ...notas.filter(esLineaDeIngreso).map((n) => ({
       grupo: "cliente",
-      tipo: n.tipo,
+      tipo: tipoParaMargen(n.tipo, n.regularizaAnticipo),
       documento: "nota" as const,
       cantidad: n.cantidad,
       precioLista: n.precioLista,
