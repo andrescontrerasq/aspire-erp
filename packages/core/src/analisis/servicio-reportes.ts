@@ -15,8 +15,9 @@ import {
   venta,
   ventaLinea,
 } from "@aspire/db/schema";
-import { and, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
+import { esLineaDeIngreso } from "../ventas/montos";
 import { puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { rangoLima } from "../auditoria/consulta";
@@ -401,9 +402,14 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
     eq(venta.estado, "completada"),
     gte(venta.fecha, p.inicio),
     lt(venta.fecha, p.fin),
+    ne(ventaLinea.tipo, "anticipo"),
   ];
   if (locales !== "todos") deVentas.push(inArray(venta.localId, [...locales]));
-  const deNotas: SQL[] = [gte(devolucion.fecha, p.inicio), lt(devolucion.fecha, p.fin)];
+  const deNotas: SQL[] = [
+    gte(devolucion.fecha, p.inicio),
+    lt(devolucion.fecha, p.fin),
+    ne(ventaLinea.tipo, "anticipo"),
+  ];
   if (locales !== "todos") deNotas.push(inArray(almacen.localId, [...locales]));
 
   const [ventas, notas] = await Promise.all([
@@ -460,13 +466,13 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
   ]);
 
   return [
-    ...ventas.map((v) => ({
+    ...ventas.filter(esLineaDeIngreso).map((v) => ({
       ...v,
       grupo: "",
       documento: "venta" as const,
       localId: v.localId,
     })),
-    ...notas.map(({ costoUnitario, ...n }) => ({
+    ...notas.filter(esLineaDeIngreso).map(({ costoUnitario, ...n }) => ({
       ...n,
       grupo: "",
       documento: "nota" as const,

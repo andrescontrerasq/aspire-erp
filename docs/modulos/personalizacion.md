@@ -234,5 +234,13 @@ Toca dinero, comprobantes, stock y permisos: **revisión manual** en 10.1b, 10.1
 - Con el 100 % adelantado, la base y el IGV del comprobante final se dejan en 0.00 aunque el redondeo por línea dejara un céntimo de diferencia entre ellos.
 - Las reglas están en `packages/core/src/personalizacion/reglas.ts`; PZ-07, PZ-08, PZ-21 a PZ-24 y PZ-28 se prueban en la integración de la 10.1c (necesitan la base).
 
+## 10c. Agregado al implementar la 10.1c1, migración 0054 (2026-12-17)
+- **El almacén «Personalización» se crea al primer pedido de cada tienda**, no en la migración ni en el seed: así ninguna pantalla ni prueba que lista almacenes cambia hasta que se use. Todo lo que elige «el almacén de una tienda» ya filtra `tipo = 'normal'` (caja, pedidos, web, transferencias, ajustes, stock mínimo); se corrigieron las ayudas de prueba y los seeds de demo que no filtraban.
+- **Ese almacén no se toca a mano:** no es origen ni destino de una transferencia ni lleva ajuste manual (`ALMACEN_PERSONALIZACION`), ni toma de inventario, ni stock mínimo (`STOCK_MINIMO_PERSONALIZACION`). Sus movimientos salen solo del pedido.
+- **Venta:** `venta.tipo` (`normal` | `anticipo`), `venta.anticipo_venta_id` y `venta.total_anticipo` (la venta final guarda su total completo; un anticipo tiene una sola venta final). `venta_linea.tipo` suma `anticipo` (cantidad 1, sin SKU ni costo). **Un servicio ya puede llevar costo** (el sublimado); el envío sigue en S/ 0.00 porque core lo arma así.
+- **Comprobante:** `total_anticipo` y `anticipo_comprobante_id` (el anticipo que regulariza). Sus montos ya llevan el anticipo descontado; puede salir en S/ 0.00 solo si regulariza uno (PZ-13).
+- **Pedido:** número `PZ-000001`; el adelanto es la mitad o más del total también en la base; un pedido cerrado no cambia y ninguno se borra; de las líneas solo cambia el detalle; el historial solo se inserta. La API de la tienda y analytics no leen estas tablas.
+- **Análisis y CRM ya excluyen las líneas de anticipo** (margen, ficha del cliente): la venta final lleva el ingreso completo.
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos PZ-01 a PZ-38 (sección 8) y las decisiones PZ-P1 a PZ-P12 tal como las recomienda la sección 10. PZ-P1, PZ-P6 y PZ-P11 se programan así y se confirman con el contador (L2) antes de emitir comprobantes reales.

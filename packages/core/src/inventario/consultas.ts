@@ -45,7 +45,7 @@ export interface AlmacenVista {
   /** Código del local (CEN, TDA1…); `null` en el de tránsito. */
   local: string | null;
   localId: string | null;
-  tipo: "normal" | "transito";
+  tipo: "normal" | "transito" | "personalizacion";
 }
 
 /** Almacenes activos: los de los locales por código y al final el de tránsito. */
