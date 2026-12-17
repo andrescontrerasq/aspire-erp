@@ -1,6 +1,6 @@
 # Módulo: pedidos de personalización con adelanto (sublimado)
 
-**Estado:** **borrador para aprobar** (2026-12-17). Nada de esta spec se programa hasta que Andrés apruebe los casos de la sección 8 y las decisiones de la sección 10. Las preguntas marcadas «contador» (PZ-P1, PZ-P6 y PZ-P11) tocan impuestos: se programan con la recomendación y se confirman en la reunión L2 (`roadmap-maestro.md`), antes de emitir comprobantes reales.
+**Estado:** **aprobada por Andrés el 2026-12-17** (casos PZ-01 a PZ-38 y las recomendaciones PZ-P1 a PZ-P12, sección 11). Las preguntas marcadas «contador» (PZ-P1, PZ-P6 y PZ-P11) tocan impuestos: se programan con la recomendación y se confirman en la reunión L2 (`roadmap-maestro.md`), antes de emitir comprobantes reales.
 **Roadmap:** `roadmap-maestro.md`, sección 6.10, entrega 10.1 (primera de la ola 10).
 **Relacionadas:** `negocio.md` (Personalización), `pos.md` (secciones 5, 6, 9 y 10: montos, cobro, devolución y arqueo), `facturacion.md` (emisión por Nubefact), `inventario.md` (kardex y almacenes), `compras.md` (proveedores), `acceso.md` (matriz prevista: `personalizacion.gestionar`), `crm.md` («Escribir por WhatsApp»), `modelo-datos.md` sección 12.
 
@@ -227,4 +227,4 @@ Toca dinero, comprobantes, stock y permisos: **revisión manual** en 10.1b, 10.1
 | **PZ-P12** | Fecha prometida por defecto | Hoy + 7 días, editable. |
 
 ## 11. Revisión
-_(vacía: se llena con la fecha y lo que apruebe Andrés)_
+- **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos PZ-01 a PZ-38 (sección 8) y las decisiones PZ-P1 a PZ-P12 tal como las recomienda la sección 10. PZ-P1, PZ-P6 y PZ-P11 se programan así y se confirman con el contador (L2) antes de emitir comprobantes reales.
