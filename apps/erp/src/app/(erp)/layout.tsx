@@ -86,6 +86,15 @@ const MODULOS: ModuloMenu[] = [
         accion: ["ventas.aprobar_bajo_costo", "ventas.aprobar"],
       },
       { href: "/ventas/pedidos", etiqueta: "Pedidos", accion: "pedidos.ver" },
+      {
+        href: "/ventas/personalizacion",
+        etiqueta: "Personalización",
+        accion: [
+          "personalizacion.registrar",
+          "personalizacion.gestionar",
+          "personalizacion.cancelar",
+        ],
+      },
       { href: "/ventas/cupones", etiqueta: "Cupones", accion: "cupones.gestionar" },
       { href: "/clientes", etiqueta: "Clientes", accion: "clientes.ver" },
       {
@@ -168,6 +177,11 @@ const MODULOS: ModuloMenu[] = [
         accion: "maestros.gestionar",
       },
       { href: "/maestros/envios", etiqueta: "Envíos", accion: "envios.gestionar" },
+      {
+        href: "/maestros/personalizacion",
+        etiqueta: "Tarifas de personalización",
+        accion: "personalizacion.tarifas",
+      },
       { href: "/maestros/crm", etiqueta: "Parámetros del CRM", accion: "crm.parametros" },
       { href: "/maestros/puntos", etiqueta: "Parámetros de puntos", accion: "puntos.parametros" },
       { href: "/auditoria", etiqueta: "Auditoría", accion: "auditoria.ver" },

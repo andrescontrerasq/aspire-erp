@@ -258,5 +258,13 @@ Toca dinero, comprobantes, stock y permisos: **revisión manual** en 10.1b, 10.1
 - **Nubefact:** el comprobante del adelanto va con `sunat_transaction` 4 (venta interna – anticipos). El final lleva sus líneas completas, la cabecera ya descontada (`total_gravada`, `total_igv` y `total` netos), `total_anticipo` y al final una línea `anticipo_regularizacion: true` con los montos del anticipo y su serie y número. Armado según los campos de la guía JSON de Nubefact (`docs/Proveedor PSE/`); sus ejemplos 14 y 15 no están en el repo: **comprobarlo en el carril local contra el demo de Nubefact** antes de cobrar adelantos reales.
 - **Inicio (ventas del periodo) y compras por cliente del CRM:** la venta de anticipo no cuenta; el ingreso completo entra con la venta final. La devolución de un adelanto (motivo `anticipo`) tampoco cuenta.
 
+## 10f. Agregado al implementar la 10.1d1, pantallas (2026-12-17)
+
+- **Personalización** (Ventas y caja): bandeja con pestañas por estado, «Atrasados» y «Por recoger (30+ días)», búsqueda por número, clienta o teléfono. **Detalle** con líneas, taller, costo (quien gestiona), margen (con `costos.ver`, ya entregado), pasos según estado y permiso, «Avisar por WhatsApp» cuando está listo e historial.
+- **Tarifas de personalización** (Administración), solo admin.
+- «Cancelar» se hace con el turno abierto de la caja de ese equipo (devuelve el adelanto). «No recogido» aparece desde los 60 días de listo.
+- El texto de WhatsApp aún no lleva el horario de la tienda (no se guarda en el ERP).
+- Siguen la 10.1d2 (caja: registrar con adelanto y entregar con saldo, con las aprobaciones de descuento y bajo costo) y la 10.1d3 (Análisis → Personalización).
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos PZ-01 a PZ-38 (sección 8) y las decisiones PZ-P1 a PZ-P12 tal como las recomienda la sección 10. PZ-P1, PZ-P6 y PZ-P11 se programan así y se confirman con el contador (L2) antes de emitir comprobantes reales.

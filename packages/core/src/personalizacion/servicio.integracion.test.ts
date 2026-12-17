@@ -23,8 +23,10 @@ import type { DocumentoNubefact } from "../facturacion/documento";
 import { procesarComprobante } from "../facturacion/servicio-envio";
 import { crearProveedorDePrueba } from "../pruebas/proveedor";
 import { ventasDelTurnoParaArqueo } from "../ventas/turno-ventas";
-import { codigoDe, rucAlAzar } from "../pruebas/integracion";
+import { actorDemo, codigoDe, rucAlAzar } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, stockDe } from "../pruebas/pos";
+
+import { listarPedidosPersonalizacion, verPedidoPersonalizacion } from "./consultas";
 import {
   abandonarPedidoPersonalizacion,
   cancelarPedidoPersonalizacion,
@@ -457,5 +459,47 @@ describe("envío a Nubefact", () => {
       anticipo_documento_numero: anticipo?.numero,
       total: "45.00",
     });
+  });
+});
+
+describe("bandeja y detalle", () => {
+  it("la bandeja busca por número y el detalle muestra costo y margen según permiso", async () => {
+    const { token } = await cajaLista();
+    const skuId = await skuConStock({ precio: "59.90", stock: 1, costo: "20" });
+    const r = await registrarPedidoPersonalizacion(
+      vendedora,
+      token,
+      pedido(await clienteDePrueba(), skuId),
+      null,
+    );
+    const bandeja = await listarPedidosPersonalizacion(vendedora, { buscar: r.numero });
+    expect(bandeja.map((p) => p.numero)).toEqual([r.numero]);
+    expect(bandeja[0]).toMatchObject({ estado: "registrado", saldo: "39.90", local: "TDA2" });
+
+    // De otra tienda: no lo ve.
+    const otraTienda = await actorDemo("demo.vendedora");
+    expect(await listarPedidosPersonalizacion(otraTienda, { buscar: r.numero })).toEqual([]);
+    expect(await codigoDe(verPedidoPersonalizacion(otraTienda, r.pedidoId))).toBe("NO_AUTORIZADO");
+
+    await enviarAlTaller(encargada, r.pedidoId, { tallerId }, null);
+    await recibirDelTaller(encargada, r.pedidoId, { monto: "8.00", conFactura: false }, null);
+    const deVendedora = await verPedidoPersonalizacion(vendedora, r.pedidoId);
+    expect(deVendedora?.costo).toBeNull();
+    expect(deVendedora?.puede).toEqual({ registrar: true, gestionar: false, cancelar: false });
+    const deEncargada = await verPedidoPersonalizacion(encargada, r.pedidoId);
+    expect(deEncargada?.costo?.costoSinIgv).toMatch(/^8\.0+$/);
+    expect(deEncargada?.lineas.map((l) => l.tipo)).toEqual(["prenda_stock", "servicio"]);
+    expect(deEncargada?.eventos.map((e) => e.accion)).toEqual(["registrar", "enviar", "recibir"]);
+
+    await entregarPedidoPersonalizacion(
+      vendedora,
+      token,
+      r.pedidoId,
+      { pagos: [{ medio: "efectivo", monto: "39.90" }] },
+      null,
+    );
+    // Margen: base 71.95 − prenda 20.00 − sublimado 8.00 = 43.95 (solo con costos.ver).
+    expect((await verPedidoPersonalizacion(admin, r.pedidoId))?.margen).toBe("43.95");
+    expect((await verPedidoPersonalizacion(encargada, r.pedidoId))?.margen).toBeNull();
   });
 });

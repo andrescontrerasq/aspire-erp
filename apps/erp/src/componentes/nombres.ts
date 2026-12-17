@@ -2,6 +2,7 @@ import type {
   EstadoAjuste,
   MedioPago,
   EstadoOrden,
+  EstadoPersonalizacion,
   EstadoRecepcion,
   EstadoToma,
   EstadoTransferencia,
@@ -263,3 +264,24 @@ export const NOMBRE_ROL_TAREA = {
   vendedora: "Vendedora",
   ventas_online: "Ventas online",
 } as const;
+
+export const NOMBRE_ESTADO_PERSONALIZACION: Record<EstadoPersonalizacion, string> = {
+  registrado: "Registrado",
+  en_taller: "En el taller",
+  listo: "Listo para recoger",
+  entregado: "Entregado",
+  cancelado: "Cancelado",
+  abandonado: "No recogido",
+};
+
+export const NOMBRE_ACCION_PERSONALIZACION: Record<string, string> = {
+  registrar: "Registrado con el adelanto",
+  enviar: "Enviado al taller",
+  recibir: "Recibido del taller",
+  rehacer: "Devuelto al taller para rehacer",
+  corregir_costo: "Costo del taller corregido",
+  corregir_detalle: "Detalle corregido",
+  entregar: "Entregado a la clienta",
+  cancelar: "Cancelado con devolución del adelanto",
+  abandonar: "Dado por no recogido",
+};
