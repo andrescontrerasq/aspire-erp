@@ -252,5 +252,10 @@ Toca dinero, comprobantes, stock y permisos: **revisión manual** en 10.1b, 10.1
 - **Cancelación:** la prenda vuelve a la tienda al mismo costo con que entró al almacén «Personalización».
 - **Caja:** la venta que regulariza un adelanto cuenta en el turno solo el saldo (total − adelanto), en el resumen del cierre y en los totales por turno; el adelanto ya contó en su propio turno. Lo esperado por medio no cambia (sale de los pagos).
 
+## 10e. Agregado al implementar la 10.1c3 (2026-12-17)
+
+- **Margen (Análisis y ficha CRM):** el servicio de una venta que regulariza un adelanto (el sublimado) entra al margen como producto, con su costo (PZ-18), y en Análisis se agrupa como «Servicio de personalización» (salvo al agrupar por tienda). El envío sigue fuera del margen como antes.
+- **Inicio (ventas del periodo) y compras por cliente del CRM:** la venta de anticipo no cuenta; el ingreso completo entra con la venta final. La devolución de un adelanto (motivo `anticipo`) tampoco cuenta.
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos PZ-01 a PZ-38 (sección 8) y las decisiones PZ-P1 a PZ-P12 tal como las recomienda la sección 10. PZ-P1, PZ-P6 y PZ-P11 se programan así y se confirman con el contador (L2) antes de emitir comprobantes reales.

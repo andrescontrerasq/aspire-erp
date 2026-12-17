@@ -3,7 +3,7 @@
 // `indicadores.ts`. Una tarjeta que falla no tumba las demás (regla 7).
 import { obtenerDb } from "@aspire/db";
 import { almacen, devolucion, local, venta } from "@aspire/db/schema";
-import { and, eq, gte, inArray, lt, type SQL } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, ne, type SQL } from "drizzle-orm";
 import { localesPermitidos, puedeEnAlgunLocal, type Accion, type Actor } from "../acceso/permisos";
 import { listarOrdenesPorRecibir, listarPorLiberar, listarRecepciones } from "../compras";
 import { contarPorRevisar } from "../facturacion/servicio-comprobantes";
@@ -69,8 +69,18 @@ interface FilaNota extends NotaParaIndicador {
 
 async function leerDocumentos(desde: Date, hasta: Date, locales: "todos" | readonly string[]) {
   const db = obtenerDb();
-  const filtroVenta: SQL[] = [gte(venta.fecha, desde), lt(venta.fecha, hasta)];
-  const filtroNota: SQL[] = [gte(devolucion.fecha, desde), lt(devolucion.fecha, hasta)];
+  // El adelanto de personalización no es venta todavía: el ingreso completo entra con la venta
+  // final al entregar, y la devolución del adelanto tampoco cuenta (personalizacion.md, 10c).
+  const filtroVenta: SQL[] = [
+    gte(venta.fecha, desde),
+    lt(venta.fecha, hasta),
+    eq(venta.tipo, "normal"),
+  ];
+  const filtroNota: SQL[] = [
+    gte(devolucion.fecha, desde),
+    lt(devolucion.fecha, hasta),
+    ne(devolucion.motivo, "anticipo"),
+  ];
   if (locales !== "todos") {
     filtroVenta.push(inArray(venta.localId, [...locales]));
     filtroNota.push(inArray(almacen.localId, [...locales]));
