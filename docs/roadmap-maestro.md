@@ -350,6 +350,8 @@ Opus para todo lo de `core`; Sonnet para pantallas y exportaciones. Cada entrega
 
 Pedidos de personalización con adelanto (sublimado) · ficha de trabajador y asistencia por turno · comisiones de vendedoras · importaciones con costeo · número de serie y garantía.
 
+- **10.1 Personalización con adelanto** (2026-12-17): spec `personalizacion.md` (borrador, casos PZ-01 a PZ-38 y decisiones PZ-P1 a PZ-P12). Entregas: 10.1b reglas puras (Opus), 10.1c migración **0054** y servicios con anticipo y regularización en Nubefact (Opus), 10.1d pantallas (Sonnet). PZ-P1, PZ-P6 y PZ-P11 se confirman con el contador (L2) antes de emitir comprobantes reales. Revisión manual: sí.
+
 ### Fase 3 (solo lista)
 
 Forecast de demanda y reposición sugerida · precios dinámicos · asistente de IA sobre los datos · fidelización avanzada · planilla completa · app y wearables.
