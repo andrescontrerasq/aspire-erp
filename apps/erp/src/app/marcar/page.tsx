@@ -28,7 +28,10 @@ export default async function PaginaMarcar() {
             <FormularioMarca />
           </>
         ) : (
-          <p className="mt-6 text-sm font-semibold text-destructive" data-testid="marcar-sin-equipo">
+          <p
+            className="mt-6 text-sm font-semibold text-destructive"
+            data-testid="marcar-sin-equipo"
+          >
             Este equipo no está vinculado a una caja de la tienda: aquí no se puede marcar.
           </p>
         )}

@@ -12,7 +12,7 @@ import {
   trabajador,
   usuario,
 } from "@aspire/db/schema";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { autorizar, localesPermitidos, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { rangoLima } from "../auditoria/consulta";
 
@@ -178,7 +178,7 @@ export async function agendaDeTrabajador(
         and(
           eq(marcaAsistencia.trabajadorId, trabajadorId),
           gte(marcaAsistencia.hora, instantes.desde ?? ahora),
-          sql`${marcaAsistencia.hora} < ${instantes.hasta ?? ahora}`,
+          lt(marcaAsistencia.hora, instantes.hasta ?? ahora),
         ),
       )
       .orderBy(asc(marcaAsistencia.hora)),
@@ -226,4 +226,30 @@ export async function usuariosSinFicha(
     .leftJoin(trabajador, eq(trabajador.usuarioId, usuario.id))
     .where(and(eq(usuario.activo, true), isNull(trabajador.id)))
     .orderBy(asc(usuario.name));
+}
+
+/** Locales activos donde el actor puede hacer la acción (tiendas y almacenes), para los selectores. */
+export async function localesParaPersonal(
+  actor: Actor,
+  accion: "personal.fichas" | "personal.horarios" | "personal.asistencia",
+  ahora: Date = new Date(),
+): Promise<{ id: string; codigo: string; nombre: string }[]> {
+  const alcance = localesPermitidos(actor, accion, ahora);
+  if (alcance !== "todos" && alcance.length === 0) return [];
+  return obtenerDb()
+    .select({ id: local.id, codigo: local.codigo, nombre: local.nombre })
+    .from(local)
+    .where(
+      and(
+        eq(local.activo, true),
+        alcance === "todos" ? sql`true` : inArray(local.id, [...alcance]),
+      ),
+    )
+    .orderBy(asc(local.codigo));
+}
+
+/** Código de cada local (para mostrar «en TDA2» en las marcas). */
+export async function codigosDeLocales(): Promise<Record<string, string>> {
+  const filas = await obtenerDb().select({ id: local.id, codigo: local.codigo }).from(local);
+  return Object.fromEntries(filas.map((f) => [f.id, f.codigo]));
 }

@@ -166,6 +166,21 @@ const MODULOS: ModuloMenu[] = [
     ],
   },
   {
+    // Ficha de trabajador y asistencia (trabajador.md, sección 8).
+    id: "personal",
+    titulo: "Personal",
+    items: [
+      {
+        href: "/personal",
+        etiqueta: "Trabajadores",
+        accion: ["personal.fichas", "personal.asistencia"],
+      },
+      { href: "/personal/asistencia", etiqueta: "Asistencia", accion: "personal.asistencia" },
+      { href: "/personal/feriados", etiqueta: "Feriados", accion: "personal.fichas" },
+      { href: "/personal/mi-asistencia", etiqueta: "Mi asistencia" },
+    ],
+  },
+  {
     id: "administracion",
     titulo: "Administración",
     items: [

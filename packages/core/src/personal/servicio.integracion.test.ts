@@ -26,6 +26,7 @@ import {
   resumenDeAsistencia,
   verTrabajador,
 } from "./servicio";
+import { agendaDeTrabajador, listarTrabajadores, localesParaPersonal } from "./consultas";
 
 const db = () => obtenerDb();
 const CLAVE = "Clave-de-prueba-123";
@@ -470,6 +471,47 @@ describe("permisos y datos personales", () => {
     expect(resumen.some((r) => r.trabajadorId === v.trabajadorId)).toBe(true);
     expect(
       await codigoDe(resumenDeAsistencia(v.actor, { desde: "2027-03-01", hasta: "2027-03-01" })),
+    ).toBe("NO_AUTORIZADO");
+  });
+  it("las consultas de la ficha: lista, agenda con horario y marcas, y locales del selector", async () => {
+    const v = await vendedoraConFicha();
+    const ahora = hora("2027-03-02", "09:00");
+    await corregirAsistencia(
+      admin,
+      v.trabajadorId,
+      { dia: "2027-03-01", tipo: "entrada", hora: "10:02", motivo: "Olvidó marcar" },
+      null,
+      ahora,
+    );
+    const agenda = await agendaDeTrabajador(
+      encargada,
+      v.trabajadorId,
+      { desde: "2027-03-01", hasta: "2027-03-31" },
+      ahora,
+    );
+    expect(agenda.horarios).toHaveLength(1);
+    expect(agenda.horarios[0]?.dias).toHaveLength(6);
+    expect(agenda.marcas).toMatchObject([
+      { tipo: "entrada", origen: "correccion", motivo: "Olvidó marcar", anulada: false },
+    ]);
+    expect((await listarTrabajadores(encargada, {}, ahora)).map((t) => t.id)).toContain(
+      v.trabajadorId,
+    );
+    expect(
+      (await localesParaPersonal(encargada, "personal.horarios", ahora)).map((l) => l.id),
+    ).toEqual([tienda2]);
+    expect(
+      await codigoDe(
+        agendaDeTrabajador(
+          v.actor,
+          (await vendedoraConFicha()).trabajadorId,
+          {
+            desde: "2027-03-01",
+            hasta: "2027-03-31",
+          },
+          ahora,
+        ),
+      ),
     ).toBe("NO_AUTORIZADO");
   });
 });

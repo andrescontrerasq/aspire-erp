@@ -132,7 +132,9 @@ export function FormularioMarca() {
       </div>
       {previa?.debeCambiarPin && (
         <div className="space-y-2">
-          <Label htmlFor="marca-pin-nuevo">Es tu primera marca: elige un PIN nuevo de 6 dígitos</Label>
+          <Label htmlFor="marca-pin-nuevo">
+            Es tu primera marca: elige un PIN nuevo de 6 dígitos
+          </Label>
           <Input
             id="marca-pin-nuevo"
             type="password"
@@ -151,7 +153,11 @@ export function FormularioMarca() {
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm font-semibold text-destructive" data-testid="marca-error">
+        <p
+          role="alert"
+          className="text-sm font-semibold text-destructive"
+          data-testid="marca-error"
+        >
           {error}
         </p>
       )}
