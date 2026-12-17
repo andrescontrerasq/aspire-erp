@@ -104,6 +104,11 @@ const MATRIZ: Record<Accion, Fila> = {
   // Cupones (cupones.md, sección 5)
   "cupones.gestionar": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
   "envios.gestionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Personalización con adelanto (personalizacion.md, sección 9; aprobada el 2026-12-17).
+  "personalizacion.registrar": ["todos", "no", "local", "local", "no", "no", "no", "no"],
+  "personalizacion.gestionar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "personalizacion.cancelar": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "personalizacion.tarifas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Pedidos por mensaje
   "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
   "pedidos.ver": ["todos", "todos", "local", "local", "no", "no", "todos", "todos"],

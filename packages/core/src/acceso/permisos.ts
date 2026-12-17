@@ -144,6 +144,14 @@ const PERMISOS = {
   "cupones.gestionar": { admin: T, gerente: T },
   /** Zonas, destinos, tarifas y plazos de envío (envios.md, sección 5). Ver el tarifario no la pide. */
   "envios.gestionar": { admin: T },
+  // Personalización con adelanto (personalizacion.md, sección 9; aprobada el 2026-12-17)
+  /** Armar el pedido, cobrar el adelanto y el saldo en la caja, y entregarlo. */
+  "personalizacion.registrar": { admin: T, encargada: L, vendedora: L },
+  /** Enviar al taller, recibir con el costo del sublimado, rehacer y corregir el detalle. */
+  "personalizacion.gestionar": { admin: T, operaciones: T, encargada: L },
+  /** Cancelar con devolución del adelanto y marcar abandonado. */
+  "personalizacion.cancelar": { admin: T, encargada: L },
+  "personalizacion.tarifas": { admin: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   /** La vendedora, los de su tienda (pedido-web.md, PW10; tienda.md 11b). */

@@ -12,6 +12,7 @@ export * from "./cupones";
 export * from "./envios";
 export * from "./compras";
 export * from "./pedidos";
+export * from "./personalizacion";
 export * from "./tienda";
 export * from "./dinero";
 export * from "./errores";
