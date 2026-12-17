@@ -239,6 +239,14 @@ export default async function PaginaPedidoPersonalizacion({
             Se entrega en la caja: cobra el saldo de {formatoSoles(p.saldo)} y emite el comprobante
             que descuenta el adelanto.
           </p>
+          {p.puede.registrar && (
+            <Link
+              href={`/caja/personalizacion/${p.id}`}
+              className="mt-3 inline-block text-sm font-semibold text-aspire-indigo hover:underline"
+            >
+              Entregar en la caja de este equipo →
+            </Link>
+          )}
         </Tarjeta>
       )}
 

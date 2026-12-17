@@ -266,5 +266,10 @@ Toca dinero, comprobantes, stock y permisos: **revisión manual** en 10.1b, 10.1
 - El texto de WhatsApp aún no lleva el horario de la tienda (no se guarda en el ERP).
 - Siguen la 10.1d2 (caja: registrar con adelanto y entregar con saldo, con las aprobaciones de descuento y bajo costo) y la 10.1d3 (Análisis → Personalización).
 
+## 10g. Agregado al implementar la 10.1d2, caja (2026-12-17)
+
+- **Caja → Personalización:** «Nuevo pedido» (clienta con el diálogo de la caja, prenda del stock por código o nombre, prenda de la clienta, servicios con su detalle, fecha prometida, total y adelanto mínimo calculados en el servidor con `cotizarPedidoPersonalizacion`, cobro con uno o varios medios) y «Por entregar» (los listos de la tienda; cobra el saldo o, con el 100 %, entrega sin cobrar). Los dos terminan en el ticket.
+- Aún **no** se ofrece en esta pantalla: descuento por línea (y su aprobación), pagar el saldo con una nota de crédito, elegir otra vendedora que atendió y alta de la clienta con teléfono desde el diálogo (si no tiene teléfono, se agrega en su ficha). Se suman cuando Andrés lo pida.
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos PZ-01 a PZ-38 (sección 8) y las decisiones PZ-P1 a PZ-P12 tal como las recomienda la sección 10. PZ-P1, PZ-P6 y PZ-P11 se programan así y se confirman con el contador (L2) antes de emitir comprobantes reales.

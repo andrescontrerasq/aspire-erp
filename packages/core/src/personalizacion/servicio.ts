@@ -60,6 +60,7 @@ import {
   type LineaPreparada,
 } from "../ventas/servicio-lineas";
 import {
+  adelantoMinimo,
   costoSublimadoSinIgv,
   fechaPrometidaPorDefecto,
   MAX_DETALLE,
@@ -397,6 +398,157 @@ interface LineaCalculada {
 }
 
 /**
+ * Precio de cada línea: la prenda con la función de siempre (lista, escala y lista de la
+ * clienta) y el servicio con su tarifa activa. La usan el registro y la cotización.
+ */
+async function calcularLineas(
+  tx: Tx,
+  lineas: z.infer<typeof esquemaRegistroPedido>["lineas"],
+  listaPrecioId: string | null,
+  ahora: Date,
+): Promise<LineaCalculada[]> {
+  const prendas = lineas.filter((l) => l.tipo === "prenda_stock");
+  const skuIds = prendas.map((l) => l.skuId);
+  const skus = await leerSkusParaVenta(tx, skuIds);
+  const precios = await leerPreciosVigentes(tx, skuIds, listaPrecioId);
+  const preparadas =
+    prendas.length === 0
+      ? []
+      : prepararLineas({
+          pedidas: prendas.map((l) => ({
+            skuId: l.skuId,
+            cantidad: l.cantidad,
+            descuento: l.descuento ?? null,
+            motivo: l.motivo ?? null,
+            motivoTexto: l.motivoTexto ?? null,
+          })),
+          skus,
+          precios,
+          listaClienteId: listaPrecioId,
+          descuentoTotal: null,
+          fecha: ahora,
+        });
+  const porSku = new Map(preparadas.map((p) => [p.skuId, p]));
+
+  // El servicio, con su tarifa activa.
+  const tarifaIds = lineas.flatMap((l) => (l.tipo === "servicio" ? [l.tarifaId] : []));
+  const tarifas = new Map(
+    (
+      await tx
+        .select()
+        .from(personalizacionTarifa)
+        .where(inArray(personalizacionTarifa.id, tarifaIds))
+    ).map((t) => [t.id, t]),
+  );
+
+  return lineas.map((l) => {
+    if (l.tipo === "prenda_stock") {
+      const p = exigir(porSku.get(l.skuId), "Falta el precio de una prenda.");
+      return {
+        tipo: l.tipo,
+        skuId: l.skuId,
+        tarifaId: null,
+        descripcion: null,
+        cantidad: l.cantidad,
+        precioLista: p.precioLista,
+        origenPrecio: p.origenPrecio,
+        precioUnitario: p.precioUnitario,
+        montos: p,
+        motivo: p.motivo,
+        motivoTexto: p.motivoTexto,
+        detalle: l.detalle ?? null,
+      };
+    }
+    if (l.tipo === "prenda_cliente") {
+      return {
+        tipo: l.tipo,
+        skuId: null,
+        tarifaId: null,
+        descripcion: l.descripcion,
+        cantidad: l.cantidad,
+        precioLista: null,
+        origenPrecio: null,
+        precioUnitario: null,
+        montos: null,
+        motivo: null,
+        motivoTexto: null,
+        detalle: l.detalle ?? null,
+      };
+    }
+    const t = tarifas.get(l.tarifaId);
+    if (!t?.activo) {
+      throw new ErrorDeNegocio("TARIFA_NO_DISPONIBLE", "Un servicio elegido ya no está activo.");
+    }
+    const montos = calcularLineaVenta({
+      cantidad: l.cantidad,
+      precioUnitario: t.precio,
+      afectacionIgv: "10",
+      descuento: l.descuento ?? null,
+    });
+    const conDescuento = comparar(monto(montos.descuento), CERO) > 0;
+    if (conDescuento && !l.motivo) {
+      throw new ErrorDeNegocio("MOTIVO_DESCUENTO_REQUERIDO", "Elige el motivo del descuento.");
+    }
+    return {
+      tipo: l.tipo,
+      skuId: null,
+      tarifaId: l.tarifaId,
+      descripcion: null,
+      cantidad: l.cantidad,
+      precioLista: t.precio,
+      origenPrecio: "base",
+      precioUnitario: t.precio,
+      montos,
+      motivo: conDescuento ? (l.motivo ?? null) : null,
+      motivoTexto: conDescuento ? (l.motivoTexto ?? null) : null,
+      detalle: l.detalle ?? null,
+    };
+  });
+}
+
+export const esquemaCotizacionPedido = esquemaRegistroPedido.pick({
+  clienteId: true,
+  lineas: true,
+});
+
+export interface CotizacionPedido {
+  total: string;
+  adelantoMinimo: string;
+  /** En el orden pedido; `null` en la prenda de la clienta (no se cobra). */
+  lineas: { precioUnitario: string | null; total: string | null }[];
+}
+
+/**
+ * Total del pedido y adelanto mínimo antes de cobrar (la pantalla de la caja). Con los mismos
+ * precios que el registro, que vuelve a calcularlos.
+ */
+export async function cotizarPedidoPersonalizacion(
+  actor: Actor,
+  tokenEquipo: string | null | undefined,
+  entrada: z.input<typeof esquemaCotizacionPedido>,
+  ahora: Date = new Date(),
+): Promise<CotizacionPedido> {
+  const datos = esquemaCotizacionPedido.parse(entrada);
+  return obtenerDb().transaction(async (tx) => {
+    const { localId } = await exigirCajaDelEquipo(tx, tokenEquipo);
+    autorizar(actor, "personalizacion.registrar", { localId, ahora });
+    const cli = await leerClienteParaVenta(tx, datos.clienteId);
+    const calculadas = await calcularLineas(tx, datos.lineas, cli.listaPrecioId, ahora);
+    const total = aTexto(
+      sumar(CERO, ...calculadas.flatMap((c) => (c.montos ? [monto(c.montos.total)] : []))),
+    );
+    return {
+      total,
+      adelantoMinimo: adelantoMinimo(total),
+      lineas: calculadas.map((c) => ({
+        precioUnitario: c.precioUnitario,
+        total: c.montos?.total ?? null,
+      })),
+    };
+  });
+}
+
+/**
  * Registra el pedido en la caja del equipo y cobra el adelanto: venta de anticipo con su
  * comprobante, pedido `registrado` con sus líneas y la prenda del stock al almacén
  * «Personalización». El descuento sobre el tope de quien vende y la venta bajo costo aún no se
@@ -467,102 +619,7 @@ export async function registrarPedidoPersonalizacion(
     // Precios: la prenda, con la función de siempre (lista, escala y lista de la clienta).
     const prendas = datos.lineas.filter((l) => l.tipo === "prenda_stock");
     const skuIds = prendas.map((l) => l.skuId);
-    const skus = await leerSkusParaVenta(tx, skuIds);
-    const precios = await leerPreciosVigentes(tx, skuIds, cli.listaPrecioId);
-    const preparadas =
-      prendas.length === 0
-        ? []
-        : prepararLineas({
-            pedidas: prendas.map((l) => ({
-              skuId: l.skuId,
-              cantidad: l.cantidad,
-              descuento: l.descuento ?? null,
-              motivo: l.motivo ?? null,
-              motivoTexto: l.motivoTexto ?? null,
-            })),
-            skus,
-            precios,
-            listaClienteId: cli.listaPrecioId,
-            descuentoTotal: null,
-            fecha: ahora,
-          });
-    const porSku = new Map(preparadas.map((p) => [p.skuId, p]));
-
-    // El servicio, con su tarifa activa.
-    const tarifaIds = datos.lineas.flatMap((l) => (l.tipo === "servicio" ? [l.tarifaId] : []));
-    const tarifas = new Map(
-      (
-        await tx
-          .select()
-          .from(personalizacionTarifa)
-          .where(inArray(personalizacionTarifa.id, tarifaIds))
-      ).map((t) => [t.id, t]),
-    );
-
-    const calculadas: LineaCalculada[] = datos.lineas.map((l) => {
-      if (l.tipo === "prenda_stock") {
-        const p = exigir(porSku.get(l.skuId), "Falta el precio de una prenda.");
-        return {
-          tipo: l.tipo,
-          skuId: l.skuId,
-          tarifaId: null,
-          descripcion: null,
-          cantidad: l.cantidad,
-          precioLista: p.precioLista,
-          origenPrecio: p.origenPrecio,
-          precioUnitario: p.precioUnitario,
-          montos: p,
-          motivo: p.motivo,
-          motivoTexto: p.motivoTexto,
-          detalle: l.detalle ?? null,
-        };
-      }
-      if (l.tipo === "prenda_cliente") {
-        return {
-          tipo: l.tipo,
-          skuId: null,
-          tarifaId: null,
-          descripcion: l.descripcion,
-          cantidad: l.cantidad,
-          precioLista: null,
-          origenPrecio: null,
-          precioUnitario: null,
-          montos: null,
-          motivo: null,
-          motivoTexto: null,
-          detalle: l.detalle ?? null,
-        };
-      }
-      const t = tarifas.get(l.tarifaId);
-      if (!t?.activo) {
-        throw new ErrorDeNegocio("TARIFA_NO_DISPONIBLE", "Un servicio elegido ya no está activo.");
-      }
-      const montos = calcularLineaVenta({
-        cantidad: l.cantidad,
-        precioUnitario: t.precio,
-        afectacionIgv: "10",
-        descuento: l.descuento ?? null,
-      });
-      const conDescuento = comparar(monto(montos.descuento), CERO) > 0;
-      if (conDescuento && !l.motivo) {
-        throw new ErrorDeNegocio("MOTIVO_DESCUENTO_REQUERIDO", "Elige el motivo del descuento.");
-      }
-      return {
-        tipo: l.tipo,
-        skuId: null,
-        tarifaId: l.tarifaId,
-        descripcion: null,
-        cantidad: l.cantidad,
-        precioLista: t.precio,
-        origenPrecio: "base",
-        precioUnitario: t.precio,
-        montos,
-        motivo: conDescuento ? (l.motivo ?? null) : null,
-        motivoTexto: conDescuento ? (l.motivoTexto ?? null) : null,
-        detalle: l.detalle ?? null,
-      };
-    });
-
+    const calculadas = await calcularLineas(tx, datos.lineas, cli.listaPrecioId, ahora);
     const total = aTexto(
       sumar(CERO, ...calculadas.flatMap((c) => (c.montos ? [monto(c.montos.total)] : []))),
     );

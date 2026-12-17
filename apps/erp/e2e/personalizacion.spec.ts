@@ -1,11 +1,13 @@
 // Personalización (docs/modulos/personalizacion.md, sección 9; entrega 10.1d1): tarifas, bandeja
-// y detalle con los pasos del taller. Registrar con el adelanto y entregar en la caja van en 10.1d2:
-// aquí el pedido se registra con `core`.
+// y detalle con los pasos del taller (10.1d1); registrar con el adelanto y entregar con el saldo en
+// la caja (10.1d2).
 import {
   cerrarConexion,
   crearCliente,
   crearProveedor,
   crearTarifa,
+  enviarAlTaller,
+  recibirDelTaller,
   registrarPedidoPersonalizacion,
 } from "@aspire/core";
 import { expect, test } from "@playwright/test";
@@ -128,4 +130,89 @@ test("la encargada lleva el pedido al taller y lo recibe; la vendedora no ve el 
   await expect(page.getByRole("heading", { name: pedido.numero })).toBeVisible();
   await expect(page.getByText("sin factura")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Devolver al taller" })).toHaveCount(0);
+});
+
+test("en la caja se registra con el adelanto y se entrega cobrando el saldo", async ({ page }) => {
+  const admin = await actorDe("admin");
+  await cajaConTurnoYToken(page);
+  const { skus } = await productoParaVender({ tallas: ["M"], precio: "59.90", stock: 2 });
+  const servicio = `Sublimado caja E2E ${sufijo(5)}`;
+  await crearTarifa(admin, { nombre: servicio, precio: "25.00" }, null);
+  const dni = dniAlAzar();
+  const clienta = `Clienta Caja PZ ${sufijo(5)}`;
+  await crearCliente(admin, {
+    tipoDocumento: "1",
+    numeroDocumento: dni,
+    nombre: clienta,
+    telefono: "987654321",
+    email: null,
+    direccion: null,
+    aceptaMarketing: false,
+  });
+  const taller = await crearProveedor(
+    admin,
+    {
+      ruc: rucAlAzar(),
+      razonSocial: `Taller caja E2E ${sufijo(5)}`,
+      contacto: null,
+      telefono: null,
+      email: null,
+      direccion: null,
+    },
+    null,
+  );
+
+  await ingresarComo(page, "vendedora");
+  await page.goto("/caja");
+  await page.getByRole("link", { name: "Personalización" }).first().click();
+  await page.getByRole("link", { name: "Nuevo pedido" }).click();
+
+  await page.getByRole("button", { name: "Elegir clienta" }).click();
+  const dialogo = page.getByTestId("dialogo-cliente");
+  await dialogo.getByTestId("cliente-numero").fill(dni);
+  await dialogo.getByTestId("cliente-numero").press("Enter");
+  await expect(dialogo.getByTestId("cliente-encontrado")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("clienta-elegida")).toContainText(clienta);
+
+  await page.getByLabel("Prenda del stock").fill(skus.M?.codigoSku ?? "");
+  await page.getByRole("button", { name: "Buscar prenda" }).click();
+  await page.getByRole("button", { name: "Agregar", exact: true }).click();
+  await page.getByLabel("Servicio").selectOption({ label: `${servicio} · S/ 25.00` });
+  await page.getByRole("button", { name: "Agregar servicio" }).click();
+  await page.getByLabel("Detalle 2").fill("ANA 10 en la espalda");
+  await expect(page.getByTestId("total-pedido")).toHaveText("S/ 84.90");
+  await expect(page.getByLabel("Adelanto (S/)")).toHaveValue("42.50");
+
+  await page.getByLabel("Monto (S/)").fill("50");
+  await expect(page.getByTestId("resumen-pago")).toHaveText("Vuelto S/ 7.50");
+  await page.getByRole("button", { name: "Cobrar adelanto S/ 42.50" }).click();
+  await expect(page.getByTestId("ticket")).toBeVisible();
+  await expect(page.getByTestId("ticket")).toContainText("Anticipo pedido de personalización PZ-");
+  const numero = /PZ-\d{6}/.exec((await page.getByTestId("ticket").textContent()) ?? "")?.[0] ?? "";
+  expect(numero).not.toBe("");
+
+  // El taller, con `core` (la pantalla se prueba arriba).
+  const encargada = await actorDe("encargada");
+  await page.goto(`/caja/personalizacion?buscar=${numero}`);
+  await expect(page.getByTestId(`por-entregar-${numero}`)).toHaveCount(0);
+  const enlace = await page.goto(`/ventas/personalizacion?vista=registrado&buscar=${numero}`);
+  expect(enlace?.ok()).toBe(true);
+  const href = await page.getByRole("link", { name: numero }).getAttribute("href");
+  const pedidoId = href?.split("/").at(-1) ?? "";
+  await enviarAlTaller(encargada, pedidoId, { tallerId: taller.id }, null);
+  await recibirDelTaller(encargada, pedidoId, { monto: "10.00", conFactura: false }, null);
+
+  await page.goto(`/caja/personalizacion?buscar=${numero}`);
+  await page.getByTestId(`por-entregar-${numero}`).getByRole("link", { name: "Entregar" }).click();
+  await expect(page.getByTestId("saldo-entrega")).toHaveText("S/ 42.40");
+  await page.getByLabel("Medio 1").selectOption("yape");
+  await page.getByLabel("Monto (S/)").fill("42.40");
+  await page.getByLabel("N.° de operación").fill("778899");
+  await page.getByRole("button", { name: "Cobrar S/ 42.40 y entregar" }).click();
+  await expect(page.getByTestId("ticket")).toBeVisible();
+  await expect(page.getByTestId("ticket")).toContainText(servicio);
+
+  await page.goto(`/ventas/personalizacion/${pedidoId}`);
+  await expect(page.getByText("Entregado ·")).toBeVisible();
 });
