@@ -27,6 +27,7 @@ import { actorDemo, codigoDe, rucAlAzar } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, stockDe } from "../pruebas/pos";
 
 import { listarPedidosPersonalizacion, verPedidoPersonalizacion } from "./consultas";
+import { reportePersonalizacion } from "./servicio-lectura";
 import {
   abandonarPedidoPersonalizacion,
   cancelarPedidoPersonalizacion,
@@ -501,5 +502,71 @@ describe("bandeja y detalle", () => {
     // Margen: base 71.95 − prenda 20.00 − sublimado 8.00 = 43.95 (solo con costos.ver).
     expect((await verPedidoPersonalizacion(admin, r.pedidoId))?.margen).toBe("43.95");
     expect((await verPedidoPersonalizacion(encargada, r.pedidoId))?.margen).toBeNull();
+  });
+});
+
+describe("Análisis → Personalización", () => {
+  it("suma el margen del entregado, los días del taller, el rehecho y el abandonado con su dinero", async () => {
+    const { token } = await cajaLista();
+    const [taller] = await db()
+      .insert(proveedor)
+      .values({ numeroDocumento: rucAlAzar(), razonSocial: `Taller Lectura ${sufijo()}` })
+      .returning({ id: proveedor.id, nombre: proveedor.razonSocial });
+    if (!taller) throw new Error("Sin taller.");
+    const futuro = new Date(Date.now() + 61 * DIA);
+    const filtros = { localId: tienda2 };
+    expect(await codigoDe(reportePersonalizacion(encargada, filtros))).toBe("NO_AUTORIZADO");
+    const antes = await reportePersonalizacion(admin, filtros, futuro);
+
+    // Entregado: base 71.95 − prenda 20.00 − sublimado 8.00 = 43.95, con un rehecho.
+    const sku1 = await skuConStock({ precio: "59.90", stock: 1, costo: "20" });
+    const r1 = await registrarPedidoPersonalizacion(
+      vendedora,
+      token,
+      pedido(await clienteDePrueba(), sku1),
+      null,
+    );
+    await enviarAlTaller(encargada, r1.pedidoId, { tallerId: taller.id }, null);
+    await recibirDelTaller(encargada, r1.pedidoId, { monto: "8.00", conFactura: false }, null);
+    await rehacerEnTaller(encargada, r1.pedidoId, "Nombre mal escrito", null);
+    await recibirDelTaller(encargada, r1.pedidoId, { monto: "8.00", conFactura: false }, null);
+    await entregarPedidoPersonalizacion(
+      vendedora,
+      token,
+      r1.pedidoId,
+      { pagos: [{ medio: "efectivo", monto: "39.90" }] },
+      null,
+    );
+
+    // Abandonado: adelanto 45.00 (38.14 sin IGV) se queda; la prenda (20.00) sale con ajuste.
+    const sku2 = await skuConStock({ precio: "59.90", stock: 1, costo: "20" });
+    const r2 = await registrarPedidoPersonalizacion(
+      vendedora,
+      token,
+      pedido(await clienteDePrueba(), sku2),
+      null,
+    );
+    await enviarAlTaller(encargada, r2.pedidoId, { tallerId: taller.id }, null);
+    await recibirDelTaller(encargada, r2.pedidoId, { monto: "8.00", conFactura: false }, null);
+    await abandonarPedidoPersonalizacion(encargada, r2.pedidoId, "No vino", null, futuro);
+
+    const despues = await reportePersonalizacion(admin, filtros, futuro);
+    const dif = (k: "ventaNeta" | "margen" | "adelantoRetenido" | "prendasPerdidas") =>
+      (Number(despues.total[k]) - Number(antes.total[k])).toFixed(2);
+    expect(despues.total.registrados - antes.total.registrados).toBe(2);
+    expect(despues.total.entregados - antes.total.entregados).toBe(1);
+    expect(despues.total.abandonados - antes.total.abandonados).toBe(1);
+    expect(dif("ventaNeta")).toBe("71.95");
+    expect(dif("margen")).toBe("43.95");
+    expect(dif("adelantoRetenido")).toBe("38.14");
+    expect(dif("prendasPerdidas")).toBe("20.00");
+
+    const fila = despues.talleres.find((t) => t.taller === taller.nombre);
+    expect(fila).toMatchObject({ vueltas: 3, rehechos: 1, diasMaximo: 0, enTallerAhora: 0 });
+    expect(fila?.costoSublimado).toBe("16.00");
+    expect(despues.rehechos.find((x) => x.numero === r1.numero)).toMatchObject({
+      motivo: "Nombre mal escrito",
+      local: "TDA2",
+    });
   });
 });
