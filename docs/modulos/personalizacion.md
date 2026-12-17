@@ -244,5 +244,13 @@ Toca dinero, comprobantes, stock y permisos: **revisión manual** en 10.1b, 10.1
 - **Devolución del adelanto:** motivo nuevo de devolución `anticipo` (nota de crédito 01 sobre el comprobante de anticipo): siempre total, reembolsado desde el turno abierto por cualquier medio del arqueo, sin pasarela. Así entra al arqueo como reembolso, igual que la falla. En «Devoluciones» se lee «Adelanto devuelto».
 - **Análisis y CRM ya excluyen las líneas de anticipo** (margen, ficha del cliente): la venta final lleva el ingreso completo.
 
+## 10d. Agregado al implementar la 10.1c2, servicios (2026-12-17)
+
+- `core/personalizacion/servicio.ts`: tarifas, registrar con adelanto, enviar al taller, recibir, corregir costo, rehacer, entregar, cancelar y abandonar. Cada paso guarda su evento y su auditoría.
+- **Descuento sobre el tope y venta bajo costo** aún no se aprueban en el registro: se rechazan con `REQUIERE_APROBACION_DESCUENTO` y `REQUIERE_APROBACION_BAJO_COSTO`. La aprobación llega con la pantalla (10.1d), con el mismo flujo de la caja.
+- **Abandono:** la prenda sale del almacén «Personalización» con un movimiento `ajuste_salida` cuyo origen es la línea del pedido (no se crea un documento de ajuste aparte). El adelanto queda como ingreso: la venta de anticipo sigue vigente.
+- **Cancelación:** la prenda vuelve a la tienda al mismo costo con que entró al almacén «Personalización».
+- **Caja:** la venta que regulariza un adelanto cuenta en el turno solo el saldo (total − adelanto), en el resumen del cierre y en los totales por turno; el adelanto ya contó en su propio turno. Lo esperado por medio no cambia (sale de los pagos).
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos PZ-01 a PZ-38 (sección 8) y las decisiones PZ-P1 a PZ-P12 tal como las recomienda la sección 10. PZ-P1, PZ-P6 y PZ-P11 se programan así y se confirman con el contador (L2) antes de emitir comprobantes reales.
