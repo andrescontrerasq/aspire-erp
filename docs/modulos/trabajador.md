@@ -207,5 +207,13 @@ Para cada trabajador y día (calendario de Lima):
 - **Hoy:** una entrada sin salida del día en curso se muestra «Trabajando», no «Sin salida» (el cálculo no cambia: al terminar el día sí cuenta como sin salida).
 - **Excel del mes:** hoja «Resumen» (una fila por trabajador) y «Detalle diario», con horas como h:mm y las mismas cifras que la pantalla.
 
+## 10e. Agregado al implementar la 10.2e, Análisis → Personal (2026-12-17)
+
+- Pantalla **Análisis → Venta por persona** (`/analisis/personal`, `personal.analisis`) y su Excel (hojas «Franjas» y «Personas»). Por defecto, las últimas 4 semanas (cada día de la semana 4 veces).
+- **Venta:** solo la de caja (canal tienda), completada, sin IGV; las devoluciones no se restan (mide lo atendido en la franja).
+- **Presencia:** pares entrada → salida del mismo día (marcas no anuladas y correcciones), en la tienda de la entrada; una entrada sin salida no cuenta. Es presencia: el refrigerio no se descuenta.
+- **Venta por hora-persona** = venta de la franja ÷ horas-persona presentes en ella. «Más» y «menos» venta por persona listan 5 franjas cada una, solo con al menos 2 horas-persona. La venta de franjas sin nadie marcado se muestra aparte.
+- **Por persona:** horas presente, venta atendida (ventas de caja donde figura como vendedora, si su ficha tiene usuario) y venta por hora.
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos AS-01 a AS-30 (sección 7) y las decisiones AS-P1 a AS-P12 tal como las recomienda la sección 10. AS-P1, AS-P6 y AS-P9 se programan así y se confirman con el contador (L2).
