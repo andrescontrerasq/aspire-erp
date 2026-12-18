@@ -116,6 +116,10 @@ const MATRIZ: Record<Accion, Fila> = {
   "personal.corregir": ["todos", "no", "local", "no", "no", "no", "no", "no"],
   "personal.asistencia": ["todos", "no", "local", "no", "todos", "no", "todos", "no"],
   "personal.analisis": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  "comisiones.esquema": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "comisiones.metas": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "comisiones.ver": ["todos", "no", "local", "no", "todos", "no", "todos", "no"],
+  "comisiones.cerrar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Pedidos por mensaje
   "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
   "pedidos.ver": ["todos", "todos", "local", "local", "no", "no", "todos", "todos"],

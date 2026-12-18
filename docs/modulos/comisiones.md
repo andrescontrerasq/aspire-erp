@@ -162,6 +162,14 @@ Con el esquema de ejemplo de CM-P1: base 1 %, 1,5 % desde 100 %, 2 % desde 120 %
 | CM-25 | Diciembre cerrado; se intenta cerrarlo otra vez o editar una línea | `MES_YA_CERRADO`; la base rechaza el cambio |
 | CM-26 | Una vendedora consulta la comisión de otra | `NO_AUTORIZADO`; la suya sí |
 
+## 11b. Agregado al implementar la 10.3b (2026-12-18)
+
+- Reglas en `packages/core/src/comisiones/reglas.ts`; permisos `comisiones.*` en la matriz de `acceso`.
+- La tasa del tramo se aplica a la venta neta normal y, con el factor, a la de liquidación; si por devoluciones de una sola parte el resultado da negativo, la comisión es cero.
+- El esquema admite hasta 3 tramos, en orden creciente de cumplimiento (mayor que 0 %), tasas de 0 % a 100 % y factor de liquidación de 0 a 1.
+- Cambiar una meta ya empezada pide un motivo de al menos 3 caracteres (`MOTIVO_REQUERIDO`).
+- CM-26 (ver la comisión de otra) necesita la base: se prueba en la integración de la 10.3c.
+
 ## 12. Revisión
 
 - **2026-12-18 (Andrés, tarjeta «Ok a todo lo recomendado»):** aprobados los casos CM-01 a CM-26 y las decisiones CM-P1 a CM-P12 tal como están recomendadas (esquema de arranque 1 %, 1,5 % desde el 100 % y 2 % desde el 120 % de la meta, sobre toda la venta neta del mes). CM-P10 (fecha de cierre) se confirma con el contador antes de pagar con el cálculo del ERP.
