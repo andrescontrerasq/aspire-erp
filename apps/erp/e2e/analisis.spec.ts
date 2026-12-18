@@ -121,3 +121,22 @@ test("personalización: el gerente ve pedidos, talleres y pendientes y baja el E
   await page.goto("/analisis/personalizacion");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
 });
+
+test("venta por persona: el gerente ve franjas y personas y baja el Excel; la encargada no", async ({
+  page,
+}) => {
+  await ingresarComo(page, "gerente");
+  await menu(page).getByRole("link", { name: "Venta por persona" }).click();
+  await expect(page.getByRole("heading", { name: "Venta por persona", level: 1 })).toBeVisible();
+  await expect(page.getByTestId("ps-venta")).toBeVisible();
+  await expect(page.getByTestId("tabla-ps-mas")).toBeVisible();
+  await expect(page.getByTestId("tabla-ps-personas")).toBeVisible();
+  const descarga = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Descargar Excel" }).click();
+  expect((await descarga).suggestedFilename()).toMatch(/^personal-.*\.xlsx$/);
+
+  await ingresarComo(page, "encargada");
+  await expect(menu(page).getByRole("link", { name: "Venta por persona" })).toHaveCount(0);
+  await page.goto("/analisis/personal");
+  await expect(page.getByTestId("ps-venta")).toHaveCount(0);
+});
