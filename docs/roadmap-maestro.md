@@ -352,7 +352,7 @@ Pedidos de personalización con adelanto (sublimado) · ficha de trabajador y as
 
 - **10.1 Personalización con adelanto** (2026-12-17): spec `personalizacion.md` (aprobada 2026-12-17, casos PZ-01 a PZ-38 y decisiones PZ-P1 a PZ-P12). Entregas: 10.1b reglas puras (Opus), 10.1c migración **0054** y servicios con anticipo y regularización en Nubefact (Opus), 10.1d pantallas (Sonnet). PZ-P1, PZ-P6 y PZ-P11 se confirman con el contador (L2) antes de emitir comprobantes reales. Revisión manual: sí.
 - **10.2 Ficha de trabajador y asistencia** (2026-12-17): spec `trabajador.md` (aprobada 2026-12-17, casos AS-01 a AS-30 y decisiones AS-P1 a AS-P12). Entregas: 10.2b reglas puras (Opus), 10.2c migración **0055** y servicios (Opus), 10.2d pantallas con «Marcar asistencia» en el equipo de caja (Sonnet), 10.2e Análisis → Personal (Sonnet). AS-P1 y AS-P9 se confirman con el contador. Revisión manual: sí (datos personales de trabajadores y permisos).
-- **10.3 Comisiones de vendedoras** (2026-12-17): spec `comisiones.md` (borrador por aprobar, casos CM-01 a CM-26 y decisiones CM-P1 a CM-P12). Entregas: 10.3b reglas puras (Opus), 10.3c migración **0056** y servicios (Opus), 10.3d pantallas (Sonnet). CM-P10 se confirma con el contador. Revisión manual: sí (dinero y permisos).
+- **10.3 Comisiones de vendedoras** (2026-12-17): spec `comisiones.md` (aprobada 2026-12-18, casos CM-01 a CM-26 y decisiones CM-P1 a CM-P12). Entregas: 10.3b reglas puras (Opus), 10.3c migración **0056** y servicios (Opus), 10.3d pantallas (Sonnet). CM-P10 se confirma con el contador. Revisión manual: sí (dinero y permisos).
 
 ### Fase 3 (solo lista)
 

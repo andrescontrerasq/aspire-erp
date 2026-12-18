@@ -1,6 +1,6 @@
 # Módulo: comisiones de vendedoras
 
-**Estado:** **borrador por aprobar** (casos CM-01 a CM-26 y decisiones CM-P1 a CM-P12, sección 10). Las preguntas marcadas «contador» tocan la planilla: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de pagar una comisión calculada por el ERP.
+**Estado:** **aprobada por Andrés el 2026-12-18** (casos CM-01 a CM-26 y las recomendaciones CM-P1 a CM-P12, sección 12). Las preguntas marcadas «contador» tocan la planilla: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de pagar una comisión calculada por el ERP.
 **Roadmap:** `roadmap-maestro.md`, sección 6.10, entrega 10.3 (tercera de la ola 10). Migración **0056**.
 **Relacionadas:** `pos.md` (la vendedora ya queda en cada venta), `pedidos-mensaje.md` (la vendedora online), `trabajador.md` (ficha, vínculo, asistencia y Análisis → Personal), `personalizacion.md` (anticipo y venta final), `analisis.md` (venta neta sin IGV), `acceso.md`.
 
@@ -164,4 +164,4 @@ Con el esquema de ejemplo de CM-P1: base 1 %, 1,5 % desde 100 %, 2 % desde 120 %
 
 ## 12. Revisión
 
-_Pendiente de la aprobación de Andrés._
+- **2026-12-18 (Andrés, tarjeta «Ok a todo lo recomendado»):** aprobados los casos CM-01 a CM-26 y las decisiones CM-P1 a CM-P12 tal como están recomendadas (esquema de arranque 1 %, 1,5 % desde el 100 % y 2 % desde el 120 % de la meta, sobre toda la venta neta del mes). CM-P10 (fecha de cierre) se confirma con el contador antes de pagar con el cálculo del ERP.
