@@ -180,6 +180,15 @@ Con el esquema de ejemplo de CM-P1: base 1 %, 1,5 % desde 100 %, 2 % desde 120 %
 - **Ajustes:** solo en un mes abierto; suman al total del mes (comisión + ajustes = lo que va a la planilla).
 - **Cierre:** guarda una línea por cada ficha que comisiona y estuvo activa en el mes (aunque no haya vendido), con el esquema del mes.
 
+## 11d. Agregado al implementar la 10.3d, pantallas (2026-12-18)
+
+- **Personal → Comisiones** (`comisiones.ver`): una fila por vendedora con las columnas del cierre, la meta editable (encargada: solo meses que aún no empiezan; admin: también el mes en curso, con motivo), «Agregar ajuste» y «Cerrar el mes» (admin, desde el mes siguiente) y Excel para el contador.
+- **Esquema y tasas** (admin): lista de esquemas (anular solo uno que aún no empieza) y formulario con los números de arranque de CM-P1 sugeridos.
+- **Casilla «Comisiona»** en la ficha (admin): solo se ofrece a planilla o temporal con usuario del ERP.
+- **Mi comisión** (cada usuario con ficha que comisiona): venta neta, meta, avance, tasa alcanzada, comisión estimada y **cuánto falta para el siguiente tramo** = meta × % del tramo, redondeado hacia arriba al céntimo, menos la venta neta (con el cumplimiento truncado, un céntimo menos no llega). Se deriva de la regla aprobada de la sección 6; pruebas en `reglas.test.ts`.
+- En el Excel el cumplimiento y la tasa van como texto: el formato de % de una cifra mostraría 99,99 % como 100,0 %.
+- **Queda para después (10.3e, si Andrés lo pide):** el detalle por venta y por devolución, el detalle por día en «Mi comisión» y la lectura en Análisis (sección 8).
+
 ## 12. Revisión
 
 - **2026-12-18 (Andrés, tarjeta «Ok a todo lo recomendado»):** aprobados los casos CM-01 a CM-26 y las decisiones CM-P1 a CM-P12 tal como están recomendadas (esquema de arranque 1 %, 1,5 % desde el 100 % y 2 % desde el 120 % de la meta, sobre toda la venta neta del mes). CM-P10 (fecha de cierre) se confirma con el contador antes de pagar con el cálculo del ERP.

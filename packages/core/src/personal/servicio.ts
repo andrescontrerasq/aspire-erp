@@ -339,6 +339,8 @@ export interface FichaTrabajador {
   fechaCese: string | null;
   motivoCese: string | null;
   usuarioId: string | null;
+  /** Casilla «comisiona» (comisiones.md, sección 4). */
+  comisiona: boolean;
   /** Solo con `personal.datos_personales` (AS-30); si no, nulo. */
   datosPersonales: {
     tipoDocumento: "1" | "4";
@@ -393,6 +395,7 @@ export async function verTrabajador(
     fechaCese: f.fechaCese,
     motivoCese: f.motivoCese,
     usuarioId: f.usuarioId,
+    comisiona: f.comisiona,
     datosPersonales: vePersonales
       ? {
           tipoDocumento: f.tipoDocumento,

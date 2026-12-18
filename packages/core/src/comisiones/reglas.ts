@@ -10,6 +10,7 @@ import {
   multiplicar,
   redondear,
   redondearHaciaAbajo,
+  redondearHaciaArriba,
   restar,
   sumar,
   type Monto,
@@ -127,6 +128,32 @@ export function tasaDelTramo(esquema: EsquemaComision, cumplimiento: string | nu
     if (comparar(monto(cumplimiento), monto(t.desdeCumplimiento)) >= 0) tasa = t.tasa;
   }
   return tasa;
+}
+
+/**
+ * «Mi comisión» (sección 8): el siguiente tramo por alcanzar y cuánta venta neta falta, redondeada
+ * hacia arriba al céntimo (con el cumplimiento truncado, un céntimo menos no llega). Sin meta o con
+ * el último tramo ya alcanzado, nulo.
+ */
+export function siguienteTramo(
+  esquema: EsquemaComision,
+  ventaNeta: string,
+  meta: string | null,
+): { desdeCumplimiento: string; tasa: string; falta: string } | null {
+  const cumplimiento = cumplimientoDeMeta(ventaNeta, meta);
+  if (cumplimiento === null || meta === null) return null;
+  const t = esquema.tramos.find(
+    (x) => comparar(monto(cumplimiento), monto(x.desdeCumplimiento)) < 0,
+  );
+  if (!t) return null;
+  const necesaria = redondearHaciaArriba(
+    dividir(multiplicar(monto(meta), monto(t.desdeCumplimiento)), monto("100")),
+  );
+  return {
+    desdeCumplimiento: t.desdeCumplimiento,
+    tasa: t.tasa,
+    falta: aTexto(restar(necesaria, monto(ventaNeta))),
+  };
 }
 
 export interface ComisionCalculada {
