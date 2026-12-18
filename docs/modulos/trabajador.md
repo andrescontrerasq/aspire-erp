@@ -189,5 +189,15 @@ Para cada trabajador y día (calendario de Lima):
 - La encargada corrige hasta el día 5 del mes siguiente inclusive (Lima).
 - AS-04, AS-05, AS-06, AS-10, AS-28 y AS-30 necesitan la base y el equipo de caja: se prueban en la integración de la 10.2c.
 
+## 10c. Agregado al implementar la 10.2c, migración 0055 (2026-12-17)
+
+- **Tablas:** `trabajador`, `horario` y `horario_dia`, `asistencia_excepcion` (cambio de un día), `feriado`, `marca_asistencia` (marcas del equipo y correcciones en la misma tabla, con `origen`) y `asistencia_extra`. La API de la tienda y analytics no las leen.
+- **Inmutables en la base:** una marca solo se anula una vez, con motivo; horarios y cambios de un día solo se anulan; los días de un horario no cambian. Nada se borra. El documento de la ficha no cambia después de crearla.
+- **Horario:** uno nuevo empieza hoy o después (el primero, desde el ingreso). Solo se anula uno que aún no empieza (`HORARIO_YA_EMPEZO`).
+- **Cambio de un día:** uno por día; para cambiarlo se anula y se pone otro. Las licencias quedan como «con goce», «sin goce» o «salud» (sin diagnóstico). Sigue el cierre del día 5 como las correcciones.
+- **Marcar:** primero se muestra qué se va a marcar (`confirmar: false`) y luego se guarda. El bloqueo por 5 errores es por trabajador (por usuario o documento). La corrección se guarda en la tienda base del trabajador.
+- **Cese:** el usuario vence el día del cese (si no vencía antes) y queda en la auditoría. **Reingreso:** la misma ficha con nueva fecha de ingreso.
+- **Auditoría:** las fichas no guardan documento, teléfono ni contacto de emergencia (solo «cambiaron»); el PIN nunca.
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos AS-01 a AS-30 (sección 7) y las decisiones AS-P1 a AS-P12 tal como las recomienda la sección 10. AS-P1, AS-P6 y AS-P9 se programan así y se confirman con el contador (L2).

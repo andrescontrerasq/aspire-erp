@@ -14,6 +14,7 @@ export * from "./organizacion";
 export * from "./pedido-web";
 export * from "./pedidos";
 export * from "./personalizacion";
+export * from "./personal";
 export * from "./tienda";
 export * from "./usuarios";
 export * from "./ventas";
