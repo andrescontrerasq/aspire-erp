@@ -199,5 +199,13 @@ Para cada trabajador y día (calendario de Lima):
 - **Cese:** el usuario vence el día del cese (si no vencía antes) y queda en la auditoría. **Reingreso:** la misma ficha con nueva fecha de ingreso.
 - **Auditoría:** las fichas no guardan documento, teléfono ni contacto de emergencia (solo «cambiaron»); el PIN nunca.
 
+## 10d. Agregado al implementar la 10.2d, pantallas (2026-12-17)
+
+- **Marcar:** `/marcar`, pública (sin sesión) y solo en un equipo de caja vinculado; enlace desde la caja y desde «Ingresar». Primero muestra qué se marca y pide confirmar; quien marca por primera vez con PIN elige uno nuevo ahí.
+- **Menú «Personal»:** Trabajadores (lista y ficha nueva del admin), Asistencia (del día por tienda y resumen del mes con Excel), Feriados (admin) y Mi asistencia (cada usuario, la suya).
+- **Ficha:** asistencia del mes con autorizar o no las horas extra, marcas del mes con anular (motivo) y «agregar una marca que faltó», horario semanal (nuevo horario de 7 días; refrigerio vacío = por defecto; anular solo uno que no empezó), cambios de un día, y para el admin editar, PIN de asistencia (solo sin usuario), cese y reingreso. La encargada no ve documento, teléfono ni contacto de emergencia.
+- **Hoy:** una entrada sin salida del día en curso se muestra «Trabajando», no «Sin salida» (el cálculo no cambia: al terminar el día sí cuenta como sin salida).
+- **Excel del mes:** hoja «Resumen» (una fila por trabajador) y «Detalle diario», con horas como h:mm y las mismas cifras que la pantalla.
+
 ## 11. Revisión
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos AS-01 a AS-30 (sección 7) y las decisiones AS-P1 a AS-P12 tal como las recomienda la sección 10. AS-P1, AS-P6 y AS-P9 se programan así y se confirman con el contador (L2).
