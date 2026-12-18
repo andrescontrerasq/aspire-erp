@@ -27,6 +27,7 @@ import {
   verTrabajador,
 } from "./servicio";
 import { agendaDeTrabajador, listarTrabajadores, localesParaPersonal } from "./consultas";
+import { reportePersonal } from "./servicio-analisis";
 
 const db = () => obtenerDb();
 const CLAVE = "Clave-de-prueba-123";
@@ -511,6 +512,37 @@ describe("permisos y datos personales", () => {
           },
           ahora,
         ),
+      ),
+    ).toBe("NO_AUTORIZADO");
+  });
+  it("Análisis → Personal: horas presentes desde las marcas, solo admin y gerente", async () => {
+    const v = await vendedoraConFicha();
+    const ahora = hora("2027-03-04", "09:00");
+    for (const [tipo, h] of [
+      ["entrada", "10:00"],
+      ["salida", "12:00"],
+    ] as const) {
+      await corregirAsistencia(
+        admin,
+        v.trabajadorId,
+        { dia: "2027-03-03", tipo, hora: h, motivo: "Prueba de análisis" },
+        null,
+        ahora,
+      );
+    }
+    const gerente = await actorDemo("demo.gerente");
+    const r = await reportePersonal(
+      gerente,
+      { desde: "2027-03-03", hasta: "2027-03-03", localId: tienda2 },
+      ahora,
+    );
+    expect(r.personas.find((p) => p.trabajadorId === v.trabajadorId)).toMatchObject({
+      minutosPresente: 120,
+    });
+    expect(r.franjas.some((f) => f.diaSemana === 3 && f.hora === 10)).toBe(true);
+    expect(
+      await codigoDe(
+        reportePersonal(encargada, { desde: null, hasta: null, localId: null }, ahora),
       ),
     ).toBe("NO_AUTORIZADO");
   });
