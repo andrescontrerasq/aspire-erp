@@ -30,7 +30,7 @@ const dniAlAzar = () => String(10_000_000 + Math.floor(Math.random() * 89_999_99
 test("el admin crea una tarifa y la desactiva", async ({ page }) => {
   const nombre = `Sublimado E2E ${sufijo(5)}`;
   await ingresarComo(page, "admin");
-  await menu(page).getByRole("link", { name: "Tarifas de personalización" }).click();
+  await (await menu(page)).getByRole("link", { name: "Tarifas de personalización" }).click();
   await expect(page.getByRole("heading", { name: "Tarifas de personalización" })).toBeVisible();
   const nueva = page.locator("section").filter({ hasText: "Nueva tarifa" });
   await nueva.getByLabel("Servicio").fill(nombre);
@@ -98,7 +98,7 @@ test("la encargada lleva el pedido al taller y lo recibe; la vendedora no ve el 
   );
 
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "Personalización" }).click();
+  await (await menu(page)).getByRole("link", { name: "Personalización" }).click();
   await page.getByRole("textbox", { name: "Buscar" }).fill(clienta);
   await page.getByRole("button", { name: "Buscar" }).click();
   const fila = page.getByTestId(`pz-${pedido.numero}`);

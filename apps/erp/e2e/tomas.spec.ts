@@ -233,14 +233,16 @@ test("toma inicial: costos desde la plantilla de Excel, todo o nada", async ({ p
 
 test("la vendedora cuenta pero no abre tomas; el contador no entra", async ({ page }) => {
   await ingresarComo(page, "vendedora");
-  await menu(page).getByRole("link", { name: "Tomas de inventario" }).click();
+  await (await menu(page)).getByRole("link", { name: "Tomas de inventario" }).click();
   await expect(page.getByRole("link", { name: "Abrir toma" })).toHaveCount(0);
   await page.goto("/inventario/tomas/nueva");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
   await page.context().clearCookies();
 
   await ingresarComo(page, "contador");
-  await expect(menu(page).getByRole("link", { name: "Tomas de inventario" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Tomas de inventario" })).toHaveCount(
+    0,
+  );
   await page.goto("/inventario/tomas");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
 });

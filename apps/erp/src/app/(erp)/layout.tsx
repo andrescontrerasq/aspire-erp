@@ -6,12 +6,13 @@ import {
   avisoReconciliacion,
   avisosPedidosWeb,
   avisosTienda,
+  pendientesInicio,
   puedeEnAlgunLocal,
   puedeVerListaComprobantes,
   type Accion,
   type Actor,
+  type Rol,
 } from "@aspire/core";
-import { Button } from "@aspire/ui/button";
 import { Logo } from "@aspire/ui/logo";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -25,7 +26,10 @@ import { AvisoCancelacionDatos } from "./aviso-cancelacion-datos";
 import { AvisoPedidosWeb } from "./aviso-pedidos-web";
 import { AvisoColaPausada, EnlacePorRevisar } from "./avisos-facturacion";
 import { AvisoEventosTienda, AvisoReconciliacionWeb } from "./avisos-tienda";
+import { BarraInferior } from "./barra-inferior";
 import { Menu, type GrupoMenu, type ItemMenu } from "./menu";
+import { MenuMovil } from "./menu-movil";
+import { MenuUsuario } from "./menu-usuario";
 import { SelectorTienda } from "./selector-tienda";
 
 type EntradaMenu = ItemMenu & {
@@ -55,8 +59,12 @@ const MODULOS: ModuloMenu[] = [
       { href: "/analisis/margen", etiqueta: "Margen real", accion: "reportes.margen" },
       { href: "/analisis/stock-parado", etiqueta: "Stock parado", accion: "reportes.stock" },
       { href: "/analisis/rotacion", etiqueta: "Rotación", accion: "reportes.margen" },
-      { href: "/analisis/abc", etiqueta: "ABC", accion: "reportes.ventas" },
-      { href: "/analisis/personalizacion", etiqueta: "Personalización", accion: "reportes.margen" },
+      { href: "/analisis/abc", etiqueta: "ABC de productos", accion: "reportes.ventas" },
+      {
+        href: "/analisis/personalizacion",
+        etiqueta: "Margen de personalización",
+        accion: "reportes.margen",
+      },
       { href: "/analisis/personal", etiqueta: "Venta por persona", accion: "personal.analisis" },
       {
         href: "/analisis/curva-tallas",
@@ -65,7 +73,7 @@ const MODULOS: ModuloMenu[] = [
         // Pide también `reportes.ventas` (compras tiene stock pero no ventas).
         visible: (actor) => puedeEnAlgunLocal(actor, "reportes.ventas"),
       },
-      { href: "/ventas/turnos", etiqueta: "Turnos", accion: "reportes.ventas" },
+      { href: "/ventas/turnos", etiqueta: "Turnos de caja", accion: "reportes.ventas" },
       { href: "/ventas/saldos-notas", etiqueta: "Saldos de notas", accion: "reportes.ventas" },
       { href: "/inventario/valorizacion", etiqueta: "Valorización", accion: "costos.ver" },
       // Quien tiene `costos.ver` también tiene `compras.ver_documentos`; la página verifica ambos.
@@ -167,7 +175,8 @@ const MODULOS: ModuloMenu[] = [
     ],
   },
   {
-    // Ficha de trabajador y asistencia (trabajador.md, sección 8).
+    // Ficha de trabajador y asistencia (trabajador.md, sección 8). «Mi asistencia» y «Mi comisión»
+    // van en «Mi espacio», bajo el nombre (menu-usuario.tsx).
     id: "personal",
     titulo: "Personal",
     items: [
@@ -179,8 +188,6 @@ const MODULOS: ModuloMenu[] = [
       { href: "/personal/asistencia", etiqueta: "Asistencia", accion: "personal.asistencia" },
       { href: "/personal/feriados", etiqueta: "Feriados", accion: "personal.fichas" },
       { href: "/personal/comisiones", etiqueta: "Comisiones", accion: "comisiones.ver" },
-      { href: "/personal/mi-asistencia", etiqueta: "Mi asistencia" },
-      { href: "/personal/mi-comision", etiqueta: "Mi comisión" },
     ],
   },
   {
@@ -208,8 +215,68 @@ const MODULOS: ModuloMenu[] = [
   },
 ];
 
+// Orden de los módulos por rol (revisión de diseño 2026-12-18, hallazgo 1): primero lo que la
+// persona hace todo el día. Quien decide (admin, gerente) ve «Análisis» arriba; quien opera, su
+// módulo. Un módulo que el rol no ve no aparece aunque esté en la lista; uno que falte va al final.
+const ORDEN_MODULOS: Record<Rol, readonly string[]> = {
+  admin: ["analisis", "ventas", "inventario", "compras", "catalogo", "personal", "administracion"],
+  gerente: ["analisis", "compras", "inventario", "ventas", "catalogo", "personal"],
+  contador: ["ventas", "compras", "analisis", "personal", "administracion"],
+  encargada: ["ventas", "inventario", "catalogo", "compras", "personal", "analisis"],
+  vendedora: ["ventas", "inventario", "catalogo"],
+  ventas_online: ["ventas", "inventario", "catalogo", "analisis"],
+  operaciones: ["inventario", "compras", "catalogo", "ventas", "analisis", "personal"],
+  compras: ["compras", "catalogo", "inventario", "analisis"],
+};
+
+/** Accesos de la barra inferior del celular, en este orden; se muestran los 4 primeros que el rol ve. */
+const ACCESOS_CELULAR: Partial<Record<Rol, readonly ItemMenu[]>> = {
+  vendedora: [
+    INICIO,
+    { href: "/caja", etiqueta: "Caja" },
+    { href: "/inventario/stock", etiqueta: "Stock" },
+    { href: "/ventas/pedidos", etiqueta: "Pedidos" },
+  ],
+  ventas_online: [
+    INICIO,
+    { href: "/ventas/pedidos", etiqueta: "Pedidos" },
+    { href: "/inventario/stock", etiqueta: "Stock" },
+    { href: "/clientes", etiqueta: "Clientes" },
+  ],
+};
+
+/**
+ * Qué tarjeta de pendientes del inicio va junto a qué enlace del menú. Las que no tienen un
+ * enlace propio (aprobaciones respondidas, eventos de la tienda) se quedan solo en el inicio.
+ */
+const PENDIENTE_EN_MENU: Record<string, string> = {
+  por_aprobar: "/ventas/por-aprobar",
+  ajustes: "/inventario/ajustes",
+  por_liberar: "/compras/por-liberar",
+  por_recibir: "/compras/por-recibir",
+  transferencias: "/inventario/transferencias",
+  esperando_pago: "/ventas/pedidos",
+  por_despachar: "/ventas/pedidos",
+  recojos: "/ventas/pedidos",
+  comprobantes: "/ventas/comprobantes",
+  facturas_por_registrar: "/compras/recepciones",
+};
+
+async function contadoresMenu(actor: Actor): Promise<Record<string, number>> {
+  const tarjetas = await pendientesInicio(actor);
+  const porEnlace: Record<string, number> = {};
+  for (const t of tarjetas) {
+    const href = PENDIENTE_EN_MENU[t.clave];
+    if (!href || !t.cantidad) continue;
+    porEnlace[href] = (porEnlace[href] ?? 0) + t.cantidad;
+  }
+  return porEnlace;
+}
+
 export default async function LayoutErp({ children }: { children: ReactNode }) {
   const { actor } = await requerirSesion();
+  const orden = ORDEN_MODULOS[actor.rol] ?? [];
+  const posicion = (id: string) => (orden.includes(id) ? orden.indexOf(id) : orden.length);
   const grupos: GrupoMenu[] = MODULOS.map((m) => ({
     id: m.id,
     titulo: m.titulo,
@@ -223,7 +290,15 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
             )),
       )
       .map(({ href, etiqueta }) => ({ href, etiqueta })),
-  })).filter((g) => g.items.length > 0);
+  }))
+    .filter((g) => g.items.length > 0)
+    .sort((a, b) => posicion(a.id) - posicion(b.id));
+  const permitidos = new Set(["/", ...grupos.flatMap((g) => g.items.map((i) => i.href))]);
+  const accesosCelular = (ACCESOS_CELULAR[actor.rol] ?? [])
+    .filter((a) => permitidos.has(a.href))
+    .slice(0, 4);
+  // No se espera: el menú pinta los números cuando llegan, sin frenar la página.
+  const contadores = contadoresMenu(actor).catch(() => ({}));
   const [
     { tiendas, activa },
     avisos,
@@ -243,30 +318,30 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
     avisoBloqueoPin(actor),
     avisoSolicitudesCancelacion(actor),
   ]);
+  const selector =
+    tiendas.length > 1 ? <SelectorTienda tiendas={tiendas} activaId={activa?.id ?? null} /> : null;
 
   return (
     <div className="flex min-h-dvh flex-col bg-secondary">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 md:px-6">
-        <Logo className="h-7 md:h-8" />
-        <div className="flex flex-wrap items-center gap-3 text-sm md:gap-4">
+      {/* En celular, una sola fila (revisión de diseño 2026-12-18, hallazgo 2). */}
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b bg-card px-4 py-2 md:static md:px-6 md:py-3">
+        <Link href="/" aria-label="Ir al inicio" className="flex items-center">
+          <Logo className="h-6 md:h-8" />
+        </Link>
+        <div className="flex items-center gap-3 text-sm md:gap-4">
           <EnlacePorRevisar avisos={avisos} />
-          {tiendas.length > 1 && <SelectorTienda tiendas={tiendas} activaId={activa?.id ?? null} />}
-          <Link
-            href="/mi-cuenta"
-            className="underline-offset-2 hover:underline"
-            data-testid="usuario-actual"
-          >
-            <span className="font-semibold">{actor.nombre}</span>
-            <span className="hidden text-muted-foreground sm:inline">
-              {" "}
-              · {NOMBRE_ROL[actor.rol]}
-            </span>
-          </Link>
-          <form action={cerrarSesion}>
-            <Button type="submit" variant="outline" size="sm">
-              Cerrar sesión
-            </Button>
-          </form>
+          <div className="hidden md:block">{selector}</div>
+          <MenuUsuario
+            nombre={actor.nombre}
+            rol={NOMBRE_ROL[actor.rol]}
+            cerrarSesion={cerrarSesion}
+          />
+          <MenuMovil
+            inicio={INICIO}
+            grupos={grupos}
+            contadores={contadores}
+            selectorTienda={selector}
+          />
         </div>
         <AvisoColaPausada avisos={avisos} />
         <AvisoPedidosWeb avisos={pedidosWeb} />
@@ -275,22 +350,22 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
         <AvisoBloqueoPinCaja aviso={bloqueosPin} />
         <AvisoCancelacionDatos aviso={cancelacionDatos} />
         <AvisoAprobacionesPedidoRespondidas aviso={aprobacionesRespondidas} />
-        {/* En celular (contar, consultar stock) el menú va plegado. */}
-        <details className="w-full md:hidden">
-          <summary className="cursor-pointer rounded-md border px-3 py-2 text-sm font-semibold">
-            Menú
-          </summary>
-          <div className="pt-2">
-            <Menu inicio={INICIO} grupos={grupos} />
-          </div>
-        </details>
       </header>
       <div className="flex flex-1">
-        <aside className="hidden w-56 shrink-0 border-r bg-card p-4 md:block">
-          <Menu inicio={INICIO} grupos={grupos} />
+        <aside className="hidden w-60 shrink-0 border-r bg-card p-4 md:block">
+          <Menu inicio={INICIO} grupos={grupos} contadores={contadores} />
         </aside>
-        <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
+        <main
+          className={
+            accesosCelular.length > 0
+              ? "min-w-0 flex-1 p-4 pb-20 md:p-6"
+              : "min-w-0 flex-1 p-4 md:p-6"
+          }
+        >
+          {children}
+        </main>
       </div>
+      <BarraInferior accesos={accesosCelular} />
     </div>
   );
 }

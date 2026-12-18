@@ -33,7 +33,7 @@ test("la vendedora ve su tarea con WhatsApp y la cierra con el resultado", async
   });
 
   await ingresarComo(page, "vendedora");
-  await menu(page).getByRole("link", { name: "Tareas" }).click();
+  await (await menu(page)).getByRole("link", { name: "Tareas" }).click();
   await expect(page.getByRole("heading", { name: "Tareas" })).toBeVisible();
   const fila = page.getByTestId("fila-tarea").filter({ hasText: nombre });
   await expect(fila).toContainText("Avisar que llegó la talla 42");
@@ -53,7 +53,7 @@ test("la vendedora ve su tarea con WhatsApp y la cierra con el resultado", async
 test("el admin arma una campaña, la lanza y ve su resultado", async ({ page }) => {
   const nombre = `Campaña E2E ${sufijo(5)}`;
   await ingresarComo(page, "admin");
-  await menu(page).getByRole("link", { name: "Campañas" }).click();
+  await (await menu(page)).getByRole("link", { name: "Campañas" }).click();
   await expect(page.getByRole("heading", { name: "Campañas" })).toBeVisible();
 
   await page.getByLabel("Nombre").fill(nombre);

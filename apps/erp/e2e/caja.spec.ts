@@ -1,6 +1,6 @@
 // Caja del equipo, turno y movimientos (docs/modulos/pos.md, secciones 3, 4 y 12; entrega C1).
 import { expect, test, type Page } from "@playwright/test";
-import { ingresarComo, menu, sufijo } from "./ayudas";
+import { ingresarComo, menu, sufijo, cerrarSesion } from "./ayudas";
 
 /**
  * El admin crea una caja nueva en TDA1 (cada prueba la suya: un turno abierto queda abierto) y
@@ -24,14 +24,14 @@ async function vincularCajaNueva(page: Page): Promise<{ caja: string; equipo: st
   await page.getByRole("button", { name: "Vincular" }).click();
   await expect(page.getByTestId("caja-actual")).toContainText(`Tienda 1 · ${caja}`);
   await expect(page.getByTestId("caja-cerrada")).toBeVisible();
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await cerrarSesion(page);
   await expect(page).toHaveURL(/\/ingresar/);
   return { caja, equipo };
 }
 
 test("sin vincular, nadie abre turno; la vendedora no ve cómo vincular", async ({ page }) => {
   await ingresarComo(page, "encargada");
-  await expect(menu(page).getByRole("link", { name: "Caja" })).toBeVisible();
+  await expect((await menu(page)).getByRole("link", { name: "Caja", exact: true })).toBeVisible();
   await page.goto("/caja");
   await expect(page.getByTestId("caja-sin-equipo")).toContainText("Pídele al admin");
   await expect(page.getByRole("link", { name: "Vincular este equipo" })).toHaveCount(0);
@@ -53,7 +53,7 @@ test("la encargada abre con el fondo, registra un retiro; la vendedora no", asyn
   await page.goto("/caja/abrir");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
   // Se espera la redirección: si se navega antes, el navegador cancela el cierre de sesión.
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await cerrarSesion(page);
   await expect(page).toHaveURL(/\/ingresar/);
 
   await ingresarComo(page, "encargada");
@@ -79,7 +79,7 @@ test("la encargada abre con el fondo, registra un retiro; la vendedora no", asyn
   await expect(page.getByTestId("movimiento")).toHaveCount(1);
   await expect(page.getByTestId("movimiento")).toContainText("−S/ 50.00");
   await expect(page.getByTestId("movimiento")).toContainText("Retiro a bóveda");
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await cerrarSesion(page);
   await expect(page).toHaveURL(/\/ingresar/);
 
   // La vendedora no registra movimientos.
@@ -136,7 +136,7 @@ test("la tienda activa se recuerda y se puede volver a todas", async ({ page }) 
   await elegir("Todas las tiendas");
   await expect(selector).toHaveValue("");
   // La vendedora tiene una sola tienda: no ve el selector.
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await cerrarSesion(page);
   await expect(page).toHaveURL(/\/ingresar/);
   await ingresarComo(page, "vendedora");
   await expect(page.getByTestId("tienda-activa")).toHaveCount(0);

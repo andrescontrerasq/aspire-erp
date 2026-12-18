@@ -75,7 +75,7 @@ test("la encargada ve el saldo vigente, abre la nota y vuelve a la lista", async
   const d = await devolucionDePrueba(token, { precio: "45.90", motivo: "cambio" });
   await ingresarComo(page, "encargada");
   await page.goto("/");
-  await menu(page).getByRole("link", { name: "Saldos de notas" }).click();
+  await (await menu(page)).getByRole("link", { name: "Saldos de notas" }).click();
   await expect(page).toHaveURL(/\/ventas\/saldos-notas/);
   await expect(page.getByTestId("estado-vigente")).toHaveAttribute("aria-current", "page");
 
@@ -128,7 +128,7 @@ test("el contador filtra las devoluciones por SKU y ve las de falla", async ({ p
   const falla = await devolucionDePrueba(token, { precio: "52.00", motivo: "falla" });
   await ingresarComo(page, "contador");
   await page.goto("/");
-  await menu(page).getByRole("link", { name: "Devoluciones" }).click();
+  await (await menu(page)).getByRole("link", { name: "Devoluciones" }).click();
   await expect(page).toHaveURL(/\/ventas\/devoluciones/);
 
   await page.getByRole("textbox", { name: "SKU o producto" }).fill(falla.codigoSku);
@@ -169,8 +169,8 @@ test.describe("en el celular", () => {
 test("la vendedora no tiene los reportes ni entra por URL", async ({ page }) => {
   await ingresarComo(page, "vendedora");
   await page.goto("/");
-  await expect(menu(page).getByRole("link", { name: "Saldos de notas" })).toHaveCount(0);
-  await expect(menu(page).getByRole("link", { name: "Devoluciones" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Saldos de notas" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Devoluciones" })).toHaveCount(0);
   for (const ruta of ["/ventas/saldos-notas", "/ventas/devoluciones"]) {
     await page.goto(ruta);
     await expect(page.getByTestId("sin-permiso")).toBeVisible();

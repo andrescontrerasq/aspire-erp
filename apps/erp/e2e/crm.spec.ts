@@ -54,7 +54,7 @@ test("ventas_online contacta a un cliente nuevo por WhatsApp; la ficha y la caja
 
   // Lista para contactar: el botón abre WhatsApp con el celular en formato internacional.
   await ingresarComo(page, "ventas_online");
-  await menu(page).getByRole("link", { name: "Para contactar" }).click();
+  await (await menu(page)).getByRole("link", { name: "Para contactar" }).click();
   await expect(page.getByRole("heading", { name: "Para contactar" })).toBeVisible();
   await page.goto("/clientes/contactar?segmento=nuevo");
   const fila = page.getByTestId("fila-contactar").filter({ hasText: nombre });
@@ -104,8 +104,10 @@ test("quién ve el CRM: admin ve segmentos y parámetros; el gerente no contacta
   page,
 }) => {
   await ingresarComo(page, "admin");
-  await expect(menu(page).getByRole("link", { name: "Clientes por segmento" })).toHaveCount(1);
-  await expect(menu(page).getByRole("link", { name: "Parámetros del CRM" })).toHaveCount(1);
+  await expect((await menu(page)).getByRole("link", { name: "Clientes por segmento" })).toHaveCount(
+    1,
+  );
+  await expect((await menu(page)).getByRole("link", { name: "Parámetros del CRM" })).toHaveCount(1);
   await page.goto("/analisis/clientes");
   await expect(page.getByRole("heading", { name: "Clientes por segmento" })).toBeVisible();
   await expect(page.getByTestId("segmento-frecuente")).toBeVisible();
@@ -113,9 +115,11 @@ test("quién ve el CRM: admin ve segmentos y parámetros; el gerente no contacta
   await expect(page.getByRole("heading", { name: "Parámetros del CRM" })).toBeVisible();
 
   await ingresarComo(page, "gerente");
-  await expect(menu(page).getByRole("link", { name: "Clientes por segmento" })).toHaveCount(1);
-  await expect(menu(page).getByRole("link", { name: "Para contactar" })).toHaveCount(0);
-  await expect(menu(page).getByRole("link", { name: "Parámetros del CRM" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Clientes por segmento" })).toHaveCount(
+    1,
+  );
+  await expect((await menu(page)).getByRole("link", { name: "Para contactar" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Parámetros del CRM" })).toHaveCount(0);
   await page.goto("/clientes/contactar");
   await expect(page.getByRole("heading", { name: "Para contactar" })).toHaveCount(0);
 });

@@ -3,8 +3,8 @@ import { ingresarComo, menu, sufijo } from "./ayudas";
 
 test("solo el admin ve Empresa y Locales; el contador ve Auditoría", async ({ page }) => {
   await ingresarComo(page, "contador");
-  await expect(menu(page).getByRole("link", { name: "Locales" })).toHaveCount(0);
-  await expect(menu(page).getByRole("link", { name: "Auditoría" })).toBeVisible();
+  await expect((await menu(page)).getByRole("link", { name: "Locales" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Auditoría" })).toBeVisible();
   await page.goto("/maestros/locales");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
   await page.goto("/maestros/empresa");
@@ -13,7 +13,7 @@ test("solo el admin ve Empresa y Locales; el contador ve Auditoría", async ({ p
 
 test("una vendedora no entra a la auditoría", async ({ page }) => {
   await ingresarComo(page, "vendedora");
-  await expect(menu(page).getByRole("link", { name: "Auditoría" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Auditoría" })).toHaveCount(0);
   await page.goto("/auditoria");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
 });
@@ -41,7 +41,7 @@ test("el admin crea un local con caja y series, y queda en la auditoría", async
   const guia = `T${sufijo(3)}`;
 
   await ingresarComo(page, "admin");
-  await menu(page).getByRole("link", { name: "Locales" }).click();
+  await (await menu(page)).getByRole("link", { name: "Locales" }).click();
   await page.getByLabel("Código").fill(codigo);
   await page.getByLabel("Nombre", { exact: true }).fill(`Tienda ${codigo}`);
   await page.getByLabel("Dirección").fill("Av. Prueba 123");
@@ -102,7 +102,7 @@ test("el admin crea un local con caja y series, y queda en la auditoría", async
   await expect(page.getByTestId("mensaje-error")).toHaveText("Ya existe un local con ese código.");
 
   // Auditoría: la creación del local está registrada.
-  await menu(page).getByRole("link", { name: "Auditoría" }).click();
+  await (await menu(page)).getByRole("link", { name: "Auditoría" }).click();
   await page.getByLabel("Qué").selectOption("local");
   await page.getByRole("button", { name: "Filtrar" }).click();
   const fila = page.getByTestId("fila-auditoria").filter({ hasText: "Creó" }).first();

@@ -10,7 +10,7 @@ test.afterAll(async () => {
 });
 
 async function abrirPorLiberar(page: Page, numero: string) {
-  await menu(page).getByRole("link", { name: "Por liberar" }).click();
+  await (await menu(page)).getByRole("link", { name: "Por liberar" }).click();
   await page.getByTestId(`por-liberar-${numero}`).getByRole("link", { name: numero }).click();
 }
 
@@ -22,7 +22,7 @@ test("S/ 1,298 creada por compras: la libera operaciones y luego el gerente, y s
   const { codigoSku, proveedor } = await prepararCompra();
 
   await ingresarComo(page, "compras");
-  await menu(page).getByRole("link", { name: "Órdenes de compra" }).click();
+  await (await menu(page)).getByRole("link", { name: "Órdenes de compra" }).click();
   await page.getByRole("link", { name: "Nueva orden" }).click();
   await page.getByLabel("Proveedor").selectOption({ label: proveedor });
   await page.getByRole("textbox", { name: "Agregar producto" }).fill(codigoSku);
@@ -57,13 +57,13 @@ test("S/ 1,298 creada por compras: la libera operaciones y luego el gerente, y s
   await expect(page.getByTestId("estado-orden")).toHaveText("Por liberar");
   // Quien compra no libera.
   await expect(page.getByText("Te toca liberarla")).toHaveCount(0);
-  await expect(menu(page).getByRole("link", { name: "Por liberar" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Por liberar" })).toHaveCount(0);
   const url = page.url().split("?")[0] ?? "";
   await page.context().clearCookies();
 
   // La primera es de operaciones: el gerente todavía no la ve.
   await ingresarComo(page, "gerente");
-  await menu(page).getByRole("link", { name: "Por liberar" }).click();
+  await (await menu(page)).getByRole("link", { name: "Por liberar" }).click();
   await expect(page.getByTestId(`por-liberar-${numero}`)).toHaveCount(0);
   await page.goto(url);
   await expect(page.getByText("Te toca liberarla")).toHaveCount(0);
@@ -145,10 +145,10 @@ test("rechazada con motivo, copiada a un borrador, editada y anulada", async ({ 
 
 test("el contador consulta las órdenes, pero no las crea ni libera", async ({ page }) => {
   await ingresarComo(page, "contador");
-  await menu(page).getByRole("link", { name: "Órdenes de compra" }).click();
+  await (await menu(page)).getByRole("link", { name: "Órdenes de compra" }).click();
   await expect(page.getByRole("heading", { name: "Órdenes de compra" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Nueva orden" })).toHaveCount(0);
-  await expect(menu(page).getByRole("link", { name: "Por liberar" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Por liberar" })).toHaveCount(0);
   for (const ruta of ["/compras/ordenes/nueva", "/compras/por-liberar"]) {
     await page.goto(ruta);
     await expect(page.getByTestId("sin-permiso")).toBeVisible();
@@ -158,7 +158,9 @@ test("el contador consulta las órdenes, pero no las crea ni libera", async ({ p
 for (const rol of ["encargada", "vendedora"] as const) {
   test(`${rol}: no ve órdenes de compra`, async ({ page }) => {
     await ingresarComo(page, rol);
-    await expect(menu(page).getByRole("link", { name: "Órdenes de compra" })).toHaveCount(0);
+    await expect((await menu(page)).getByRole("link", { name: "Órdenes de compra" })).toHaveCount(
+      0,
+    );
     for (const ruta of ["/compras/ordenes", "/compras/por-liberar"]) {
       await page.goto(ruta);
       await expect(page.getByTestId("sin-permiso")).toBeVisible();

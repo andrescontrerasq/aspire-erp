@@ -354,6 +354,12 @@ Pedidos de personalización con adelanto (sublimado) · ficha de trabajador y as
 - **10.2 Ficha de trabajador y asistencia** (2026-12-17): spec `trabajador.md` (aprobada 2026-12-17, casos AS-01 a AS-30 y decisiones AS-P1 a AS-P12). Entregas: 10.2b reglas puras (Opus), 10.2c migración **0055** y servicios (Opus), 10.2d pantallas con «Marcar asistencia» en el equipo de caja (Sonnet), 10.2e Análisis → Personal (Sonnet). AS-P1 y AS-P9 se confirman con el contador. Revisión manual: sí (datos personales de trabajadores y permisos).
 - **10.3 Comisiones de vendedoras** (2026-12-17): spec `comisiones.md` (aprobada 2026-12-18, casos CM-01 a CM-26 y decisiones CM-P1 a CM-P12). Entregas: 10.3b reglas puras (Opus), 10.3c migración **0056** y servicios (Opus), 10.3d pantallas (Sonnet). CM-P10 se confirma con el contador. Revisión manual: sí (dinero y permisos).
 
+### 6.11 Diseño intuitivo (agregado 2026-12-18, fuera de las olas)
+Revisión de diseño del 2026-12-18 (informe en Claude Docs, capturas en la carpeta del proyecto `revision-diseno/`). Solo pantallas, sin migraciones. Andrés eligió empezar por D1 y D3.
+- **D1 · Navegación:** menú por rol y plegado, pendientes en el menú, «Mi espacio», encabezado de una fila y panel lateral en celular, barra inferior para vendedora y ventas online (ADR 0018 actualizada).
+- **D3 · Stock por producto:** agrupado por producto, con grilla talla × color de la tienda propia en celular.
+- **Pendientes, sin aprobar aún:** D2 inicio (pendientes con algo arriba, acción principal del rol), D4 caja (directo a vender, búsqueda agrupada por producto; la versión para celular depende de si la caja se usará en celular o tablet), D5 formularios (nuevo pedido con productos antes y resumen fijo, filtros plegables en celular, buscador general).
+
 ### Fase 3 (solo lista)
 
 Forecast de demanda y reposición sugerida · precios dinámicos · asistente de IA sobre los datos · fidelización avanzada · planilla completa · app y wearables.

@@ -21,7 +21,7 @@ test("el admin crea, edita y desactiva un cupón", async ({ page }) => {
   await productoParaVender({ tallas: ["M"], precio: "23.00", stock: 1 });
   const codigo = `E2E-${sufijo(5)}`;
   await ingresarComo(page, "admin");
-  await menu(page).getByRole("link", { name: "Cupones" }).click();
+  await (await menu(page)).getByRole("link", { name: "Cupones" }).click();
   await page.getByRole("link", { name: "Nuevo cupón" }).click();
 
   // El error de `core` se muestra tal cual y no se pierde lo escrito.
@@ -82,8 +82,8 @@ test("el gerente crea un cupón bajo costo: queda por aprobar y el admin lo apru
   const codigo = `E2E-${sufijo(5)}`;
 
   await ingresarComo(page, "gerente");
-  await expect(menu(page).getByRole("link", { name: "Por aprobar" })).toHaveCount(0);
-  await menu(page).getByRole("link", { name: "Cupones" }).click();
+  await expect((await menu(page)).getByRole("link", { name: "Por aprobar" })).toHaveCount(0);
+  await (await menu(page)).getByRole("link", { name: "Cupones" }).click();
   await page.getByRole("link", { name: "Nuevo cupón" }).click();
   await page.getByLabel("Código").fill(codigo);
   await page.getByLabel("Porcentaje (%)").fill("90");
@@ -117,7 +117,7 @@ test("el gerente crea un cupón bajo costo: queda por aprobar y el admin lo apru
 
 test("la vendedora no entra a cupones ni por URL", async ({ page }) => {
   await ingresarComo(page, "vendedora");
-  await expect(menu(page).getByRole("link", { name: "Cupones" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Cupones" })).toHaveCount(0);
   for (const ruta of [
     "/ventas/cupones",
     "/ventas/cupones/nuevo",

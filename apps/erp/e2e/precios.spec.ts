@@ -1,6 +1,6 @@
 import { cerrarConexion } from "@aspire/core";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { crearProducto, ingresarComo, menu, sufijo } from "./ayudas";
+import { crearProducto, ingresarComo, menu, sufijo, cerrarSesion } from "./ayudas";
 
 test.afterAll(async () => {
   await cerrarConexion();
@@ -18,7 +18,7 @@ async function llenarEscalas(page: Page, prefijo: string, escalas: [string, stri
 }
 
 async function abrirPrecios(page: Page, codigo: string, lista?: string) {
-  await menu(page).getByRole("link", { name: "Precios" }).click();
+  await (await menu(page)).getByRole("link", { name: "Precios" }).click();
   if (lista) {
     await page.getByRole("combobox", { name: "Lista", exact: true }).selectOption({ label: lista });
     await page.getByRole("button", { name: "Ver" }).click();
@@ -144,12 +144,12 @@ test("un porcentaje inválido no muestra vista previa", async ({ page }) => {
 test("solo el admin entra a Precios", async ({ page }) => {
   for (const quien of ["operaciones", "vendedora"] as const) {
     await ingresarComo(page, quien);
-    await expect(menu(page).getByRole("link", { name: "Precios" })).toHaveCount(0);
+    await expect((await menu(page)).getByRole("link", { name: "Precios" })).toHaveCount(0);
     for (const ruta of ["/catalogo/precios", "/catalogo/listas", "/catalogo/precios/masivo"]) {
       await page.goto(ruta);
       await expect(page.getByTestId("sin-permiso")).toBeVisible();
     }
-    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await cerrarSesion(page);
     await expect(page).toHaveURL(/\/ingresar/);
   }
 });

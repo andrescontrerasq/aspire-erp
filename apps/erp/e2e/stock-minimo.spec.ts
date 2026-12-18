@@ -48,7 +48,7 @@ test("define un mínimo, ve la alerta tras una venta y crea la transferencia sug
   const { nombre, skuId, codigoSku } = await camisetaConStock();
 
   await ingresarComo(page, "admin");
-  await menu(page).getByRole("link", { name: "Stock mínimo", exact: true }).click();
+  await (await menu(page)).getByRole("link", { name: "Stock mínimo", exact: true }).click();
   await abrirProducto(page, nombre);
   await page.getByLabel(`Mínimo de ${codigoSku} en TDA1`).fill("5");
   await page.getByLabel(`Máximo de ${codigoSku} en TDA1`).fill("8");
@@ -58,7 +58,7 @@ test("define un mínimo, ve la alerta tras una venta y crea la transferencia sug
   await expect(page.getByLabel(`Mínimo de ${codigoSku} en TDA1`)).toHaveValue("5");
 
   // Con 6 en la tienda (mínimo 5) no hay alerta.
-  await menu(page).getByRole("link", { name: "Reposición", exact: true }).click();
+  await (await menu(page)).getByRole("link", { name: "Reposición", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Reposición", level: 1 })).toBeVisible();
   await expect(page.getByTestId(`reposicion-${codigoSku}-TDA1`)).toHaveCount(0);
 
@@ -172,7 +172,7 @@ test("vendedora y contador no llegan a «Stock mínimo»; la encargada ve Reposi
 }) => {
   for (const quien of ["vendedora", "contador"] as const) {
     await ingresarComo(page, quien);
-    await expect(menu(page).getByRole("link", { name: "Stock mínimo" })).toHaveCount(0);
+    await expect((await menu(page)).getByRole("link", { name: "Stock mínimo" })).toHaveCount(0);
     await page.goto("/inventario/stock-minimo");
     await expect(page.getByTestId("sin-permiso")).toBeVisible();
     await expect(page.getByRole("button", { name: "Guardar mínimos" })).toHaveCount(0);
@@ -189,8 +189,8 @@ test("vendedora y contador no llegan a «Stock mínimo»; la encargada ve Reposi
   }
 
   await ingresarComo(page, "encargada");
-  await expect(menu(page).getByRole("link", { name: "Stock mínimo" })).toHaveCount(0);
-  await expect(menu(page).getByRole("link", { name: "Reposición" })).toBeVisible();
+  await expect((await menu(page)).getByRole("link", { name: "Stock mínimo" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Reposición" })).toBeVisible();
   await page.goto("/inventario/stock-minimo");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
   await page.goto("/inventario/reposicion");
