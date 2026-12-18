@@ -32,7 +32,8 @@ const dni = () => String(10_000_000 + randomInt(89_999_999));
 const mesHoy = diaEnLima(new Date()).slice(0, 7);
 
 beforeAll(async () => {
-  ({ admin, encargada1, vendedora, tienda2 } = await prepararPos("it.cm"));
+  // Usuarios nuevos en cada corrida: la ficha es una por usuario y la venta del mes se acumula.
+  ({ admin, encargada1, vendedora, tienda2 } = await prepararPos(`it.cm${randomInt(1_000_000)}`));
   // El mes en curso necesita un esquema; si la base aún no tiene, se carga uno directo.
   if (!(await esquemaDelMes(mesHoy))) {
     await obtenerDb()
@@ -135,7 +136,7 @@ describe("comisiones con la base", () => {
   });
 
   it("metas: la encargada hasta fin del mes anterior; después el admin con motivo (CM-22, CM-23)", async () => {
-    const otra = await prepararPos("it.cm2");
+    const otra = await prepararPos(`it.cm2${randomInt(1_000_000)}`);
     const trabajadorId = await fichaQueComisiona(otra.vendedora.id);
     const anio = 2100 + randomInt(800);
     await guardarMeta(
@@ -178,7 +179,7 @@ describe("comisiones con la base", () => {
       },
       null,
     );
-    const otra = await prepararPos("it.cm3");
+    const otra = await prepararPos(`it.cm3${randomInt(1_000_000)}`);
     const trabajadorId = await fichaQueComisiona(otra.vendedora.id);
     await agregarAjuste(
       admin,

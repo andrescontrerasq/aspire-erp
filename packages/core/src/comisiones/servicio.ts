@@ -27,6 +27,7 @@ import {
   comisiona,
   devolucionResta,
   lineaComisionable,
+  siguienteTramo,
   validarCambioDeMeta,
   validarCierre,
   validarEsquema,
@@ -590,17 +591,28 @@ export async function comisionesDelMes(
 export async function miComision(
   actor: Actor,
   mes: string,
-): Promise<(ComisionesDelMes & { mia: ComisionDeVendedora | null }) | null> {
+): Promise<
+  | (ComisionesDelMes & {
+      mia: ComisionDeVendedora | null;
+      siguiente: ReturnType<typeof siguienteTramo>;
+    })
+  | null
+> {
   const [t] = await obtenerDb()
     .select({ id: trabajador.id, comisiona: trabajador.comisiona })
     .from(trabajador)
     .where(eq(trabajador.usuarioId, actor.id));
   if (!t?.comisiona) return null;
   const r = await delMes(mesTexto.parse(mes));
+  const mia = r.vendedoras.find((v) => v.trabajadorId === t.id) ?? null;
   return {
     ...r,
     vendedoras: [],
-    mia: r.vendedoras.find((v) => v.trabajadorId === t.id) ?? null,
+    mia,
+    siguiente:
+      mia && r.esquema && r.estado === "abierto"
+        ? siguienteTramo(r.esquema, mia.ventaNeta, mia.meta)
+        : null,
   };
 }
 

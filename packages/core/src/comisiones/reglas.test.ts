@@ -8,6 +8,7 @@ import {
   cumplimientoDeMeta,
   devolucionResta,
   lineaComisionable,
+  siguienteTramo,
   validarCambioDeMeta,
   validarCierre,
   validarEsquema,
@@ -243,5 +244,38 @@ describe("Quién comisiona y el esquema (secciones 4 y 6)", () => {
     expect(codigoDe(() => validarEsquema({ ...e, vigenteDesde: "2027-01-02" }))).toBe(
       "ESQUEMA_INVALIDO",
     );
+  });
+});
+
+describe("Mi comisión: cuánto falta para el siguiente tramo (sección 8)", () => {
+  const e = ESQUEMA_DE_ARRANQUE;
+  it("sin meta no hay tramo que perseguir", () => {
+    expect(siguienteTramo(e, "5000.00", null)).toBeNull();
+  });
+  it("con 8 000 de 10 000 faltan 2 000 para el 1,5 %", () => {
+    expect(siguienteTramo(e, "8000.00", "10000.00")).toEqual({
+      desdeCumplimiento: "100",
+      tasa: "1.5",
+      falta: "2000.00",
+    });
+  });
+  it("en la meta exacta el siguiente es el 2 % y falta el 20 %", () => {
+    expect(siguienteTramo(e, "10000.00", "10000.00")).toEqual({
+      desdeCumplimiento: "120",
+      tasa: "2",
+      falta: "2000.00",
+    });
+  });
+  it("el monto que falta se redondea hacia arriba al céntimo", () => {
+    // 120 % de 333,33 = 399,996: con 399,99 el cumplimiento truncado es 119,99 %.
+    expect(siguienteTramo(e, "350.00", "333.33")?.falta).toBe("50.00");
+    expect(cumplimientoDeMeta("399.99", "333.33")).toBe("119.99");
+    expect(cumplimientoDeMeta("400.00", "333.33")).toBe("120.00");
+  });
+  it("con el último tramo alcanzado no hay siguiente", () => {
+    expect(siguienteTramo(e, "12000.00", "10000.00")).toBeNull();
+  });
+  it("con venta neta negativa (devoluciones) también hay que recuperarla", () => {
+    expect(siguienteTramo(e, "-50.00", "1000.00")?.falta).toBe("1050.00");
   });
 });

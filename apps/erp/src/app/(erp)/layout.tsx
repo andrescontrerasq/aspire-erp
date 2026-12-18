@@ -177,7 +177,9 @@ const MODULOS: ModuloMenu[] = [
       },
       { href: "/personal/asistencia", etiqueta: "Asistencia", accion: "personal.asistencia" },
       { href: "/personal/feriados", etiqueta: "Feriados", accion: "personal.fichas" },
+      { href: "/personal/comisiones", etiqueta: "Comisiones", accion: "comisiones.ver" },
       { href: "/personal/mi-asistencia", etiqueta: "Mi asistencia" },
+      { href: "/personal/mi-comision", etiqueta: "Mi comisión" },
     ],
   },
   {

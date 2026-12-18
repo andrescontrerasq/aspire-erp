@@ -45,6 +45,7 @@ import {
   rangoDelMes,
 } from "../fechas";
 import { CamposFicha } from "../formulario-ficha";
+import { accionMarcarComisiona } from "../comisiones/acciones";
 
 export const metadata: Metadata = { title: "Ficha de trabajador" };
 
@@ -80,6 +81,7 @@ export default async function PaginaFichaTrabajador({
 
   const gestiona = puedeEn(actor, "personal.fichas", f.localId);
   const armaHorario = puedeEn(actor, "personal.horarios", f.localId);
+  const marcaComision = puedeEn(actor, "comisiones.esquema", f.localId);
   const corrige = puedeEn(actor, "personal.corregir", f.localId) && f.usuarioId !== actor.id;
   const hoy = hoyLima();
 
@@ -483,6 +485,30 @@ export default async function PaginaFichaTrabajador({
               <CamposFicha ficha={f} locales={localesFicha} usuarios={usuariosParaVincular} />
             </FormularioAccion>
           </Tarjeta>
+
+          {marcaComision && (
+            <Tarjeta titulo="Comisión">
+              {f.comisiona ? (
+                <p className="mb-3 text-sm" data-testid="ficha-comisiona">
+                  <strong>Comisiona.</strong> Aparece en Comisiones y ve «Mi comisión».
+                </p>
+              ) : (
+                <p className="mb-3 text-sm text-muted-foreground" data-testid="ficha-comisiona">
+                  No comisiona. Solo comisionan planilla y temporal con usuario del ERP (sus ventas
+                  quedan a su nombre).
+                </p>
+              )}
+              {(f.comisiona ||
+                ((f.vinculo === "planilla" || f.vinculo === "temporal") && f.usuarioId)) && (
+                <BotonAccion
+                  accion={accionMarcarComisiona.bind(null, f.id, !f.comisiona)}
+                  variante="outline"
+                >
+                  {f.comisiona ? "Quitar comisión" : "Marcar que comisiona"}
+                </BotonAccion>
+              )}
+            </Tarjeta>
+          )}
 
           {!f.usuarioId && f.vinculo !== "honorarios" && (
             <Tarjeta titulo="PIN de asistencia">

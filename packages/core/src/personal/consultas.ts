@@ -231,7 +231,7 @@ export async function usuariosSinFicha(
 /** Locales activos donde el actor puede hacer la acción (tiendas y almacenes), para los selectores. */
 export async function localesParaPersonal(
   actor: Actor,
-  accion: "personal.fichas" | "personal.horarios" | "personal.asistencia",
+  accion: "personal.fichas" | "personal.horarios" | "personal.asistencia" | "comisiones.ver",
   ahora: Date = new Date(),
 ): Promise<{ id: string; codigo: string; nombre: string }[]> {
   const alcance = localesPermitidos(actor, accion, ahora);
