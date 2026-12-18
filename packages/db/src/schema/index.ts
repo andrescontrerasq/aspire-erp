@@ -18,3 +18,4 @@ export * from "./personal";
 export * from "./tienda";
 export * from "./usuarios";
 export * from "./ventas";
+export * from "./comisiones";

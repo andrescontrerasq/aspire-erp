@@ -65,6 +65,8 @@ export const trabajador = erp.table(
     /** Errores seguidos al marcar (AS-05). */
     intentosFallidos: integer("intentos_fallidos").notNull().default(0),
     bloqueadoHasta: marcaTiempo("bloqueado_hasta"),
+    /** Gana comisión (comisiones.md, sección 4, CM-P3; migración 0056). */
+    comisiona: boolean("comisiona").notNull().default(false),
     ...tiempos(),
     createdBy: refUsuario("created_by").notNull(),
   },

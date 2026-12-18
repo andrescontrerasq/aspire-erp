@@ -86,6 +86,10 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   feriado: "Feriado",
   marca_asistencia: "Marca de asistencia",
   asistencia_extra: "Horas extra",
+  comision_esquema: "Esquema de comisión",
+  comision_meta: "Meta de comisión",
+  comision_ajuste: "Ajuste de comisión",
+  comision_cierre: "Cierre de comisiones",
 };
 
 function primero(valor: string | string[] | undefined): string | null {
