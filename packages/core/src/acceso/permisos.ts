@@ -165,6 +165,15 @@ const PERMISOS = {
   "personal.asistencia": { admin: T, encargada: L, contador: T, gerente: T },
   /** Análisis → Personal (ventas por hora-persona). */
   "personal.analisis": { admin: T, gerente: T },
+  // Comisiones (comisiones.md, sección 9; aprobada el 2026-12-18)
+  /** Esquema y tasas. */
+  "comisiones.esquema": { admin: T },
+  /** Metas del mes (la encargada, de su tienda y hasta fin del mes anterior: lo verifica core). */
+  "comisiones.metas": { admin: T, encargada: L },
+  /** Comisiones de otras, su detalle y el Excel. */
+  "comisiones.ver": { admin: T, encargada: L, contador: T, gerente: T },
+  /** Cerrar el mes y ajustes. */
+  "comisiones.cerrar": { admin: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   /** La vendedora, los de su tienda (pedido-web.md, PW10; tienda.md 11b). */
