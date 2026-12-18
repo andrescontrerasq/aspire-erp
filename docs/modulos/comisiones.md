@@ -170,6 +170,16 @@ Con el esquema de ejemplo de CM-P1: base 1 %, 1,5 % desde 100 %, 2 % desde 120 %
 - Cambiar una meta ya empezada pide un motivo de al menos 3 caracteres (`MOTIVO_REQUERIDO`).
 - CM-26 (ver la comisión de otra) necesita la base: se prueba en la integración de la 10.3c.
 
+## 11c. Agregado al implementar la 10.3c, migración 0056 (2026-12-18)
+
+- **Tablas:** `comision_esquema` y `comision_tramo`, `comision_meta`, `comision_ajuste`, `comision_cierre` y `comision_cierre_linea`; `trabajador.comisiona`. El cierre, sus líneas, los tramos y los ajustes no se editan ni se borran en la base; el esquema solo se anula (uno que aún no empieza). La API de la tienda y analytics no leen estas tablas.
+- **Línea en liquidación** = línea vendida con descuento de motivo `liquidacion`: es el dato que el ERP guarda en la venta (el mismo que usa la regla de cambios de `pos.md`). La casilla «En liquidación» del producto cambia con el tiempo y no dice cómo se vendió.
+- **Bajo costo** = línea con `bajo_costo_autorizado_por`.
+- **Esquema:** el primero puede empezar en el mes en curso; los siguientes, desde el mes que viene. Sin esquema no hay cálculo ni cierre (`SIN_ESQUEMA`).
+- **Metas:** solo para fichas que comisionan (`NO_COMISIONA`); no se cambian en un mes cerrado.
+- **Ajustes:** solo en un mes abierto; suman al total del mes (comisión + ajustes = lo que va a la planilla).
+- **Cierre:** guarda una línea por cada ficha que comisiona y estuvo activa en el mes (aunque no haya vendido), con el esquema del mes.
+
 ## 12. Revisión
 
 - **2026-12-18 (Andrés, tarjeta «Ok a todo lo recomendado»):** aprobados los casos CM-01 a CM-26 y las decisiones CM-P1 a CM-P12 tal como están recomendadas (esquema de arranque 1 %, 1,5 % desde el 100 % y 2 % desde el 120 % de la meta, sobre toda la venta neta del mes). CM-P10 (fecha de cierre) se confirma con el contador antes de pagar con el cálculo del ERP.
