@@ -17,6 +17,7 @@ import { formatoFechaHora, hoyLima } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Comprobantes" };
 
@@ -86,7 +87,7 @@ export default async function PaginaComprobantes({
         </p>
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         {tiendas.length > 1 && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">Tienda</span>
@@ -143,7 +144,7 @@ export default async function PaginaComprobantes({
         <Button type="submit" variant="outline">
           Buscar
         </Button>
-      </form>
+      </Filtros>
 
       {filas.length === 0 ? (
         <p

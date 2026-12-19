@@ -14,6 +14,7 @@ import { z } from "zod";
 import { Selector } from "@/componentes/campos";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Productos" };
 
@@ -78,7 +79,7 @@ export default async function PaginaProductos({
         )}
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Buscar</span>
           <Input
@@ -145,7 +146,7 @@ export default async function PaginaProductos({
         <Button type="submit" variant="outline">
           Buscar
         </Button>
-      </form>
+      </Filtros>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">

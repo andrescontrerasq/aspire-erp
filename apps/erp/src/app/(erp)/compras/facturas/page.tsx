@@ -22,6 +22,7 @@ import {
 } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Facturas de proveedor" };
 
@@ -91,7 +92,7 @@ export default async function PaginaFacturas({
         </div>
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Emitidas desde</span>
           <Input type="date" name="desde" defaultValue={filtros.desde ?? ""} className="w-40" />
@@ -131,7 +132,7 @@ export default async function PaginaFacturas({
         <Button type="submit" variant="outline">
           Filtrar
         </Button>
-      </form>
+      </Filtros>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">

@@ -18,6 +18,7 @@ import { formatoFechaHora, ultimoDiaDeSaldo } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Saldos de notas de crédito" };
 
@@ -78,7 +79,7 @@ export default async function PaginaSaldosNotas({
         </p>
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         <input type="hidden" name="estado" value={filtros.estado} />
         {tiendas.length > 1 && (
           <label className="flex flex-col gap-1 text-sm">
@@ -104,7 +105,7 @@ export default async function PaginaSaldosNotas({
         <Button type="submit" variant="outline">
           Buscar
         </Button>
-      </form>
+      </Filtros>
 
       <nav className="flex flex-wrap gap-2" aria-label="Estado del saldo">
         {ESTADOS_SALDO_LISTA.map((e) => (
