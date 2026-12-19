@@ -318,6 +318,17 @@ function pendientesDe(actor: Actor, ahora: Date): Promise<TarjetaPendiente>[] {
   return t;
 }
 
+/**
+ * Solo las tarjetas de pendientes de `actor`, sin los números de venta: el menú las usa para
+ * mostrar cuántos hay junto a cada enlace (ADR 0018, revisión 2026-12-18). Mismas reglas que el inicio.
+ */
+export async function pendientesInicio(
+  actor: Actor,
+  opciones: { ahora?: Date } = {},
+): Promise<TarjetaPendiente[]> {
+  return Promise.all(pendientesDe(actor, opciones.ahora ?? new Date()));
+}
+
 /** El inicio de `actor`. `localActivo` acota a la tienda del encabezado a quien tiene local. */
 export async function resumenInicio(
   actor: Actor,

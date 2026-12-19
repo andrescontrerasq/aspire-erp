@@ -24,7 +24,7 @@ test("la online pide, la encargada aprueba sin ver costos y el pedido se envía 
   await expect(page.getByTestId("pedir-aprobacion")).toHaveCount(0);
 
   await ingresarComo(page, "encargada");
-  await expect(menu(page).getByRole("link", { name: "Por aprobar" })).toBeVisible();
+  await expect((await menu(page)).getByRole("link", { name: "Por aprobar" })).toBeVisible();
   await page.goto("/ventas/por-aprobar");
   const tarjeta = page.getByTestId("solicitud-pedido").filter({ hasText: numero });
   await expect(tarjeta).toBeVisible();
@@ -84,7 +84,7 @@ test("un descuento alto solo lo ve el admin; la vendedora no entra a «Por aprob
   await expect(page.getByTestId("solicitud-pedido").filter({ hasText: numero })).toBeVisible();
 
   await ingresarComo(page, "vendedora");
-  await expect(menu(page).getByRole("link", { name: "Por aprobar" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Por aprobar" })).toHaveCount(0);
   await page.goto("/ventas/por-aprobar");
   await expect(page.getByRole("heading", { name: "Por aprobar" })).toHaveCount(0);
 });

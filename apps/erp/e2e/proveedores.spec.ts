@@ -6,7 +6,7 @@ test("compras crea, edita, desactiva y reactiva un proveedor", async ({ page }) 
   const razonSocial = `Distribuidora ${sufijo(5)} S.A.C.`;
 
   await ingresarComo(page, "compras");
-  await menu(page).getByRole("link", { name: "Proveedores" }).click();
+  await (await menu(page)).getByRole("link", { name: "Proveedores" }).click();
   await page.getByRole("link", { name: "Nuevo proveedor" }).click();
 
   // Un RUC con el dígito verificador equivocado se rechaza sin perder lo escrito.
@@ -70,7 +70,7 @@ test("no se registra dos veces el mismo RUC", async ({ page }) => {
 for (const rol of ["contador", "encargada", "gerente", "vendedora"] as const) {
   test(`${rol}: no ve proveedores (tienen datos personales del contacto)`, async ({ page }) => {
     await ingresarComo(page, rol);
-    await expect(menu(page).getByRole("link", { name: "Proveedores" })).toHaveCount(0);
+    await expect((await menu(page)).getByRole("link", { name: "Proveedores" })).toHaveCount(0);
     await page.goto("/compras/proveedores");
     await expect(page.getByTestId("sin-permiso")).toBeVisible();
     await page.goto("/compras/proveedores/nuevo");
@@ -80,14 +80,16 @@ for (const rol of ["contador", "encargada", "gerente", "vendedora"] as const) {
 
 test("solo el admin cambia los montos de liberación", async ({ page }) => {
   await ingresarComo(page, "operaciones");
-  await expect(menu(page).getByRole("link", { name: "Liberación de compras" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Liberación de compras" })).toHaveCount(
+    0,
+  );
   await page.goto("/maestros/liberacion");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
 });
 
 test("el admin no puede dejar el segundo monto por debajo del primero", async ({ page }) => {
   await ingresarComo(page, "admin");
-  await menu(page).getByRole("link", { name: "Liberación de compras" }).click();
+  await (await menu(page)).getByRole("link", { name: "Liberación de compras" }).click();
   const primero = await page.getByLabel("Una liberación hasta (S/)").inputValue();
   const segundo = await page.getByLabel("Dos liberaciones hasta (S/)").inputValue();
   await expect(page.getByTestId("tabla-liberacion")).toContainText("Liberaciones");

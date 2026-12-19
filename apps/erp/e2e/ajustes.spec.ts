@@ -36,7 +36,7 @@ test("la encargada registra una merma y el admin la aprueba", async ({ page }) =
   const codigoSku = await skuConStock(page);
 
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "Ajustes" }).click();
+  await (await menu(page)).getByRole("link", { name: "Ajustes" }).click();
   await page.getByRole("link", { name: "Nuevo ajuste" }).click();
   await expect(page.getByLabel("Almacén")).toHaveValue(/.+/);
   await page.getByLabel("Motivo").selectOption({ label: "Merma" });
@@ -104,7 +104,7 @@ test("«otro» exige observación; quien lo creó no lo aprueba y otra persona l
 
 test("la vendedora no hace ajustes", async ({ page }) => {
   await ingresarComo(page, "vendedora");
-  await expect(menu(page).getByRole("link", { name: "Ajustes" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Ajustes" })).toHaveCount(0);
   await page.goto("/inventario/ajustes/nuevo");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
   await page.goto("/inventario/ajustes");

@@ -64,7 +64,7 @@ test("escanear el código de barras agrega el SKU a la lista", async ({ page }) 
   )?.[0];
   expect(barras).toBeDefined();
 
-  await menu(page).getByRole("link", { name: "Etiquetas" }).click();
+  await (await menu(page)).getByRole("link", { name: "Etiquetas" }).click();
   await page.getByLabel("Nombre, código o código de barras").fill(barras ?? "");
   await page.getByLabel("Nombre, código o código de barras").press("Enter");
   await expect(page.getByTestId(`fila-etiqueta-${codigo}-M-AZU`)).toContainText("S/ 45.00");
@@ -161,14 +161,14 @@ test("rollo de dos columnas: formato en Empresa, fila de prueba e impresión por
 
 test("la encargada imprime; la vendedora y el contador no", async ({ page }) => {
   await ingresarComo(page, "encargada");
-  await expect(menu(page).getByRole("link", { name: "Etiquetas" })).toBeVisible();
+  await expect((await menu(page)).getByRole("link", { name: "Etiquetas" })).toBeVisible();
   await page.goto("/catalogo/etiquetas");
   await expect(page.getByLabel("Nombre, código o código de barras")).toBeVisible();
 
   for (const quien of ["vendedora", "contador"] as const) {
     await page.context().clearCookies();
     await ingresarComo(page, quien);
-    await expect(menu(page).getByRole("link", { name: "Etiquetas" })).toHaveCount(0);
+    await expect((await menu(page)).getByRole("link", { name: "Etiquetas" })).toHaveCount(0);
     await page.goto("/catalogo/etiquetas");
     await expect(page.getByTestId("sin-permiso")).toBeVisible();
     await page.goto("/etiquetas/imprimir?s=00000000-0000-4000-8000-000000000000:1");

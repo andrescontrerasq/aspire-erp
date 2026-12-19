@@ -98,7 +98,35 @@ async function reutilizarSesion(page: Page, quien: ClaveUsuarioE2E): Promise<boo
   return false;
 }
 
-export const menu = (page: Page) => page.getByRole("navigation", { name: "Menú principal" });
+/**
+ * El menú lateral con todos sus módulos abiertos. Los módulos arrancan plegados salvo el de la
+ * pantalla actual (ADR 0018, revisión 2026-12-18): se abren todos para que buscar un enlace, o
+ * comprobar que no está, mire el menú completo y no solo lo visible.
+ */
+export async function menu(page: Page) {
+  const nav = page.getByRole("navigation", { name: "Menú principal" });
+  await expect(nav).toBeVisible();
+  const plegados = nav.locator("details:not([open]) > summary");
+  while ((await plegados.count()) > 0) {
+    await plegados.first().click();
+  }
+  return nav;
+}
+
+/** «Mi espacio», bajo el nombre en el encabezado: Mi cuenta, Mi asistencia, Mi comisión y salir. */
+export async function miEspacio(page: Page) {
+  const usuario = page.getByTestId("usuario-actual");
+  const desplegable = page.locator("details:has([data-testid='usuario-actual'])");
+  if ((await desplegable.getAttribute("open")) === null) await usuario.click();
+  return desplegable;
+}
+
+/** Cierra la sesión: en el ERP está en «Mi espacio»; en la caja, a la vista en su encabezado. */
+export async function cerrarSesion(page: Page) {
+  const boton = page.getByRole("button", { name: "Cerrar sesión" });
+  if (!(await boton.isVisible())) await miEspacio(page);
+  await boton.click();
+}
 
 /** Código corto y casi único por corrida (las pruebas no pueden borrar lo que crean). */
 export function sufijo(largo: number): string {

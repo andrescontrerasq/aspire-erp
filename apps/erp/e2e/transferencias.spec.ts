@@ -35,7 +35,7 @@ test("central → tienda 1: envío, recepción ciega de otra persona y faltante 
     aprobadoPor: USUARIOS_E2E.admin.usuario,
   });
 
-  await menu(page).getByRole("link", { name: "Transferencias" }).click();
+  await (await menu(page)).getByRole("link", { name: "Transferencias" }).click();
   await page.getByRole("link", { name: "Nueva transferencia" }).click();
   await page.getByLabel("Origen", { exact: true }).selectOption({ label: "CEN · Principal" });
   await page.getByLabel("Destino", { exact: true }).selectOption({ label: "TDA1 · Principal" });
@@ -78,7 +78,7 @@ test("central → tienda 1: envío, recepción ciega de otra persona y faltante 
 test("la vendedora y el contador no hacen transferencias", async ({ page }) => {
   for (const quien of ["vendedora", "contador"] as const) {
     await ingresarComo(page, quien);
-    await expect(menu(page).getByRole("link", { name: "Transferencias" })).toHaveCount(0);
+    await expect((await menu(page)).getByRole("link", { name: "Transferencias" })).toHaveCount(0);
     await page.goto("/inventario/transferencias/nueva");
     await expect(page.getByTestId("sin-permiso")).toBeVisible();
     await page.context().clearCookies();

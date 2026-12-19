@@ -9,7 +9,7 @@ import {
   listarLocales,
 } from "@aspire/core";
 import { expect, test } from "@playwright/test";
-import { actorDe, cajaConTurnoYToken, ingresarComo, menu, sufijo } from "./ayudas";
+import { actorDe, cajaConTurnoYToken, ingresarComo, menu, miEspacio, sufijo } from "./ayudas";
 
 test.afterAll(async () => {
   await cerrarConexion();
@@ -78,7 +78,7 @@ test("un trabajador sin usuario marca con DNI y PIN; la encargada lo ve y agrega
 
   // La encargada de TDA1 lo ve en la asistencia del día y le agrega la salida.
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "Asistencia", exact: true }).click();
+  await (await menu(page)).getByRole("link", { name: "Asistencia", exact: true }).click();
   const fila = page.getByTestId(`asistencia-${nombres}`);
   await expect(fila).toContainText("Entrada");
   await expect(fila).toContainText("Trabajando");
@@ -104,7 +104,7 @@ test("el admin crea una ficha y un feriado; quien no tiene ficha lo ve en Mi asi
   const tienda = (await listarLocales(await actorDe("admin"))).find((l) => l.codigo === "TDA1");
   if (!tienda) throw new Error("Falta TDA1.");
   await ingresarComo(page, "admin");
-  await menu(page).getByRole("link", { name: "Trabajadores" }).click();
+  await (await menu(page)).getByRole("link", { name: "Trabajadores" }).click();
   const nueva = page.locator("section").filter({ hasText: "Nueva ficha" });
   await nueva.getByLabel("Nombres y apellidos").fill(nombres);
   await nueva.getByLabel("Número").fill(dniAlAzar());
@@ -125,6 +125,6 @@ test("el admin crea una ficha y un feriado; quien no tiene ficha lo ve en Mi asi
   await expect(page.getByTestId(`feriado-${anio}-07-28`)).toBeVisible();
 
   await ingresarComo(page, "vendedora");
-  await menu(page).getByRole("link", { name: "Mi asistencia" }).click();
+  await (await miEspacio(page)).getByRole("link", { name: "Mi asistencia" }).click();
   await expect(page.getByText("no tiene ficha de trabajador")).toBeVisible();
 });

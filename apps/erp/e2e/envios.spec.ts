@@ -20,7 +20,7 @@ test("el admin crea una zona, le agrega un distrito y cambia su tarifa; el chat 
 }) => {
   const nombre = `Playa ${sufijo(4)}`;
   await ingresarComo(page, "admin");
-  await menu(page).getByRole("link", { name: "Envíos" }).click();
+  await (await menu(page)).getByRole("link", { name: "Envíos" }).click();
   await expect(page.getByRole("heading", { name: "Envíos", level: 1 })).toBeVisible();
 
   await page.getByLabel("Nombre").fill(nombre);
@@ -69,7 +69,7 @@ test("el admin crea una zona, le agrega un distrito y cambia su tarifa; el chat 
 
 test("solo el admin gestiona el tarifario", async ({ page }) => {
   await ingresarComo(page, "gerente");
-  await expect(menu(page).getByRole("link", { name: "Envíos" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Envíos" })).toHaveCount(0);
   await page.goto("/maestros/envios");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
 });

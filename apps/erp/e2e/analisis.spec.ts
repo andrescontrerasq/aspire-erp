@@ -5,7 +5,7 @@ import { ingresarComo, menu } from "./ayudas";
 
 test("el gerente ve el margen real por marca y descarga su Excel", async ({ page }) => {
   await ingresarComo(page, "gerente");
-  await menu(page).getByRole("link", { name: "Margen real" }).click();
+  await (await menu(page)).getByRole("link", { name: "Margen real" }).click();
   await expect(page.getByRole("heading", { name: "Margen real", level: 1 })).toBeVisible();
   await page.getByLabel("Ver por").selectOption("marca");
   await page.getByRole("button", { name: "Ver" }).click();
@@ -36,13 +36,13 @@ test("stock parado: el admin ve el dinero; la encargada, solo unidades de su tie
 
 test("curva de tallas: la ve la encargada; compras y la vendedora no", async ({ page }) => {
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "Curva de tallas" }).click();
+  await (await menu(page)).getByRole("link", { name: "Curva de tallas" }).click();
   await expect(page.getByTestId("tallas-agotadas")).toBeVisible();
   await expect(page.getByTestId("dinero-tallas-lentas")).toHaveCount(0);
 
   await ingresarComo(page, "compras");
-  await expect(menu(page).getByRole("link", { name: "Curva de tallas" })).toHaveCount(0);
-  await expect(menu(page).getByRole("link", { name: "Stock parado" })).toBeVisible();
+  await expect((await menu(page)).getByRole("link", { name: "Curva de tallas" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Stock parado" })).toBeVisible();
   await page.goto("/analisis/curva-tallas");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
 
@@ -55,7 +55,7 @@ test("rotación: el gerente filtra por canal y descarga el Excel; la encargada n
   page,
 }) => {
   await ingresarComo(page, "gerente");
-  await menu(page).getByRole("link", { name: "Rotación" }).click();
+  await (await menu(page)).getByRole("link", { name: "Rotación" }).click();
   await expect(page.getByRole("heading", { name: "Rotación", level: 1 })).toBeVisible();
   await expect(page.getByTestId("gmroi-total")).toBeVisible();
   await page.getByLabel("Canal").selectOption("caja");
@@ -69,7 +69,7 @@ test("rotación: el gerente filtra por canal y descarga el Excel; la encargada n
   expect((await descarga).suggestedFilename()).toMatch(/^rotacion-.*\.xlsx$/);
 
   await ingresarComo(page, "encargada");
-  await expect(menu(page).getByRole("link", { name: "Rotación" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Rotación" })).toHaveCount(0);
   await page.goto("/analisis/rotacion");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
 });
@@ -78,7 +78,7 @@ test("ABC: la encargada lo ve por SKU, sin costos; el contador sin existencia", 
   page,
 }) => {
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "ABC", exact: true }).click();
+  await (await menu(page)).getByRole("link", { name: "ABC de productos", exact: true }).click();
   await expect(page.getByRole("heading", { name: "ABC", level: 1 })).toBeVisible();
   await expect(page.getByTestId("abc-A")).toBeVisible();
   await expect(page.getByTestId("abc-sin_ventas")).toBeVisible();
@@ -107,7 +107,7 @@ test("personalización: el gerente ve pedidos, talleres y pendientes y baja el E
   page,
 }) => {
   await ingresarComo(page, "gerente");
-  await menu(page).getByRole("link", { name: "Personalización" }).click();
+  await (await menu(page)).getByRole("link", { name: "Margen de personalización" }).click();
   await expect(page.getByRole("heading", { name: "Personalización", level: 1 })).toBeVisible();
   await expect(page.getByTestId("tabla-pz-meses")).toContainText("Total");
   await expect(page.getByTestId("tabla-pz-talleres")).toBeVisible();
@@ -126,7 +126,7 @@ test("venta por persona: el gerente ve franjas y personas y baja el Excel; la en
   page,
 }) => {
   await ingresarComo(page, "gerente");
-  await menu(page).getByRole("link", { name: "Venta por persona" }).click();
+  await (await menu(page)).getByRole("link", { name: "Venta por persona" }).click();
   await expect(page.getByRole("heading", { name: "Venta por persona", level: 1 })).toBeVisible();
   await expect(page.getByTestId("ps-venta")).toBeVisible();
   await expect(page.getByTestId("tabla-ps-mas")).toBeVisible();
@@ -136,7 +136,7 @@ test("venta por persona: el gerente ve franjas y personas y baja el Excel; la en
   expect((await descarga).suggestedFilename()).toMatch(/^personal-.*\.xlsx$/);
 
   await ingresarComo(page, "encargada");
-  await expect(menu(page).getByRole("link", { name: "Venta por persona" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Venta por persona" })).toHaveCount(0);
   await page.goto("/analisis/personal");
   await expect(page.getByTestId("ps-venta")).toHaveCount(0);
 });

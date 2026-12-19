@@ -12,7 +12,7 @@ import {
   marcarComisiona,
 } from "@aspire/core";
 import { expect, test } from "@playwright/test";
-import { actorDe, ingresarComo, menu } from "./ayudas";
+import { actorDe, ingresarComo, menu, miEspacio } from "./ayudas";
 import { USUARIOS_E2E } from "./preparar";
 
 test.afterAll(async () => {
@@ -79,7 +79,7 @@ test("el admin marca que comisiona y carga la meta; la vendedora ve Mi comisión
   await expect(page.getByText("Desde ahora comisiona.")).toBeVisible();
   await expect(page.getByTestId("ficha-comisiona")).toContainText("Comisiona.");
 
-  await menu(page).getByRole("link", { name: "Comisiones" }).click();
+  await (await menu(page)).getByRole("link", { name: "Comisiones" }).click();
   await expect(page.getByTestId("estado-mes")).toContainText("Mes abierto");
   const fila = page.getByTestId(`comision-${ficha.nombres}`);
   // Mes ya empezado: el admin cambia la meta con motivo (CM-P9).
@@ -95,11 +95,13 @@ test("el admin marca que comisiona y carga la meta; la vendedora ve Mi comisión
   expect(excel.headers()["content-type"]).toContain("spreadsheetml");
 
   await ingresarComo(page, "ventas_online");
-  await menu(page).getByRole("link", { name: "Mi comisión" }).click();
+  await (await miEspacio(page)).getByRole("link", { name: "Mi comisión" }).click();
   await expect(page.getByTestId("estado-mi-comision")).toContainText("Estimado al momento");
   await expect(page.getByText("S/ 1,000.00")).toBeVisible();
   // Solo la suya: no ve la lista de comisiones.
-  await expect(menu(page).getByRole("link", { name: "Comisiones", exact: true })).toHaveCount(0);
+  await expect(
+    (await menu(page)).getByRole("link", { name: "Comisiones", exact: true }),
+  ).toHaveCount(0);
   await page.goto("/personal/comisiones");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
 });
@@ -120,10 +122,10 @@ test("el admin guarda un esquema futuro y lo anula; quien no comisiona lo ve en 
   await expect(fila).toHaveClass(/line-through/);
 
   await ingresarComo(page, "vendedora");
-  await menu(page).getByRole("link", { name: "Mi comisión" }).click();
+  await (await miEspacio(page)).getByRole("link", { name: "Mi comisión" }).click();
   await expect(page.getByText("no está marcada para comisionar")).toBeVisible();
 
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "Comisiones" }).click();
+  await (await menu(page)).getByRole("link", { name: "Comisiones" }).click();
   await expect(page.getByTestId("estado-mes")).toBeVisible();
 });
