@@ -1,6 +1,6 @@
 # Módulo: número de serie y garantía
 
-**Estado:** **aprobada por Andrés el 2026-12-19** (casos GS-01 a GS-40 y las recomendaciones GS-P1 a GS-P14, secciones 12 y 14). Las preguntas marcadas «contador» tocan comprobantes o el registro contable: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de usarlas con comprobantes reales.
+**Estado:** **aprobada por Andrés el 2026-12-19** (casos GS-01 a GS-40, GS-41 agregado el mismo día, y las recomendaciones GS-P1 a GS-P14, secciones 12 y 14). Las preguntas marcadas «contador» tocan comprobantes o el registro contable: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de usarlas con comprobantes reales.
 **Roadmap:** `roadmap-maestro.md`, sección 6.10, entrega 10.5 (quinta de la ola 10). Migración tentativa **0058** (después de la 0057 de importaciones).
 **Relacionadas:** `catalogo.md` (`controla_serie`, que hoy siempre vale `false`), `inventario.md` (kardex, ajustes, tomas y transferencias), `compras.md` (recepción), `pos.md` (venta, devolución y devolución por falla, puntos 13, 19 y 23 de su revisión), `pedidos-mensaje.md` y `pedido-web.md` (salida de kardex al pagar y despacho), `personalizacion.md` §6.6, `comisiones.md` (las devoluciones restan), `acceso.md` (permisos previstos `series.*` y `garantias.*`), `organizacion.md`, `negocio.md` («a futuro, artículos tecnológicos con número de serie y garantía»).
 
@@ -185,7 +185,7 @@ recibido ─→ en_proveedor ─→ respondido ─→ cerrado
 ## 7. Costo de la garantía (una sola definición, en `core`)
 
 Por caso cerrado:
-- **Costo de unidades** = costo de la unidad fallada que salió por ajuste `dañado` + diferencia no cubierta por la nota de crédito del proveedor. Una unidad repuesta por el proveedor cuesta cero.
+- **Costo de unidades** = costo de la unidad fallada que salió por ajuste `dañado` + diferencia no cubierta por la nota de crédito del proveedor. Una unidad repuesta por el proveedor cuesta cero. Si la nota del proveedor cubre el costo o más, el costo de unidades es 0.00: **nunca negativo**, y el excedente no se cuenta como ganancia de la garantía en Análisis (GS-41).
 - **Costo de reparación** = lo que pagó la empresa (no el proveedor ni el cliente).
 - **Costo total del caso** = costo de unidades + costo de reparación. Sin IGV, `numeric(14,2)`.
 - Mientras la unidad sigue en el almacén de garantía sin respuesta, su costo se muestra como **«en riesgo»**, aparte, y no suma al costo.
@@ -332,6 +332,7 @@ Para admin y gerente (y operaciones, que negocia con los proveedores; sin costos
 | GS-36 | Reparado por el servicio técnico; la empresa paga S/ 45.00 | Sin kardex ni nota de crédito; costo de reparación 45.00; `SN-0001` sigue `vendida` |
 | GS-37 | Respuesta «no procede» (golpe) | Se devuelve la unidad al cliente; sin kardex ni dinero; el caso no cuenta en la tasa de fallas |
 | GS-38 | Se abre un segundo caso para `SN-0001` con uno abierto | `CASO_YA_ABIERTO` |
+| GS-41 | El proveedor da una nota de crédito de 320.00 por `SN-0001` (costo 300.00) | Sale `SN-0001`; costo de unidades **0.00**, nunca negativo; los 20.00 de excedente no son ganancia de la garantía en Análisis |
 
 ### 13.5 Análisis y permisos
 | # | Caso | Resultado |
@@ -345,7 +346,7 @@ Reglas puras en `packages/core/src/series/reglas.ts` y `packages/core/src/garant
 
 - **Pasan a la 10.5c:** los permisos `series.*` y `garantias.*` en `core/acceso/permisos.ts` y la exportación de `garantias` y `series` en `core/index.ts` (no se tocaron para no chocar con la 10.4b, que trabaja en esos archivos en paralelo). También va en la 10.5c que la devolución del POS (`calcularDevolucion`) acepte el plazo de la garantía en vez de los 15 días cuando la abre un caso (sección 6.1).
 - **Lecturas de la spec (sin regla nueva):**
-  - Si la nota de crédito del proveedor cubre todo el costo de la unidad o más, el costo de unidades queda en 0.00, nunca negativo («diferencia no cubierta», sección 7). Pendiente de confirmar por la coordinadora.
+  - Nota del proveedor mayor o igual al costo de la unidad: costo 0.00. Aprobado por Andrés como caso GS-41 (sección 14).
   - Un caso `respondido` con respuesta «no procede» y aún sin cerrar tampoco cuenta en la tasa de fallas (GS-37), aunque esté abierto.
   - Los avisos de 60 y 90 días se cumplen ese mismo día («a los 60 días», GS-P11; «a los 90 días», GS-P12), en días de calendario de Lima.
   - Desactivar la serie también exige que no haya unidades en tránsito (son stock). Con casos abiertos el error es `GARANTIAS_ABIERTAS`; sin motivo, `MOTIVO_REQUERIDO`.
@@ -372,3 +373,4 @@ Reglas puras en `packages/core/src/series/reglas.ts` y `packages/core/src/garant
   - **GS-P13:** sin reparación cobrada fuera de garantía en la 10.5.
   - **GS-P14:** tasa de fallas con aviso «pocos datos» bajo 20 unidades vendidas.
   - **GS-P2, GS-P6 y GS-P12** se confirman con el contador o el abogado antes de usarlas con comprobantes reales o con clientes.
+- **2026-12-19 (Andrés, al implementar la 10.5b):** caso nuevo **GS-41**. Si la nota de crédito del proveedor cubre el costo de la unidad o más, el costo de unidades de la garantía es S/ 0.00, nunca negativo; el excedente no se cuenta como ganancia de la garantía en Análisis (opción elegida: «Costo S/ 0.00»).

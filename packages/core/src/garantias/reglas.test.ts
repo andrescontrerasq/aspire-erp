@@ -405,14 +405,21 @@ describe("7. Costo de la garantía", () => {
       }).costoUnidades,
     ).toBe("50.00");
   });
-  it("una nota del proveedor que cubre todo el costo deja el costo en 0.00", () => {
-    expect(
-      costoDelCaso({
-        ...sn0001,
-        unidad: { destino: "nota_credito_proveedor", montoNota: "300.00" },
-        reparacion: null,
-      }).costoUnidades,
-    ).toBe("0.00");
+  it("GS-41: nota del proveedor de 320.00 por SN-0001 (costo 300.00): costo 0.00, nunca negativo", () => {
+    for (const montoNota of ["300.00", "320.00"]) {
+      expect(
+        costoDelCaso({
+          ...sn0001,
+          unidad: { destino: "nota_credito_proveedor", montoNota },
+          reparacion: null,
+        }),
+      ).toEqual({
+        costoUnidades: "0.00",
+        costoReparacion: "0.00",
+        costoTotal: "0.00",
+        enRiesgo: "0.00",
+      });
+    }
   });
   it("GS-36: reparado; la empresa paga S/ 45.00: costo de reparación 45.00, sin unidades", () => {
     expect(

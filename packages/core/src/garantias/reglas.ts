@@ -383,7 +383,7 @@ export type DestinoUnidad =
 
 /**
  * Sección 7 (una sola definición): costo de unidades = la fallada que salió por `dañado` + lo que
- * no cubre la nota del proveedor (nunca negativo); costo de reparación = lo que pagó la empresa.
+ * no cubre la nota del proveedor (nunca negativo, GS-41); costo de reparación = lo que pagó la empresa.
  * Sin IGV. Mientras la unidad sigue en el almacén de garantía su costo va «en riesgo», aparte.
  * La nota de crédito al cliente no es costo: es una devolución.
  */
