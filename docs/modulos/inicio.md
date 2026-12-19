@@ -83,7 +83,8 @@ Todo en hora de Lima. «Hoy» = desde las 00:00 de Lima hasta ahora.
 | IN-15 | Ninguna tarjeta | Trae costo, margen ni datos personales (nombre de cliente, teléfono). |
 
 ## 5. Pantalla
-- Saludo con el nombre y la tienda activa; debajo, primero los **pendientes** (los que tienen algo, arriba) y luego los **números del día**.
+- Saludo con el nombre y la tienda activa; debajo, los **accesos rápidos** (el primero, la acción principal del rol, como botón primario), luego los **pendientes** (los que tienen algo, arriba) y luego los **números del día**.
+- Desde el 2026-12-18 (revisión de diseño, D2): solo los pendientes con algo (o que no se pudieron leer) van como tarjeta; los que están en 0 siguen a la vista en una línea «✓ Al día: Por aprobar · Órdenes por recibir…», cada uno con su enlace. Así se sabe que se revisaron (sección 2) sin que pesen igual que lo urgente. Si nada pide algo, «Todo al día».
 - Celular: una columna; escritorio: dos o tres. Colores y tipografía de `docs/marca/marca.md`.
 - Los avisos del encabezado (facturación, eventos, aprobaciones) se quedan donde están: el inicio no los reemplaza.
 
@@ -104,3 +105,4 @@ Todo en hora de Lima. «Hoy» = desde las 00:00 de Lima hasta ahora.
 ## 8. Revisión
 - 2026-12-11: borrador con definiciones, tarjetas por rol, casos y preguntas I1 a I3.
 - 2026-12-11: **Andrés aprueba** los casos y las propuestas I1 a I3.
+- 2026-12-18: revisión de diseño (D2, que Andrés eligió hacer después de D1 y D3): pendientes en 0 en una línea «Al día» en vez de tarjetas, acción principal arriba como botón primario y la variación en verde oscuro con ▲▼ (el verde claro sobre blanco no se leía). Las reglas y los números no cambian.
