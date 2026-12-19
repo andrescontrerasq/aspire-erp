@@ -339,6 +339,20 @@ Para admin y gerente (y operaciones, que negocia con los proveedores; sin costos
 | GS-39 | Kova en ene–jun: 40 vendidos (2 devueltos sin falla), 3 casos procedentes y 1 «no procede» | Tasa = 3 ÷ 38 = **7,9 %**; con 15 vendidos se mostraría con «pocos datos» |
 | GS-40 | Una vendedora intenta resolver un caso con nota de crédito; operaciones abre un caso y ve el teléfono del cliente | `NO_AUTORIZADO` en ambos: la vendedora recibe, no resuelve; operaciones ve el caso sin nombre ni teléfono |
 
+## 13b. Agregado al implementar la 10.5b (2026-12-19)
+
+Reglas puras en `packages/core/src/series/reglas.ts` y `packages/core/src/garantias/reglas.ts`, con una prueba por caso aprobado (GS-01 a GS-40 en lo que tienen de regla pura).
+
+- **Pasan a la 10.5c:** los permisos `series.*` y `garantias.*` en `core/acceso/permisos.ts` y la exportación de `garantias` y `series` en `core/index.ts` (no se tocaron para no chocar con la 10.4b, que trabaja en esos archivos en paralelo). También va en la 10.5c que la devolución del POS (`calcularDevolucion`) acepte el plazo de la garantía en vez de los 15 días cuando la abre un caso (sección 6.1).
+- **Lecturas de la spec (sin regla nueva):**
+  - Si la nota de crédito del proveedor cubre todo el costo de la unidad o más, el costo de unidades queda en 0.00, nunca negativo («diferencia no cubierta», sección 7). Pendiente de confirmar por la coordinadora.
+  - Un caso `respondido` con respuesta «no procede» y aún sin cerrar tampoco cuenta en la tasa de fallas (GS-37), aunque esté abierto.
+  - Los avisos de 60 y 90 días se cumplen ese mismo día («a los 60 días», GS-P11; «a los 90 días», GS-P12), en días de calendario de Lima.
+  - Desactivar la serie también exige que no haya unidades en tránsito (son stock). Con casos abiertos el error es `GARANTIAS_ABIERTAS`; sin motivo, `MOTIVO_REQUERIDO`.
+  - En una toma, una serie que figura vendida se lista para revisar la venta y no bloquea la aprobación (solo bloquea «serie en otro lugar», `SERIE_EN_OTRO_ALMACEN`). Una serie en baja, en garantía o devuelta al proveedor que aparece se trata como «en otro lugar».
+  - Tiempo de resolución: la mediana lleva un decimal y el 90 % se toma por rango (el caso en la posición ⌈0,9·n⌉).
+  - Errores nuevos con código propio: `PLAZO_INVALIDO`, `PEDIDO_SIN_DESPACHAR`, `TRANSICION_INVALIDA`, `RESOLUCION_REQUERIDA`, `CANTIDAD_INVALIDA` y `CANTIDAD_EXCEDE` (cantidad del caso).
+
 ## 14. Revisión
 
 - **2026-12-19:** spec escrita (Opus, 10.5a).
