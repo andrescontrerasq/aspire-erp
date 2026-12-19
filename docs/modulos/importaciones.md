@@ -1,6 +1,6 @@
 # Módulo: importaciones con costeo
 
-**Estado:** **pendiente de aprobación** (casos IM-01 a IM-42 y decisiones IM-P1 a IM-P14, sección 12). Las decisiones marcadas «contador» tocan el tratamiento tributario o contable: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de liquidar una importación real.
+**Estado:** **aprobada por Andrés el 2026-12-19** (casos IM-01 a IM-44 y decisiones IM-P1 a IM-P14, sección 14). Las decisiones marcadas «contador» tocan el tratamiento tributario o contable: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de liquidar una importación real.
 **Roadmap:** `roadmap-maestro.md`, sección 6.10, entrega 10.4 (cuarta de la ola 10). Migración tentativa **0057**.
 **Relacionadas:** `compras.md` (proveedores, liberación por monto, recepción ciega, factura del proveedor), `inventario.md` (kardex y costo promedio ponderado por SKU y almacén), `analisis.md` (margen real), `negocio.md` («Compras»), `acceso.md`.
 
@@ -48,7 +48,11 @@ Todo toca dinero y costo: las entregas 10.4b y 10.4c llevan «Revisión manual»
 
 **Estados:** `borrador` → `por_liberar` → `emitida` (pedido hecho al proveedor) → `recibida_parcial` → `recibida` → `liquidada`; `rechazada` y `anulada` (solo sin recepciones), igual que la orden de compra.
 
-- **Liberación:** la misma política por monto de compras (sección 5 de `compras.md`), con el **valor FOB en soles** al tipo de cambio del día en que se envía a liberación (IM-P6). Mismas reglas: en orden, nadie libera lo suyo, cada nivel otra persona.
+- **Liberación (IM-P6):** el monto es el **valor FOB en soles** al tipo de cambio del día en que se envía a liberación.
+  - **Hasta S/ 5,000.00:** la misma política de compras (sección 5 de `compras.md`): 1 o 2 liberaciones, en orden, empezando por operaciones.
+  - **Más de S/ 5,000.00:** bastan **admin y gerente, en cualquier orden** (2 liberaciones). Operaciones no libera en este tramo, aunque el expediente lo haya creado `compras`.
+  - **Creado por el admin y de más de S/ 5,000.00:** lo libera **solo el gerente** (1 liberación).
+  - Valen las reglas de compras: nadie libera lo suyo, cada liberación la da otra persona y quien rechaza lo hace con motivo.
 - **DUA:** número, fecha de numeración, tipo de cambio de la DUA y sus montos por concepto (ad valorem por serie, tasa de despacho, IGV, IPM, percepción). Una DUA por expediente (IM-P3).
 - **Recepción:** la misma recepción **ciega** de compras, contra el expediente en vez de una orden (sección 8). Lo que llega de más no entra.
 - **Liquidar:** cierra el costeo (sección 9). Un expediente liquidado no admite gastos nuevos ni se reabre.
@@ -137,7 +141,7 @@ Para admin, gerente, operaciones y compras (`costos.ver`). Una fila por expedien
 |---|---|
 | `proveedores.gestionar` (también los del exterior) | admin, operaciones, compras (sin cambios) |
 | `importaciones.gestionar` (expediente, factura comercial, DUA, gastos; acción nueva) | admin, operaciones, compras |
-| Liberar el expediente (`compras.liberar`, mismas reglas) | operaciones (1.ª), admin y gerente |
+| Liberar el expediente (`compras.liberar`) | Hasta S/ 5,000: como en compras (operaciones 1.ª; admin o gerente 2.ª). Más de S/ 5,000: admin y gerente en cualquier orden; si lo creó el admin, solo el gerente (sección 4) |
 | Recibir contra el expediente (`compras.recibir`, ciega) | admin, operaciones; encargada en su local. `compras` no recibe lo suyo |
 | `importaciones.liquidar` (acción nueva; distinto de quien creó) | admin y gerente (IM-P12) |
 | Ver expediente, DUA y gastos con sus montos e IGV (`compras.ver_documentos`) | admin, operaciones, compras, gerente y contador |
@@ -227,9 +231,11 @@ Salvo que se diga otra cosa: A entró completa (200) a 20.239000 = 4,047.80 en e
 | IM-34 | Llegaron 190 de A y el proveedor no enviará ni descontará 10; se cierra lo pendiente y se liquida | Base del prorrateo 190; el FOB pagado de las 10 (S/ 150.00) se suma al costo de A (IM-P8) |
 | IM-35 | Registrar un gasto o liquidar otra vez un expediente `liquidada` | `EXPEDIENTE_LIQUIDADO` |
 | IM-36 | Liquida quien creó el expediente | `LIQUIDA_OTRA_PERSONA`; otra persona de gerencia sí |
-| IM-37 | Liberación de FOB USD 2,000.00 enviada con TC 3.760 | Monto S/ 7,520.00 → 3 liberaciones |
+| IM-37 | Expediente creado por `compras`: FOB USD 2,000.00 enviado a liberación con TC 3.760 | Monto S/ 7,520.00 → **2 liberaciones: admin y gerente, en cualquier orden**; si operaciones intenta liberar, se rechaza (no le toca en este tramo) |
 | IM-38 | El contador abre el expediente | Ve la DUA y los gastos con su IGV; no ve costo por SKU ni la liquidación (`NO_AUTORIZADO` por URL) |
 | IM-39 | La encargada recibe contra el expediente | Recepción ciega: no ve cantidades pedidas, FOB ni costos |
+| IM-43 | Expediente de S/ 7,520.00 creado por operaciones; primero libera el gerente y después el admin | Queda `emitida` con las 2 liberaciones; el mismo gerente no puede dar la segunda |
+| IM-44 | Expediente de S/ 7,520.00 creado por el admin | 1 liberación: **solo el gerente**; el admin no libera lo suyo. Con la del gerente queda `emitida` |
 
 ### 12.6 Lecturas
 | # | Caso | Resultado |
@@ -247,7 +253,7 @@ Salvo que se diga otra cosa: A entró completa (200) a 20.239000 = 4,047.80 en e
 | **IM-P3** | ¿Incoterm y DUA? | **FOB y una DUA por expediente.** Si un día se compra CIF o EXW, el flete y el seguro vienen dentro o aparte y se registran igual como gastos; dos DUA para un mismo pedido se registran como dos expedientes. |
 | **IM-P4** | ¿Qué monedas? | **Dólares y soles.** A una fábrica de China se le suele pagar en dólares; yuanes o euros se agregan cuando haya un caso. |
 | **IM-P5** (contador) | ¿Qué tipo de cambio? | **SUNAT venta de la fecha de la DUA para el FOB y de la fecha de cada comprobante para los gastos en dólares.** La diferencia con el pago no va al costo. El contador confirma si los anticipos fijan su propio tipo de cambio. |
-| **IM-P6** | ¿Con qué monto se libera? | **El FOB en soles al TC del día del envío**, con la misma tabla de compras (S/ 1,000 y S/ 5,000). **Ojo:** con esa tabla, un expediente de más de S/ 5,000 creado por operaciones o por Andrés no se puede liberar (no quedan tres personas); lo debe registrar alguien con el rol `compras`. Alternativa: para importaciones, que bastan admin y gerente sobre S/ 5,000. |
+| **IM-P6** | ¿Con qué monto se libera? | **El FOB en soles al TC del día del envío**, con la misma tabla de compras (S/ 1,000 y S/ 5,000). **Ojo:** con esa tabla, un expediente de más de S/ 5,000 creado por operaciones o por Andrés no se puede liberar (no quedan tres personas); lo debe registrar alguien con el rol `compras`. Alternativa: para importaciones, que bastan admin y gerente sobre S/ 5,000. **Andrés eligió la alternativa (2026-12-19, sección 14).** |
 | **IM-P7** | ¿Comisiones bancarias? | **No entran al costo:** son gasto financiero. Alternativa: sumarlas como un gasto más por FOB. |
 | **IM-P8** | ¿Faltante que el proveedor no repone? | **Su FOB pagado se suma al costo de lo recibido del mismo SKU** (merma de importación). Ejemplo IM-34: 10 pelotas pagadas que no llegaron suben el costo de las 190. Si el proveedor las descuenta o repone, no pasa. |
 | **IM-P9** | ¿Gastos estimados al recibir? | **Sí, marcados como estimados** y reemplazados por el real antes de liquidar. Así las ventas de las primeras semanas llevan un costo cercano al real y el ajuste final es chico. |
@@ -261,4 +267,7 @@ Salvo que se diga otra cosa: A entró completa (200) a 20.239000 = 4,047.80 en e
 
 ## 14. Revisión
 
-_Pendiente de la aprobación de Andrés._
+- **2026-12-19 (Andrés):** aprobados los casos IM-01 a IM-44 y las decisiones de la sección 13:
+  - **IM-P1, IM-P2, IM-P3, IM-P4, IM-P5, IM-P7, IM-P8, IM-P9, IM-P10, IM-P11, IM-P12, IM-P13 e IM-P14:** aprobadas tal como están recomendadas.
+  - **IM-P6:** eligió la **alternativa**. El monto es el FOB en soles. Hasta S/ 5,000 se usa la tabla de compras. Sobre S/ 5,000 bastan **admin y gerente, en cualquier orden**, sin operaciones aunque el expediente lo cree `compras`. Si el expediente lo creó el **admin**, «basta el gerente»: lo libera solo él. Quedó escrito en las secciones 4 y 11 y en los casos IM-37, IM-43 e IM-44.
+  - **IM-P1, IM-P5 e IM-P10** se confirman con el contador (L2) antes de liquidar la primera importación real.
