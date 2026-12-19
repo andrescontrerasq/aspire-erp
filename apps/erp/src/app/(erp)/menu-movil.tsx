@@ -3,6 +3,7 @@
 import { Logo } from "@aspire/ui/logo";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { BuscadorGeneral } from "./buscador-general";
 import { Menu, type ContadoresMenu, type GrupoMenu, type ItemMenu } from "./menu";
 
 /**
@@ -70,6 +71,7 @@ export function MenuMovil({
                 ✕
               </button>
             </div>
+            <BuscadorGeneral grupos={grupos} alNavegar={cerrar} />
             {selectorTienda}
             <Menu inicio={inicio} grupos={grupos} contadores={contadores} alNavegar={cerrar} />
           </div>
