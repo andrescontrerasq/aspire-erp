@@ -27,6 +27,7 @@ import { AvisoPedidosWeb } from "./aviso-pedidos-web";
 import { AvisoColaPausada, EnlacePorRevisar } from "./avisos-facturacion";
 import { AvisoEventosTienda, AvisoReconciliacionWeb } from "./avisos-tienda";
 import { BarraInferior } from "./barra-inferior";
+import { BuscadorGeneral } from "./buscador-general";
 import { Menu, type GrupoMenu, type ItemMenu } from "./menu";
 import { MenuMovil } from "./menu-movil";
 import { MenuUsuario } from "./menu-usuario";
@@ -329,6 +330,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
         <Link href="/" aria-label="Ir al inicio" className="flex items-center">
           <Logo className="h-6 md:h-8" />
         </Link>
+        <BuscadorGeneral grupos={grupos} className="hidden max-w-md flex-1 md:block" />
         <div className="flex items-center gap-3 text-sm md:gap-4">
           <EnlacePorRevisar avisos={avisos} />
           <div className="hidden md:block">{selector}</div>
