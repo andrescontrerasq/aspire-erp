@@ -154,6 +154,28 @@ function nombreSku(s: SkuParaVender): string {
   return [s.producto, s.talla, s.color].filter(Boolean).join(" ");
 }
 
+interface GrupoResultado {
+  producto: string;
+  skus: SkuParaVender[];
+  /** El precio si todas las variantes cuestan lo mismo; `undefined` si varía. */
+  precioUnico: string | null | undefined;
+}
+
+/** Los resultados vienen por producto: se agrupan sin cambiar el orden. */
+function agruparResultados(resultados: readonly SkuParaVender[]): GrupoResultado[] {
+  const grupos = new Map<string, SkuParaVender[]>();
+  for (const s of resultados) {
+    const lista = grupos.get(s.producto) ?? [];
+    lista.push(s);
+    grupos.set(s.producto, lista);
+  }
+  return [...grupos].map(([producto, skus]) => {
+    const precios = new Set(skus.map((s) => s.precioBase));
+    const [precio] = precios;
+    return { producto, skus, precioUnico: precios.size === 1 ? precio : undefined };
+  });
+}
+
 const esTexto = (v: unknown): v is string => typeof v === "string";
 const esIds = (v: unknown): v is string[] => Array.isArray(v) && v.every(esTexto);
 
@@ -939,8 +961,8 @@ function Carrito({
     dialogo?.tipo === "descuento" ? lineas.find((l) => l.skuId === dialogo.skuId) : undefined;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
-      <section className="flex min-h-[70dvh] flex-col rounded-xl border bg-card">
+    <div className="grid gap-4 max-lg:pb-24 lg:grid-cols-[1fr_22rem]">
+      <section className="flex flex-col rounded-xl border bg-card lg:min-h-[70dvh]">
         <div className="border-b p-4">
           <label htmlFor="lector" className="mb-2 block text-sm font-semibold">
             Código o nombre
@@ -986,29 +1008,46 @@ function Carrito({
             </p>
           )}
           {resultados && (
+            // Agrupados por producto: se elige la talla y el color con un botón que dice su stock
+            // (revisión de diseño 2026-12-18, D4). El lector sigue agregando directo por código.
             <ul
-              className="mt-3 max-h-72 divide-y overflow-y-auto rounded-md border"
+              className="mt-3 max-h-[60dvh] divide-y overflow-y-auto rounded-md border md:max-h-80"
               data-testid="resultados"
             >
-              {resultados.map((s) => (
-                <li key={s.skuId}>
-                  <button
-                    type="button"
-                    onClick={() => agregar(s)}
-                    className="flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-sm hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none"
-                    data-testid={`resultado-${s.codigoSku}`}
-                  >
-                    <span>
-                      <span className="font-semibold">{nombreSku(s)}</span>{" "}
-                      <span className="text-muted-foreground">{s.codigoSku}</span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      {s.precioBase ? formatoSoles(s.precioBase) : "Sin precio"}
-                      <span className="block text-xs text-muted-foreground">
-                        Stock {String(s.stock)}
+              {agruparResultados(resultados).map((g) => (
+                <li key={g.producto} className="space-y-2 px-3 py-3">
+                  <p className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-semibold">{g.producto}</span>
+                    {g.precioUnico !== undefined && (
+                      <span className="shrink-0 font-semibold">
+                        {g.precioUnico ? formatoSoles(g.precioUnico) : "Sin precio"}
                       </span>
-                    </span>
-                  </button>
+                    )}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {g.skus.map((s) => (
+                      <button
+                        key={s.skuId}
+                        type="button"
+                        onClick={() => agregar(s)}
+                        aria-label={`Agregar ${nombreSku(s)} (${s.codigoSku}), stock ${String(s.stock)}`}
+                        className={cn(
+                          "min-h-11 rounded-lg border px-3 py-1.5 text-left text-sm hover:border-aspire-azul hover:bg-secondary focus-visible:border-aspire-azul focus-visible:bg-secondary focus-visible:outline-none",
+                          s.stock <= 0 && "border-dashed text-muted-foreground",
+                        )}
+                        data-testid={`resultado-${s.codigoSku}`}
+                      >
+                        <span className="font-semibold">
+                          {[s.talla, s.color].filter(Boolean).join(" · ") || s.codigoSku}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {s.stock > 0 ? `Stock ${String(s.stock)}` : "Sin stock"}
+                          {g.precioUnico === undefined &&
+                            ` · ${s.precioBase ? formatoSoles(s.precioBase) : "Sin precio"}`}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -1021,8 +1060,10 @@ function Carrito({
               Escanea un producto para empezar.
             </p>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="border-b bg-secondary/50 text-left text-xs uppercase text-muted-foreground">
+            // En celular cada línea es una tarjeta (la misma tabla, con la grilla de CSS): producto y
+            // quitar arriba, cantidad y total al medio, precio y descuento abajo (diseño D4).
+            <table className="w-full text-sm max-md:block">
+              <thead className="border-b bg-secondary/50 text-left text-xs uppercase text-muted-foreground max-md:hidden">
                 <tr>
                   <th className="px-4 py-2 font-semibold">Producto</th>
                   <th className="w-28 px-2 py-2 font-semibold">Cantidad</th>
@@ -1034,7 +1075,7 @@ function Carrito({
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-md:block">
                 {lineas.map((l) => {
                   const c = cotizadas.get(l.skuId);
                   const problema = problemaDe(c);
@@ -1046,14 +1087,14 @@ function Carrito({
                       key={l.skuId}
                       onClick={() => setSeleccion(l.skuId)}
                       className={cn(
-                        "border-b align-top",
+                        "border-b align-top max-md:grid max-md:grid-cols-[1fr_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-1 max-md:px-4 max-md:py-3",
                         seleccion === l.skuId && "bg-aspire-lavanda",
                         (problema || conError) && "bg-red-50",
                       )}
                       data-testid={`linea-${c?.codigoSku ?? l.skuId}`}
                       aria-selected={seleccion === l.skuId}
                     >
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 max-md:col-start-1 max-md:row-start-1 max-md:p-0">
                         <p className="font-semibold">{c?.descripcion ?? l.nombre}</p>
                         <p className="text-xs text-muted-foreground">
                           {c?.codigoSku}
@@ -1084,7 +1125,7 @@ function Carrito({
                           </p>
                         )}
                       </td>
-                      <td className="px-2 py-2">
+                      <td className="px-2 py-2 max-md:col-start-1 max-md:row-start-2 max-md:w-28 max-md:p-0">
                         <CampoCantidad
                           key={l.cantidad}
                           cantidad={l.cantidad}
@@ -1093,15 +1134,16 @@ function Carrito({
                           onListo={enfocarLector}
                         />
                       </td>
-                      <td className="px-2 py-3 text-right whitespace-nowrap">
+                      <td className="px-2 py-3 text-right whitespace-nowrap max-md:col-start-1 max-md:row-start-3 max-md:p-0 max-md:text-left max-md:text-xs max-md:text-muted-foreground">
                         {c ? formatoSoles(c.precioUnitario) : "…"}
+                        <span className="md:hidden"> c/u</span>
                         {c?.origenPrecio === "escala" && (
                           <span className="block text-xs text-aspire-indigo" data-testid="escala">
                             Por volumen (antes {formatoSoles(c.precioLista)})
                           </span>
                         )}
                       </td>
-                      <td className="px-2 py-2 text-right whitespace-nowrap">
+                      <td className="px-2 py-2 text-right whitespace-nowrap max-md:col-start-2 max-md:row-start-3 max-md:p-0">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1138,12 +1180,12 @@ function Carrito({
                         </button>
                       </td>
                       <td
-                        className="px-2 py-3 text-right font-semibold whitespace-nowrap"
+                        className="px-2 py-3 text-right font-semibold whitespace-nowrap max-md:col-start-2 max-md:row-start-2 max-md:p-0 max-md:text-base"
                         data-testid="total-linea"
                       >
                         {c ? formatoSoles(c.total) : "…"}
                       </td>
-                      <td className="px-2 py-2">
+                      <td className="px-2 py-2 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end max-md:p-0">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1163,7 +1205,8 @@ function Carrito({
             </table>
           )}
         </div>
-        <p className="border-t px-4 py-2 text-xs text-muted-foreground">
+        {/* Los atajos son de teclado: en celular no se muestran. */}
+        <p className="border-t px-4 py-2 text-xs text-muted-foreground max-md:hidden">
           <kbd className="font-semibold">F2</kbd> cliente · <kbd className="font-semibold">F3</kbd>{" "}
           descuento de la línea · <kbd className="font-semibold">F4</kbd> cobrar ·{" "}
           <kbd className="font-semibold">F6</kbd> descuento al total ·{" "}
@@ -1483,6 +1526,35 @@ function Carrito({
           </Button>
         </section>
       </aside>
+
+      {/*
+        Celular y tablet en vertical: el total y «Cobrar» quedan fijos abajo, a mano, sin bajar
+        hasta el final (diseño D4). En pantallas grandes ya están a la vista en la columna derecha.
+      */}
+      {lineas.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(20,21,63,0.08)] lg:hidden">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted-foreground">
+              Total · {unidades} {unidades === 1 ? "unidad" : "unidades"}
+            </p>
+            <p className="font-display text-2xl font-bold text-aspire-azul">
+              {cotizacion ? formatoSoles(cotizacion.total) : "—"}
+            </p>
+          </div>
+          <Button
+            type="button"
+            className="h-12 px-6 text-base"
+            disabled={
+              !puedeCobrar &&
+              !(carritoListo && problemaComprobante) &&
+              !(esperandoDatos && lineas.length > 0)
+            }
+            onClick={abrirCobro}
+          >
+            {cobroPedido ? "Calculando…" : "Cobrar"}
+          </Button>
+        </div>
+      )}
 
       {dialogo?.tipo === "cobro" && cotizacion && (
         <Cobro

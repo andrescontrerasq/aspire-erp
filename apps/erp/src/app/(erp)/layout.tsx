@@ -233,7 +233,8 @@ const ORDEN_MODULOS: Record<Rol, readonly string[]> = {
 const ACCESOS_CELULAR: Partial<Record<Rol, readonly ItemMenu[]>> = {
   vendedora: [
     INICIO,
-    { href: "/caja", etiqueta: "Caja" },
+    // Directo a vender: sin caja lista, /caja/vender devuelve a /caja (diseño D4, 2026-12-19).
+    { href: "/caja/vender", etiqueta: "Vender" },
     { href: "/inventario/stock", etiqueta: "Stock" },
     { href: "/ventas/pedidos", etiqueta: "Pedidos" },
   ],
@@ -295,7 +296,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
     .sort((a, b) => posicion(a.id) - posicion(b.id));
   const permitidos = new Set(["/", ...grupos.flatMap((g) => g.items.map((i) => i.href))]);
   const accesosCelular = (ACCESOS_CELULAR[actor.rol] ?? [])
-    .filter((a) => permitidos.has(a.href))
+    .filter((a) => permitidos.has(a.href.startsWith("/caja") ? "/caja" : a.href))
     .slice(0, 4);
   // No se espera: el menú pinta los números cuando llegan, sin frenar la página.
   const contadores = contadoresMenu(actor).catch(() => ({}));
