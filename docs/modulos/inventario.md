@@ -209,7 +209,7 @@ La sugerencia se calcula al abrir la pantalla con los datos de ese momento; no s
 - **Permiso nuevo `stock_minimo.gestionar`:** `admin` y `operaciones` en todos los almacenes; la encargada no los define (aprobado, 16.11 punto 1). Lo verifica el servidor.
 - **Pantalla «Stock mínimo»** (Inventario): se busca un producto y se ve una grilla **tallas/colores × almacenes** con mínimo y máximo por celda; «aplicar a todas las tallas» copia un valor a la fila del producto. Dejar el mínimo vacío borra el mínimo de esa celda.
 - **Excel** (misma librería y límites que la carga del catálogo: 1 MB, 2 000 filas, revisión del zip; permiso verificado antes de abrir el archivo):
-  - «Descargar plantilla» con una fila por SKU activo y almacén elegido, y los valores actuales. Columnas: `Código de SKU`, `Descripción` (guía, se ignora), `Almacén` (código del local), `Mínimo`, `Máximo`.
+  - «Descargar plantilla» con una fila por SKU activo y almacén elegido, y los valores actuales. Columnas: `Código de SKU`, `Descripción` (guía, se ignora), `Almacén` (código del local), `Mínimo`, `Máximo`. El código del local se lee como su almacén normal, aunque el local tenga también el de personalización (que no lleva mínimo; corrección del 2026-12-18, aprobada por Andrés).
   - `Mínimo` vacío = sin cambio; `0` = quitar el mínimo (y el máximo). `Máximo` vacío = sin máximo.
   - **Todo o nada:** un SKU o almacén desconocido, el almacén de tránsito, una fila repetida, un número no entero o negativo, o un máximo menor que el mínimo rechazan el archivo con los errores por fila. Subir llena la pantalla sin guardar; se revisa y se guarda.
 - **Auditoría:** cada alta, cambio y baja de un mínimo (antes y después, quién y cuándo), como el resto de cambios de stock y precios.

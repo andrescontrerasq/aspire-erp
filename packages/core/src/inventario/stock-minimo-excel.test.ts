@@ -73,6 +73,40 @@ describe("leerStockMinimoExcel", () => {
     ]);
   });
 
+  it("el código de la tienda es su almacén normal aunque tenga uno de personalización", () => {
+    // El almacén «Personalización» se crea solo con el primer pedido de personalización de la
+    // tienda (personalizacion.md, PZ-P4) y comparte el código del local: no lleva mínimo.
+    const r = leerStockMinimoExcel([ENCABEZADOS, ["PEL-5", null, "TDA1", 3, 6]], {
+      ...REFERENCIAS,
+      almacenes: [
+        ...REFERENCIAS.almacenes,
+        {
+          almacenId: "alm-tda1-perso",
+          codigo: "TDA1",
+          nombre: "Personalización",
+          tipo: "personalizacion",
+        },
+      ],
+    });
+    expect(r).toEqual({
+      cambios: [{ skuId: "sku-pelota-5", almacenId: "alm-tda1", minimo: 3, maximo: 6 }],
+      errores: [],
+    });
+  });
+
+  it("dos almacenes normales con el mismo código siguen pidiendo el nombre", () => {
+    const r = leerStockMinimoExcel([ENCABEZADOS, ["PEL-5", null, "TDA1", 3, 6]], {
+      ...REFERENCIAS,
+      almacenes: [
+        ...REFERENCIAS.almacenes,
+        { almacenId: "alm-tda1-b", codigo: "TDA1", nombre: "Trastienda", tipo: "normal" },
+      ],
+    });
+    expect(r.errores).toEqual([
+      { fila: 2, mensaje: "TDA1 corresponde a varios almacenes: escribe el nombre del almacén." },
+    ]);
+  });
+
   it("un máximo sin mínimo no se adivina", () => {
     expect(leer(["PEL-5", null, "TDA1", null, 8]).errores).toEqual([
       { fila: 2, mensaje: "Para poner un máximo escribe también el mínimo." },
