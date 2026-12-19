@@ -1,6 +1,6 @@
 # Módulo: número de serie y garantía
 
-**Estado:** **pendiente de aprobación** (casos GS-01 a GS-40 y decisiones GS-P1 a GS-P14, sección 12). Las preguntas marcadas «contador» tocan comprobantes o el registro contable: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de usarlas con comprobantes reales.
+**Estado:** **aprobada por Andrés el 2026-12-19** (casos GS-01 a GS-40 y las recomendaciones GS-P1 a GS-P14, secciones 12 y 14). Las preguntas marcadas «contador» tocan comprobantes o el registro contable: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de usarlas con comprobantes reales.
 **Roadmap:** `roadmap-maestro.md`, sección 6.10, entrega 10.5 (quinta de la ola 10). Migración tentativa **0058** (después de la 0057 de importaciones).
 **Relacionadas:** `catalogo.md` (`controla_serie`, que hoy siempre vale `false`), `inventario.md` (kardex, ajustes, tomas y transferencias), `compras.md` (recepción), `pos.md` (venta, devolución y devolución por falla, puntos 13, 19 y 23 de su revisión), `pedidos-mensaje.md` y `pedido-web.md` (salida de kardex al pagar y despacho), `personalizacion.md` §6.6, `comisiones.md` (las devoluciones restan), `acceso.md` (permisos previstos `series.*` y `garantias.*`), `organizacion.md`, `negocio.md` («a futuro, artículos tecnológicos con número de serie y garantía»).
 
@@ -341,4 +341,20 @@ Para admin y gerente (y operaciones, que negocia con los proveedores; sin costos
 
 ## 14. Revisión
 
-- **2026-12-19:** spec escrita (Opus, 10.5a). Pendiente de aprobación de Andrés: casos GS-01 a GS-40 y decisiones GS-P1 a GS-P14. GS-P2, GS-P6 y GS-P12 se confirman además con el contador o el asesor legal antes de usarlas con clientes reales.
+- **2026-12-19:** spec escrita (Opus, 10.5a).
+- **2026-12-19 (Andrés):** aprobados los casos GS-01 a GS-40 y las decisiones GS-P1 a GS-P14 tal como están recomendadas en la sección 12:
+  - **GS-P1 (elegida de forma explícita, «Lo útil ya, serie sin pantallas»):** se construyen ya los plazos, los casos de garantía, el almacén de garantía, el costo y Análisis → Garantías (10.5b, 10.5c y 10.5d). La serie entra con reglas, tablas y servicios en la 10.5b y la 10.5c; la 10.5e (pantallas de escaneo) **espera al primer producto tecnológico**.
+  - **GS-P2:** plazo de cada marca, con excepción por producto; el plazo legal mínimo lo confirman el contador o un abogado.
+  - **GS-P3:** la serie es única por producto (modelo).
+  - **GS-P4:** activar la serie con stock exige el registro de series existentes que cuadre con el stock, sin tránsito ni pedidos sin despachar.
+  - **GS-P5:** la serie va en el ticket y en el ERP, no en el comprobante electrónico.
+  - **GS-P6 (elegida de forma explícita, «Sin comprobante»):** el cambio por otra unidad igual es una reposición sin comprobante.
+  - **GS-P7:** devolución por falla del POS para lo evidente, hasta 15 días y sin serie; caso de garantía para el resto.
+  - **GS-P8 (elegida de forma explícita, «Los 2 meses que quedaban»):** tras un cambio, la unidad nueva conserva el plazo que le quedaba a la original.
+  - **GS-P9:** sin rol `soporte` por ahora.
+  - **GS-P10:** caso vencido o sin garantía solo por excepción del admin, con motivo.
+  - **GS-P11:** aviso a los 60 días de una unidad en el almacén de garantía sin caso con el proveedor.
+  - **GS-P12:** a los 90 días, lista «Sin recoger» y nuevo aviso; el ERP no da de baja ni vende la unidad.
+  - **GS-P13:** sin reparación cobrada fuera de garantía en la 10.5.
+  - **GS-P14:** tasa de fallas con aviso «pocos datos» bajo 20 unidades vendidas.
+  - **GS-P2, GS-P6 y GS-P12** se confirman con el contador o el abogado antes de usarlas con comprobantes reales o con clientes.
