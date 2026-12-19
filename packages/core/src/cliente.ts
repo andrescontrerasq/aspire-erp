@@ -51,3 +51,4 @@ export {
 export { estadoEnCaja, type EstadoEnCaja } from "./facturacion/comun";
 export { segundosRestantes, vencePronto, type EstadoPedido } from "./pedidos/reglas";
 export { destinosDeTipo, type DestinoEnvio } from "./envios/reglas";
+export type { HabitosCliente, SegmentoFicha } from "./crm/reglas";

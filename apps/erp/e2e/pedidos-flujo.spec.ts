@@ -177,7 +177,7 @@ test("quién ve las acciones del pago y del despacho", async ({ page }) => {
   await pagar(id);
 
   await ingresarComo(page, "ventas_online");
-  await menu(page).getByRole("link", { name: "Pedidos", exact: true }).click();
+  await (await menu(page)).getByRole("link", { name: "Pedidos", exact: true }).click();
   await page.goto(`/ventas/pedidos/${id}`);
   await expect(page.getByTestId("estado-pedido")).toHaveText("Pagado");
   await expect(page.getByTestId("datos-pago")).toBeVisible();

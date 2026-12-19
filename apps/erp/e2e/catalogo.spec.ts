@@ -85,10 +85,12 @@ test("operaciones crea productos pero no pone precios", async ({ page }) => {
 
 test("la vendedora ve productos y precios, pero no puede editarlos", async ({ page }) => {
   await ingresarComo(page, "vendedora");
-  await menu(page).getByRole("link", { name: "Productos" }).click();
+  await (await menu(page)).getByRole("link", { name: "Productos" }).click();
   await expect(page.getByRole("heading", { name: "Productos" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Nuevo producto" })).toHaveCount(0);
-  await expect(menu(page).getByRole("link", { name: "Categorías y tallas" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Categorías y tallas" })).toHaveCount(
+    0,
+  );
 
   const primero = page.locator('[data-testid^="producto-"] a').first();
   if ((await primero.count()) > 0) {
@@ -106,7 +108,9 @@ test("la vendedora ve productos y precios, pero no puede editarlos", async ({ pa
 
 test("el contador no ve el catálogo", async ({ page }) => {
   await ingresarComo(page, "contador");
-  await expect(menu(page).getByRole("link", { name: "Productos" })).toHaveCount(0);
+  await expect(
+    (await menu(page)).getByRole("link", { name: "Productos", exact: true }),
+  ).toHaveCount(0);
   await page.goto("/catalogo/productos");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
 });
@@ -195,7 +199,7 @@ test("operaciones no ve la casilla «Publicar» del alta: necesita precio", asyn
 
 test("la vendedora ve el estado en la web pero no puede publicar", async ({ page }) => {
   await ingresarComo(page, "vendedora");
-  await menu(page).getByRole("link", { name: "Productos" }).click();
+  await (await menu(page)).getByRole("link", { name: "Productos" }).click();
   const primero = page.locator('[data-testid^="producto-"] a').first();
   await primero.click();
   await expect(page.getByTestId("estado-web")).toBeVisible();

@@ -603,7 +603,10 @@ async function main(): Promise<void> {
       `el local ${codigo}`,
     );
     const a = unico(
-      await db.select({ id: almacen.id }).from(almacen).where(eq(almacen.localId, l.id)),
+      await db
+        .select({ id: almacen.id })
+        .from(almacen)
+        .where(and(eq(almacen.localId, l.id), eq(almacen.tipo, "normal"))),
       `el almacén de ${codigo}`,
     );
     const c = unico(

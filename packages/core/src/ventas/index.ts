@@ -4,6 +4,7 @@ export {
   calcularLineaVenta,
   techoADecimos,
   totalesVenta,
+  esLineaDeIngreso,
   type AfectacionIgvVenta,
   type DescuentoPedido,
   type LineaVentaCalculada,
@@ -125,6 +126,12 @@ export {
   type ResultadoBusquedaVenta,
   type SkuParaVender,
 } from "./servicio-carrito";
+export {
+  confirmarCodigoCanjeEnCaja,
+  inscribirEnPuntosEnCaja,
+  liberarCanjeEnCaja,
+  pedirCodigoCanjeEnCaja,
+} from "./servicio-puntos-caja";
 export {
   leerTicket,
   POLITICA_TICKET,

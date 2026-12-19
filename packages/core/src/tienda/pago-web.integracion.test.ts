@@ -26,6 +26,7 @@ import {
   outbox,
   pagoPasarela,
   pedidoWeb,
+  puntosMovimiento,
   reservaStock,
   sku,
   venta,
@@ -49,6 +50,7 @@ import { actorDemo, almacenDeLocal, codigoDe } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { crearProveedorDePrueba } from "../pruebas/proveedor";
 import { procesarComprobante } from "../facturacion/servicio-envio";
+import { inscribirEnPuntos } from "../puntos/servicio";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
 import { diaEnLima } from "../acceso/vigencia";
 import { tomarCorrelativo, tomarCorrelativoDeLocal } from "../ventas/servicio-correlativo";
@@ -1884,5 +1886,39 @@ describe("ADR 0021: devolución, nota y reingreso sin usuario solo en el recojo 
         }),
       ).rejects.toBe(deshacer);
     });
+  });
+});
+
+describe("puntos de la venta web (puntos.md, reglas 5 a 9; PT-03)", () => {
+  it("el inscrito gana por los productos al pagarse, sin el envío y sin usuario", async () => {
+    const documento = dni();
+    const ficha = await crearCliente(admin, {
+      tipoDocumento: "1",
+      numeroDocumento: documento,
+      nombre: "LUCIA PRUEBA PUNTOS WEB",
+      telefono: null,
+      email: null,
+      direccion: null,
+      aceptaMarketing: false,
+    });
+    await inscribirEnPuntos(admin, { clienteId: ficha.id, aceptaTerminos: true, canal: "tienda" });
+    const creado = new Date();
+    const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado, {
+      cliente: { numero_documento: documento },
+    });
+    expect((await pagar(p, en(creado, MIN))).resultado).toBe("pagado");
+    const { ventaId } = await leerPedido(p.id);
+    const movs = await obtenerDb()
+      .select()
+      .from(puntosMovimiento)
+      .where(eq(puntosMovimiento.ventaId, ventaId ?? ""));
+    expect(movs).toEqual([
+      expect.objectContaining({
+        tipo: "gana",
+        puntos: 89,
+        createdBy: null,
+        disponibleDesde: new Date(en(creado, MIN).getTime() + 7 * 24 * 60 * MIN),
+      }),
+    ]);
   });
 });

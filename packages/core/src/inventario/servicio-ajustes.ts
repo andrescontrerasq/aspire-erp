@@ -40,7 +40,7 @@ export type DatosAjusteManual = z.infer<typeof esquemaAjusteManual>;
 interface AlmacenDelAjuste {
   id: string;
   localId: string | null;
-  tipo: "normal" | "transito";
+  tipo: "normal" | "transito" | "personalizacion";
   activo: boolean;
 }
 
@@ -145,6 +145,12 @@ export async function crearAjusteManual(
       throw new ErrorDeNegocio(
         "ALMACEN_TRANSITO",
         "En tránsito no se hacen ajustes a mano: los faltantes salen de su transferencia.",
+      );
+    }
+    if (alm.tipo === "personalizacion") {
+      throw new ErrorDeNegocio(
+        "ALMACEN_PERSONALIZACION",
+        "Las prendas de personalización entran y salen solo con su pedido.",
       );
     }
     if (!alm.activo) throw new ErrorDeNegocio("ALMACEN_INACTIVO", "El almacén está desactivado.");

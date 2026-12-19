@@ -62,6 +62,43 @@ const PERMISOS = {
   "clientes.exportar": { admin: T },
   /** Quitar el vínculo de la ficha con una cuenta de la web («Mis compras», mis-compras.md, regla 9). */
   "clientes.quitar_vinculo_web": { admin: T },
+  /** Unir dos fichas duplicadas (clientes.md, sección 13, F1 y FU-P1; aprobada el 2026-12-16). */
+  "clientes.fusionar": { admin: T },
+  // Derecho de cancelación (clientes.md, C1 y CA-P1; aprobada el 2026-12-16): solo admin.
+  "clientes.cancelar_datos": { admin: T },
+  // CRM (crm.md, sección 5; aprobada el 2026-12-15). «L» de la encargada: clientes con tienda
+  // principal en una de sus tiendas o que compraron en ellas en 365 días (CR-P1).
+  /** Ficha comercial, segmentos y resumen. */
+  "crm.ver": { admin: T, encargada: L, gerente: T, ventas_online: T },
+  /** Margen por cliente. */
+  "crm.ver_margen": { admin: T, gerente: T },
+  /** Lista con teléfono, WhatsApp y registrar el resultado. Exige `clientes.ver_contacto`. */
+  "crm.contactar": { admin: T, encargada: L, ventas_online: T },
+  /** Segmentos, pausa entre contactos y plantillas. */
+  "crm.parametros": { admin: T },
+  /** Segmento y lo que suele comprar, en la caja. */
+  "crm.ver_en_caja": { admin: T, encargada: L, vendedora: L },
+  // Seguimiento y campañas (crm.md, sección 13.9; aprobada el 2026-12-16, SG-P1).
+  /** Ver y cerrar tareas y crear manuales. Vendedora y ventas_online: solo las suyas (lo filtra el servicio). */
+  "crm.tareas": { admin: T, encargada: L, vendedora: L, ventas_online: T },
+  /** Reasignar, ver las del equipo y crear tareas para otra persona. */
+  "crm.tareas_asignar": { admin: T, encargada: L },
+  /** Recordatorios de temporada. */
+  "crm.recordatorios": { admin: T },
+  /** Crear y lanzar campañas (con puntos de regalo, solo admin: S21). */
+  "crm.campanas": { admin: T },
+  // Puntos (puntos.md, sección 3; aprobada el 2026-12-15).
+  /** Saldo y movimientos de un cliente. */
+  "puntos.ver": { admin: T, encargada: L, vendedora: L, gerente: T, ventas_online: T },
+  /** Inscribir y retirar. */
+  "puntos.inscribir": { admin: T, encargada: L, vendedora: L, ventas_online: T },
+  /** Pedir el código y aplicar el canje. */
+  "puntos.canjear": { admin: T, encargada: L, vendedora: L, ventas_online: T },
+  /** Ajuste a mano con motivo (P10). */
+  "puntos.ajustar": { admin: T },
+  "puntos.parametros": { admin: T },
+  /** Pasivo y costo del programa, sin datos de clientes. */
+  "puntos.reportes": { admin: T, contador: T, gerente: T },
   // Proveedores
   "proveedores.gestionar": { admin: T, operaciones: T, compras: T },
   // Inventario
@@ -107,6 +144,36 @@ const PERMISOS = {
   "cupones.gestionar": { admin: T, gerente: T },
   /** Zonas, destinos, tarifas y plazos de envío (envios.md, sección 5). Ver el tarifario no la pide. */
   "envios.gestionar": { admin: T },
+  // Personalización con adelanto (personalizacion.md, sección 9; aprobada el 2026-12-17)
+  /** Armar el pedido, cobrar el adelanto y el saldo en la caja, y entregarlo. */
+  "personalizacion.registrar": { admin: T, encargada: L, vendedora: L },
+  /** Enviar al taller, recibir con el costo del sublimado, rehacer y corregir el detalle. */
+  "personalizacion.gestionar": { admin: T, operaciones: T, encargada: L },
+  /** Cancelar con devolución del adelanto y marcar abandonado. */
+  "personalizacion.cancelar": { admin: T, encargada: L },
+  "personalizacion.tarifas": { admin: T },
+  // Personal y asistencia (trabajador.md, sección 9; aprobada el 2026-12-17)
+  /** Crear y editar fichas, cese, PIN de asistencia y feriados. */
+  "personal.fichas": { admin: T },
+  /** Ver documento, teléfono y contacto de emergencia del trabajador. */
+  "personal.datos_personales": { admin: T, contador: T },
+  /** Horarios y cambios de un día. */
+  "personal.horarios": { admin: T, encargada: L },
+  /** Corregir y anular marcas, autorizar horas extra (nunca las propias: lo verifica core). */
+  "personal.corregir": { admin: T, encargada: L },
+  /** Ver asistencia y resúmenes y bajar el Excel. */
+  "personal.asistencia": { admin: T, encargada: L, contador: T, gerente: T },
+  /** Análisis → Personal (ventas por hora-persona). */
+  "personal.analisis": { admin: T, gerente: T },
+  // Comisiones (comisiones.md, sección 9; aprobada el 2026-12-18)
+  /** Esquema y tasas. */
+  "comisiones.esquema": { admin: T },
+  /** Metas del mes (la encargada, de su tienda y hasta fin del mes anterior: lo verifica core). */
+  "comisiones.metas": { admin: T, encargada: L },
+  /** Comisiones de otras, su detalle y el Excel. */
+  "comisiones.ver": { admin: T, encargada: L, contador: T, gerente: T },
+  /** Cerrar el mes y ajustes. */
+  "comisiones.cerrar": { admin: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   /** La vendedora, los de su tienda (pedido-web.md, PW10; tienda.md 11b). */

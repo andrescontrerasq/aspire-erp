@@ -12,6 +12,7 @@ import {
   DETENCIONES_ENVIO_SUNAT,
   envioSunat,
   MENSAJE_ENVIO_SUNAT_MAX,
+  puntosCanje,
   sku,
   venta,
   type ESTADOS_SUNAT,
@@ -481,6 +482,41 @@ class Envio {
       };
     }
 
+    // Personalización (personalizacion.md, 6.2 y 6.3): el comprobante del adelanto y el final
+    // que lo regulariza.
+    const [deVenta] =
+      c.ventaId === null || c.tipoDocumento === "07"
+        ? []
+        : await this.tx.select({ tipo: venta.tipo }).from(venta).where(eq(venta.id, c.ventaId));
+    let regularizaAnticipo: ComprobanteParaEmitir["regularizaAnticipo"] = null;
+    if (c.anticipoComprobanteId !== null) {
+      const [a] = await this.tx
+        .select({
+          serie: comprobante.serie,
+          correlativo: comprobante.correlativo,
+          baseImponible: comprobante.baseImponible,
+          igv: comprobante.igv,
+          total: comprobante.total,
+        })
+        .from(comprobante)
+        .where(eq(comprobante.id, c.anticipoComprobanteId));
+      if (!a) {
+        throw new ErrorDeNegocio(
+          "DATOS_INCONSISTENTES",
+          "No se encontró el comprobante del anticipo que regulariza.",
+        );
+      }
+      regularizaAnticipo = a;
+    }
+
+    const [canjePuntos] =
+      c.ventaId === null
+        ? []
+        : await this.tx
+            .select({ puntos: puntosCanje.puntos, monto: puntosCanje.monto })
+            .from(puntosCanje)
+            .where(eq(puntosCanje.ventaId, c.ventaId));
+
     return {
       tipoDocumento: c.tipoDocumento,
       serie: c.serie,
@@ -498,6 +534,9 @@ class Envio {
       referencia,
       motivoNota: c.motivoNota,
       correoCliente: c.enviarAlCliente ? c.clienteEmail : null,
+      canjePuntos: canjePuntos ?? null,
+      esAnticipo: deVenta?.tipo === "anticipo",
+      regularizaAnticipo,
       lineas,
     };
   }

@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria } from "../auditoria";
+import { puntosAlDevolver } from "../puntos/servicio-venta";
 import { comparar, monto } from "../dinero";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
@@ -219,6 +220,9 @@ export async function cancelarPedidoPagado(
           : [],
       ),
     });
+
+    // Puntos: la cancelación devuelve todo (puntos.md, reglas 19 y 20).
+    await puntosAlDevolver(tx, { devolucionId, ahora, actorId: actor.id });
 
     await tx
       .update(pedidoMensaje)

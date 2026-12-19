@@ -647,3 +647,166 @@ describe("guardas de montos y datos (revisión de código del 2026-11-27)", () =
     ).toThrow(expect.objectContaining({ codigo: "DATOS_INCONSISTENTES" }));
   });
 });
+
+describe("armarDocumentoNubefact: canje de puntos (puntos.md, regla 11)", () => {
+  // PT-18: una línea de S/ 100.00 con S/ 5.00 de canje → total 95.00, base 80.51, IGV 14.49.
+  const conCanje: LineaParaEmitir = {
+    ...LINEA_POLO,
+    precioUnitario: "100.00",
+    baseImponible: "80.51",
+    igv: "14.49",
+    total: "95.00",
+  };
+
+  it("el canje baja la línea como descuento y queda anotado en las observaciones", () => {
+    const doc = armarDocumentoNubefact(
+      boleta({
+        lineas: [conCanje],
+        baseImponible: "80.51",
+        igv: "14.49",
+        total: "95.00",
+        canjePuntos: { puntos: 250, monto: "5.00" },
+      }),
+    );
+    expect(doc.items[0]).toMatchObject({ descuento: "4.24", subtotal: "80.51", total: "95.00" });
+    expect(doc.total_descuento).toBe("4.24");
+    expect(doc.observaciones).toBe(
+      "Canje de puntos: S/ 5.00 (250 puntos), incluido en los descuentos.",
+    );
+  });
+
+  it("sin canje, las observaciones van vacías", () => {
+    expect(armarDocumentoNubefact(boleta()).observaciones).toBe("");
+  });
+});
+
+// docs/modulos/personalizacion.md, 6.2 y 6.3 (PZ-11 y PZ-13): anticipo y su regularización.
+describe("armarDocumentoNubefact: anticipo de personalización", () => {
+  const ANTICIPO = {
+    serie: "B001",
+    correlativo: 20,
+    baseImponible: "33.90",
+    igv: "6.10",
+    total: "40.00",
+  };
+  const LINEA_SERVICIO: LineaParaEmitir = {
+    codigo: null,
+    descripcion: "Sublimado nombre y número",
+    unidadMedida: "ZZ",
+    cantidad: 1,
+    precioUnitario: "20.00",
+    afectacionIgv: "10",
+    baseImponible: "16.95",
+    igv: "3.05",
+    total: "20.00",
+  };
+
+  it("el comprobante del adelanto va como venta interna – anticipos", () => {
+    const doc = armarDocumentoNubefact(
+      boleta({
+        esAnticipo: true,
+        baseImponible: "33.90",
+        igv: "6.10",
+        total: "40.00",
+        lineas: [
+          {
+            codigo: null,
+            descripcion: "Anticipo pedido de personalización PZ-000003",
+            unidadMedida: "ZZ",
+            cantidad: 1,
+            precioUnitario: "40.00",
+            afectacionIgv: "10",
+            baseImponible: "33.90",
+            igv: "6.10",
+            total: "40.00",
+          },
+        ],
+      }),
+    );
+    expect(doc.sunat_transaction).toBe(4);
+    expect(doc.total).toBe("40.00");
+    expect(doc.total_anticipo).toBeUndefined();
+  });
+
+  it("PZ-11: el final lleva las líneas completas, descuenta el anticipo y lo cita", () => {
+    const doc = armarDocumentoNubefact(
+      boleta({
+        correlativo: 31,
+        baseImponible: "33.81",
+        igv: "6.09",
+        total: "39.90",
+        regularizaAnticipo: ANTICIPO,
+        lineas: [LINEA_POLO, LINEA_SERVICIO],
+      }),
+    );
+    expect(doc).toMatchObject({
+      sunat_transaction: 1,
+      total_gravada: "33.81",
+      total_igv: "6.09",
+      total_anticipo: "40.00",
+      total: "39.90",
+    });
+    expect(doc.items).toHaveLength(3);
+    expect(doc.items[0]?.anticipo_regularizacion).toBe(false);
+    expect(doc.items[2]).toMatchObject({
+      unidad_de_medida: "ZZ",
+      descripcion: "Anticipo B001-20",
+      cantidad: "1",
+      subtotal: "33.90",
+      igv: "6.10",
+      total: "40.00",
+      tipo_de_igv: 1,
+      anticipo_regularizacion: true,
+      anticipo_documento_serie: "B001",
+      anticipo_documento_numero: 20,
+    });
+  });
+
+  it("PZ-13: con el 100 % de adelanto el final sale en S/ 0.00", () => {
+    const doc = armarDocumentoNubefact(
+      boleta({
+        baseImponible: "0.00",
+        igv: "0.00",
+        total: "0.00",
+        regularizaAnticipo: {
+          ...ANTICIPO,
+          baseImponible: "67.71",
+          igv: "12.19",
+          total: "79.90",
+        },
+        lineas: [LINEA_POLO, LINEA_SERVICIO],
+      }),
+    );
+    expect(doc).toMatchObject({
+      total_gravada: "",
+      total_igv: "0.00",
+      total_anticipo: "79.90",
+      total: "0.00",
+    });
+  });
+
+  it("rechaza una cabecera que no descuenta el anticipo o un anticipo de otra serie", () => {
+    expect(() =>
+      armarDocumentoNubefact(
+        boleta({
+          baseImponible: "67.71",
+          igv: "12.19",
+          total: "79.90",
+          regularizaAnticipo: ANTICIPO,
+          lineas: [LINEA_POLO, LINEA_SERVICIO],
+        }),
+      ),
+    ).toThrow(expect.objectContaining({ codigo: "CUADRE_INVALIDO" }));
+    expect(() =>
+      armarDocumentoNubefact(
+        boleta({
+          baseImponible: "33.81",
+          igv: "6.09",
+          total: "39.90",
+          regularizaAnticipo: { ...ANTICIPO, serie: "F001" },
+          lineas: [LINEA_POLO, LINEA_SERVICIO],
+        }),
+      ),
+    ).toThrow(expect.objectContaining({ codigo: "DATOS_INCONSISTENTES" }));
+  });
+});

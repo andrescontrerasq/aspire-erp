@@ -11,7 +11,7 @@ export type AccionTransferencia = "editar" | "enviar" | "anular" | "recibir";
 
 export interface AlmacenRef {
   id: string;
-  tipo: "normal" | "transito";
+  tipo: "normal" | "transito" | "personalizacion";
   activo: boolean;
 }
 
@@ -38,6 +38,12 @@ export function validarEnvio(pedido: PedidoEnvio): LineaCantidad[] {
     throw new ErrorDeNegocio(
       "ALMACEN_TRANSITO",
       "El almacén de tránsito no es origen ni destino: lo usa el sistema mientras la mercadería viaja.",
+    );
+  }
+  if (origen.tipo === "personalizacion" || destino.tipo === "personalizacion") {
+    throw new ErrorDeNegocio(
+      "ALMACEN_PERSONALIZACION",
+      "Las prendas de personalización entran y salen solo con su pedido.",
     );
   }
   if (!origen.activo || !destino.activo) {

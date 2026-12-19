@@ -14,6 +14,7 @@ import { formatoFechaHora, nombreAlmacen, NOMBRE_ESTADO_RECEPCION } from "@/comp
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Recepciones" };
 
@@ -65,7 +66,7 @@ export default async function PaginaRecepciones({
         )}
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Estado</span>
           <Selector name="estado" defaultValue={filtros.estado ?? ""} className="w-40">
@@ -123,7 +124,7 @@ export default async function PaginaRecepciones({
         <Button type="submit" variant="outline">
           Filtrar
         </Button>
-      </form>
+      </Filtros>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">

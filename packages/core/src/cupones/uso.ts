@@ -47,6 +47,11 @@ export function validarUsoCupon(datos: {
   ahora: Date;
   /** `null` = «VARIOS» (sin documento). */
   documento: DocumentoCupon | null;
+  /**
+   * Documentos de las fichas unidas a la del cliente (clientes.md, F17): sus usos cuentan como
+   * suyos en el límite por documento.
+   */
+  documentosUnidos?: readonly DocumentoCupon[];
   /** Los usos ya registrados del cupón, de todos los canales. */
   usos: readonly UsoCupon[];
 }): void {
@@ -72,9 +77,10 @@ export function validarUsoCupon(datos: {
     if (documento === null) {
       throw new ErrorDeNegocio("CUPON_SIN_DOCUMENTO", "Este cupón necesita el DNI de la clienta");
     }
-    const tipo = documento.tipo.trim();
-    const numero = documento.numero.trim();
-    const suyos = vivos.filter((u) => u.tipoDocumento === tipo && u.numeroDocumento === numero);
+    const propios = [documento, ...(datos.documentosUnidos ?? [])].map(
+      (d) => `${d.tipo.trim()}|${d.numero.trim()}`,
+    );
+    const suyos = vivos.filter((u) => propios.includes(`${u.tipoDocumento}|${u.numeroDocumento}`));
     if (suyos.length >= cupon.usosPorDocumento) {
       throw new ErrorDeNegocio("CUPON_YA_USADO", "Ya usaste este cupón");
     }

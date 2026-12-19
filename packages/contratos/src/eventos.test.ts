@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { esquemaEvento } from ".";
 import {
   datosCategoria,
+  datosClienteAnonimizado,
   datosDisponibilidad,
   datosMarca,
   datosPrecio,
@@ -18,6 +19,7 @@ const ejemplos = {
   precio: datosPrecio,
   disponibilidad: datosDisponibilidad,
   tarifa_envio: datosTarifaEnvio,
+  cliente_anonimizado: datosClienteAnonimizado,
 } as const;
 
 describe("sobre del evento (sección 4.2)", () => {

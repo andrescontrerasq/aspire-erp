@@ -129,6 +129,13 @@ function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string 
           derecha={`−${formatoSoles(t.descuento)}`}
         />
       )}
+      {t.canjePuntos && (
+        <Fila
+          izquierda={`Canje de puntos (${String(t.canjePuntos.puntos)})`}
+          derecha={`−${formatoSoles(t.canjePuntos.monto)}`}
+          testId="ticket-canje-puntos"
+        />
+      )}
       <div className="fila grande" data-testid="ticket-total">
         <span>TOTAL</span>
         <span>{formatoSoles(t.total)}</span>
@@ -153,6 +160,12 @@ function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string 
       )}
       {efectivo?.vuelto && positivo(efectivo.vuelto) && (
         <Fila izquierda="Vuelto" derecha={formatoSoles(efectivo.vuelto)} testId="ticket-vuelto" />
+      )}
+      {t.puntosGanados && (
+        <p data-testid="ticket-puntos-ganados">
+          Ganaste {t.puntosGanados.puntos} puntos. Podrás usarlos desde el{" "}
+          {formatoFechaHora(t.puntosGanados.disponibleDesde)}.
+        </p>
       )}
       <div className="separador" />
       <p className="fuerte">Cambios y devoluciones</p>

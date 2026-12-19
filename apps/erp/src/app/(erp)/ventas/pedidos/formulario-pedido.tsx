@@ -301,429 +301,461 @@ export function FormularioPedido({
     cliente !== null && lineas.length > 0 && !requiereAprobacion && !facturaSinRuc;
 
   return (
-    <form action={enviar} noValidate className="space-y-6">
+    <form
+      action={enviar}
+      noValidate
+      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start"
+    >
       <input type="hidden" name="datos" value={datos} />
 
-      <Tarjeta titulo="Cliente">
-        <SeccionCliente cliente={cliente} alElegir={elegirCliente} />
-      </Tarjeta>
+      <div className="min-w-0 space-y-6">
+        <Tarjeta titulo="Cliente">
+          <SeccionCliente cliente={cliente} alElegir={elegirCliente} />
+        </Tarjeta>
 
-      <Tarjeta titulo="Pedido">
-        <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-          <Campo id="canal" etiqueta="Canal">
-            <Selector
-              id="canal"
-              value={canal}
-              onChange={(e) => {
-                setCanal(e.currentTarget.value as keyof typeof NOMBRE_CANAL_PEDIDO);
-              }}
-            >
-              {Object.entries(NOMBRE_CANAL_PEDIDO).map(([clave, nombreCanal]) => (
-                <option key={clave} value={clave}>
-                  {nombreCanal}
-                </option>
-              ))}
-            </Selector>
-          </Campo>
-          <Campo
-            id="comprobante"
-            etiqueta="Comprobante"
-            ayuda={facturaSinRuc ? "La factura necesita una cliente con RUC." : undefined}
-          >
-            <Selector
-              id="comprobante"
-              value={tipoComprobante}
-              onChange={(e) => {
-                setTipoComprobante(e.currentTarget.value as "01" | "03");
-              }}
-            >
-              <option value="03">Boleta</option>
-              <option value="01">Factura</option>
-            </Selector>
-          </Campo>
-        </div>
-      </Tarjeta>
+        <Tarjeta titulo="Productos">
+          <div className="space-y-4">
+            <BuscadorProductos buscar={accionBuscarSkuPedido} alAgregar={agregarProducto} />
 
-      <Tarjeta titulo="Entrega">
-        <div className="max-w-2xl space-y-4">
-          <div className="flex gap-6 text-sm" role="radiogroup" aria-label="Entrega">
-            {(["despacho", "recojo"] as const).map((valor) => (
-              <label key={valor} className="flex items-center gap-2 font-semibold">
-                <input
-                  type="radio"
-                  name="entrega-visible"
-                  checked={entrega === valor}
-                  onChange={() => {
-                    setEntrega(valor);
-                  }}
-                />
-                {valor === "despacho" ? "Despacho" : "Recojo en tienda"}
+            {lineas.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Agrega al menos un producto.</p>
+            ) : (
+              <ul className="space-y-3" data-testid="lineas-pedido">
+                {lineas.map((l) => {
+                  const c = lineaCotizada(l.skuId);
+                  const filas = disponibles.filter((d) => d.skuId === l.skuId);
+                  const aqui = filas.find((d) => d.almacenId === origenEfectivo);
+                  const pedida = Number(l.cantidad) || 0;
+                  return (
+                    <li
+                      key={l.skuId}
+                      className="space-y-3 rounded-xl border p-3"
+                      data-testid={`linea-${l.codigoSku}`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="text-sm">
+                          <span className="font-semibold">{l.codigoSku}</span>{" "}
+                          <span className="text-muted-foreground">{l.descripcion}</span>
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setLineas((actual) => actual.filter((x) => x.skuId !== l.skuId));
+                          }}
+                          aria-label={`Quitar ${l.codigoSku}`}
+                        >
+                          Quitar
+                        </Button>
+                      </div>
+                      {c?.conCupon && (
+                        <p
+                          className="text-sm text-aspire-indigo"
+                          data-testid={`cupon-${l.codigoSku}`}
+                        >
+                          Cupón {cotizado?.cotizado?.cupon?.codigo}: −{formatoSoles(c.descuento)}
+                        </p>
+                      )}
+                      {c?.avisoCupon && (
+                        <p className="text-sm text-muted-foreground">{c.avisoCupon}</p>
+                      )}
+                      <div className="grid gap-3 sm:grid-cols-4">
+                        <label className="flex flex-col gap-1 text-sm">
+                          <span className="font-semibold">Cantidad</span>
+                          <Input
+                            value={l.cantidad}
+                            inputMode="numeric"
+                            maxLength={4}
+                            onChange={(e) => {
+                              cambiarLinea(l.skuId, { cantidad: e.currentTarget.value });
+                            }}
+                            data-testid={`cantidad-${l.codigoSku}`}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-sm">
+                          <span className="font-semibold">Descuento</span>
+                          <Selector
+                            value={l.descuentoTipo}
+                            disabled={c?.conCupon === true}
+                            title={
+                              c?.conCupon ? "Esta línea ya tiene el descuento del cupón" : undefined
+                            }
+                            onChange={(e) => {
+                              cambiarLinea(l.skuId, {
+                                descuentoTipo: e.currentTarget.value as LineaForm["descuentoTipo"],
+                              });
+                            }}
+                            aria-label={`Tipo de descuento de ${l.codigoSku}`}
+                          >
+                            <option value="">Sin descuento</option>
+                            <option value="monto">En soles</option>
+                            <option value="porcentaje">En %</option>
+                          </Selector>
+                        </label>
+                        {l.descuentoTipo !== "" && (
+                          <>
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-semibold">
+                                {l.descuentoTipo === "monto" ? "Monto (S/)" : "Porcentaje"}
+                              </span>
+                              <Input
+                                value={l.descuentoValor}
+                                inputMode="decimal"
+                                maxLength={8}
+                                onChange={(e) => {
+                                  cambiarLinea(l.skuId, { descuentoValor: e.currentTarget.value });
+                                }}
+                                data-testid={`descuento-${l.codigoSku}`}
+                              />
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-semibold">Motivo</span>
+                              <Selector
+                                value={l.motivo}
+                                onChange={(e) => {
+                                  cambiarLinea(l.skuId, {
+                                    motivo: e.currentTarget.value as MotivoDescuento | "",
+                                  });
+                                }}
+                                aria-label={`Motivo del descuento de ${l.codigoSku}`}
+                              >
+                                <option value="">Elige…</option>
+                                {MOTIVOS_DESCUENTO.map((m) => (
+                                  <option key={m} value={m}>
+                                    {NOMBRE_MOTIVO_DESCUENTO[m]}
+                                  </option>
+                                ))}
+                              </Selector>
+                            </label>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <p
+                          className={
+                            aqui && pedida > aqui.disponible
+                              ? "font-semibold text-destructive"
+                              : "text-muted-foreground"
+                          }
+                          data-testid={`disponible-${l.codigoSku}`}
+                        >
+                          {aqui
+                            ? `Disponible aquí: ${String(aqui.disponible)}${pedida > aqui.disponible ? " (no alcanza)" : ""}`
+                            : "Disponible: calculando…"}
+                        </p>
+                        {c && (
+                          <p className="font-semibold" data-testid={`total-linea-${l.codigoSku}`}>
+                            {formatoSoles(c.total)}
+                          </p>
+                        )}
+                      </div>
+                      {c?.requiereAprobacion && (
+                        <p
+                          className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900"
+                          data-testid={`aprobacion-${l.codigoSku}`}
+                        >
+                          Este descuento requiere aprobación: no se puede enviar a pago todavía.
+                          Guarda el pedido y pide la aprobación a una encargada o al admin desde el
+                          detalle.
+                        </p>
+                      )}
+                      {filas.length > 0 && (
+                        <details className="text-xs text-muted-foreground">
+                          <summary className="cursor-pointer font-semibold">
+                            Otros almacenes
+                          </summary>
+                          <ul className="mt-1">
+                            {filas.map((d) => (
+                              <li key={d.almacenId}>
+                                {d.localCodigo} · {d.almacenNombre}: {d.disponible}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="max-w-md space-y-2">
+              <label htmlFor="cupon" className="block text-sm font-semibold">
+                Cupón
               </label>
-            ))}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Campo id="nombre" etiqueta="Nombre de quien recibe">
-              <Input
-                id="nombre"
-                value={nombre}
-                maxLength={120}
-                onChange={(e) => {
-                  setNombre(e.currentTarget.value);
-                }}
-              />
-            </Campo>
-            <Campo id="telefono" etiqueta="Teléfono">
-              <Input
-                id="telefono"
-                value={telefono}
-                inputMode="tel"
-                maxLength={30}
-                onChange={(e) => {
-                  setTelefono(e.currentTarget.value);
-                }}
-              />
-            </Campo>
-            {entrega === "despacho" ? (
-              <>
-                <Campo id="direccion" etiqueta="Dirección">
-                  <Input
-                    id="direccion"
-                    value={direccion}
-                    maxLength={200}
-                    onChange={(e) => {
-                      setDireccion(e.currentTarget.value);
-                    }}
-                  />
-                </Campo>
-                <Campo id="distrito" etiqueta="Distrito">
-                  <Input
-                    id="distrito"
-                    value={distrito}
-                    maxLength={80}
-                    list="destinos-envio"
-                    autoComplete="off"
-                    onChange={(e) => {
-                      setDistrito(e.currentTarget.value);
-                      setEnvioManual(false);
-                    }}
-                  />
-                  <datalist id="destinos-envio">
-                    {DESTINOS.map((d) => (
-                      <option key={d.codigo} value={d.nombre} />
-                    ))}
-                  </datalist>
-                  <SugerenciaDeEnvio
-                    sugerencia={sugerenciaVisible}
-                    manual={envioManual}
-                    costoEscrito={envioEfectivo}
-                    onUsar={(costo) => {
-                      setCostoEnvio(costo);
-                      setEnvioManual(false);
-                    }}
-                  />
-                </Campo>
-                <Campo
-                  id="envio"
-                  etiqueta="Costo de envío (con IGV)"
-                  ayuda="Va como línea del comprobante. Se precarga del tarifario; puedes escribir otro monto (bulto grande, motorizado especial)."
+              {cupon ? (
+                <div
+                  className="flex items-center justify-between gap-2 rounded-lg bg-aspire-lavanda px-3 py-2 text-sm"
+                  data-testid="cupon-activo"
                 >
-                  <Input
-                    id="envio"
-                    value={costoEnvio}
-                    inputMode="decimal"
-                    maxLength={12}
-                    onChange={(e) => {
-                      setCostoEnvio(e.currentTarget.value);
-                      setEnvioManual(true);
-                    }}
-                  />
-                </Campo>
-                <Campo id="origen" etiqueta="Sale de" ayuda="El almacén central es lo habitual.">
-                  <Selector
-                    id="origen"
-                    value={almacenOrigenId}
-                    onChange={(e) => {
-                      setAlmacenOrigenId(e.currentTarget.value);
+                  <span className="font-semibold">{cupon}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setCupon(null);
+                      setErrorCupon(null);
                     }}
                   >
-                    {origenes.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.local} · {o.nombre}
+                    Quitar
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    id="cupon"
+                    autoComplete="off"
+                    value={codigoCupon}
+                    maxLength={60}
+                    className="uppercase"
+                    placeholder="Código"
+                    onChange={(e) => {
+                      setCodigoCupon(e.currentTarget.value);
+                      setErrorCupon(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void aplicarCupon();
+                      }
+                    }}
+                    data-testid="cupon-codigo"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={aplicandoCupon || !hayQueCotizar || codigoCupon.trim() === ""}
+                    onClick={() => void aplicarCupon()}
+                  >
+                    Aplicar
+                  </Button>
+                </div>
+              )}
+              {errorCupon && (
+                <p
+                  className="text-sm font-semibold text-destructive"
+                  role="alert"
+                  data-testid="error-cupon"
+                >
+                  {errorCupon}
+                </p>
+              )}
+              {cotizado?.cotizado?.avisoCupon && (
+                <p className="text-sm text-muted-foreground" data-testid="aviso-cupon">
+                  {cotizado.cotizado.avisoCupon}
+                </p>
+              )}
+            </div>
+
+            {cotizado?.error && (
+              <p
+                className="text-sm font-semibold text-destructive"
+                role="alert"
+                data-testid="error-cotizacion"
+              >
+                {cotizado.error}
+              </p>
+            )}
+          </div>
+        </Tarjeta>
+
+        <Tarjeta titulo="Entrega">
+          <div className="max-w-2xl space-y-4">
+            <div className="flex gap-6 text-sm" role="radiogroup" aria-label="Entrega">
+              {(["despacho", "recojo"] as const).map((valor) => (
+                <label key={valor} className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="radio"
+                    name="entrega-visible"
+                    checked={entrega === valor}
+                    onChange={() => {
+                      setEntrega(valor);
+                    }}
+                  />
+                  {valor === "despacho" ? "Despacho" : "Recojo en tienda"}
+                </label>
+              ))}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo id="nombre" etiqueta="Nombre de quien recibe">
+                <Input
+                  id="nombre"
+                  value={nombre}
+                  maxLength={120}
+                  onChange={(e) => {
+                    setNombre(e.currentTarget.value);
+                  }}
+                />
+              </Campo>
+              <Campo id="telefono" etiqueta="Teléfono">
+                <Input
+                  id="telefono"
+                  value={telefono}
+                  inputMode="tel"
+                  maxLength={30}
+                  onChange={(e) => {
+                    setTelefono(e.currentTarget.value);
+                  }}
+                />
+              </Campo>
+              {entrega === "despacho" ? (
+                <>
+                  <Campo id="direccion" etiqueta="Dirección">
+                    <Input
+                      id="direccion"
+                      value={direccion}
+                      maxLength={200}
+                      onChange={(e) => {
+                        setDireccion(e.currentTarget.value);
+                      }}
+                    />
+                  </Campo>
+                  <Campo id="distrito" etiqueta="Distrito">
+                    <Input
+                      id="distrito"
+                      value={distrito}
+                      maxLength={80}
+                      list="destinos-envio"
+                      autoComplete="off"
+                      onChange={(e) => {
+                        setDistrito(e.currentTarget.value);
+                        setEnvioManual(false);
+                      }}
+                    />
+                    <datalist id="destinos-envio">
+                      {DESTINOS.map((d) => (
+                        <option key={d.codigo} value={d.nombre} />
+                      ))}
+                    </datalist>
+                    <SugerenciaDeEnvio
+                      sugerencia={sugerenciaVisible}
+                      manual={envioManual}
+                      costoEscrito={envioEfectivo}
+                      onUsar={(costo) => {
+                        setCostoEnvio(costo);
+                        setEnvioManual(false);
+                      }}
+                    />
+                  </Campo>
+                  <Campo
+                    id="envio"
+                    etiqueta="Costo de envío (con IGV)"
+                    ayuda="Va como línea del comprobante. Se precarga del tarifario; puedes escribir otro monto (bulto grande, motorizado especial)."
+                  >
+                    <Input
+                      id="envio"
+                      value={costoEnvio}
+                      inputMode="decimal"
+                      maxLength={12}
+                      onChange={(e) => {
+                        setCostoEnvio(e.currentTarget.value);
+                        setEnvioManual(true);
+                      }}
+                    />
+                  </Campo>
+                  <Campo
+                    id="origen"
+                    etiqueta="Sale de"
+                    ayuda={
+                      origenes.some((o) => o.local === "CEN")
+                        ? "El almacén central es lo habitual."
+                        : "Almacén desde donde se despacha."
+                    }
+                  >
+                    <Selector
+                      id="origen"
+                      value={almacenOrigenId}
+                      onChange={(e) => {
+                        setAlmacenOrigenId(e.currentTarget.value);
+                      }}
+                    >
+                      {origenes.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.local} · {o.nombre}
+                        </option>
+                      ))}
+                    </Selector>
+                  </Campo>
+                </>
+              ) : (
+                <Campo
+                  id="tienda"
+                  etiqueta="Tienda donde recoge"
+                  ayuda="El stock sale del almacén de esa tienda."
+                >
+                  <Selector
+                    id="tienda"
+                    value={localRecojoId}
+                    onChange={(e) => {
+                      setLocalRecojoId(e.currentTarget.value);
+                    }}
+                  >
+                    {tiendas.map((t) => (
+                      <option key={t.localId} value={t.localId}>
+                        {t.nombre}
                       </option>
                     ))}
                   </Selector>
                 </Campo>
-              </>
-            ) : (
-              <Campo
-                id="tienda"
-                etiqueta="Tienda donde recoge"
-                ayuda="El stock sale del almacén de esa tienda."
-              >
-                <Selector
-                  id="tienda"
-                  value={localRecojoId}
-                  onChange={(e) => {
-                    setLocalRecojoId(e.currentTarget.value);
-                  }}
-                >
-                  {tiendas.map((t) => (
-                    <option key={t.localId} value={t.localId}>
-                      {t.nombre}
-                    </option>
-                  ))}
-                </Selector>
-              </Campo>
-            )}
+              )}
+            </div>
           </div>
-        </div>
-      </Tarjeta>
+        </Tarjeta>
 
-      <Tarjeta titulo="Productos">
-        <div className="space-y-4">
-          <BuscadorProductos buscar={accionBuscarSkuPedido} alAgregar={agregarProducto} />
-
-          {lineas.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Agrega al menos un producto.</p>
-          ) : (
-            <ul className="space-y-3" data-testid="lineas-pedido">
-              {lineas.map((l) => {
-                const c = lineaCotizada(l.skuId);
-                const filas = disponibles.filter((d) => d.skuId === l.skuId);
-                const aqui = filas.find((d) => d.almacenId === origenEfectivo);
-                const pedida = Number(l.cantidad) || 0;
-                return (
-                  <li
-                    key={l.skuId}
-                    className="space-y-3 rounded-xl border p-3"
-                    data-testid={`linea-${l.codigoSku}`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="text-sm">
-                        <span className="font-semibold">{l.codigoSku}</span>{" "}
-                        <span className="text-muted-foreground">{l.descripcion}</span>
-                      </p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setLineas((actual) => actual.filter((x) => x.skuId !== l.skuId));
-                        }}
-                        aria-label={`Quitar ${l.codigoSku}`}
-                      >
-                        Quitar
-                      </Button>
-                    </div>
-                    {c?.conCupon && (
-                      <p
-                        className="text-sm text-aspire-indigo"
-                        data-testid={`cupon-${l.codigoSku}`}
-                      >
-                        Cupón {cotizado?.cotizado?.cupon?.codigo}: −{formatoSoles(c.descuento)}
-                      </p>
-                    )}
-                    {c?.avisoCupon && (
-                      <p className="text-sm text-muted-foreground">{c.avisoCupon}</p>
-                    )}
-                    <div className="grid gap-3 sm:grid-cols-4">
-                      <label className="flex flex-col gap-1 text-sm">
-                        <span className="font-semibold">Cantidad</span>
-                        <Input
-                          value={l.cantidad}
-                          inputMode="numeric"
-                          maxLength={4}
-                          onChange={(e) => {
-                            cambiarLinea(l.skuId, { cantidad: e.currentTarget.value });
-                          }}
-                          data-testid={`cantidad-${l.codigoSku}`}
-                        />
-                      </label>
-                      <label className="flex flex-col gap-1 text-sm">
-                        <span className="font-semibold">Descuento</span>
-                        <Selector
-                          value={l.descuentoTipo}
-                          disabled={c?.conCupon === true}
-                          title={
-                            c?.conCupon ? "Esta línea ya tiene el descuento del cupón" : undefined
-                          }
-                          onChange={(e) => {
-                            cambiarLinea(l.skuId, {
-                              descuentoTipo: e.currentTarget.value as LineaForm["descuentoTipo"],
-                            });
-                          }}
-                          aria-label={`Tipo de descuento de ${l.codigoSku}`}
-                        >
-                          <option value="">Sin descuento</option>
-                          <option value="monto">En soles</option>
-                          <option value="porcentaje">En %</option>
-                        </Selector>
-                      </label>
-                      {l.descuentoTipo !== "" && (
-                        <>
-                          <label className="flex flex-col gap-1 text-sm">
-                            <span className="font-semibold">
-                              {l.descuentoTipo === "monto" ? "Monto (S/)" : "Porcentaje"}
-                            </span>
-                            <Input
-                              value={l.descuentoValor}
-                              inputMode="decimal"
-                              maxLength={8}
-                              onChange={(e) => {
-                                cambiarLinea(l.skuId, { descuentoValor: e.currentTarget.value });
-                              }}
-                              data-testid={`descuento-${l.codigoSku}`}
-                            />
-                          </label>
-                          <label className="flex flex-col gap-1 text-sm">
-                            <span className="font-semibold">Motivo</span>
-                            <Selector
-                              value={l.motivo}
-                              onChange={(e) => {
-                                cambiarLinea(l.skuId, {
-                                  motivo: e.currentTarget.value as MotivoDescuento | "",
-                                });
-                              }}
-                              aria-label={`Motivo del descuento de ${l.codigoSku}`}
-                            >
-                              <option value="">Elige…</option>
-                              {MOTIVOS_DESCUENTO.map((m) => (
-                                <option key={m} value={m}>
-                                  {NOMBRE_MOTIVO_DESCUENTO[m]}
-                                </option>
-                              ))}
-                            </Selector>
-                          </label>
-                        </>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <p
-                        className={
-                          aqui && pedida > aqui.disponible
-                            ? "font-semibold text-destructive"
-                            : "text-muted-foreground"
-                        }
-                        data-testid={`disponible-${l.codigoSku}`}
-                      >
-                        {aqui
-                          ? `Disponible aquí: ${String(aqui.disponible)}${pedida > aqui.disponible ? " (no alcanza)" : ""}`
-                          : "Disponible: calculando…"}
-                      </p>
-                      {c && (
-                        <p className="font-semibold" data-testid={`total-linea-${l.codigoSku}`}>
-                          {formatoSoles(c.total)}
-                        </p>
-                      )}
-                    </div>
-                    {c?.requiereAprobacion && (
-                      <p
-                        className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900"
-                        data-testid={`aprobacion-${l.codigoSku}`}
-                      >
-                        Este descuento requiere aprobación: no se puede enviar a pago todavía.
-                        Guarda el pedido y pide la aprobación a una encargada o al admin desde el
-                        detalle.
-                      </p>
-                    )}
-                    {filas.length > 0 && (
-                      <details className="text-xs text-muted-foreground">
-                        <summary className="cursor-pointer font-semibold">Otros almacenes</summary>
-                        <ul className="mt-1">
-                          {filas.map((d) => (
-                            <li key={d.almacenId}>
-                              {d.localCodigo} · {d.almacenNombre}: {d.disponible}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          <div className="max-w-md space-y-2">
-            <label htmlFor="cupon" className="block text-sm font-semibold">
-              Cupón
-            </label>
-            {cupon ? (
-              <div
-                className="flex items-center justify-between gap-2 rounded-lg bg-aspire-lavanda px-3 py-2 text-sm"
-                data-testid="cupon-activo"
+        <Tarjeta titulo="Canal y comprobante">
+          <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+            <Campo id="canal" etiqueta="Canal">
+              <Selector
+                id="canal"
+                value={canal}
+                onChange={(e) => {
+                  setCanal(e.currentTarget.value as keyof typeof NOMBRE_CANAL_PEDIDO);
+                }}
               >
-                <span className="font-semibold">{cupon}</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setCupon(null);
-                    setErrorCupon(null);
-                  }}
-                >
-                  Quitar
-                </Button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <Input
-                  id="cupon"
-                  autoComplete="off"
-                  value={codigoCupon}
-                  maxLength={60}
-                  className="uppercase"
-                  placeholder="Código"
-                  onChange={(e) => {
-                    setCodigoCupon(e.currentTarget.value);
-                    setErrorCupon(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      void aplicarCupon();
-                    }
-                  }}
-                  data-testid="cupon-codigo"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={aplicandoCupon || !hayQueCotizar || codigoCupon.trim() === ""}
-                  onClick={() => void aplicarCupon()}
-                >
-                  Aplicar
-                </Button>
-              </div>
-            )}
-            {errorCupon && (
-              <p
-                className="text-sm font-semibold text-destructive"
-                role="alert"
-                data-testid="error-cupon"
-              >
-                {errorCupon}
-              </p>
-            )}
-            {cotizado?.cotizado?.avisoCupon && (
-              <p className="text-sm text-muted-foreground" data-testid="aviso-cupon">
-                {cotizado.cotizado.avisoCupon}
-              </p>
-            )}
-          </div>
-
-          {cotizado?.error && (
-            <p
-              className="text-sm font-semibold text-destructive"
-              role="alert"
-              data-testid="error-cotizacion"
+                {Object.entries(NOMBRE_CANAL_PEDIDO).map(([clave, nombreCanal]) => (
+                  <option key={clave} value={clave}>
+                    {nombreCanal}
+                  </option>
+                ))}
+              </Selector>
+            </Campo>
+            <Campo
+              id="comprobante"
+              etiqueta="Comprobante"
+              ayuda={facturaSinRuc ? "La factura necesita una cliente con RUC." : undefined}
             >
-              {cotizado.error}
-            </p>
+              <Selector
+                id="comprobante"
+                value={tipoComprobante}
+                onChange={(e) => {
+                  setTipoComprobante(e.currentTarget.value as "01" | "03");
+                }}
+              >
+                <option value="03">Boleta</option>
+                <option value="01">Factura</option>
+              </Selector>
+            </Campo>
+          </div>
+        </Tarjeta>
+      </div>
+
+      <aside className="space-y-4 lg:sticky lg:top-4" aria-label="Resumen del pedido">
+        <Tarjeta titulo="Resumen" className="space-y-4">
+          {lineas.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Agrega productos para ver el total.</p>
+          ) : (
+            !cotizado && (
+              <p className="text-sm text-muted-foreground">
+                {lineasValidas
+                  ? "Calculando el total…"
+                  : "Revisa las cantidades para ver el total."}
+              </p>
+            )
           )}
           {cotizado?.cotizado && (
-            <dl className="ml-auto grid max-w-xs gap-1 text-sm" data-testid="totales-cotizados">
+            <dl className="grid gap-1 text-sm" data-testid="totales-cotizados">
               <div className="flex justify-between">
                 <dt>Productos</dt>
                 <dd>{formatoSoles(cotizado.cotizado.totales.productos)}</dd>
@@ -757,41 +789,40 @@ export function FormularioPedido({
               </div>
             </dl>
           )}
-        </div>
-      </Tarjeta>
-
-      <Mensaje estado={estado} />
-      {facturaSinRuc && (
-        <p className="text-sm font-semibold text-destructive" role="alert">
-          Elige una cliente con RUC o cambia el comprobante a boleta.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-3">
-        <Button
-          type="submit"
-          name="modo"
-          value="guardar"
-          variant="outline"
-          disabled={!lista || enviando}
-          data-testid="guardar-pedido"
-        >
-          {enviando ? "Guardando…" : "Guardar"}
-        </Button>
-        <Button
-          type="submit"
-          name="modo"
-          value="enviar"
-          disabled={!lista || enviando || !puedeEnviar}
-          data-testid="enviar-pedido"
-        >
-          Reservar y enviar a pago
-        </Button>
-      </div>
-      {!puedeEnviar && lineas.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Para reservar hace falta elegir la cliente y que ninguna línea requiera aprobación.
-        </p>
-      )}
+          <Mensaje estado={estado} />
+          {facturaSinRuc && (
+            <p className="text-sm font-semibold text-destructive" role="alert">
+              Elige una cliente con RUC o cambia el comprobante a boleta.
+            </p>
+          )}
+          <div className="grid gap-2">
+            <Button
+              type="submit"
+              name="modo"
+              value="guardar"
+              variant="outline"
+              disabled={!lista || enviando}
+              data-testid="guardar-pedido"
+            >
+              {enviando ? "Guardando…" : "Guardar"}
+            </Button>
+            <Button
+              type="submit"
+              name="modo"
+              value="enviar"
+              disabled={!lista || enviando || !puedeEnviar}
+              data-testid="enviar-pedido"
+            >
+              Reservar y enviar a pago
+            </Button>
+          </div>
+          {!puedeEnviar && lineas.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Para reservar hace falta elegir la cliente y que ninguna línea requiera aprobación.
+            </p>
+          )}
+        </Tarjeta>
+      </aside>
     </form>
   );
 }

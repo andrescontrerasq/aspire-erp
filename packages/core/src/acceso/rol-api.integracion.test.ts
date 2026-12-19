@@ -291,6 +291,11 @@ describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => 
     "erp.proveedor",
     "erp.orden_compra",
     "auditoria.registro",
+    // Puntos (0047): solo por las funciones de la 0049 (PP-12).
+    "erp.puntos_cuenta",
+    "erp.puntos_canje",
+    "erp.puntos_movimiento",
+    "erp.puntos_parametro",
   ])("no puede leer %s", async (tabla) => {
     expect(await codigoDeRechazo(`select 1 from ${tabla} limit 1`)).toBe(SIN_PERMISO);
   });
@@ -329,9 +334,30 @@ const FUNCIONES_API = {
   "erp.cliente_web_compras(uuid,timestamp with time zone,uuid,integer)":
     "TABLE(venta_id uuid, fecha timestamp with time zone, canal text, local text, tipo_comprobante text, serie text, correlativo integer, total text, estado text, pedido text, lineas jsonb, notas jsonb)",
   "erp.cliente_web_desvincular(uuid)": "boolean",
+  // Puntos por la web (puntos.md, sección 10, PP-12; migración 0049): la API no lee ni escribe las
+  // tablas de puntos; lee el saldo y el pedido, inscribe, pide, confirma y quita el canje, y suelta
+  // la reserva del pedido que canceló.
+  "erp.puntos_web_leer(uuid,text,boolean)": "jsonb",
+  "erp.puntos_web_inscribir(uuid,text)": "text",
+  "erp.puntos_web_pedir_canje(uuid,text,uuid,integer,numeric,text,text,integer,integer)":
+    "TABLE(resultado text, correo_enmascarado text)",
+  "erp.puntos_web_confirmar_canje(uuid,text,uuid,text,integer)":
+    "TABLE(resultado text, puntos integer, monto numeric, total_a_pagar numeric)",
+  "erp.puntos_web_quitar_canje(uuid,text)": "text",
+  "erp.pedido_web_liberar_canjes(uuid)": "integer",
 };
 
-describe("lectura estrecha por funciones (migraciones 0041 y 0044)", () => {
+// Funciones SECURITY DEFINER que no son de la API (clientes.md, sección 13; migración 0050):
+// `fusionar_cliente_mover` solo la ejecuta la app (mueve lo inmutable al unir dos fichas) y
+// `documentos_unidos` la ejecutan la app y la API (límite del cupón por documento, F17).
+const FUNCIONES_DEFINER_FUSION = {
+  "erp.fusionar_cliente_mover(uuid,uuid,uuid,uuid)": "jsonb",
+  "erp.documentos_unidos(text,text)": "TABLE(tipo_documento text, numero_documento text)",
+  // 0053: anonimizar al titular (clientes.md, sección 14).
+  "erp.anonimizar_cliente(uuid[],uuid,timestamp with time zone)": "jsonb",
+};
+
+describe("lectura estrecha por funciones (migraciones 0041, 0044 y 0049)", () => {
   it("las ejecuta; aspire_app y PUBLIC no", async () => {
     for (const funcion of Object.keys(FUNCIONES_API)) {
       const [fila] = await obtenerDb().execute<{ api: boolean; app: boolean; publico: boolean }>(
@@ -350,6 +376,33 @@ describe("lectura estrecha por funciones (migraciones 0041 y 0044)", () => {
     ).toBeUndefined();
   });
 
+  it("las de la fusión (0050): mover solo la app; los documentos unidos, la app y la API", async () => {
+    const permisos = async (funcion: string) =>
+      (
+        await obtenerDb().execute<{ api: boolean; app: boolean; publico: boolean }>(
+          sql`select has_function_privilege(current_user, ${funcion}::regprocedure, 'EXECUTE') as api,
+            has_function_privilege('aspire_app', ${funcion}::regprocedure, 'EXECUTE') as app,
+            exists (select 1 from pg_proc p, aclexplode(p.proacl) a
+              where p.oid = ${funcion}::regprocedure and a.grantee = 0) as publico`,
+        )
+      )[0];
+    expect(await permisos("erp.fusionar_cliente_mover(uuid,uuid,uuid,uuid)")).toEqual({
+      api: false,
+      app: true,
+      publico: false,
+    });
+    expect(await permisos("erp.documentos_unidos(text,text)")).toEqual({
+      api: true,
+      app: true,
+      publico: false,
+    });
+    expect(await permisos("erp.anonimizar_cliente(uuid[],uuid,timestamp with time zone)")).toEqual({
+      api: false,
+      app: true,
+      publico: false,
+    });
+  });
+
   it("corren como aspire_migrator, con search_path fijo, y devuelven solo lo acordado", async () => {
     const filas = await obtenerDb().execute<{
       funcion: string;
@@ -364,7 +417,7 @@ describe("lectura estrecha por funciones (migraciones 0041 y 0044)", () => {
       where n.nspname = 'erp' and p.prosecdef and p.prorettype <> 'trigger'::regtype
       order by 1`);
     expect([...filas]).toEqual(
-      Object.entries(FUNCIONES_API)
+      Object.entries({ ...FUNCIONES_API, ...FUNCIONES_DEFINER_FUSION })
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([funcion, resultado]) => ({
           funcion,
@@ -386,7 +439,16 @@ describe("lectura estrecha por funciones (migraciones 0041 y 0044)", () => {
     // `existencia_cuadra` (0018) es de PUBLIC pero corre con los permisos de quien la llama: la API
     // no lee el kardex, así que no le sirve para nada.
     expect([...filas].map((f) => f.funcion)).toEqual(
-      ["erp.existencia_cuadra(uuid,uuid)", ...Object.keys(FUNCIONES_API)].sort(),
+      [
+        "erp.existencia_cuadra(uuid,uuid)",
+        // 0050: la marca de la fusión que leen los triggers (solo dice sí o no) y los documentos
+        // unidos para el límite del cupón por documento.
+        "erp.en_fusion_cliente()",
+        "erp.documentos_unidos(text,text)",
+        // 0053: la marca de la anonimización que leen los triggers (solo dice sí o no).
+        "erp.en_anonimizar_cliente()",
+        ...Object.keys(FUNCIONES_API),
+      ].sort(),
     );
     expect(
       await codigoDeRechazo(

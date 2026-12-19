@@ -420,6 +420,7 @@ describe("stock mínimo: validación (16.2 y 16.4)", () => {
 
   it("caso 20: un mínimo en el almacén de tránsito se rechaza", () => {
     expect(() => validarAlmacenParaMinimo({ tipo: "transito" })).toThrow(ErrorDeNegocio);
+    expect(() => validarAlmacenParaMinimo({ tipo: "personalizacion" })).toThrow(ErrorDeNegocio);
     expect(() => validarAlmacenParaMinimo({ tipo: "normal" })).not.toThrow();
   });
 

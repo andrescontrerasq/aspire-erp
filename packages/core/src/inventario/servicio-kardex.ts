@@ -78,7 +78,9 @@ export type OrigenMovimiento =
   | { transferenciaLineaId: string }
   | { recepcionLineaId: string }
   | { ventaLineaId: string }
-  | { devolucionLineaId: string };
+  | { devolucionLineaId: string }
+  /** La prenda de un pedido de personalización (migración 0054). */
+  | { personalizacionLineaId: string };
 
 export interface MovimientoARegistrar extends ParAlmacenSku {
   pedido: MovimientoPedido;
@@ -141,6 +143,8 @@ export async function registrarMovimientos(
         ventaLineaId: origen && "ventaLineaId" in origen ? origen.ventaLineaId : null,
         devolucionLineaId:
           origen && "devolucionLineaId" in origen ? origen.devolucionLineaId : null,
+        personalizacionLineaId:
+          origen && "personalizacionLineaId" in origen ? origen.personalizacionLineaId : null,
         createdBy: entrada.actorId,
       };
     }),

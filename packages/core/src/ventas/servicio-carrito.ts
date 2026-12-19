@@ -27,9 +27,13 @@ import {
   requisitosDeLinea,
 } from "./servicio-lineas";
 import { esquemaVenta } from "./servicio-venta";
+import { ErrorDeNegocio } from "../errores";
+import { canjeEnLineas } from "../puntos/reglas";
+import { puntosParaCaja, type PuntosEnCaja } from "../puntos/servicio-caja";
+import { prepararCanjeDeVenta, type CanjeDeVenta } from "../puntos/servicio-venta";
 
 const esquemaCotizacion = esquemaVenta
-  .pick({ clienteId: true, descuentoTotal: true, cupon: true })
+  .pick({ clienteId: true, descuentoTotal: true, cupon: true, canjePuntosId: true })
   .extend({
     // El carrito vacío también se cotiza (la pantalla lo muestra en cero).
     lineas: z.array(esquemaVenta.shape.lineas.element).max(LIMITE_LINEAS_VENTA),
@@ -59,12 +63,21 @@ export interface LineaCotizada {
   conCupon: boolean;
   /** «Este producto no participa de la promoción» cuando el cupón la deja fuera por bajo costo. */
   avisoCupon: string | null;
+  /** La parte del canje de puntos de la línea; `total` es antes del canje. */
+  descuentoPuntos: string;
 }
 
 export interface Cotizacion {
   lineas: LineaCotizada[];
   /** El cupón aplicado, con lo que descuenta en total. */
   cupon: { codigo: string; descuento: string } | null;
+  /** El canje de puntos reservado que se aplica al cobrar (puntos.md, regla 11). */
+  canjePuntos: { id: string; puntos: number; monto: string } | null;
+  /** Por qué el canje reservado ya no se puede aplicar a este carrito (por ejemplo, el tope). */
+  avisoCanje: string | null;
+  /** Los puntos del cliente; `null` con VARIOS o si el rol no los ve. */
+  puntos: PuntosEnCaja | null;
+  /** Total, base e IGV ya con el canje; `descuento` no lo incluye (va en `canjePuntos`). */
   total: string;
   descuento: string;
   baseImponible: string;
@@ -154,13 +167,46 @@ export async function cotizarVenta(
       : null;
   const lineas = conCupon?.lineas ?? sinCupon(preparadas);
   const codigoDe = new Map(codigos.map((c) => [c.id, c.codigo]));
+  // El canje reservado, validado como al cobrar (sin guardar nada). Si ya no entra en este carrito
+  // (por ejemplo, quitaron un producto y pasa el tope), se avisa y no se aplica.
+  let canje: CanjeDeVenta | null = null;
+  let avisoCanje: string | null = null;
+  if (entrada.canjePuntosId && lineas.length > 0) {
+    const canjeId = entrada.canjePuntosId;
+    try {
+      canje = await db.transaction((tx) =>
+        prepararCanjeDeVenta(tx, {
+          canjeId,
+          clienteId: cliente.idAprobacion,
+          destino: { tipo: "caja" },
+          productos: lineas.map((l) => l.total),
+          ahora,
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof ErrorDeNegocio)) throw error;
+      avisoCanje = error.message;
+    }
+  }
+  const canjeadas = canje ? canjeEnLineas(lineas, canje.monto) : null;
+  const finales = lineas.map((l, i) => {
+    const c = canjeadas?.[i];
+    return c ? { ...l, ...c } : { ...l, descuentoPuntos: "0.00" };
+  });
   const totales =
-    lineas.length === 0
+    finales.length === 0
       ? { total: "0.00", descuento: "0.00", baseImponible: "0.00", igv: "0.00" }
-      : totalesVenta(lineas);
+      : totalesVenta(finales);
+  const puntos = await puntosParaCaja(db, actor, {
+    localId,
+    clienteId: cliente.idAprobacion,
+    productos: lineas.map((l) => l.total),
+    canjeId: canje?.id ?? null,
+    ahora,
+  });
 
   return {
-    lineas: lineas.map((l) => {
+    lineas: lineas.map((l, i) => {
       const e = existencias.get(l.skuId);
       const requisitos = requisitosDeLinea(l, {
         politica,
@@ -185,11 +231,15 @@ export async function cotizarVenta(
         bajoCosto: requisitos.bajoCosto,
         conCupon: l.cuponId !== null,
         avisoCupon: l.avisoCupon,
+        descuentoPuntos: canjeadas?.[i]?.descuentoPuntos ?? "0.00",
       };
     }),
     cupon: conCupon?.cupon
       ? { codigo: conCupon.cupon.codigo, descuento: conCupon.descuentoTotal }
       : null,
+    canjePuntos: canje ? { id: canje.id, puntos: canje.puntos, monto: canje.monto } : null,
+    avisoCanje,
+    puntos,
     total: totales.total,
     descuento: totales.descuento,
     baseImponible: totales.baseImponible,

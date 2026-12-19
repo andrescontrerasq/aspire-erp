@@ -13,6 +13,11 @@ import {
   respuestaConfirmarVerificacion,
   respuestaComprasCliente,
   respuestaDesvinculo,
+  respuestaPuntosCliente,
+  respuestaInscripcionPuntos,
+  respuestaCanjePuntos,
+  respuestaConfirmarCanjePuntos,
+  respuestaQuitarCanjePuntos,
 } from "./api";
 import { solicitudEventos } from "./lote";
 import {
@@ -23,6 +28,7 @@ import {
   eventoPrecio,
   eventoProducto,
   eventoTarifaEnvio,
+  eventoClienteAnonimizado,
 } from "./eventos";
 
 export * from "./comunes";
@@ -42,6 +48,7 @@ export const esquemasDeSalida = {
   eventoPrecio,
   eventoDisponibilidad,
   eventoTarifaEnvio,
+  eventoClienteAnonimizado,
   respuestaDisponibilidad,
   respuestaPedidoCreado,
   errorApi,
@@ -56,6 +63,11 @@ export const esquemasDeSalida = {
   respuestaConfirmarVerificacion,
   respuestaComprasCliente,
   respuestaDesvinculo,
+  respuestaPuntosCliente,
+  respuestaInscripcionPuntos,
+  respuestaCanjePuntos,
+  respuestaConfirmarCanjePuntos,
+  respuestaQuitarCanjePuntos,
   solicitudEventos,
 };
 export * from "./firma";

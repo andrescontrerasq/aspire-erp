@@ -44,12 +44,20 @@ export function validarMinimoMaximo(entrada: { minimo: number; maximo: number | 
   }
 }
 
-/** El almacén de tránsito no tiene mínimo ni dona (16.2). */
-export function validarAlmacenParaMinimo(almacen: { tipo: "normal" | "transito" }): void {
+/** El almacén de tránsito no tiene mínimo ni dona (16.2); el de personalización, tampoco. */
+export function validarAlmacenParaMinimo(almacen: {
+  tipo: "normal" | "transito" | "personalizacion";
+}): void {
   if (almacen.tipo === "transito") {
     throw new ErrorDeNegocio(
       "STOCK_MINIMO_TRANSITO",
       "El almacén de tránsito no lleva stock mínimo.",
+    );
+  }
+  if (almacen.tipo === "personalizacion") {
+    throw new ErrorDeNegocio(
+      "STOCK_MINIMO_PERSONALIZACION",
+      "El almacén de personalización no lleva stock mínimo.",
     );
   }
 }

@@ -4,6 +4,7 @@ import {
   curvaTallas,
   margenPorGrupo,
   stockParado,
+  tipoParaMargen,
   type LineaMargen,
   type SkuEnAlmacen,
 } from "./reportes";
@@ -294,5 +295,43 @@ describe("curva de tallas", () => {
   it("sin stock del producto: % de stock nulo", () => {
     const c = curvaTallas([t("S", 5, 0), t("M", 5, 0)]);
     expect(c.tallas.map((x) => x.pctStock)).toEqual([null, null]);
+  });
+});
+
+describe("margen con servicio de personalización (personalizacion.md, PZ-18)", () => {
+  const linea = (l: Partial<LineaMargen>): LineaMargen => ({
+    grupo: "g",
+    tipo: "producto",
+    documento: "venta",
+    cantidad: 1,
+    precioLista: "0",
+    total: "0",
+    base: "0",
+    descuento: "0",
+    costo: "0",
+    ...l,
+  });
+
+  it("el servicio de una venta que regulariza un adelanto cuenta como producto; el envío no", () => {
+    expect(tipoParaMargen("servicio", true)).toBe("producto");
+    expect(tipoParaMargen("servicio", false)).toBe("servicio");
+    expect(tipoParaMargen("producto", true)).toBe("producto");
+  });
+
+  it("PZ-18: 67.71 − prenda 25.00 − sublimado 8.00 = S/ 34.71", () => {
+    const m = margenPorGrupo([
+      linea({ precioLista: "59.90", total: "59.90", base: "50.76", costo: "25.00" }),
+      linea({
+        tipo: tipoParaMargen("servicio", true),
+        precioLista: "20.00",
+        total: "20.00",
+        base: "16.95",
+        costo: "8.00",
+      }),
+    ]).get("g");
+    expect(m?.ventaNeta).toBe("67.71");
+    expect(m?.costo).toBe("33.00");
+    expect(m?.margen).toBe("34.71");
+    expect(m?.ingresoEnvio).toBe("0.00");
   });
 });

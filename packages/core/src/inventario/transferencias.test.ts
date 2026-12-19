@@ -15,6 +15,8 @@ import {
 const CENTRAL: AlmacenRef = { id: "almacen-central", tipo: "normal", activo: true };
 const TIENDA: AlmacenRef = { id: "almacen-tienda-1", tipo: "normal", activo: true };
 const TRANSITO: AlmacenRef = { id: "almacen-transito", tipo: "transito", activo: true };
+/** personalizacion.md §5: las prendas de los pedidos solo entran y salen por el pedido. */
+const PERSONALIZACION: AlmacenRef = { id: "almacen-pz", tipo: "personalizacion", activo: true };
 
 const CAMISETA_M = "sku-camiseta-m";
 const CAMISETA_L = "sku-camiseta-l";
@@ -83,6 +85,8 @@ describe("validarEnvio", () => {
     ["el mismo almacén", CENTRAL, CENTRAL, "MISMO_ALMACEN"],
     ["desde tránsito", TRANSITO, TIENDA, "ALMACEN_TRANSITO"],
     ["hacia tránsito", CENTRAL, TRANSITO, "ALMACEN_TRANSITO"],
+    ["desde personalización", PERSONALIZACION, TIENDA, "ALMACEN_PERSONALIZACION"],
+    ["hacia personalización", TIENDA, PERSONALIZACION, "ALMACEN_PERSONALIZACION"],
     ["hacia un almacén inactivo", CENTRAL, { ...TIENDA, activo: false }, "ALMACEN_INACTIVO"],
   ] as const)("rechaza enviar %s", (_caso, origen, destino, codigo) => {
     expect(() =>

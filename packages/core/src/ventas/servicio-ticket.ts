@@ -8,6 +8,8 @@ import {
   comprobanteLinea,
   empresa,
   local,
+  puntosCanje,
+  puntosMovimiento,
   turnoCaja,
   usuario,
   venta,
@@ -87,6 +89,10 @@ export interface Ticket {
   descuento: string;
   /** El código del cupón que dio descuento en la venta, si hubo. */
   cupon: string | null;
+  /** «Canje de puntos» (puntos.md, regla 11): aparte de los descuentos. */
+  canjePuntos: { puntos: number; monto: string } | null;
+  /** Puntos que ganó la venta, si el cliente está inscrito. */
+  puntosGanados: { puntos: number; disponibleDesde: Date } | null;
   total: string;
   pagos: PagoTicket[];
   politica: readonly string[];
@@ -208,6 +214,14 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
     .where(and(eq(ventaLinea.ventaId, id), isNotNull(ventaLinea.cuponId)))
     .limit(1);
   const codigoCupon = conCupon?.cuponId ? (await leerCupon(db, conCupon.cuponId)).codigo : null;
+  const [canje] = await db
+    .select({ puntos: puntosCanje.puntos, monto: puntosCanje.monto })
+    .from(puntosCanje)
+    .where(eq(puntosCanje.ventaId, id));
+  const [ganado] = await db
+    .select({ puntos: puntosMovimiento.puntos, disponibleDesde: puntosMovimiento.disponibleDesde })
+    .from(puntosMovimiento)
+    .where(and(eq(puntosMovimiento.ventaId, id), eq(puntosMovimiento.tipo, "gana")));
 
   const basePor = (afectacion: string) =>
     aTexto(
@@ -248,6 +262,8 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
     igv: v.igv,
     descuento: v.descuento,
     cupon: codigoCupon,
+    canjePuntos: canje ?? null,
+    puntosGanados: ganado ?? null,
     total: v.total,
     pagos: pagos.map(({ notaSerie, notaCorrelativo, ...p }) => ({
       ...p,

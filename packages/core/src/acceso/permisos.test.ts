@@ -50,6 +50,28 @@ const MATRIZ: Record<Accion, Fila> = {
   "clientes.exportar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // «Mis compras» (mis-compras.md, regla 9, aprobada el 2026-12-13): solo admin quita el vínculo.
   "clientes.quitar_vinculo_web": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Fusión de fichas (clientes.md, F1 y FU-P1; aprobada el 2026-12-16): solo admin.
+  "clientes.fusionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Derecho de cancelación (clientes.md, C1 y CA-P1; aprobada el 2026-12-16): solo admin (CA-02).
+  "clientes.cancelar_datos": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // CRM (crm.md, sección 5; aprobada por Andrés el 2026-12-15).
+  "crm.ver": ["todos", "no", "local", "no", "no", "no", "todos", "todos"],
+  "crm.ver_margen": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  "crm.contactar": ["todos", "no", "local", "no", "no", "no", "no", "todos"],
+  "crm.parametros": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "crm.ver_en_caja": ["todos", "no", "local", "local", "no", "no", "no", "no"],
+  // Seguimiento y campañas (crm.md, sección 13.9; aprobada el 2026-12-16).
+  "crm.tareas": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "crm.tareas_asignar": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "crm.recordatorios": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "crm.campanas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Puntos (puntos.md, sección 3; aprobada por Andrés el 2026-12-15).
+  "puntos.ver": ["todos", "no", "local", "local", "no", "no", "todos", "todos"],
+  "puntos.inscribir": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "puntos.canjear": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "puntos.ajustar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "puntos.parametros": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "puntos.reportes": ["todos", "no", "no", "no", "todos", "no", "todos", "no"],
   // Proveedores
   "proveedores.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no", "no"],
   // Inventario
@@ -82,6 +104,22 @@ const MATRIZ: Record<Accion, Fila> = {
   // Cupones (cupones.md, sección 5)
   "cupones.gestionar": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
   "envios.gestionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Personalización con adelanto (personalizacion.md, sección 9; aprobada el 2026-12-17).
+  "personalizacion.registrar": ["todos", "no", "local", "local", "no", "no", "no", "no"],
+  "personalizacion.gestionar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "personalizacion.cancelar": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "personalizacion.tarifas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Personal y asistencia (trabajador.md, sección 9; aprobada el 2026-12-17).
+  "personal.fichas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "personal.datos_personales": ["todos", "no", "no", "no", "todos", "no", "no", "no"],
+  "personal.horarios": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "personal.corregir": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "personal.asistencia": ["todos", "no", "local", "no", "todos", "no", "todos", "no"],
+  "personal.analisis": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  "comisiones.esquema": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "comisiones.metas": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "comisiones.ver": ["todos", "no", "local", "no", "todos", "no", "todos", "no"],
+  "comisiones.cerrar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Pedidos por mensaje
   "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
   "pedidos.ver": ["todos", "todos", "local", "local", "no", "no", "todos", "todos"],
@@ -353,6 +391,8 @@ describe("rol ventas_online (la vendedora online)", () => {
       "clientes.asignar_lista",
       "clientes.exportar",
       "clientes.quitar_vinculo_web",
+      "clientes.fusionar",
+      "clientes.cancelar_datos",
       "costos.ver",
       "catalogo.gestionar",
       "ventas.vender",
@@ -404,6 +444,14 @@ describe("clientes: datos personales (Ley 29733; clientes.md, sección 5)", () =
       if (editar === "no") continue;
       expect(MATRIZ["clientes.ver"][i], `${rol}: clientes.ver`).toBe(editar);
       expect(MATRIZ["clientes.ver_contacto"][i], `${rol}: clientes.ver_contacto`).toBe(editar);
+    }
+  });
+
+  it("contactar desde el CRM exige ver el contacto (crm.md, sección 5)", () => {
+    for (const [i, rol] of ROLES.entries()) {
+      if (MATRIZ["crm.contactar"][i] === "no") continue;
+      expect(MATRIZ["clientes.ver_contacto"][i], rol).not.toBe("no");
+      expect(MATRIZ["crm.ver"][i], rol).not.toBe("no");
     }
   });
 

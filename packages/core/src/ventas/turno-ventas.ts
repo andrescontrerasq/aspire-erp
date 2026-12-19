@@ -8,14 +8,19 @@ import type { DatosResumenTurno } from "../caja/arqueo";
 
 /**
  * Ventas del turno (con sus pagos vigentes: sin `reemplazado_en`) y reembolsos en caja. Las
- * anuladas vienen marcadas: no cuentan en lo esperado.
+ * anuladas vienen marcadas: no cuentan en lo esperado. La venta que regulariza un adelanto
+ * (personalización) cuenta solo el saldo: el adelanto ya se contó en su propio turno.
  */
 export async function ventasDelTurnoParaArqueo(
   db: Ejecutor,
   turnoId: string,
 ): Promise<Pick<DatosResumenTurno, "ventas" | "reembolsos">> {
   const ventas = await db
-    .select({ id: venta.id, total: venta.total, estado: venta.estado })
+    .select({
+      id: venta.id,
+      total: sql<string>`(${venta.total} - ${venta.totalAnticipo})::numeric(14,2)::text`,
+      estado: venta.estado,
+    })
     .from(venta)
     .where(eq(venta.turnoCajaId, turnoId));
   const pagos =
@@ -54,7 +59,10 @@ export async function ventasDelTurnoParaArqueo(
   };
 }
 
-/** Cantidad y total de las ventas no anuladas de cada turno (los turnos sin ventas no vienen). */
+/**
+ * Cantidad y total de las ventas no anuladas de cada turno (los turnos sin ventas no vienen). Sin
+ * el adelanto ya regularizado, como en el arqueo.
+ */
 export async function ventasPorTurno(
   db: Ejecutor,
   turnoIds: readonly string[],
@@ -64,7 +72,7 @@ export async function ventasPorTurno(
     .select({
       turnoId: venta.turnoCajaId,
       cantidad: sql<number>`count(*)::int`,
-      total: sql<string>`coalesce(sum(${venta.total}), 0)::numeric(14,2)::text`,
+      total: sql<string>`coalesce(sum(${venta.total} - ${venta.totalAnticipo}), 0)::numeric(14,2)::text`,
     })
     .from(venta)
     .where(and(inArray(venta.turnoCajaId, [...turnoIds]), ne(venta.estado, "anulada")))

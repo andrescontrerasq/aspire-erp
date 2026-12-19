@@ -46,6 +46,16 @@ import {
 import type { MotivoDescuentoLinea } from "../ventas/motivos-descuento";
 import { desglosarTotal } from "../ventas/montos";
 import { liberarUsoDePedido, leerCupon, registrarUsoCupon } from "../cupones/servicio";
+import { liberarCanjesDelPedido } from "../puntos/servicio";
+import {
+  canjeDelEnvioAPago,
+  canjeReservadoDelPedido,
+  canjeVigenteDelPedido,
+  lineasConCanje,
+  revisarCanjeAlEditarPedido,
+  soltarCodigosSinConfirmar,
+} from "../puntos/servicio-pedido";
+import { prepararCanjeDeVenta } from "../puntos/servicio-venta";
 import {
   aplicarCuponALineas,
   documentoDeCupon,
@@ -80,8 +90,6 @@ const esquemaLinea = z
     skuId: z.uuid(),
     cantidad: z.number().int().positive().max(9999),
     descuento: esquemaDescuento.nullish(),
-    /** La aprobación (de la encargada o del admin) cuando el descuento pasa el tope. */
-    aprobacionId: z.uuid().nullish(),
   })
   .extend(esquemaMotivoDescuento.shape);
 
@@ -149,7 +157,7 @@ async function leerAlmacenDeOrigen(tx: Tx, almacenId: string) {
     })
     .from(almacen)
     .where(eq(almacen.id, almacenId));
-  if (!fila || !fila.activo || fila.tipo === "transito" || !fila.localId) {
+  if (!fila || !fila.activo || fila.tipo !== "normal" || !fila.localId) {
     throw new ErrorDeNegocio("ALMACEN_INVALIDO", "El almacén de origen no existe o no sirve.");
   }
   return { id: fila.id, localId: fila.localId };
@@ -182,6 +190,7 @@ export async function bloquearPedido(tx: Tx, pedidoId: string) {
       createdBy: pedidoMensaje.createdBy,
       createdAt: pedidoMensaje.createdAt,
       venceEn: pedidoMensaje.venceEn,
+      enviadoAPagoEn: pedidoMensaje.enviadoAPagoEn,
       localOrigenId: almacen.localId,
     })
     .from(pedidoMensaje)
@@ -301,17 +310,11 @@ async function prepararPedido(
     cuponId: conCupon?.cupon?.id ?? null,
     descuentoEnvio: conCupon?.envio?.descuento ?? "0",
     origen,
-    aprobaciones: entrada.lineas.map((l) => l.aprobacionId ?? null),
   };
 }
 
-function filasDeLineas(
-  pedidoId: string,
-  lineas: readonly LineaConCupon[],
-  aprobaciones: readonly (string | null)[],
-  ahora: Date,
-) {
-  return lineas.map((l, i) => ({
+function filasDeLineas(pedidoId: string, lineas: readonly LineaConCupon[], ahora: Date) {
+  return lineas.map((l) => ({
     pedidoId,
     skuId: l.skuId,
     cantidad: l.cantidad,
@@ -322,7 +325,6 @@ function filasDeLineas(
     descuentoMotivo: l.motivo,
     descuentoMotivoTexto: l.motivoTexto,
     cuponId: l.cuponId,
-    aprobacionId: aprobaciones[i] ?? null,
     afectacionIgv: l.afectacionIgv,
     valorUnitario: l.valorUnitario,
     baseImponible: l.baseImponible,
@@ -342,7 +344,7 @@ export async function crearPedido(
   const entrada = esquemaPedido.parse(datos);
   const ahora = opciones.ahora ?? new Date();
   return obtenerDb().transaction(async (tx) => {
-    const { lineas, totales, aprobaciones, cuponId, descuentoEnvio } = await prepararPedido(
+    const { lineas, totales, cuponId, descuentoEnvio } = await prepararPedido(
       tx,
       actor,
       entrada,
@@ -371,9 +373,7 @@ export async function crearPedido(
       })
       .returning({ id: pedidoMensaje.id, numero: pedidoMensaje.numero });
     if (!creado) throw new Error("No se creó el pedido.");
-    await tx
-      .insert(pedidoMensajeLinea)
-      .values(filasDeLineas(creado.id, lineas, aprobaciones, ahora));
+    await tx.insert(pedidoMensajeLinea).values(filasDeLineas(creado.id, lineas, ahora));
     await registrarEstado(tx, creado.id, "nuevo", actor.id, ahora);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
@@ -387,16 +387,19 @@ export async function crearPedido(
   });
 }
 
-/** Cambia un pedido mientras está `nuevo`: reemplaza sus datos y sus líneas. */
+/**
+ * Cambia un pedido mientras está `nuevo`: reemplaza sus datos y sus líneas. Devuelve
+ * `canjeLiberado` si el canje de puntos ya no cabía y se liberó (puntos.md, PP-8).
+ */
 export async function editarPedido(
   actor: Actor,
   pedidoId: string,
   datos: DatosPedido,
   ip: string | null,
-): Promise<void> {
+): Promise<{ canjeLiberado: boolean }> {
   const entrada = esquemaPedido.parse(datos);
   const ahora = new Date();
-  await obtenerDb().transaction(async (tx) => {
+  return obtenerDb().transaction(async (tx) => {
     const actual = await bloquearPedido(tx, pedidoId);
     autorizarSobrePedido(actor, "pedidos.crear", actual, ahora);
     if (actual.estado !== "nuevo") {
@@ -405,7 +408,7 @@ export async function editarPedido(
         "Solo se edita un pedido nuevo: cancela este y crea otro.",
       );
     }
-    const { lineas, totales, aprobaciones, cuponId, descuentoEnvio } = await prepararPedido(
+    const { lineas, totales, cuponId, descuentoEnvio } = await prepararPedido(
       tx,
       actor,
       entrada,
@@ -431,19 +434,25 @@ export async function editarPedido(
       })
       .where(eq(pedidoMensaje.id, pedidoId));
     await tx.delete(pedidoMensajeLinea).where(eq(pedidoMensajeLinea.pedidoId, pedidoId));
-    await tx
-      .insert(pedidoMensajeLinea)
-      .values(filasDeLineas(pedidoId, lineas, aprobaciones, ahora));
+    await tx.insert(pedidoMensajeLinea).values(filasDeLineas(pedidoId, lineas, ahora));
     // Las solicitudes de lo que ya no existe en el pedido no se pueden aprobar (sección 15).
     await vencerSolicitudesObsoletas(tx, pedidoId, lineas, entrada.clienteId, ahora);
+    // PP-8: el canje sigue si es el mismo cliente y cabe en el tope de los productos nuevos.
+    const canjeLiberado = await revisarCanjeAlEditarPedido(tx, {
+      pedidoMensajeId: pedidoId,
+      clienteId: entrada.clienteId,
+      productos: lineas.map((l) => l.total),
+      ahora,
+    });
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",
       entidad: "pedido_mensaje",
       entidadId: pedidoId,
-      despues: { total: totales.total },
+      despues: { total: totales.total, ...(canjeLiberado ? { canjeLiberado } : {}) },
       ip,
     });
+    return { canjeLiberado };
   });
 }
 
@@ -490,7 +499,21 @@ export async function enviarAPago(
       .where(eq(pedidoMensajeLinea.pedidoId, pedidoId))
       .orderBy(pedidoMensajeLinea.createdAt, pedidoMensajeLinea.id);
     if (lineas.length === 0) throw new ErrorDeNegocio("SIN_LINEAS", "Agrega al menos un producto.");
-    const totales = totalesGuardados(lineas, p.costoEnvio, p.descuentoEnvio);
+
+    // El canje de puntos reservado se valida con los productos del pedido (regla 18) y entra en el
+    // total que paga la cliente. Un código pedido y no confirmado se suelta (PP-7).
+    await soltarCodigosSinConfirmar(tx, pedidoId, ahora);
+    const canjeId = await canjeReservadoDelPedido(tx, pedidoId);
+    const canje = canjeId
+      ? await prepararCanjeDeVenta(tx, {
+          canjeId,
+          clienteId: p.clienteId,
+          destino: { tipo: "pedido_mensaje", id: pedidoId },
+          productos: lineas.map((l) => l.total),
+          ahora,
+        })
+      : null;
+    const totales = totalesGuardados(lineasConCanje(lineas, canje), p.costoEnvio, p.descuentoEnvio);
 
     // El cupón se vuelve a validar (vigencia, usos y montos) antes de reservar su uso (CU-68).
     const cuponDelPedido = p.cuponId
@@ -567,7 +590,11 @@ export async function enviarAPago(
       accion: "reservar",
       entidad: "pedido_mensaje",
       entidadId: pedidoId,
-      despues: { total: totales.total, venceEn: venceEn.toISOString() },
+      despues: {
+        total: totales.total,
+        venceEn: venceEn.toISOString(),
+        ...(canje ? { canjePuntos: canje.puntos } : {}),
+      },
       ip,
     });
     return { venceEn, total: totales.total, texto };
@@ -756,6 +783,7 @@ export async function cancelarPedido(
     await vencerSolicitudesPendientes(tx, pedidoId, ahora);
     // El uso reservado del cupón vuelve (CU-46). Un pedido pagado se cancela con nota de crédito.
     await liberarUsoDePedido(tx, pedidoId, ahora);
+    await liberarCanjesDelPedido(tx, { pedidoMensajeId: pedidoId }, ahora);
     await tx
       .update(pedidoMensaje)
       .set({ estado: "cancelado", motivoCancelacion: texto, updatedAt: ahora })
@@ -804,7 +832,10 @@ export async function vencerReservas(
       .update(pedidoMensaje)
       .set({ estado: "vencido", updatedAt: ahora })
       .where(inArray(pedidoMensaje.id, ids));
-    for (const id of ids) await liberarUsoDePedido(tx, id, ahora);
+    for (const id of ids) {
+      await liberarUsoDePedido(tx, id, ahora);
+      await liberarCanjesDelPedido(tx, { pedidoMensajeId: id }, ahora);
+    }
     await tx.insert(pedidoMensajeEstado).values(
       ids.map((id) => ({
         pedidoId: id,
@@ -925,6 +956,8 @@ export interface DetallePedido {
     descuentoMotivoTexto: string | null;
     total: string;
   }[];
+  /** El canje de puntos reservado o aplicado; los totales ya lo restan (las líneas, no). */
+  canjePuntos: { puntos: number; monto: string } | null;
   totales: ReturnType<typeof totalesGuardados>;
   /** El pago confirmado (Yape o Plin), si ya se confirmó. */
   pago: {
@@ -1061,6 +1094,12 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
         .where(inArray(usuario.id, usuarioIds))
     ).map((u) => [u.id, u.nombre]),
   );
+  // El canje de puntos del pedido (reservado o ya aplicado) entra en sus totales (7.1c-3). Un
+  // pedido vencido muestra el que tenía al enviarse a pago: es lo que pagará la cliente (PP-7).
+  const canje =
+    e.estado === "vencido"
+      ? await canjeDelEnvioAPago(db, e.id, e.enviadoAPagoEn)
+      : await canjeVigenteDelPedido(db, e.id);
   const [origen] = await db
     .select({ nombre: almacen.nombre })
     .from(almacen)
@@ -1101,7 +1140,8 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
       descuentoMotivoTexto: l.descuentoMotivoTexto,
       total: l.total,
     })),
-    totales: totalesGuardados(lineas, e.costoEnvio, e.descuentoEnvio),
+    canjePuntos: canje ? { puntos: canje.puntos, monto: canje.monto } : null,
+    totales: totalesGuardados(lineasConCanje(lineas, canje), e.costoEnvio, e.descuentoEnvio),
     pago: pagoFila
       ? {
           medio: pagoFila.medio,

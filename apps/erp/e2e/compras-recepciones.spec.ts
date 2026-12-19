@@ -28,18 +28,18 @@ test("S/ 3,000 de compras: la liberan operaciones y el admin, la encargada la re
   await page.getByRole("button", { name: "Enviar a liberación" }).click();
   await expect(page.getByText("Necesita 2 liberaciones.")).toBeVisible();
   // Quien compra no recibe.
-  await expect(menu(page).getByRole("link", { name: "Por recibir" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Por recibir" })).toHaveCount(0);
   await page.context().clearCookies();
 
   // Mientras no esté liberada, la tienda no la ve.
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "Por recibir" }).click();
+  await (await menu(page)).getByRole("link", { name: "Por recibir" }).click();
   await expect(page.getByTestId(`por-recibir-${numero}`)).toHaveCount(0);
   await page.context().clearCookies();
 
   for (const quien of ["operaciones", "admin"] as const) {
     await ingresarComo(page, quien);
-    await menu(page).getByRole("link", { name: "Por liberar" }).click();
+    await (await menu(page)).getByRole("link", { name: "Por liberar" }).click();
     await page.getByTestId(`por-liberar-${numero}`).getByRole("link", { name: numero }).click();
     await page.getByRole("button", { name: "Liberar", exact: true }).click();
     await expect(page.getByTestId("historial-liberaciones")).toContainText(
@@ -50,7 +50,7 @@ test("S/ 3,000 de compras: la liberan operaciones y el admin, la encargada la re
 
   // Primera parte: 12 de los 30, sumados desde los productos de la orden.
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "Por recibir" }).click();
+  await (await menu(page)).getByRole("link", { name: "Por recibir" }).click();
   const fila = page.getByTestId(`por-recibir-${numero}`);
   await expect(fila).toContainText("Emitida");
   await fila.getByRole("link", { name: numero }).click();
@@ -76,7 +76,7 @@ test("S/ 3,000 de compras: la liberan operaciones y el admin, la encargada la re
   await expect(page.getByLabel(`Copias de ${codigoSku}`)).toHaveValue("12");
 
   // Segunda parte: llegan 20, pero solo faltaban 18; los 2 de más no entran.
-  await menu(page).getByRole("link", { name: "Por recibir" }).click();
+  await (await menu(page)).getByRole("link", { name: "Por recibir" }).click();
   await expect(fila).toContainText("Recibida en parte");
   await fila.getByRole("link", { name: numero }).click();
   await page.getByRole("textbox", { name: "Escanear lo recibido" }).fill(codigoSku);
@@ -88,7 +88,7 @@ test("S/ 3,000 de compras: la liberan operaciones y el admin, la encargada la re
     "Entraron al stock 18 unidades. La orden quedó recibida completa.",
   );
   await expect(page.getByTestId("no-entro")).toContainText(`${codigoSku} × 2 de más`);
-  await menu(page).getByRole("link", { name: "Por recibir" }).click();
+  await (await menu(page)).getByRole("link", { name: "Por recibir" }).click();
   await expect(fila).toHaveCount(0);
   await page.context().clearCookies();
 

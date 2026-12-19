@@ -112,7 +112,7 @@ export async function abrirToma(
   return obtenerDb().transaction(async (tx) => {
     const alm = await leerAlmacen(tx, datos.almacenId);
     autorizar(actor, "inventario.ajustar", contextoLocal(alm.localId));
-    if (alm.tipo === "transito" || !alm.activo) {
+    if (alm.tipo !== "normal" || !alm.activo) {
       throw new ErrorDeNegocio("ALMACEN_INVALIDO", "Elige un almacén activo de un local.");
     }
     const abiertas = await tx

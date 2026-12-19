@@ -44,8 +44,10 @@ export interface AlmacenVista {
   nombre: string;
   /** Código del local (CEN, TDA1…); `null` en el de tránsito. */
   local: string | null;
+  /** Nombre del local («Tienda 1»), para mostrar en vez del código; `null` en el de tránsito. */
+  localNombre?: string | null;
   localId: string | null;
-  tipo: "normal" | "transito";
+  tipo: "normal" | "transito" | "personalizacion";
 }
 
 /** Almacenes activos: los de los locales por código y al final el de tránsito. */
@@ -56,6 +58,7 @@ export async function listarAlmacenes(actor: Actor): Promise<AlmacenVista[]> {
       id: almacen.id,
       nombre: almacen.nombre,
       local: local.codigo,
+      localNombre: local.nombre,
       localId: almacen.localId,
       tipo: almacen.tipo,
     })

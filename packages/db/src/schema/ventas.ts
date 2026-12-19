@@ -55,7 +55,12 @@ export const CANALES_VENTA = ["tienda", "whatsapp", "instagram", "telefono", "we
 /** Los canales de mensaje: sin turno ni caja (docs/modulos/pedidos-mensaje.md, secciones 9 y 11). */
 export const CANALES_MENSAJE = ["whatsapp", "instagram", "telefono"] as const;
 /** Una línea es un producto (con SKU, costo y kardex) o un servicio, como el envío (unidad `ZZ`). */
-export const TIPOS_LINEA_VENTA = ["producto", "servicio"] as const;
+export const TIPOS_LINEA_VENTA = ["producto", "servicio", "anticipo"] as const;
+/**
+ * `anticipo`: el adelanto de un pedido de personalización, con su comprobante de anticipo
+ * (personalizacion.md, PZ-P1). No es ingreso para Análisis: lo es la venta final que lo descuenta.
+ */
+export const TIPOS_VENTA = ["normal", "anticipo"] as const;
 /** Catálogo SUNAT 01: `01` factura, `03` boleta. */
 export const TIPOS_COMPROBANTE_VENTA = ["01", "03"] as const;
 export const ESTADOS_VENTA = ["completada", "anulada"] as const;
@@ -83,7 +88,14 @@ export const CANALES_APROBACION = ["pin", "remota"] as const;
  * sección 14; pago-web.md, DW-08). `recojo_vencido`: la cancelación automática de un pedido web
  * que no se recogió a tiempo (pago-web.md, DW-06); la hace el worker, sin usuario (ADR 0021).
  */
-export const MOTIVOS_DEVOLUCION = ["cambio", "falla", "cancelacion", "recojo_vencido"] as const;
+/** `anticipo`: se cancela un pedido de personalización y se devuelve su adelanto (migración 0054). */
+export const MOTIVOS_DEVOLUCION = [
+  "cambio",
+  "falla",
+  "cancelacion",
+  "recojo_vencido",
+  "anticipo",
+] as const;
 export const TIPOS_DEVOLUCION = ["parcial", "total"] as const;
 /** Catálogo SUNAT 01: factura, boleta y nota de crédito. */
 export const TIPOS_COMPROBANTE = ["01", "03", "07"] as const;
@@ -243,6 +255,11 @@ export const venta = erp.table(
     /** Nulo solo en la venta web: la confirma la pasarela, sin persona (ADR 0021). */
     vendedoraId: uuid("vendedora_id").references(() => usuario.id),
     canal: text("canal", { enum: CANALES_VENTA }).notNull().default("tienda"),
+    tipo: text("tipo", { enum: TIPOS_VENTA }).notNull().default("normal"),
+    /** La venta final de un pedido de personalización apunta a su anticipo (migración 0054). */
+    anticipoVentaId: uuid("anticipo_venta_id").references((): AnyPgColumn => venta.id),
+    /** Con IGV: lo que el comprobante final descuenta. El total de la venta es el completo. */
+    totalAnticipo: dinero("total_anticipo").notNull().default("0"),
     tipoComprobante: char("tipo_comprobante", {
       length: 2,
       enum: TIPOS_COMPROBANTE_VENTA,
@@ -279,6 +296,16 @@ export const venta = erp.table(
         AND (${t.estado} = 'anulada') = (btrim(coalesce(${t.motivoAnulacion}, '')) <> '')`,
     ),
     check("venta_total_positivo", sql`${t.total} > 0`),
+    check("venta_tipo_valido", enLista("tipo", TIPOS_VENTA)),
+    check(
+      "venta_anticipo_valido",
+      sql`(${t.anticipoVentaId} IS NULL) = (${t.totalAnticipo} = 0)
+        AND ${t.totalAnticipo} >= 0 AND ${t.totalAnticipo} <= ${t.total}
+        AND (${t.tipo} = 'normal' OR (${t.anticipoVentaId} IS NULL AND ${t.canal} = 'tienda'))`,
+    ),
+    uniqueIndex("venta_un_final_por_anticipo")
+      .on(t.anticipoVentaId)
+      .where(sql`${t.anticipoVentaId} IS NOT NULL`),
     check("venta_descuento_no_negativo", sql`${t.descuentoTotal} >= 0`),
     check("venta_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
     index("venta_turno").on(t.turnoCajaId),
@@ -315,6 +342,11 @@ export const ventaLinea = erp.table(
     cuponId: uuid("cupon_id").references((): AnyPgColumn => cupon.id),
     /** Si el descuento superó el tope de quien vendió. */
     descuentoAutorizadoPor: refUsuario("descuento_autorizado_por"),
+    /**
+     * Parte del canje de puntos de la línea, con IGV (puntos.md, regla 15; migración 0047). Va
+     * aparte del descuento porque se junta con el manual o el cupón (PP-4).
+     */
+    descuentoPuntos: dinero("descuento_puntos").notNull().default("0"),
     afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV })
       .notNull()
       .default("10"),
@@ -333,7 +365,8 @@ export const ventaLinea = erp.table(
     check(
       "venta_linea_servicio_sin_sku",
       sql`(${t.tipo} = 'producto') = (${t.skuId} IS NOT NULL)
-        AND (${t.tipo} = 'producto' OR (${t.costoUnitario} = 0 AND ${t.costoTotal} = 0))`,
+        AND (${t.tipo} <> 'anticipo' OR (${t.costoUnitario} = 0 AND ${t.costoTotal} = 0
+          AND ${t.cantidad} = 1))`,
     ),
     check("venta_linea_cantidad_positiva", sql`${t.cantidad} > 0`),
     check("venta_linea_origen_valido", enLista("origen_precio", ORIGENES_PRECIO)),
@@ -352,6 +385,10 @@ export const ventaLinea = erp.table(
       sql`(${t.cuponId} IS NOT NULL) = (${t.descuentoMotivo} IS NOT DISTINCT FROM 'cupon')`,
     ),
     check("venta_linea_descuento_no_negativo", sql`${t.descuento} >= 0`),
+    check(
+      "venta_linea_puntos_solo_producto",
+      sql`${t.descuentoPuntos} >= 0 AND (${t.descuentoPuntos} = 0 OR ${t.tipo} = 'producto')`,
+    ),
     check(
       "venta_linea_descuento_con_motivo",
       sql`(${t.descuento} > 0) = (${t.descuentoMotivo} IS NOT NULL)`,
@@ -574,7 +611,8 @@ export const devolucion = erp.table(
     ),
     check(
       "devolucion_condiciones",
-      sql`${t.condicionesConfirmadas} OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
+      sql`${t.condicionesConfirmadas}
+        OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido', 'anticipo')`,
     ),
     check("devolucion_total_positivo", sql`${t.total} > 0`),
     check("devolucion_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
@@ -583,7 +621,15 @@ export const devolucion = erp.table(
     check(
       "devolucion_reembolso_solo_falla",
       sql`${t.reembolsoMedioPago} IS NULL OR ${t.reembolsoMedioPago} = 'pasarela'
-        OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido')`,
+        OR ${t.motivo} IN ('falla', 'cancelacion', 'recojo_vencido', 'anticipo')`,
+    ),
+    // El adelanto de un pedido de personalización cancelado vuelve entero desde la caja, por el
+    // medio que se elija (personalizacion.md §6.5): entra al arqueo como reembolso.
+    check(
+      "devolucion_anticipo_reembolsado",
+      sql`${t.motivo} <> 'anticipo'
+        OR (${t.reembolsoMedioPago} IS NOT NULL AND ${t.reembolsoMedioPago} <> 'pasarela'
+          AND ${t.turnoCajaId} IS NOT NULL AND ${t.tipo} = 'total')`,
     ),
     // La pasarela devuelve a la tarjeta, no desde una caja: nunca es salida de un turno ni entra a
     // su arqueo, aunque la devolución se registre en una tienda (DW-11).
@@ -701,6 +747,15 @@ export const comprobante = erp.table(
     enviarAlCliente: boolean("enviar_al_cliente").notNull().default(false),
     moneda: char("moneda", { length: 3 }).notNull().default("PEN"),
     ...montos(),
+    /**
+     * Con IGV: el anticipo que regulariza (comprobante final de personalización, PZ-P1). Los
+     * montos del comprobante ya lo tienen descontado.
+     */
+    totalAnticipo: dinero("total_anticipo").notNull().default("0"),
+    /** El comprobante de anticipo que regulariza. */
+    anticipoComprobanteId: uuid("anticipo_comprobante_id").references(
+      (): AnyPgColumn => comprobante.id,
+    ),
     // Estado ante SUNAT: lo único que cambia.
     estadoSunat: text("estado_sunat", { enum: ESTADOS_SUNAT }).notNull().default("pendiente"),
     codigoRespuesta: text("codigo_respuesta"),
@@ -741,7 +796,16 @@ export const comprobante = erp.table(
     ),
     check("comprobante_moneda", sql`${t.moneda} = 'PEN'`),
     check("comprobante_correlativo_rango", sql`${t.correlativo} BETWEEN 1 AND 99999999`),
-    check("comprobante_total_positivo", sql`${t.total} > 0`),
+    // El comprobante final de un pedido con el 100 % adelantado sale en S/ 0.00 (PZ-13).
+    check(
+      "comprobante_total_positivo",
+      sql`${t.total} > 0 OR (${t.total} = 0 AND ${t.totalAnticipo} > 0)`,
+    ),
+    check(
+      "comprobante_total_anticipo",
+      sql`${t.totalAnticipo} >= 0
+        AND (${t.anticipoComprobanteId} IS NULL) = (${t.totalAnticipo} = 0)`,
+    ),
     check("comprobante_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
     // Boleta o factura salen de una venta; la nota de crédito, de una devolución y con referencia.
     check(

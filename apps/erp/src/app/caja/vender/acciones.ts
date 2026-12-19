@@ -12,7 +12,12 @@ import {
   cancelarSolicitudes,
   consultarNotaCredito,
   consultarSolicitudes,
+  confirmarCodigoCanjeEnCaja,
   cotizarVenta,
+  inscribirEnPuntosEnCaja,
+  leerClienteCrmEnCaja,
+  liberarCanjeEnCaja,
+  pedirCodigoCanjeEnCaja,
   leerClienteEnCaja,
   listarAprobadores,
   registrarClienteRapido,
@@ -21,6 +26,8 @@ import {
   type AprobacionesPedidas,
   type Aprobador,
   type ClienteEnCaja,
+  type HabitosCliente,
+  type SegmentoFicha,
   type Cotizacion,
   type DatosClienteRapido,
   type DatosCotizacion,
@@ -104,6 +111,13 @@ export async function accionLeerCliente(id: string): Promise<Respuesta<ClienteEn
   return responder(async (actor) => leerClienteEnCaja(actor, await tokenEquipo(), id));
 }
 
+/** Segmento y lo que suele comprar el cliente (crm.md, sección 6); `null` si no corresponde. */
+export async function accionCrmCliente(
+  id: string,
+): Promise<Respuesta<{ segmento: SegmentoFicha | null; habitos: HabitosCliente } | null>> {
+  return responder(async (actor) => leerClienteCrmEnCaja(actor, await tokenEquipo(), id));
+}
+
 /** El correo que la cliente pidió guardar en su ficha al cobrar (clientes.md, decisión 5). */
 export async function accionGuardarCorreoEnFicha(
   clienteId: string,
@@ -131,6 +145,49 @@ export async function accionConsultarNota(datos: {
 export async function accionCancelarSolicitudes(ids: string[]): Promise<Respuesta<null>> {
   return responder(async (actor) => {
     await cancelarSolicitudes(actor, await tokenEquipo(), ids);
+    return null;
+  });
+}
+
+/** Inscribe al cliente en el programa de puntos, con los términos marcados (puntos.md, P4). */
+export async function accionInscribirPuntos(
+  clienteId: string,
+  aceptaTerminos: boolean,
+): Promise<Respuesta<{ terminosEnviados: boolean }>> {
+  return responder(async (actor) =>
+    inscribirEnPuntosEnCaja(
+      actor,
+      await tokenEquipo(),
+      { clienteId, aceptaTerminos },
+      await obtenerIp(),
+    ),
+  );
+}
+
+/** Pide el código del canje al correo del cliente; el tope se mide con el carrito del servidor. */
+export async function accionPedirCodigoPuntos(datos: {
+  puntos: number;
+  carrito: DatosCotizacion;
+}): Promise<Respuesta<{ canjeId: string; correo: string; monto: string; puntos: number }>> {
+  return responder(async (actor) =>
+    pedirCodigoCanjeEnCaja(actor, await tokenEquipo(), datos, await obtenerIp()),
+  );
+}
+
+/** Confirma el código: los puntos quedan reservados para esta venta. */
+export async function accionConfirmarCodigoPuntos(datos: {
+  canjeId: string;
+  codigo: string;
+}): Promise<Respuesta<{ puntos: number; monto: string }>> {
+  return responder(async (actor) =>
+    confirmarCodigoCanjeEnCaja(actor, await tokenEquipo(), datos, await obtenerIp()),
+  );
+}
+
+/** El cliente ya no usa sus puntos en esta venta. */
+export async function accionLiberarCanje(canjeId: string): Promise<Respuesta<null>> {
+  return responder(async (actor) => {
+    await liberarCanjeEnCaja(actor, await tokenEquipo(), canjeId);
     return null;
   });
 }
