@@ -97,7 +97,8 @@ test("el admin marca que comisiona y carga la meta; la vendedora ve Mi comisión
   await ingresarComo(page, "ventas_online");
   await (await miEspacio(page)).getByRole("link", { name: "Mi comisión" }).click();
   await expect(page.getByTestId("estado-mi-comision")).toContainText("Estimado al momento");
-  await expect(page.getByText("S/ 1,000.00")).toBeVisible();
+  // La meta (el estado puede repetir el monto como «te faltan S/ 1,000.00» si aún no vendió).
+  await expect(page.getByRole("definition").filter({ hasText: /^S\/ 1,000\.00$/ })).toBeVisible();
   // Solo la suya: no ve la lista de comisiones.
   await expect(
     (await menu(page)).getByRole("link", { name: "Comisiones", exact: true }),

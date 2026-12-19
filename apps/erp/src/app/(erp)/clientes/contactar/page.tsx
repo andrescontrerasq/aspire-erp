@@ -15,6 +15,7 @@ import { EtiquetaSegmento } from "@/componentes/segmento";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { accionRegistrarContacto } from "./acciones";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Para contactar" };
 
@@ -75,7 +76,7 @@ export default async function PaginaParaContactar({
         </p>
       </div>
 
-      <form className="flex flex-wrap items-end gap-4" aria-label="Filtros">
+      <Filtros className="md:gap-4">
         <fieldset className="flex flex-wrap gap-3 text-sm">
           <legend className="mb-1 font-semibold">Segmento</legend>
           {SEGMENTOS_CRM.map((s) => (
@@ -134,7 +135,7 @@ export default async function PaginaParaContactar({
         <Button type="submit" variant="outline">
           Filtrar
         </Button>
-      </form>
+      </Filtros>
 
       <p className="text-sm text-muted-foreground" data-testid="total-contactar">
         {r.total === 1 ? "1 cliente" : `${String(r.total)} clientes`}

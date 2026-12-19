@@ -13,6 +13,7 @@ import { Selector } from "@/componentes/campos";
 import { formatoFechaHora } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Auditoría" };
 
@@ -146,7 +147,7 @@ export default async function PaginaAuditoria({
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-aspire-azul">Auditoría</h1>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Desde</span>
           <Input type="date" name="desde" defaultValue={filtros.desde ?? ""} className="w-40" />
@@ -180,7 +181,7 @@ export default async function PaginaAuditoria({
         <Button type="submit" variant="outline">
           Filtrar
         </Button>
-      </form>
+      </Filtros>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">

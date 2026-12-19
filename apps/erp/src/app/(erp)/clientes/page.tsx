@@ -14,6 +14,7 @@ import { Selector } from "@/componentes/campos";
 import { NOMBRE_CANAL_CLIENTE, NOMBRE_TIPO_DOCUMENTO_IDENTIDAD } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Clientes" };
 
@@ -76,7 +77,7 @@ export default async function PaginaClientes({
         )}
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Documento</span>
           <Input
@@ -140,7 +141,7 @@ export default async function PaginaClientes({
         <Button type="submit" variant="outline">
           Buscar
         </Button>
-      </form>
+      </Filtros>
 
       {aviso && (
         <p

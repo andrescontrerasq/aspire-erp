@@ -15,6 +15,7 @@ import { EtiquetaSegmento } from "@/componentes/segmento";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { accionCerrarTarea, accionDescartarTarea, accionReasignarTarea } from "./acciones";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Tareas" };
 
@@ -93,7 +94,7 @@ export default async function PaginaTareas({
         </nav>
       )}
 
-      <form className="flex flex-wrap items-end gap-4" aria-label="Filtros">
+      <Filtros className="md:gap-4">
         <input type="hidden" name="vista" value={vista} />
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Estado</span>
@@ -125,7 +126,7 @@ export default async function PaginaTareas({
         >
           Filtrar
         </button>
-      </form>
+      </Filtros>
 
       <p className="text-sm text-muted-foreground" data-testid="total-tareas">
         {tareas.length === 1 ? "1 tarea" : `${String(tareas.length)} tareas`}

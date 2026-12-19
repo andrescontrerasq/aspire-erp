@@ -18,6 +18,7 @@ import {
 } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Kardex" };
 
@@ -82,7 +83,7 @@ export default async function PaginaKardex({
         </div>
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         <input type="hidden" name="skuId" value={sku.id} />
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Almacén</span>
@@ -123,7 +124,7 @@ export default async function PaginaKardex({
             Quitar fechas
           </Link>
         )}
-      </form>
+      </Filtros>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
