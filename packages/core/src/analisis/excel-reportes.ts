@@ -130,6 +130,7 @@ export function hojasMargen(r: ReporteMargen): HojaReporte[] {
         fila(`Anterior (${r.anterior.desde} al ${r.anterior.hasta})`, r.totalAnterior),
         [],
         ["Ingreso por envío (sin IGV)", soles(r.total.ingresoEnvio)],
+        ["Ajuste por costeo de importación (en el costo)", soles(r.total.ajusteImportacion)],
       ],
     },
     {
