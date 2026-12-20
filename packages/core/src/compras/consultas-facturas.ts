@@ -33,7 +33,7 @@ export interface FacturaResumen {
   id: string;
   proveedorId: string;
   proveedor: string;
-  rucProveedor: string;
+  rucProveedor: string | null;
   tipoDocumento: "01" | "03";
   serie: string;
   numero: string;

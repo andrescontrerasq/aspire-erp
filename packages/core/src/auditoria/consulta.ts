@@ -62,6 +62,9 @@ export const ENTIDADES_AUDITADAS = [
   "comision_meta",
   "comision_ajuste",
   "comision_cierre",
+  "importacion",
+  "importacion_dua",
+  "importacion_gasto",
 ] as const;
 
 const LIMA_UTC_OFFSET_HORAS = 5; // Lima no tiene horario de verano.

@@ -2,6 +2,9 @@
 // SKU y valorización. Solo leen. Costos y valores solo para quien tiene `costos.ver`.
 import { obtenerDb } from "@aspire/db";
 import {
+  importacion,
+  importacionAjuste,
+  importacionLiquidacionLinea,
   ajusteInventario,
   ajusteLinea,
   almacen,
@@ -21,7 +24,7 @@ import { and, asc, desc, eq, gt, gte, ilike, inArray, lt, or, sql, type SQL } fr
 import { z } from "zod";
 import { autorizar, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { rangoLima } from "../auditoria/consulta";
-import type { TipoMovimiento } from "./kardex";
+import type { TipoAjusteCosto, TipoMovimiento } from "./kardex";
 import { valorizar, type ResumenAlmacen } from "./valorizacion";
 
 const MAX_FILAS_STOCK = 200;
@@ -208,7 +211,8 @@ export const esquemaFiltrosKardex = z.object({
 export type FiltrosKardex = z.infer<typeof esquemaFiltrosKardex>;
 
 export interface DocumentoOrigen {
-  tipo: "ajuste" | "transferencia";
+  /** `importacion`: el ajuste de costo de su liquidación (importaciones.md, sección 9). */
+  tipo: "ajuste" | "transferencia" | "importacion";
   id: string;
   numero: string;
 }
@@ -216,7 +220,7 @@ export interface DocumentoOrigen {
 export interface MovimientoVista {
   id: string;
   fecha: Date;
-  tipo: TipoMovimiento;
+  tipo: TipoMovimiento | TipoAjusteCosto;
   documento: DocumentoOrigen | null;
   cantidad: number;
   saldoCantidad: number;
@@ -311,12 +315,20 @@ export async function kardexDeSku(
       ajusteNumero: ajusteInventario.numero,
       transferenciaId: transferencia.id,
       transferenciaNumero: transferencia.numero,
+      importacionId: importacion.id,
+      importacionNumero: importacion.numero,
     })
     .from(movimientoKardex)
     .leftJoin(ajusteLinea, eq(ajusteLinea.id, movimientoKardex.ajusteLineaId))
     .leftJoin(ajusteInventario, eq(ajusteInventario.id, ajusteLinea.ajusteId))
     .leftJoin(transferenciaLinea, eq(transferenciaLinea.id, movimientoKardex.transferenciaLineaId))
     .leftJoin(transferencia, eq(transferencia.id, transferenciaLinea.transferenciaId))
+    .leftJoin(importacionAjuste, eq(importacionAjuste.id, movimientoKardex.importacionAjusteId))
+    .leftJoin(
+      importacionLiquidacionLinea,
+      eq(importacionLiquidacionLinea.id, importacionAjuste.liquidacionLineaId),
+    )
+    .leftJoin(importacion, eq(importacion.id, importacionLiquidacionLinea.importacionId))
     .where(
       and(
         delSku,
@@ -344,7 +356,9 @@ export async function kardexDeSku(
           ? { tipo: "ajuste", id: f.ajusteId, numero: f.ajusteNumero }
           : f.transferenciaId && f.transferenciaNumero
             ? { tipo: "transferencia", id: f.transferenciaId, numero: f.transferenciaNumero }
-            : null,
+            : f.importacionId && f.importacionNumero
+              ? { tipo: "importacion", id: f.importacionId, numero: f.importacionNumero }
+              : null,
       cantidad: f.cantidad,
       saldoCantidad: f.saldoCantidad,
       costoUnitario: conCostos ? f.costoUnitario : null,

@@ -91,6 +91,9 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   comision_meta: "Meta de comisión",
   comision_ajuste: "Ajuste de comisión",
   comision_cierre: "Cierre de comisiones",
+  importacion: "Expediente de importación",
+  importacion_dua: "DUA de importación",
+  importacion_gasto: "Gasto de importación",
 };
 
 function primero(valor: string | string[] | undefined): string | null {

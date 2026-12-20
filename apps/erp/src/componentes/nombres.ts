@@ -9,6 +9,7 @@ import type {
   MotivoAjuste,
   MotivoDescuento,
   Rol,
+  TipoAjusteCosto,
   TipoComprobanteVenta,
   TipoDocumentoIdentidad,
   TipoMovimiento,
@@ -43,7 +44,7 @@ export function formatoFechaHora(fecha: Date): string {
   return fechaHoraLima.format(fecha);
 }
 
-export const NOMBRE_MOVIMIENTO: Record<TipoMovimiento, string> = {
+export const NOMBRE_MOVIMIENTO: Record<TipoMovimiento | TipoAjusteCosto, string> = {
   inventario_inicial: "Inventario inicial",
   ingreso_compra: "Compra",
   salida_venta: "Venta",
@@ -52,6 +53,7 @@ export const NOMBRE_MOVIMIENTO: Record<TipoMovimiento, string> = {
   ingreso_transferencia: "Transferencia (ingreso)",
   ajuste_ingreso: "Ajuste (ingreso)",
   ajuste_salida: "Ajuste (salida)",
+  ajuste_costo: "Ajuste de costo (importación)",
 };
 
 const fechaCalendarioLima = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" });
