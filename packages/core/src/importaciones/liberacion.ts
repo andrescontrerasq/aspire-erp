@@ -2,8 +2,9 @@
 // alternativa elegida por Andrés el 2026-12-19). Funciones puras.
 // - El monto es el FOB en soles al tipo de cambio del día en que se envía a liberación.
 // - Hasta el segundo límite de la política (S/ 5,000.00): la misma tabla de compras.
-// - Por encima: admin y gerente, en cualquier orden (2 liberaciones); operaciones no libera.
-// - Creado por el admin y por encima del límite: solo el gerente (1 liberación).
+// - Por encima: dos personas de gerencia (admin o gerente) distintas, en cualquier orden
+//   (2 liberaciones; IM-46, 2026-12-19); operaciones no libera.
+// - Creado por el admin y por encima del límite: basta una persona de gerencia (1 liberación).
 // - Nadie libera lo suyo ni dos veces.
 import type { Rol } from "../acceso";
 import {
@@ -17,7 +18,7 @@ import { aTexto, monto, multiplicar, redondear, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import type { EstadoImportacion, Moneda } from "./reglas";
 
-/** `compras`: la tabla de compras · `gerencia`: admin y gerente (más de S/ 5,000). */
+/** `compras`: la tabla de compras · `gerencia`: dos de gerencia (más de S/ 5,000). */
 export type TramoLiberacion = "compras" | "gerencia";
 
 /**
@@ -93,7 +94,7 @@ export function validarLiberacionImportacion(
   if (!GERENCIA.includes(quien.rol)) {
     throw new ErrorDeNegocio(
       "TRAMO_DE_GERENCIA",
-      "Por encima de S/ 5,000 este expediente lo liberan el admin y el gerente.",
+      "Por encima de S/ 5,000 este expediente lo libera gerencia (admin o gerente).",
     );
   }
   if (quien.id === expediente.creadoPor) {
@@ -106,16 +107,6 @@ export function validarLiberacionImportacion(
     throw new ErrorDeNegocio(
       "YA_LIBERO",
       "Ya liberaste este expediente. La siguiente liberación la da otra persona.",
-    );
-  }
-  const soloGerente = expediente.creadoPorRol === "admin";
-  const rolYaLibero = expediente.liberaciones.some((l) => l.rol === quien.rol);
-  if ((soloGerente && quien.rol !== "gerente") || rolYaLibero) {
-    throw new ErrorDeNegocio(
-      "LIBERA_EL_OTRO_ROL",
-      soloGerente
-        ? "Este expediente lo creó el admin: lo libera el gerente."
-        : `Esta liberación la da el ${quien.rol === "admin" ? "gerente" : "admin"}.`,
     );
   }
   return {

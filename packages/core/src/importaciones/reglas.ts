@@ -293,16 +293,23 @@ export interface LineaCosteada {
   baseFobSoles: string;
   /** La parte de cada cargo, en el orden de `cargos`. */
   partes: string[];
-  /** FOB pagado + sus partes, 2 decimales. */
+  /**
+   * Su parte del FOB pagado de las líneas de las que no llegó ninguna unidad, por FOB recibido
+   * (IM-P8 ajustada, IM-45). "0.00" si no hay.
+   */
+  parteFaltantes: string;
+  /** FOB pagado + sus partes + su parte de faltantes, 2 decimales. */
   costoLinea: string;
   /** Costo de la línea ÷ unidades recibidas, 6 decimales. */
   costoUnitario: string;
 }
 
 /**
- * Costo de cada línea (sección 7): el FOB pagado en soles más su parte de cada cargo. Las bases
- * son las cantidades y el FOB **recibidos**; el FOB pagado de lo que no llegó (y el proveedor no
- * repone ni descuenta) queda en el costo de lo recibido del mismo SKU (IM-P8, IM-34).
+ * Costo de cada línea recibida (sección 7): el FOB pagado en soles más su parte de cada cargo.
+ * Las bases son las cantidades y el FOB **recibidos**. El FOB pagado de lo que no llegó (y el
+ * proveedor no repone ni descuenta) queda en el costo de lo recibido del mismo SKU (IM-P8, IM-34);
+ * si de una línea no llegó ninguna unidad, su FOB pagado se reparte por FOB recibido entre las
+ * líneas que sí llegaron (IM-45, 2026-12-19), y esa línea no aparece en el resultado.
  */
 export function costear(datos: DatosCosteo): LineaCosteada[] {
   const vistos = new Set<string>();
@@ -317,16 +324,15 @@ export function costear(datos: DatosCosteo): LineaCosteada[] {
         "Lo recibido no puede pasar de la cantidad de la factura comercial.",
       );
     }
-    if (l.cantidadRecibida === 0) {
-      // Sin unidades que absorban su FOB: no se costea hasta que el proveedor la descuente.
-      throw new ErrorDeNegocio(
-        "LINEA_SIN_RECEPCION",
-        "Una línea del expediente no tiene unidades recibidas: pide al proveedor que la descuente.",
-      );
-    }
+  }
+  if (datos.lineas.every((l) => l.cantidadRecibida === 0)) {
+    throw new ErrorDeNegocio(
+      "EXPEDIENTE_SIN_RECEPCION",
+      "No llegó nada del expediente: no hay a qué cargarle el costo.",
+    );
   }
 
-  const base = datos.lineas.map((l) => ({
+  const todas = datos.lineas.map((l) => ({
     skuId: l.skuId,
     cantidadRecibida: l.cantidadRecibida,
     fobPagado: monto(
@@ -336,6 +342,14 @@ export function costear(datos: DatosCosteo): LineaCosteada[] {
       fobLineaEnSoles(l.cantidadRecibida, l.fobUnitario, datos.moneda, datos.tipoCambioDua).soles,
     ),
   }));
+  const base = todas.filter((l) => l.cantidadRecibida > 0);
+  const faltantes = sumar(...todas.filter((l) => l.cantidadRecibida === 0).map((l) => l.fobPagado));
+  const parteFaltantes = esCero(faltantes)
+    ? base.map(() => "0.00")
+    : repartirMayorResiduo(
+        aTexto(faltantes),
+        base.map((l) => aTexto(l.fobRecibido)),
+      );
 
   const partes: string[][] = base.map(() => []);
   for (const cargo of datos.cargos) {
@@ -364,13 +378,18 @@ export function costear(datos: DatosCosteo): LineaCosteada[] {
   }
 
   return base.map((l, i) => {
-    const costoLinea = sumar(l.fobPagado, ...partes[i]!.map((p) => monto(p)));
+    const costoLinea = sumar(
+      l.fobPagado,
+      monto(parteFaltantes[i]!),
+      ...partes[i]!.map((p) => monto(p)),
+    );
     return {
       skuId: l.skuId,
       cantidadRecibida: l.cantidadRecibida,
       fobSoles: aTexto(l.fobPagado),
       baseFobSoles: aTexto(l.fobRecibido),
       partes: partes[i]!,
+      parteFaltantes: parteFaltantes[i]!,
       costoLinea: aTexto(costoLinea),
       costoUnitario: aTexto(dividir(costoLinea, unidades(l.cantidadRecibida)), DECIMALES_COSTO),
     };

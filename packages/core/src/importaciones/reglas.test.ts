@@ -577,15 +577,48 @@ describe("12.5 · requisitos para liquidar", () => {
     );
   });
 
-  it("una línea de la que no llegó nada no se puede costear", () => {
+  it("IM-45: de C no llegó nada: su FOB pagado (S/ 1,125.00) se reparte por FOB recibido entre A y B", () => {
+    const lineas = costear({
+      moneda: "USD",
+      tipoCambioDua: TC_DUA,
+      lineas: LINEAS.map((l) => (l.skuId === C ? { ...l, cantidadRecibida: 0 } : l)),
+      cargos: [],
+    });
+    // 1,125.00 × 3,000 / 6,375 = 529.41176… y × 3,375 / 6,375 = 595.58823…: el céntimo va a B.
+    expect(lineas.map((l) => [l.skuId, l.parteFaltantes, l.costoLinea, l.costoUnitario])).toEqual([
+      [A, "529.41", "3529.41", "17.647050"],
+      [B, "595.59", "3970.59", "39.705900"],
+    ]);
+    const total = sumar(...lineas.map((l) => monto(l.costoLinea)));
+    expect(aTexto(total)).toBe("7500.00");
+  });
+
+  it("IM-45: la línea que no llegó no recibe cargos; se reparten entre las que llegaron", () => {
+    const lineas = costear({
+      moneda: "USD",
+      tipoCambioDua: TC_DUA,
+      lineas: LINEAS.map((l) => (l.skuId === C ? { ...l, cantidadRecibida: 0 } : l)),
+      cargos: cargos(DUA, [FLETE]),
+    });
+    // Flete 1,500.00 por FOB recibido 3,000 / 3,375.
+    expect(lineas.map((l) => l.partes[2])).toEqual(["705.88", "794.12"]);
+    expect(porSku(lineas, A).parteFaltantes).toBe("529.41");
+  });
+
+  it("con lo recibido en parte no hay faltante que repartir (IM-34 sigue igual)", () => {
+    const lineas = costear({ moneda: "USD", tipoCambioDua: TC_DUA, lineas: LINEAS, cargos: [] });
+    expect(lineas.map((l) => l.parteFaltantes)).toEqual(["0.00", "0.00", "0.00"]);
+  });
+
+  it("si no llegó nada de todo el expediente, no se puede costear", () => {
     expect(() =>
       costear({
         moneda: "USD",
         tipoCambioDua: TC_DUA,
-        lineas: LINEAS.map((l) => (l.skuId === C ? { ...l, cantidadRecibida: 0 } : l)),
+        lineas: LINEAS.map((l) => ({ ...l, cantidadRecibida: 0 })),
         cargos: [],
       }),
-    ).toThrow(codigo("LINEA_SIN_RECEPCION"));
+    ).toThrow(codigo("EXPEDIENTE_SIN_RECEPCION"));
   });
 
   it("IM-35: registrar un gasto o liquidar otra vez un expediente liquidado", () => {

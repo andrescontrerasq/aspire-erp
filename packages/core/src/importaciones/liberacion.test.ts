@@ -9,8 +9,9 @@ import type { Rol } from "../acceso";
 import type { QuienLibera } from "../compras";
 
 // docs/modulos/importaciones.md, sección 4 e IM-P6 (alternativa elegida por Andrés el 2026-12-19):
-// el monto es el FOB en soles; hasta S/ 5,000 la tabla de compras; arriba, admin y gerente en
-// cualquier orden; si lo creó el admin, solo el gerente. Nadie libera lo suyo.
+// el monto es el FOB en soles; hasta S/ 5,000 la tabla de compras; arriba, dos personas de
+// gerencia distintas en cualquier orden (IM-46, 2026-12-19); si lo creó el admin, basta una.
+// Nadie libera lo suyo.
 const POLITICA = { limiteNivel1: "1000.00", limiteNivel2: "5000.00" };
 
 const persona = (id: string, rol: Rol): QuienLibera => ({ id, rol });
@@ -120,11 +121,24 @@ describe("más de S/ 5,000: admin y gerente en cualquier orden", () => {
     expect(validarLiberacionImportacion(conGerente, ANDRES)).toEqual({ nivel: 2, completa: true });
   });
 
-  it("la segunda la da el otro rol: dos gerentes no bastan", () => {
-    const conGerente = expediente(OPERACIONES, "7520.00", [GERENTE]);
-    expect(() => validarLiberacionImportacion(conGerente, OTRO_GERENTE)).toThrow(
-      codigo("LIBERA_EL_OTRO_ROL"),
+  it("IM-46: creado por compras: dos personas de gerencia distintas, aunque sean dos gerentes", () => {
+    const exp = expediente(COMPRAS, "7520.00");
+    expect(validarLiberacionImportacion(exp, GERENTE)).toEqual({ nivel: 1, completa: false });
+    const conGerente = expediente(COMPRAS, "7520.00", [GERENTE]);
+    expect(() => validarLiberacionImportacion(conGerente, GERENTE)).toThrow(codigo("YA_LIBERO"));
+    expect(validarLiberacionImportacion(conGerente, OTRO_GERENTE)).toEqual({
+      nivel: 2,
+      completa: true,
+    });
+  });
+
+  it("IM-46: quien creó el expediente no cuenta, aunque sea de gerencia", () => {
+    const exp = expediente(GERENTE, "7520.00");
+    expect(exp.nivelesRequeridos).toBe(2);
+    expect(() => validarLiberacionImportacion(exp, GERENTE)).toThrow(
+      codigo("LIBERA_SU_PROPIA_COMPRA"),
     );
+    expect(validarLiberacionImportacion(exp, ANDRES)).toEqual({ nivel: 1, completa: false });
   });
 
   it("IM-44: creado por el admin: 1 liberación, solo el gerente; el admin no libera lo suyo", () => {
@@ -139,11 +153,12 @@ describe("más de S/ 5,000: admin y gerente en cualquier orden", () => {
     expect(validarLiberacionImportacion(exp, GERENTE)).toEqual({ nivel: 1, completa: true });
   });
 
-  it("si lo creó el admin, otro admin tampoco libera: es del gerente", () => {
+  it("si lo creó el admin, basta otra persona de gerencia que no lo creó", () => {
     const exp = expediente(ANDRES, "7520.00");
-    expect(() => validarLiberacionImportacion(exp, persona("u-admin-2", "admin"))).toThrow(
-      codigo("LIBERA_EL_OTRO_ROL"),
-    );
+    expect(validarLiberacionImportacion(exp, persona("u-admin-2", "admin"))).toEqual({
+      nivel: 1,
+      completa: true,
+    });
   });
 
   it("un rol que no libera compras tampoco libera importaciones", () => {
