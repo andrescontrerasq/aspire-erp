@@ -10,6 +10,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { AFECTACIONES_IGV, sku } from "./catalogo";
 import {
@@ -22,13 +23,17 @@ import {
   numeroLegible,
   tiempos,
 } from "./comunes";
+import { importacion, importacionLinea } from "./importaciones";
 import { almacen } from "./organizacion";
 import { usuario } from "./usuarios";
 
 // docs/modelo-datos.md, secciones 6 y 8, y docs/modulos/compras.md (sección 12).
 
-/** Catálogo SUNAT 06. Por ahora un proveedor siempre se identifica con RUC. */
-export const TIPOS_DOCUMENTO_PROVEEDOR = ["6"] as const;
+/**
+ * Catálogo SUNAT 06: `6` RUC (proveedor local) y `0` sin documento peruano (del exterior, con su
+ * país; importaciones.md, IM-P14).
+ */
+export const TIPOS_DOCUMENTO_PROVEEDOR = ["6", "0"] as const;
 export const ESTADOS_ORDEN_COMPRA = [
   "borrador",
   "por_liberar",
@@ -40,7 +45,7 @@ export const ESTADOS_ORDEN_COMPRA = [
   "anulada",
 ] as const;
 export const ESTADOS_RECEPCION = ["por_liberar", "liberada", "rechazada"] as const;
-export const ORIGENES_COSTO_RECEPCION = ["orden", "manual"] as const;
+export const ORIGENES_COSTO_RECEPCION = ["orden", "manual", "importacion"] as const;
 export const DECISIONES_LIBERACION = ["liberada", "rechazada"] as const;
 /** Catálogo SUNAT 01: `01` factura, `03` boleta. */
 export const TIPOS_DOCUMENTO_FACTURA_PROVEEDOR = ["01", "03"] as const;
@@ -75,7 +80,8 @@ export const ordenCompraNumeroSecuencia = erp.sequence("orden_compra_numero_seq"
 export const recepcionNumeroSecuencia = erp.sequence("recepcion_numero_seq", { startWith: 1 });
 
 /**
- * Proveedor (mayorista local). No se borra: se desactiva. `contacto` y `telefono` son datos
+ * Proveedor: el mayorista local (RUC) o el del exterior (tipo `0`, con país e identificador fiscal
+ * opcional; migración 0057). No se borra: se desactiva. `contacto` y `telefono` son datos
  * personales: solo los ve quien tiene `proveedores.gestionar`.
  */
 export const proveedor = erp.table(
@@ -85,7 +91,12 @@ export const proveedor = erp.table(
     tipoDocumento: char("tipo_documento", { length: 1, enum: TIPOS_DOCUMENTO_PROVEEDOR })
       .notNull()
       .default("6"),
-    numeroDocumento: text("numero_documento").notNull(),
+    /** El RUC; nulo en el proveedor del exterior. */
+    numeroDocumento: text("numero_documento"),
+    /** ISO 3166-1 alfa-2, solo del exterior. */
+    pais: char("pais", { length: 2 }),
+    /** El identificador tributario de su país (opcional), solo del exterior. */
+    identificadorFiscal: text("identificador_fiscal"),
     razonSocial: text("razon_social").notNull(),
     contacto: text("contacto"),
     telefono: text("telefono"),
@@ -99,7 +110,12 @@ export const proveedor = erp.table(
   (t) => [
     unique("proveedor_documento").on(t.tipoDocumento, t.numeroDocumento),
     check("proveedor_tipo_documento_valido", enLista("tipo_documento", TIPOS_DOCUMENTO_PROVEEDOR)),
-    check("proveedor_ruc_formato", sql`${t.numeroDocumento} ~ '^[0-9]{11}$'`),
+    // El RUC sigue validándose para los locales; el del exterior no tiene RUC (IM-P14).
+    check(
+      "proveedor_documento_segun_tipo",
+      sql`(${t.tipoDocumento} = '6' AND ${t.numeroDocumento} ~ '^[0-9]{11}$' AND ${t.pais} IS NULL AND ${t.identificadorFiscal} IS NULL)
+        OR (${t.tipoDocumento} = '0' AND ${t.numeroDocumento} IS NULL AND ${t.pais} ~ '^[A-Z]{2}$')`,
+    ),
   ],
 );
 
@@ -207,6 +223,8 @@ export const recepcion = erp.table(
       .notNull()
       .references(() => proveedor.id),
     ordenCompraId: uuid("orden_compra_id").references(() => ordenCompra.id),
+    /** Contra un expediente de importación (migración 0057): nace liberada, como contra orden. */
+    importacionId: uuid("importacion_id").references((): AnyPgColumn => importacion.id),
     almacenId: uuid("almacen_id")
       .notNull()
       .references(() => almacen.id),
@@ -231,14 +249,16 @@ export const recepcion = erp.table(
       "recepcion_niveles",
       sql`${t.nivelesRequeridos} IS NULL OR ${t.nivelesRequeridos} BETWEEN 1 AND 3`,
     ),
-    // Contra una orden no se libera de nuevo; sin orden siempre lleva sus niveles.
+    // Un solo origen: una orden, un expediente de importación o ninguno (compra sin orden).
+    check("recepcion_un_origen", sql`num_nonnulls(${t.ordenCompraId}, ${t.importacionId}) <= 1`),
+    // Contra una orden o un expediente no se libera de nuevo; sin ellos siempre lleva sus niveles.
     check(
-      "recepcion_niveles_segun_orden",
-      sql`(${t.ordenCompraId} IS NULL) = (${t.nivelesRequeridos} IS NOT NULL)`,
+      "recepcion_niveles_segun_origen",
+      sql`(${t.ordenCompraId} IS NULL AND ${t.importacionId} IS NULL) = (${t.nivelesRequeridos} IS NOT NULL)`,
     ),
     check(
-      "recepcion_con_orden_liberada",
-      sql`${t.ordenCompraId} IS NULL OR ${t.estado} = 'liberada'`,
+      "recepcion_con_origen_liberada",
+      sql`(${t.ordenCompraId} IS NULL AND ${t.importacionId} IS NULL) OR ${t.estado} = 'liberada'`,
     ),
     check(
       "recepcion_ingresada_segun_estado",
@@ -247,6 +267,7 @@ export const recepcion = erp.table(
     check("recepcion_total", sql`${t.total} > 0 AND ${t.total} = ${t.baseImponible} + ${t.igv}`),
     index("recepcion_estado").on(t.estado),
     index("recepcion_orden").on(t.ordenCompraId),
+    index("recepcion_importacion_idx").on(t.importacionId),
     index("recepcion_proveedor").on(t.proveedorId),
     index("recepcion_almacen_idx").on(t.almacenId),
   ],
@@ -260,12 +281,18 @@ export const recepcionLinea = erp.table(
       .notNull()
       .references(() => recepcion.id),
     ordenCompraLineaId: uuid("orden_compra_linea_id").references(() => ordenCompraLinea.id),
+    importacionLineaId: uuid("importacion_linea_id").references(
+      (): AnyPgColumn => importacionLinea.id,
+    ),
     skuId: uuid("sku_id")
       .notNull()
       .references(() => sku.id),
     cantidad: integer("cantidad").notNull(),
     ...montosLinea(),
-    /** El costo que entra al kardex (sin IGV con factura; todo lo pagado sin ella). */
+    /**
+     * El costo que entra al kardex (sin IGV con factura; todo lo pagado sin ella). Contra un
+     * expediente, el costo provisional (importaciones.md, sección 8).
+     */
     costoUnitario: costo("costo_unitario").notNull(),
     costoOrigen: text("costo_origen", { enum: ORIGENES_COSTO_RECEPCION }).notNull(),
     ...tiempos(),
@@ -276,14 +303,15 @@ export const recepcionLinea = erp.table(
     check("recepcion_linea_afectacion", enLista("afectacion_igv", AFECTACIONES_IGV)),
     check("recepcion_linea_costo_origen", enLista("costo_origen", ORIGENES_COSTO_RECEPCION)),
     check(
-      "recepcion_linea_origen_segun_orden",
-      sql`(${t.costoOrigen} = 'orden') = (${t.ordenCompraLineaId} IS NOT NULL)`,
+      "recepcion_linea_origen_segun_documento",
+      sql`(${t.costoOrigen} = 'orden') = (${t.ordenCompraLineaId} IS NOT NULL) AND (${t.costoOrigen} = 'importacion') = (${t.importacionLineaId} IS NOT NULL)`,
     ),
     check(
       "recepcion_linea_montos",
       sql`${t.valorUnitario} > 0 AND ${t.costoUnitario} > 0 AND ${t.igv} >= 0 AND ${t.total} = ${t.baseImponible} + ${t.igv}`,
     ),
     index("recepcion_linea_orden_linea").on(t.ordenCompraLineaId),
+    index("recepcion_linea_importacion_linea_idx").on(t.importacionLineaId),
     index("recepcion_linea_sku_idx").on(t.skuId),
   ],
 );
@@ -298,6 +326,8 @@ export const liberacionCompra = erp.table(
     id: idPrimario(),
     ordenCompraId: uuid("orden_compra_id").references(() => ordenCompra.id),
     recepcionId: uuid("recepcion_id").references(() => recepcion.id),
+    /** La liberación de un expediente de importación (migración 0057). */
+    importacionId: uuid("importacion_id").references((): AnyPgColumn => importacion.id),
     /** La ronda del documento al liberar; en una recepción siempre es 0. */
     ronda: integer("ronda").notNull().default(0),
     nivel: integer("nivel").notNull(),
@@ -309,7 +339,10 @@ export const liberacionCompra = erp.table(
     fecha: marcaTiempo("fecha").notNull().defaultNow(),
   },
   (t) => [
-    check("liberacion_un_documento", sql`num_nonnulls(${t.ordenCompraId}, ${t.recepcionId}) = 1`),
+    check(
+      "liberacion_un_documento",
+      sql`num_nonnulls(${t.ordenCompraId}, ${t.recepcionId}, ${t.importacionId}) = 1`,
+    ),
     check("liberacion_nivel", sql`${t.nivel} BETWEEN 1 AND 3`),
     check("liberacion_ronda", sql`${t.ronda} >= 0`),
     check("liberacion_decision_valida", enLista("decision", DECISIONES_LIBERACION)),
@@ -330,6 +363,12 @@ export const liberacionCompra = erp.table(
     uniqueIndex("liberacion_recepcion_usuario")
       .on(t.recepcionId, t.ronda, t.usuarioId)
       .where(sql`${t.recepcionId} IS NOT NULL`),
+    uniqueIndex("liberacion_importacion_nivel")
+      .on(t.importacionId, t.ronda, t.nivel)
+      .where(sql`${t.importacionId} IS NOT NULL`),
+    uniqueIndex("liberacion_importacion_usuario")
+      .on(t.importacionId, t.ronda, t.usuarioId)
+      .where(sql`${t.importacionId} IS NOT NULL`),
     index("liberacion_compra_usuario_idx").on(t.usuarioId),
   ],
 );

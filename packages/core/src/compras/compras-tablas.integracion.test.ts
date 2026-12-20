@@ -144,7 +144,7 @@ describe("proveedores", () => {
     const insertar = obtenerDb()
       .insert(proveedor)
       .values({ numeroDocumento: "123", razonSocial: "Sin RUC" });
-    expect(await restriccionDe(insertar)).toBe("proveedor_ruc_formato");
+    expect(await restriccionDe(insertar)).toBe("proveedor_documento_segun_tipo");
   });
 });
 
