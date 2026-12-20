@@ -2,7 +2,7 @@
 // desactiva. El contacto y el teléfono son datos personales: solo `proveedores.gestionar`.
 import { obtenerDb } from "@aspire/db";
 import { proveedor } from "@aspire/db/schema";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
@@ -21,9 +21,14 @@ export interface ProveedorResumen {
   activo: boolean;
 }
 
+// Este maestro es el de los proveedores locales (con RUC); los del exterior (tipo `0`, sin RUC)
+// los registra importaciones (importaciones.md, IM-P14).
+const LOCAL = eq(proveedor.tipoDocumento, "6");
+
 const columnas = {
   id: proveedor.id,
-  ruc: proveedor.numeroDocumento,
+  /** Con tipo `6` el RUC nunca es nulo (CHECK `proveedor_documento_segun_tipo`). */
+  ruc: sql<string>`${proveedor.numeroDocumento}`,
   razonSocial: proveedor.razonSocial,
   contacto: proveedor.contacto,
   telefono: proveedor.telefono,
@@ -41,7 +46,11 @@ function paraAuditoria(p: Omit<ProveedorResumen, "id">) {
 
 export async function listarProveedores(actor: Actor): Promise<ProveedorResumen[]> {
   autorizar(actor, "proveedores.gestionar");
-  return obtenerDb().select(columnas).from(proveedor).orderBy(asc(proveedor.razonSocial));
+  return obtenerDb()
+    .select(columnas)
+    .from(proveedor)
+    .where(LOCAL)
+    .orderBy(asc(proveedor.razonSocial));
 }
 
 export async function obtenerProveedor(actor: Actor, id: string): Promise<ProveedorResumen> {
@@ -49,7 +58,7 @@ export async function obtenerProveedor(actor: Actor, id: string): Promise<Provee
   const [fila] = await obtenerDb()
     .select(columnas)
     .from(proveedor)
-    .where(eq(proveedor.id, z.uuid().parse(id)));
+    .where(and(LOCAL, eq(proveedor.id, z.uuid().parse(id))));
   if (!fila) throw new ErrorDeNegocio("PROVEEDOR_NO_EXISTE", "Ese proveedor no existe.");
   return fila;
 }
@@ -97,7 +106,7 @@ export async function editarProveedor(
       const [antes] = await tx
         .select(columnas)
         .from(proveedor)
-        .where(eq(proveedor.id, z.uuid().parse(id)))
+        .where(and(LOCAL, eq(proveedor.id, z.uuid().parse(id))))
         .for("update");
       if (!antes) throw new ErrorDeNegocio("PROVEEDOR_NO_EXISTE", "Ese proveedor no existe.");
       await tx

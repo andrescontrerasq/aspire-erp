@@ -79,6 +79,10 @@ const CON_DELETE = [
   // Claves de idempotencia de la API vencidas (más de 30 días; pedido-web.md, PW-36).
   "erp.clave_idempotencia",
   "erp.codigo_barras",
+  // Rehacer las líneas de un expediente en borrador y las series de su DUA antes de liquidar
+  // (importaciones.md, secciones 4 y 11a; auditado en core).
+  "erp.importacion_dua_serie",
+  "erp.importacion_linea",
   // Eliminar una campaña en borrador (crm.md, S15); su trigger rechaza las lanzadas.
   "erp.crm_campana",
   "erp.orden_compra_linea",

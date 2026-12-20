@@ -161,6 +161,15 @@ El contador ve la DUA y los gastos (para el registro de compras y el crédito fi
 - `movimiento_kardex`: tipo nuevo `ajuste_costo`; los `CHECK` de cantidad distinta de cero y del signo se amplían (`ajuste_costo` exige cantidad 0); origen nuevo `importacion_ajuste_id` en el `CHECK` de un solo origen. La 10.4c revisa los triggers que cuadran `existencia` con el kardex.
 - Montos en `numeric(14,2)`, unitarios en `numeric(14,6)`, tipo de cambio en `numeric(8,3)`. La API de la tienda no lee estas tablas; analytics, cuando haga falta, por una vista.
 
+## 11b. Agregado al implementar la 10.4c, migración 0057 (2026-12-19)
+
+- **Proveedor del exterior:** `numero_documento` pasa a ser opcional; el `CHECK` `proveedor_documento_segun_tipo` exige RUC de 11 dígitos con tipo `6` y país (ISO de 2 letras) con tipo `0`. El maestro de proveedores locales sigue mostrando solo los de tipo `6`.
+- **Kardex `ajuste_costo`:** cantidad 0, `costo_unitario` 0, `costo_total` = el monto del ajuste y el promedio nuevo en el saldo. Los triggers de la 0018 que cuadran `existencia` con el kardex no cambian: comparan con el último movimiento, y el ajuste se escribe en la misma transacción que actualiza el promedio de `existencia` (IM-31 lo prueba).
+- **Recepción contra el expediente:** usa la recepción de compras con `importacion_id`, sin IGV en las líneas (el IGV de la DUA es crédito fiscal y no entra al costo) y el costo provisional como valor unitario.
+- **Gastos:** no se editan; se anulan con motivo y se registran de nuevo. Un estimado reemplazado no se anula mientras su reemplazo esté vigente. La DUA sí se corrige mientras el expediente no se liquide (sus series se reemplazan).
+- **Liberación:** el creador no libera su propio expediente (como la orden de compra); se puede retirar a borrador (nueva ronda) o anular si no tiene recepciones. Incoterm: FOB, FCA, EXW, CFR o CIF.
+- **Liquidación:** se audita como `cerrar` con `operacion: liquidar`. El expediente liquidado no cambia en la base (trigger AFTER UPDATE; la tabla conserva UPDATE para el borrador). La liquidación propuesta y el costo por SKU piden `costos.ver` (IM-38).
+
 ## 12. Casos de prueba (los aprueba Andrés)
 
 **Ejemplo base** (`IM-000001`, proveedor «Fábrica Ningbo», USD, tipo de cambio de la DUA 3.750):

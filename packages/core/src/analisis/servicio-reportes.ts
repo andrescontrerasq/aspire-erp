@@ -6,6 +6,8 @@ import {
   almacen,
   devolucion,
   devolucionLinea,
+  importacion,
+  importacionLiquidacionLinea,
   marca,
   movimientoKardex,
   producto,
@@ -415,7 +417,7 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
   ];
   if (locales !== "todos") deNotas.push(inArray(almacen.localId, [...locales]));
 
-  const [ventas, notas] = await Promise.all([
+  const [ventas, notas, ajustes] = await Promise.all([
     db
       .select({
         tipo: ventaLinea.tipo,
@@ -468,6 +470,7 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
       .leftJoin(producto, eq(producto.id, sku.productoId))
       .leftJoin(marca, eq(marca.id, producto.marcaId))
       .where(and(...deNotas)),
+    ajustesDeImportacion(p, locales),
   ]);
 
   return [
@@ -490,7 +493,60 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
       costo: aTexto(redondear(multiplicar(monto(costoUnitario), monto(String(n.cantidad))))),
       localId: n.localId ?? "",
     })),
+    ...ajustes,
   ];
+}
+
+/** Quién «vendió» la fila del ajuste por costeo de importación (no es una venta). */
+const AJUSTE_IMPORTACION = "Ajuste por costeo de importación";
+
+/**
+ * La parte al costo de ventas de cada SKU liquidado en el periodo (importaciones.md, sección 9,
+ * IM-32): suma al costo en el mes de la liquidación, en el local del almacén de destino, como una
+ * devolución resta en el mes de su nota. Las ventas ya hechas conservan su costo.
+ */
+async function ajustesDeImportacion(p: Periodo, locales: Alcance): Promise<LineaLeida[]> {
+  const filtro: SQL[] = [
+    eq(importacion.estado, "liquidada"),
+    gte(importacion.liquidadaEn, p.inicio),
+    lt(importacion.liquidadaEn, p.fin),
+    ne(importacionLiquidacionLinea.parteCostoVentas, "0"),
+  ];
+  if (locales !== "todos") filtro.push(inArray(almacen.localId, [...locales]));
+  const filas = await obtenerDb()
+    .select({
+      costo: importacionLiquidacionLinea.parteCostoVentas,
+      productoId: producto.id,
+      producto: producto.nombre,
+      categoriaId: producto.categoriaId,
+      marca: marca.nombre,
+      localId: almacen.localId,
+    })
+    .from(importacionLiquidacionLinea)
+    .innerJoin(importacion, eq(importacion.id, importacionLiquidacionLinea.importacionId))
+    .innerJoin(almacen, eq(almacen.id, importacion.almacenDestinoId))
+    .innerJoin(sku, eq(sku.id, importacionLiquidacionLinea.skuId))
+    .innerJoin(producto, eq(producto.id, sku.productoId))
+    .leftJoin(marca, eq(marca.id, producto.marcaId))
+    .where(and(...filtro));
+  return filas.map((f) => ({
+    grupo: "",
+    tipo: "producto" as const,
+    documento: "ajuste_importacion" as const,
+    cantidad: 0,
+    precioLista: "0.00",
+    total: "0.00",
+    base: "0.00",
+    descuento: "0.00",
+    costo: f.costo,
+    personalizacion: false,
+    productoId: f.productoId,
+    producto: f.producto,
+    categoriaId: f.categoriaId,
+    marca: f.marca,
+    localId: f.localId ?? "",
+    vendedora: AJUSTE_IMPORTACION,
+  }));
 }
 
 export interface FilaMargen extends MargenDeGrupo {
@@ -534,6 +590,7 @@ const VACIO: MargenDeGrupo = {
   descuentoPct: null,
   ingresoEnvio: "0.00",
   sinCosto: { unidades: 0, ventaNeta: "0.00" },
+  ajusteImportacion: "0.00",
 };
 
 function totalDe(lineas: readonly LineaMargen[]): MargenDeGrupo {

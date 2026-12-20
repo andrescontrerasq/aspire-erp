@@ -241,6 +241,39 @@ describe("margen real", () => {
     expect(g).toMatchObject({ margen: "-5.00", margenPct: "-25.0" });
   });
 
+  it("IM-32 el ajuste por costeo de importación suma solo al costo, en su mes", () => {
+    const ajuste = linea({
+      documento: "ajuste_importacion",
+      cantidad: 0,
+      precioLista: "0.00",
+      total: "0.00",
+      base: "0.00",
+      descuento: "0.00",
+      costo: "100.80",
+    });
+    expect(margenPorGrupo([linea({}), ajuste]).get("Camisetas")).toMatchObject({
+      unidades: 2,
+      ventaNeta: "101.53",
+      costo: "150.80",
+      margen: "-49.27",
+      ajusteImportacion: "100.80",
+      descuento: "0.00",
+      sinCosto: { unidades: 0, ventaNeta: "0.00" },
+    });
+    // Un mes sin ventas del SKU: solo el ajuste, sin porcentaje.
+    expect(margenPorGrupo([ajuste]).get("Camisetas")).toMatchObject({
+      unidades: 0,
+      ventaNeta: "0.00",
+      costo: "100.80",
+      margen: "-100.80",
+      margenPct: null,
+    });
+    // Un ajuste a la baja resta costo.
+    expect(
+      margenPorGrupo([linea({}), { ...ajuste, costo: "-16.00" }]).get("Camisetas"),
+    ).toMatchObject({ costo: "34.00", ajusteImportacion: "-16.00" });
+  });
+
   it("agrupa por la clave que se le dé y suma sin volver a redondear", () => {
     const m = margenPorGrupo([
       linea({}),
