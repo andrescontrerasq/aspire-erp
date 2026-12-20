@@ -174,6 +174,12 @@ const PERMISOS = {
   "comisiones.ver": { admin: T, encargada: L, contador: T, gerente: T },
   /** Cerrar el mes y ajustes. */
   "comisiones.cerrar": { admin: T },
+  // Importaciones (importaciones.md, sección 11; aprobada el 2026-12-19). Liberar y recibir usan
+  // `compras.liberar` y `compras.recibir`; los montos, `compras.ver_documentos` y `costos.ver`.
+  /** Expediente, factura comercial, DUA y gastos. */
+  "importaciones.gestionar": { admin: T, operaciones: T, compras: T },
+  /** Liquidar (IM-P12): distinto de quien creó el expediente (separación de funciones). */
+  "importaciones.liquidar": { admin: T, gerente: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   /** La vendedora, los de su tienda (pedido-web.md, PW10; tienda.md 11b). */
@@ -215,6 +221,7 @@ const CON_SEPARACION_DE_FUNCIONES: ReadonlySet<Accion> = new Set<Accion>([
   "transferencias.recibir",
   "compras.liberar",
   "pedidos.confirmar_pago",
+  "importaciones.liquidar",
 ]);
 
 /** Quién actúa. Se arma en el servidor a partir de la sesión, nunca con datos del cliente. */

@@ -15,6 +15,7 @@ export * from "./pedidos";
 export * from "./personalizacion";
 export * from "./personal";
 export * from "./comisiones";
+export * from "./importaciones";
 export * from "./tienda";
 export * from "./dinero";
 export * from "./errores";
