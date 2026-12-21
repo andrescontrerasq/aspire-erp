@@ -475,6 +475,8 @@ async function registrarPagoDelPedido(
       skuId: l.skuId,
       pedido: { tipo: "salida_venta", cantidad: l.cantidad },
       origen: { ventaLineaId: exigir(lineaIds[i], "Falta el id de una línea de la venta.") },
+      // La serie se asigna al despachar (garantias.md 4.4).
+      seriesPorAsignar: true,
     })),
   });
   await tx

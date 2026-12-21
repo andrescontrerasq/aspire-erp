@@ -10,6 +10,7 @@ import {
   codigoBarras,
   existencia,
   movimientoKardex,
+  numeroSerie,
   producto,
   sku,
   tomaInventario,
@@ -17,13 +18,16 @@ import {
   tomaResultado,
   tomaZona,
 } from "@aspire/db/schema";
-import { and, desc, eq, gt, gte, inArray, or } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { asignarCostosIniciales } from "./ajustes";
-import { crearAjusteEn } from "./servicio-ajustes";
+import { esUnicoDuplicado } from "../errores/bd";
+import { compararToma, normalizarSerie, type UbicacionSerie } from "../series/reglas";
+import { skuControlaSerie } from "../series/servicio";
+import { crearAjusteEn, type LineaNuevaAjuste } from "./servicio-ajustes";
 import type { Tx } from "./servicio-kardex";
 import {
   MAX_CANTIDAD_LECTURA,
@@ -191,6 +195,8 @@ export const esquemaLectura = z.object({
   /** Código de barras o código del SKU, tal como se escaneó o escribió. */
   codigo: z.string().trim().min(1, "Escanea o escribe un código.").max(40),
   cantidad: z.number().int().min(1).max(MAX_CANTIDAD_LECTURA),
+  /** En un SKU con serie se escanea la serie y cuenta 1 (garantias.md 4.5). */
+  serie: z.string().max(60).optional(),
 });
 export type DatosLectura = z.infer<typeof esquemaLectura>;
 
@@ -276,14 +282,35 @@ export async function registrarLectura(
       }
     }
 
-    await tx.insert(tomaLectura).values({
-      tomaId: toma.id,
-      zonaId: ronda === "conteo" ? datos.zonaId : null,
-      skuId: encontrado.id,
-      cantidad: datos.cantidad,
-      ronda,
-      createdBy: actor.id,
-    });
+    // Garantías (4.5): un SKU con serie se cuenta escaneando series, cada una vale 1.
+    let serie: string | null = null;
+    if (await skuControlaSerie(tx, encontrado.id)) {
+      if (!datos.serie) {
+        throw new ErrorDeNegocio("SERIE_REQUERIDA", "Este producto se cuenta escaneando su serie.");
+      }
+      if (datos.cantidad !== 1) {
+        throw new ErrorDeNegocio("CANTIDAD_INVALIDA", "Cada serie cuenta 1.");
+      }
+      serie = normalizarSerie(datos.serie);
+    } else if (datos.serie) {
+      throw new ErrorDeNegocio("SERIE_NO_APLICA", "Este producto no controla número de serie.");
+    }
+    try {
+      await tx.insert(tomaLectura).values({
+        tomaId: toma.id,
+        zonaId: ronda === "conteo" ? datos.zonaId : null,
+        skuId: encontrado.id,
+        cantidad: datos.cantidad,
+        ronda,
+        serie,
+        createdBy: actor.id,
+      });
+    } catch (error) {
+      if (esUnicoDuplicado(error, "toma_lectura_serie_unica")) {
+        throw new ErrorDeNegocio("SERIE_DUPLICADA", `La serie ${serie ?? ""} ya se contó.`);
+      }
+      throw error;
+    }
     return {
       skuId: encontrado.id,
       codigoSku: encontrado.codigoSku,
@@ -471,18 +498,30 @@ async function finalizar(tx: Tx, actor: Actor, toma: FilaToma, ip: string | null
       .where(and(eq(tomaResultado.tomaId, toma.id), eq(tomaResultado.skuId, r.skuId)));
   }
 
+  const inicial = toma.tipo === "inicial";
+  const lineasAjuste: LineaNuevaAjuste[] = inicial
+    ? cierre.lineasInicial.map((l) => ({ skuId: l.skuId, cantidadContada: l.cantidad }))
+    : cierre.lineasConteo.map((l) => ({ skuId: l.skuId, cantidadContada: l.cantidadContada }));
+  // Garantías (4.5): un SKU con serie se compara por series, no solo por cantidad (GS-17, GS-18).
+  const porSerie = await lineasPorSerie(
+    tx,
+    toma,
+    resultados.map((r) => r.skuId),
+  );
+  const lineasFinales = [
+    ...lineasAjuste.filter((l) => !porSerie.has(l.skuId)),
+    ...[...porSerie.values()].filter((l) => (l.series?.length ?? 0) > 0),
+  ];
+
   let ajusteId: string | null = null;
-  if (cierre.lineasConteo.length > 0 || cierre.lineasInicial.length > 0) {
-    const inicial = toma.tipo === "inicial";
+  if (lineasFinales.length > 0) {
     const creado = await crearAjusteEn(tx, {
       actorId: actor.id,
       almacenId: toma.almacenId,
       motivo: inicial ? "inventario_inicial" : "conteo",
       observacion: `Toma ${toma.numero}`,
       tomaId: toma.id,
-      lineas: inicial
-        ? cierre.lineasInicial.map((l) => ({ skuId: l.skuId, cantidadContada: l.cantidad }))
-        : cierre.lineasConteo.map((l) => ({ skuId: l.skuId, cantidadContada: l.cantidadContada })),
+      lineas: lineasFinales,
       ip,
     });
     ajusteId = creado.id;
@@ -612,3 +651,70 @@ export async function guardarCostosIniciales(
 }
 
 export type { TipoToma };
+
+/**
+ * Garantías (4.5): por cada SKU con serie de la toma, compara las series escaneadas (conteo y
+ * recuento) con las `en_stock` del almacén. Faltantes salen, sobrantes entran y las que figuran en
+ * otro lugar quedan marcadas: el ajuste no se aprueba hasta resolverlas. Las vendidas no se ajustan.
+ */
+async function lineasPorSerie(
+  tx: Tx,
+  toma: FilaToma,
+  skuIds: readonly string[],
+): Promise<Map<string, LineaNuevaAjuste>> {
+  const lineas = new Map<string, LineaNuevaAjuste>();
+  const leidas = await tx
+    .select({ skuId: tomaLectura.skuId, serie: tomaLectura.serie })
+    .from(tomaLectura)
+    .where(and(eq(tomaLectura.tomaId, toma.id), isNotNull(tomaLectura.serie)));
+  const todos = [...new Set([...skuIds, ...leidas.map((l) => l.skuId)])];
+  for (const skuId of todos) {
+    if (!(await skuControlaSerie(tx, skuId))) continue;
+    const escaneadas = [
+      ...new Set(leidas.filter((l) => l.skuId === skuId).map((l) => l.serie ?? "")),
+    ];
+    const [datos] = await tx
+      .select({ productoId: sku.productoId })
+      .from(sku)
+      .where(eq(sku.id, skuId));
+    const filas = await tx
+      .select({
+        serie: numeroSerie.serie,
+        skuId: numeroSerie.skuId,
+        estado: numeroSerie.estado,
+        almacenId: numeroSerie.almacenId,
+      })
+      .from(numeroSerie)
+      .where(
+        and(
+          eq(numeroSerie.productoId, exigir(datos, "SKU sin producto.").productoId),
+          or(
+            and(
+              eq(numeroSerie.skuId, skuId),
+              eq(numeroSerie.estado, "en_stock"),
+              eq(numeroSerie.almacenId, toma.almacenId),
+            ),
+            escaneadas.length > 0 ? inArray(numeroSerie.serie, escaneadas) : undefined,
+          ),
+        ),
+      );
+    const ubicaciones = new Map<string, UbicacionSerie>(
+      filas.map((f) => [
+        f.serie,
+        // Una serie de otra talla o color del mismo modelo se revisa como «en otro lugar».
+        f.skuId === skuId ? { estado: f.estado, almacenId: f.almacenId } : { estado: "baja", almacenId: null },
+      ]),
+    );
+    const r = compararToma({ almacenId: toma.almacenId, escaneadas, ubicaciones });
+    lineas.set(skuId, {
+      skuId,
+      cantidadContada: r.cantidadFinal,
+      series: [
+        ...r.faltantes.map((serie) => ({ serie, sentido: "sale" as const })),
+        ...r.sobrantes.map((serie) => ({ serie, sentido: "entra" as const })),
+        ...r.enOtroLugar.map((serie) => ({ serie, sentido: "otro_lugar" as const })),
+      ],
+    });
+  }
+  return lineas;
+}

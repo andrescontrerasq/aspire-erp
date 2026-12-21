@@ -10,6 +10,7 @@ import {
   producto,
   recepcionLineaSerie,
   sku,
+  ventaLinea,
   ventaLineaSeriePendiente,
 } from "@aspire/db/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -455,4 +456,42 @@ export async function seriesDeRecepcion(
   const r = new Map<string, string[]>();
   for (const f of filas) r.set(f.id, [...(r.get(f.id) ?? []), f.serie]);
   return r;
+}
+
+/**
+ * 4.4 (GS-12, GS-13): al despachar o entregar un pedido por chat o web, todas sus líneas con
+ * series por asignar llevan sus series (`SERIES_INCOMPLETAS` si falta alguna). `seriesPorSku`:
+ * lo escaneado al armar el paquete.
+ */
+export async function asignarSeriesDeVenta(
+  tx: Tx,
+  entrada: {
+    actorId: string | null;
+    ventaId: string;
+    seriesPorSku: Readonly<Record<string, readonly string[]>>;
+    fecha: Date;
+  },
+): Promise<void> {
+  const lineas = await tx
+    .select({ id: ventaLinea.id, skuId: ventaLinea.skuId })
+    .from(ventaLinea)
+    .where(eq(ventaLinea.ventaId, entrada.ventaId))
+    .orderBy(asc(ventaLinea.id));
+  const porAsignar = await lineasConSeriesPorAsignar(
+    tx,
+    lineas.map((l) => l.id),
+  );
+  const usadas = new Set<string>();
+  const asignar: { ventaLineaId: string; skuId: string; series: readonly string[] }[] = [];
+  for (const l of lineas) {
+    if (l.skuId === null || !porAsignar.has(l.id) || usadas.has(l.skuId)) continue;
+    usadas.add(l.skuId);
+    asignar.push({ ventaLineaId: l.id, skuId: l.skuId, series: entrada.seriesPorSku[l.skuId] ?? [] });
+  }
+  for (const skuId of Object.keys(entrada.seriesPorSku)) {
+    if (!usadas.has(skuId) && (entrada.seriesPorSku[skuId]?.length ?? 0) > 0) {
+      throw new ErrorDeNegocio("SERIE_NO_APLICA", "Ese producto no tiene series por asignar.");
+    }
+  }
+  await asignarSeriesDePedido(tx, { actorId: entrada.actorId, fecha: entrada.fecha, lineas: asignar });
 }

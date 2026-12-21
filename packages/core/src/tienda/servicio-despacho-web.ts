@@ -36,6 +36,7 @@ import { puntosAlDevolver } from "../puntos/servicio-venta";
 import type { Tx } from "../catalogo/productos";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
+import { asignarSeriesDeVenta } from "../series/servicio";
 import { tomarCorrelativoDeLocal } from "../ventas/servicio-correlativo";
 import { recojoVencido, recordatorioRecojoEn } from "./pago-web";
 import { encolarCorreoPedido } from "./servicio-correo";
@@ -74,6 +75,8 @@ export interface DatosDespachoWeb {
   courier: string;
   /** Número de guía del courier. */
   guia: string;
+  /** Las series de lo que va en el paquete, por SKU con serie (garantias.md 4.4). */
+  series?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** El local del almacén de salida y si es una tienda (o el central). */
@@ -132,13 +135,20 @@ export async function despacharPedidoWeb(
         "Este pedido es un recojo: se entrega en la tienda.",
       );
     }
-    exigirPagado(p);
+    const ventaId = exigirPagado(p);
     if (courier === "" || courier.length > LARGO_COURIER) {
       throw new ErrorDeNegocio("COURIER_REQUERIDO", "Anota el courier o motorizado.");
     }
     if (guia === "" || guia.length > LARGO_GUIA) {
       throw new ErrorDeNegocio("GUIA_REQUERIDA", "Anota el número de guía.");
     }
+    // GS-12: no sale sin sus series.
+    await asignarSeriesDeVenta(tx, {
+      actorId: actor.id,
+      ventaId,
+      seriesPorSku: datos.series ?? {},
+      fecha: ahora,
+    });
     await tx
       .update(pedidoWeb)
       .set({
@@ -179,7 +189,7 @@ export async function entregarRecojoWeb(
   actor: Actor,
   pedidoId: string,
   ip: string | null,
-  opciones: { ahora?: Date } = {},
+  opciones: { ahora?: Date; series?: Readonly<Record<string, readonly string[]>> } = {},
 ): Promise<void> {
   const ahora = opciones.ahora ?? new Date();
   if (!puedeEnAlgunLocal(actor, "pedidos.entregar_recojo", ahora)) {
@@ -196,7 +206,12 @@ export async function entregarRecojoWeb(
       );
     }
     autorizar(actor, "pedidos.entregar_recojo", { localId: p.localRecojoId, ahora });
-    exigirPagado(p);
+    await asignarSeriesDeVenta(tx, {
+      actorId: actor.id,
+      ventaId: exigirPagado(p),
+      seriesPorSku: opciones.series ?? {},
+      fecha: ahora,
+    });
     await tx
       .update(pedidoWeb)
       .set({
@@ -401,6 +416,9 @@ async function anularPedidoPagado(
               origen: {
                 devolucionLineaId: exigir(lineaIds[i], "Falta el id de una línea devuelta."),
               },
+              // Antes del despacho no hubo serie: se quita lo que estaba por asignar (4.4).
+              seriesPorAsignar: true,
+              ventaLineaSerie: l.id,
             },
           ]
         : [],
