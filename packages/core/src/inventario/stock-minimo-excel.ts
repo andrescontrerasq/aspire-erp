@@ -30,7 +30,7 @@ export interface ReferenciasStockMinimo {
     /** Código del local (CEN, TDA1…); `null` en el de tránsito. */
     codigo: string | null;
     nombre: string;
-    tipo: "normal" | "transito" | "personalizacion";
+    tipo: "normal" | "transito" | "personalizacion" | "garantia";
   }[];
 }
 

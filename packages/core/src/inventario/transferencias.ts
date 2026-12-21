@@ -11,7 +11,7 @@ export type AccionTransferencia = "editar" | "enviar" | "anular" | "recibir";
 
 export interface AlmacenRef {
   id: string;
-  tipo: "normal" | "transito" | "personalizacion";
+  tipo: "normal" | "transito" | "personalizacion" | "garantia";
   activo: boolean;
 }
 
@@ -44,6 +44,13 @@ export function validarEnvio(pedido: PedidoEnvio): LineaCantidad[] {
     throw new ErrorDeNegocio(
       "ALMACEN_PERSONALIZACION",
       "Las prendas de personalización entran y salen solo con su pedido.",
+    );
+  }
+  // Garantías (garantias.md 6.4): lo del almacén de garantía no se transfiere a uno normal.
+  if (origen.tipo === "garantia" || destino.tipo === "garantia") {
+    throw new ErrorDeNegocio(
+      "ALMACEN_GARANTIA",
+      "Lo del almacén de garantía entra y sale solo con su caso.",
     );
   }
   if (!origen.activo || !destino.activo) {

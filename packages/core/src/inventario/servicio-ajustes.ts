@@ -40,7 +40,7 @@ export type DatosAjusteManual = z.infer<typeof esquemaAjusteManual>;
 interface AlmacenDelAjuste {
   id: string;
   localId: string | null;
-  tipo: "normal" | "transito" | "personalizacion";
+  tipo: "normal" | "transito" | "personalizacion" | "garantia";
   activo: boolean;
 }
 

@@ -23,9 +23,18 @@ export type TipoIngreso =
   | "ingreso_compra"
   | "ingreso_devolucion"
   | "ingreso_transferencia"
-  | "ajuste_ingreso";
+  | "ajuste_ingreso"
+  // Garantías (garantias.md 6.3 y 6.4): la fallada que entra y la buena que repone el proveedor.
+  | "ingreso_garantia"
+  | "ingreso_garantia_proveedor";
 
-export type TipoSalida = "salida_venta" | "salida_transferencia" | "ajuste_salida";
+export type TipoSalida =
+  | "salida_venta"
+  | "salida_transferencia"
+  | "ajuste_salida"
+  // Garantías: la unidad buena del cambio y la fallada que se lleva el proveedor.
+  | "salida_garantia"
+  | "salida_garantia_proveedor";
 
 export type TipoMovimiento = TipoIngreso | TipoSalida;
 
@@ -35,6 +44,8 @@ const TIPOS_INGRESO: ReadonlySet<TipoMovimiento> = new Set<TipoIngreso>([
   "ingreso_devolucion",
   "ingreso_transferencia",
   "ajuste_ingreso",
+  "ingreso_garantia",
+  "ingreso_garantia_proveedor",
 ]);
 
 export function esIngreso(tipo: TipoMovimiento): tipo is TipoIngreso {
