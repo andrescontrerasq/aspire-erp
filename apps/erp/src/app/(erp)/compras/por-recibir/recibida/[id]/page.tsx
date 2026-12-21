@@ -18,8 +18,10 @@ function descripcion(l: { producto: string; talla: string | null; color: string 
 /** Lo que entró con una recepción y el acceso a sus etiquetas. Sin costos ni lo pedido. */
 export default async function PaginaRecepcionRegistrada({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { actor } = await requerirSesion();
   if (!puedeEnAlgunLocal(actor, "etiquetas.imprimir")) return <SinPermiso />;
@@ -31,6 +33,8 @@ export default async function PaginaRecepcionRegistrada({
     throw error;
   });
   if (!r) return <SinPermiso />;
+  // Contra un expediente de importación, la acción trae cómo quedó el expediente.
+  const { importacion } = await searchParams;
   const unidades = r.lineas.reduce((n, l) => n + l.unidades, 0);
   const noEntro = r.observacion?.split("\n").find((l) => l.startsWith("No entró"));
 
@@ -55,6 +59,8 @@ export default async function PaginaRecepcionRegistrada({
         Entraron al stock {unidades === 1 ? "1 unidad" : `${String(unidades)} unidades`}.
         {r.estadoOrden === "recibida_parcial" && " La orden quedó recibida en parte."}
         {r.estadoOrden === "recibida" && " La orden quedó recibida completa."}
+        {importacion === "recibida_parcial" && " El expediente quedó recibido en parte."}
+        {importacion === "recibida" && " El expediente quedó recibido completo."}
       </p>
       {noEntro && (
         <p
