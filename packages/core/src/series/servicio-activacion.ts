@@ -44,10 +44,7 @@ async function bloquearProducto(tx: Tx, productoId: string) {
     .where(eq(producto.id, productoId))
     .for("update");
   if (!p) throw new ErrorDeNegocio("PRODUCTO_NO_EXISTE", "Ese producto no existe.");
-  const skus = await tx
-    .select({ id: sku.id })
-    .from(sku)
-    .where(eq(sku.productoId, productoId));
+  const skus = await tx.select({ id: sku.id }).from(sku).where(eq(sku.productoId, productoId));
   return { ...p, skuIds: skus.map((s) => s.id) };
 }
 

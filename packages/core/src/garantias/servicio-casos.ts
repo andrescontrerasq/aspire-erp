@@ -427,10 +427,7 @@ export async function recibirCaso(
       .select({ cantidad: sql<number>`coalesce(sum(${garantiaCaso.cantidad}), 0)::int` })
       .from(garantiaCaso)
       .where(
-        and(
-          eq(garantiaCaso.ventaLineaId, l.ventaLineaId),
-          inArray(garantiaCaso.estado, ABIERTOS),
-        ),
+        and(eq(garantiaCaso.ventaLineaId, l.ventaLineaId), inArray(garantiaCaso.estado, ABIERTOS)),
       );
     const casoAbierto =
       numeroSerieId !== null &&
@@ -497,7 +494,10 @@ export async function recibirCaso(
         .returning({ id: garantiaCaso.id, numero: garantiaCaso.numero });
     } catch (error) {
       if (esUnicoDuplicado(error, "garantia_caso_abierto_por_serie")) {
-        throw new ErrorDeNegocio("CASO_YA_ABIERTO", "Esta unidad ya tiene un caso de garantía abierto.");
+        throw new ErrorDeNegocio(
+          "CASO_YA_ABIERTO",
+          "Esta unidad ya tiene un caso de garantía abierto.",
+        );
       }
       throw error;
     }
@@ -728,7 +728,10 @@ export async function cerrarCaso(
       numeroSerieNuevaId = salida?.numeroSerieIds[0] ?? null;
       enGarantia = true;
     } else if (datos.seriesNuevas?.length) {
-      throw new ErrorDeNegocio("SERIE_NO_APLICA", "Solo el cambio por otra unidad lleva serie nueva.");
+      throw new ErrorDeNegocio(
+        "SERIE_NO_APLICA",
+        "Solo el cambio por otra unidad lleva serie nueva.",
+      );
     }
 
     await tx
@@ -817,10 +820,7 @@ export async function cerrarCasoConNotaCredito(
 ): Promise<DevolucionRegistrada> {
   const datos = esquemaNotaDeCaso.parse(entrada);
   const id = z.uuid().parse(casoId);
-  const [previo] = await obtenerDb()
-    .select()
-    .from(garantiaCaso)
-    .where(eq(garantiaCaso.id, id));
+  const [previo] = await obtenerDb().select().from(garantiaCaso).where(eq(garantiaCaso.id, id));
   if (!previo) throw new ErrorDeNegocio("CASO_NO_EXISTE", "Ese caso de garantía no existe.");
   autorizarEnCaso(actor, "garantias.resolver", previo, ahora);
   validarCierreCaso({ estado: previo.estado, resolucion: datos.resolucion });
@@ -1000,7 +1000,11 @@ export interface CasoVisto extends FilaCaso {
 /**
  * Un caso con sus datos. Operaciones y compras lo ven sin nombre ni teléfono del cliente (11.3).
  */
-export async function verCaso(actor: Actor, casoId: string, ahora: Date = new Date()): Promise<CasoVisto> {
+export async function verCaso(
+  actor: Actor,
+  casoId: string,
+  ahora: Date = new Date(),
+): Promise<CasoVisto> {
   const [c] = await obtenerDb()
     .select({ caso: garantiaCaso, nombre: cliente.nombre })
     .from(garantiaCaso)

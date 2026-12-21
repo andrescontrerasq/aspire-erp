@@ -323,7 +323,10 @@ describe("resoluciones con stock (6.3 y 6.4)", () => {
       .select()
       .from(movimientoKardex)
       .where(
-        and(eq(movimientoKardex.garantiaCasoId, caso.id), eq(movimientoKardex.tipo, "ingreso_garantia")),
+        and(
+          eq(movimientoKardex.garantiaCasoId, caso.id),
+          eq(movimientoKardex.tipo, "ingreso_garantia"),
+        ),
       );
     expect(ingreso?.costoUnitario).toBe("100.000000");
     // GS-P8: la unidad nueva conserva el vencimiento de la original.
@@ -337,7 +340,12 @@ describe("resoluciones con stock (6.3 y 6.4)", () => {
     const r = await liquidarUnidad(
       operaciones,
       caso.id,
-      { destino: "repuesta", almacenId: almacenTda2, series: [c], proveedorId: await proveedorDePrueba() },
+      {
+        destino: "repuesta",
+        almacenId: almacenTda2,
+        series: [c],
+        proveedorId: await proveedorDePrueba(),
+      },
       null,
     );
     expect(r.numeroSerieRepuestaId).not.toBeNull();
@@ -385,9 +393,9 @@ describe("resoluciones con stock (6.3 y 6.4)", () => {
     );
     expect(await saldo(garantia, skuId)).toBe(0);
     expect((await costoDeCaso(admin, caso.id)).costoUnidades).toBe("40.00");
-    expect(
-      await codigoDe(liquidarUnidad(operaciones, caso.id, { destino: "danado" }, null)),
-    ).toBe("UNIDAD_NO_EN_GARANTIA");
+    expect(await codigoDe(liquidarUnidad(operaciones, caso.id, { destino: "danado" }, null))).toBe(
+      "UNIDAD_NO_EN_GARANTIA",
+    );
     expect(await cuadraConKardex(skuId)).toBe(true);
     expect(await descuadresDeSeries(db(), productoId)).toEqual([]);
   });

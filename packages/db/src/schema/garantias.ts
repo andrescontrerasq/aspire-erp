@@ -33,7 +33,13 @@ export const ESTADOS_SERIE = [
 export const ORIGENES_SERIE = ["inicial", "compra", "ajuste", "reposicion_proveedor"] as const;
 /** Ajuste con series: las que entran, las que salen y las de la toma que figuran en otro lugar. */
 export const SENTIDOS_SERIE_AJUSTE = ["entra", "sale", "otro_lugar"] as const;
-export const ESTADOS_CASO = ["recibido", "en_proveedor", "respondido", "cerrado", "anulado"] as const;
+export const ESTADOS_CASO = [
+  "recibido",
+  "en_proveedor",
+  "respondido",
+  "cerrado",
+  "anulado",
+] as const;
 export const RESPUESTAS_PROVEEDOR = [
   "reparado",
   "reponer",
@@ -49,7 +55,12 @@ export const RESOLUCIONES_CASO = [
 ] as const;
 export const PAGA_REPARACION = ["empresa", "proveedor"] as const;
 /** Dónde terminó la unidad fallada que entró al almacén de garantía (sección 6.4). */
-export const DESTINOS_UNIDAD = ["en_garantia", "repuesta", "nota_credito_proveedor", "danado"] as const;
+export const DESTINOS_UNIDAD = [
+  "en_garantia",
+  "repuesta",
+  "nota_credito_proveedor",
+  "danado",
+] as const;
 export const ACCIONES_CASO = [
   "recibir",
   "enviar",
@@ -299,10 +310,7 @@ export const garantiaCaso = erp.table(
         AND (${t.unidadDestino} IS NULL OR ${enLista("unidad_destino", DESTINOS_UNIDAD)})`,
     ),
     check("garantia_caso_cantidad", sql`${t.cantidad} >= 1`),
-    check(
-      "garantia_caso_serie_una_unidad",
-      sql`${t.numeroSerieId} IS NULL OR ${t.cantidad} = 1`,
-    ),
+    check("garantia_caso_serie_una_unidad", sql`${t.numeroSerieId} IS NULL OR ${t.cantidad} = 1`),
     check(
       "garantia_caso_textos",
       sql`char_length(btrim(${t.falla})) BETWEEN 3 AND 500

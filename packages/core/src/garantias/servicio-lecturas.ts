@@ -67,9 +67,7 @@ export async function fijarPlazosProducto(
   ip: string | null,
 ): Promise<void> {
   autorizar(actor, "garantias.plazos");
-  const datos = z
-    .object({ garantiaMeses: meses, garantiaProveedorMeses: meses })
-    .parse(plazos);
+  const datos = z.object({ garantiaMeses: meses, garantiaProveedorMeses: meses }).parse(plazos);
   validarPlazoMeses(datos.garantiaMeses);
   validarPlazoMeses(datos.garantiaProveedorMeses);
   await obtenerDb().transaction(async (tx) => {
@@ -109,7 +107,9 @@ export function destinoParaCosto(c: FilaCaso): DestinoUnidad {
       return { destino: "con_el_cliente" };
     case "nota_credito_proveedor":
       return { destino: "nota_credito_proveedor", montoNota: c.notaProveedorMonto ?? "0" };
-    default:
+    case "danado":
+    case "en_garantia":
+    case "repuesta":
       return { destino: c.unidadDestino };
   }
 }

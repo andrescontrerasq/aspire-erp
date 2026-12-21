@@ -196,13 +196,11 @@ export async function analisisGarantias(
       vendidas: grupo.reduce((s, l) => s + l.cantidad, 0),
       devueltasSinFalla: grupo.reduce((s, l) => s + l.devueltasSinFalla, 0),
       casos: grupo.flatMap((l) =>
-        (casosDe.get(l.ventaLineaId) ?? []).map(
-          (c): CasoParaTasa => ({
-            estado: c.caso.estado,
-            resolucion: c.caso.resolucion,
-            respuesta: c.caso.respuesta,
-          }),
-        ),
+        (casosDe.get(l.ventaLineaId) ?? []).map((c): CasoParaTasa => ({
+          estado: c.caso.estado,
+          resolucion: c.caso.resolucion,
+          respuesta: c.caso.respuesta,
+        })),
       ),
     });
     return {
@@ -273,7 +271,10 @@ export async function analisisGarantias(
   }
   const ventaDeMarca = new Map<string, string>();
   for (const [k, grupo] of agrupar(lineas, (l) => l.marcaId)) {
-    ventaDeMarca.set(k, aTexto(grupo.reduce((s, l) => sumar(s, monto(l.baseImponible)), monto("0"))));
+    ventaDeMarca.set(
+      k,
+      aTexto(grupo.reduce((s, l) => sumar(s, monto(l.baseImponible)), monto("0"))),
+    );
   }
   const ventaDeProveedor = new Map<string, string>();
   for (const [k, grupo] of agrupar(lineas, (l) => l.proveedorId)) {

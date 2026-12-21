@@ -354,6 +354,24 @@ Reglas puras en `packages/core/src/series/reglas.ts` y `packages/core/src/garant
   - Tiempo de resolución: la mediana lleva un decimal y el 90 % se toma por rango (el caso en la posición ⌈0,9·n⌉).
   - Errores nuevos con código propio: `PLAZO_INVALIDO`, `PEDIDO_SIN_DESPACHAR`, `TRANSICION_INVALIDA`, `RESOLUCION_REQUERIDA`, `CANTIDAD_INVALIDA` y `CANTIDAD_EXCEDE` (cantidad del caso).
 
+## 13c. Agregado al implementar la 10.5c (2026-12-21)
+
+Migración 0058, servicios en `packages/core/src/series/` y `packages/core/src/garantias/`, permisos en `core/acceso/permisos.ts` y Análisis → Garantías en `core/analisis/servicio-garantias.ts`. Sin pantallas (10.5d y 10.5e).
+
+- **Cómo viajan las series:** `registrarMovimientos` recibe las series de cada movimiento y las aplica en la misma transacción (`numero_serie` y su historial `numero_serie_movimiento`, ligado a la fila del kardex). Así venta, anulación, devolución, ajustes, tomas, transferencias, recepciones (con y sin orden, e importación), pedidos por chat y web y garantía usan una sola puerta. Las series se bloquean después de las existencias y en orden de serie (4.7).
+- **Recepción:** las series escaneadas se guardan con la línea (`recepcion_linea_serie`) y se crean cuando la mercadería entra al stock (al recibir contra una orden, o al liberarse la recepción sin orden).
+- **Pedidos por chat y web:** la salida al pagar deja la serie «por asignar» (`venta_linea_serie_pendiente`); el despacho y la entrega de un recojo reciben las series por SKU y no pasan sin ellas (`SERIES_INCOMPLETAS`). La cancelación de un pedido pagado antes del despacho quita lo que estaba por asignar.
+- **Tomas:** un SKU con serie se cuenta escaneando la serie (cada lectura vale 1; `SERIE_REQUERIDA`, `SERIE_DUPLICADA`). Al cerrar, su línea del ajuste `conteo` se arma por series (faltantes salen, sobrantes entran, «en otro lugar» bloquea la aprobación).
+- **Almacén de garantía:** la 0058 lo crea en cada tienda existente; si falta, se crea al primer uso (como el de personalización). Un ajuste manual en ese almacén solo puede sacar (dañado, merma): nada entra a mano (`ALMACEN_GARANTIA`). No es origen ni destino de transferencias ni lleva stock mínimo.
+- **Caso cerrado y la unidad con el proveedor:** el caso con el cliente se cierra antes de que responda el proveedor por la unidad fallada; esa respuesta (repone, nota del proveedor, no cubre) se registra después sobre el caso cerrado (`liquidarUnidad`). Un trigger de la 0058 deja cambiar, en un caso cerrado, solo esas columnas (destino de la unidad, nota del proveedor, ajuste dañado, serie repuesta, proveedor y venta del cambio).
+- **«No cubre»:** crea el ajuste `dañado` en borrador en el almacén de garantía, que se aprueba como cualquier ajuste; el caso queda con destino `danado` desde que se crea el ajuste.
+- **Permiso `garantias.ver`** (nuevo, solo lectura): admin, operaciones, compras y ventas_online en todas; encargada y vendedora en su tienda. Es el «compras ve los casos en lectura» de 11.1.
+- **Datos personales (11.3):** el caso guarda siempre un teléfono de contacto y el nombre solo si la venta fue a VARIOS (con el consentimiento). Ven nombre y teléfono quien tiene `garantias.recibir` o `garantias.resolver` en esa tienda; la auditoría del caso no los guarda.
+- **Auditoría:** enviar, responder, liquidar la unidad y anotar la venta del cambio se registran como `modificar` con el detalle (la lista de acciones de auditoría no cambia). El historial propio del caso está en `garantia_evento`.
+- **Análisis → Garantías:** el costo se cuenta por los casos **cerrados en el período** (fecha de cierre); la tasa, por las unidades **vendidas** en el período. Proveedor de la unidad: el de la recepción de su serie; sin serie, el de la última recepción liberada del SKU antes de la venta. Operaciones lo ve sin el % sobre la venta.
+- **Personalización:** un producto con serie no se puede mandar a personalizar todavía (el movimiento pide series que la personalización no captura). Entra con la 10.5e si hace falta.
+- **Pendiente (pregunta a la coordinadora):** la unidad que entra al almacén de garantía por la **devolución por falla del POS** (casilla de 6.1) no tiene caso, así que no se puede liquidar con el proveedor por `liquidarUnidad` ni sale en el aviso de 60 días. Hoy solo sale por un ajuste manual (`dañado` o `merma`).
+
 ## 14. Revisión
 
 - **2026-12-19:** spec escrita (Opus, 10.5a).

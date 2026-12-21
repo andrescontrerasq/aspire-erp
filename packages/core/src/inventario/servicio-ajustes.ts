@@ -279,7 +279,9 @@ export async function aprobarAjuste(
               ),
             );
     const seriesDe = (lineaId: string, sentido: "entra" | "sale" | "otro_lugar") =>
-      filasSerie.filter((f) => f.ajusteLineaId === lineaId && f.sentido === sentido).map((f) => f.serie);
+      filasSerie
+        .filter((f) => f.ajusteLineaId === lineaId && f.sentido === sentido)
+        .map((f) => f.serie);
     const conSerie = new Set<string>();
     for (const l of lineas) if (await skuControlaSerie(tx, l.skuId)) conSerie.add(l.skuId);
     for (const l of lineas) {
@@ -322,11 +324,19 @@ export async function aprobarAjuste(
         diferencia,
       });
       if (salen.length > 0) {
-        resultado.movimientos.push({ skuId: l.skuId, tipo: "ajuste_salida", cantidad: salen.length });
+        resultado.movimientos.push({
+          skuId: l.skuId,
+          tipo: "ajuste_salida",
+          cantidad: salen.length,
+        });
         seriesMovidas.set(`${l.skuId}|ajuste_salida`, salen);
       }
       if (entran.length > 0) {
-        resultado.movimientos.push({ skuId: l.skuId, tipo: "ajuste_ingreso", cantidad: entran.length });
+        resultado.movimientos.push({
+          skuId: l.skuId,
+          tipo: "ajuste_ingreso",
+          cantidad: entran.length,
+        });
         seriesMovidas.set(`${l.skuId}|ajuste_ingreso`, entran);
       }
     }

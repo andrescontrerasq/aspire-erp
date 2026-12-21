@@ -97,7 +97,11 @@ export function ubicacionTrasMovimiento(d: {
       if (almacenTipo === "transito") return { estado: "en_transito", almacenId };
       if (almacenTipo === "garantia") noDisponible(serie);
       return { estado: aplicar(actual, "recepcion_transferencia"), almacenId };
-    default:
+    // Los ingresos que crean serie ya se atendieron arriba.
+    case "inventario_inicial":
+    case "ingreso_compra":
+    case "ajuste_ingreso":
+    case "ingreso_garantia_proveedor":
       return noDisponible(serie);
   }
 }

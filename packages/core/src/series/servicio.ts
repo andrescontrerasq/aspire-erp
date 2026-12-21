@@ -22,7 +22,6 @@ import { creaSerie, ubicacionTrasMovimiento, type TipoAlmacen } from "./kardex";
 import {
   validarSeriesDeMovimiento,
   validarSeriesDeSalida,
-  type EstadoSerie,
   type OrigenSerie,
   type UbicacionSerie,
 } from "./reglas";
@@ -347,7 +346,7 @@ export async function asignarSeriesDePedido(
       [...filas].map(([s, f]) => [
         s,
         {
-          estado: f.skuId === l.skuId ? f.estado : ("baja" as EstadoSerie),
+          estado: f.skuId === l.skuId ? f.estado : "baja",
           almacenId: f.almacenId,
         },
       ]),
@@ -486,12 +485,20 @@ export async function asignarSeriesDeVenta(
   for (const l of lineas) {
     if (l.skuId === null || !porAsignar.has(l.id) || usadas.has(l.skuId)) continue;
     usadas.add(l.skuId);
-    asignar.push({ ventaLineaId: l.id, skuId: l.skuId, series: entrada.seriesPorSku[l.skuId] ?? [] });
+    asignar.push({
+      ventaLineaId: l.id,
+      skuId: l.skuId,
+      series: entrada.seriesPorSku[l.skuId] ?? [],
+    });
   }
   for (const skuId of Object.keys(entrada.seriesPorSku)) {
     if (!usadas.has(skuId) && (entrada.seriesPorSku[skuId]?.length ?? 0) > 0) {
       throw new ErrorDeNegocio("SERIE_NO_APLICA", "Ese producto no tiene series por asignar.");
     }
   }
-  await asignarSeriesDePedido(tx, { actorId: entrada.actorId, fecha: entrada.fecha, lineas: asignar });
+  await asignarSeriesDePedido(tx, {
+    actorId: entrada.actorId,
+    fecha: entrada.fecha,
+    lineas: asignar,
+  });
 }

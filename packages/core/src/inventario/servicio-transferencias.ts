@@ -284,7 +284,10 @@ export const esquemaRecepcion = z.object({
    * Las series escaneadas (garantias.md 4.3): en un SKU con serie cuentan ellas, no la cantidad.
    * Lo que no venía no entra; lo que venía y no llegó sigue en tránsito (GS-06 y GS-07).
    */
-  series: z.array(z.string().max(60)).max(LIMITE_LINEAS * 10).optional(),
+  series: z
+    .array(z.string().max(60))
+    .max(LIMITE_LINEAS * 10)
+    .optional(),
 });
 export type DatosRecepcion = z.infer<typeof esquemaRecepcion>;
 
@@ -323,10 +326,18 @@ export async function recibirTransferencia(
 
     // Con serie, lo recibido son las series que venían y llegaron (garantias.md 4.3).
     const enviadasConSerie = await tx
-      .select({ transferenciaLineaId: transferenciaLineaSerie.transferenciaLineaId, serie: numeroSerie.serie })
+      .select({
+        transferenciaLineaId: transferenciaLineaSerie.transferenciaLineaId,
+        serie: numeroSerie.serie,
+      })
       .from(transferenciaLineaSerie)
       .innerJoin(numeroSerie, eq(numeroSerie.id, transferenciaLineaSerie.numeroSerieId))
-      .where(inArray(transferenciaLineaSerie.transferenciaLineaId, lineas.map((l) => l.id)));
+      .where(
+        inArray(
+          transferenciaLineaSerie.transferenciaLineaId,
+          lineas.map((l) => l.id),
+        ),
+      );
     const escaneadas = (datos.series ?? []).map(normalizarSerie);
     const seriesPorLinea = new Map<string, { reciben: string[]; faltantes: string[] }>();
     const venian = new Set<string>();

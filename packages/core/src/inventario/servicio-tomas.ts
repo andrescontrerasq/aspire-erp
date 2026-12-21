@@ -702,7 +702,9 @@ async function lineasPorSerie(
       filas.map((f) => [
         f.serie,
         // Una serie de otra talla o color del mismo modelo se revisa como «en otro lugar».
-        f.skuId === skuId ? { estado: f.estado, almacenId: f.almacenId } : { estado: "baja", almacenId: null },
+        f.skuId === skuId
+          ? { estado: f.estado, almacenId: f.almacenId }
+          : { estado: "baja", almacenId: null },
       ]),
     );
     const r = compararToma({ almacenId: toma.almacenId, escaneadas, ubicaciones });

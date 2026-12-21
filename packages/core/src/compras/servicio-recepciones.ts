@@ -13,9 +13,7 @@ import { ingresarCompraEn, type Tx } from "../inventario/servicio-kardex";
 import { guardarSeriesDeRecepcion } from "../series/servicio";
 
 /** Series escaneadas por SKU (garantias.md 4.3). */
-const esquemaSeriesPorSku = z
-  .record(z.uuid(), z.array(z.string().max(60)).max(9999))
-  .optional();
+const esquemaSeriesPorSku = z.record(z.uuid(), z.array(z.string().max(60)).max(9999)).optional();
 import { nivelesRequeridos, type NivelesLiberacion } from "./liberacion";
 import { costoUnitarioCompra, montosRecepcionDeOrden, totalesCompra } from "./montos";
 import {
