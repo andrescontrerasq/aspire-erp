@@ -133,12 +133,20 @@ export function calcularDevolucion(datos: {
   motivo: MotivoDevolucion;
   condicionesConfirmadas: boolean;
   ahora: Date;
+  /**
+   * La nota de crédito de un caso de garantía (garantias.md 6.1): el caso reemplaza los 15 días
+   * por el plazo de la garantía, que se validó al abrirlo (o por excepción del admin, GS-P10).
+   */
+  porGarantia?: boolean;
 }): DevolucionCalculada {
   if (datos.pedido.length === 0) {
     throw new ErrorDeNegocio("SIN_LINEAS", "Marca lo que el cliente devuelve.");
   }
+  if (datos.porGarantia && datos.motivo !== "falla") {
+    throw new ErrorDeNegocio("MOTIVO_INVALIDO", "Una garantía se devuelve por falla.");
+  }
   const hoy = diaEnLima(datos.ahora);
-  if (diasEntre(diaEnLima(datos.fechaVenta), hoy) > PLAZO_DEVOLUCION_DIAS) {
+  if (!datos.porGarantia && diasEntre(diaEnLima(datos.fechaVenta), hoy) > PLAZO_DEVOLUCION_DIAS) {
     throw new ErrorDeNegocio(
       "PLAZO_VENCIDO",
       `Pasaron más de ${String(PLAZO_DEVOLUCION_DIAS)} días desde la venta: ya no se puede devolver.`,

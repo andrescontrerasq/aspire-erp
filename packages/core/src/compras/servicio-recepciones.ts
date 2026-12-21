@@ -10,6 +10,12 @@ import { registrarAuditoria } from "../auditoria";
 import { aTexto, monto, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import { ingresarCompraEn, type Tx } from "../inventario/servicio-kardex";
+import { guardarSeriesDeRecepcion } from "../series/servicio";
+
+/** Series escaneadas por SKU (garantias.md 4.3). */
+const esquemaSeriesPorSku = z
+  .record(z.uuid(), z.array(z.string().max(60)).max(9999))
+  .optional();
 import { nivelesRequeridos, type NivelesLiberacion } from "./liberacion";
 import { costoUnitarioCompra, montosRecepcionDeOrden, totalesCompra } from "./montos";
 import {
@@ -45,6 +51,8 @@ export const esquemaRecepcionDeOrden = z.object({
   lecturas: z
     .array(z.object({ skuId: z.uuid(), cantidad: z.number().int() }))
     .max(LIMITE_LINEAS_COMPRA * 10),
+  /** Por SKU con serie, una por unidad recibida (garantias.md 4.3). */
+  series: esquemaSeriesPorSku,
 });
 export type DatosRecepcionDeOrden = z.input<typeof esquemaRecepcionDeOrden>;
 
@@ -182,6 +190,11 @@ export async function recibirOrden(
       .values(lineas.map(({ recibidoDespues: _, ...l }) => ({ ...l, recepcionId: creada.id })))
       .returning({ id: recepcionLinea.id, skuId: recepcionLinea.skuId });
     const idDeLinea = new Map(guardadas.map((g) => [g.skuId, g.id]));
+    await guardarSeriesDeRecepcion(
+      tx,
+      guardadas.map((g) => ({ recepcionLineaId: g.id, skuId: g.skuId })),
+      datos.series ?? {},
+    );
 
     await ingresarCompraEn(tx, {
       actorId: actor.id,
@@ -240,6 +253,8 @@ export const esquemaRecepcionSinOrden = z.object({
   guiaProveedor: esquemaTextoOpcional(40),
   observacion: esquemaTextoOpcional(500),
   lineas: esquemaLineasCompra,
+  /** Por SKU con serie: se guardan con la línea y se crean al liberarse (garantias.md 4.3). */
+  series: esquemaSeriesPorSku,
 });
 export type DatosRecepcionSinOrden = z.input<typeof esquemaRecepcionSinOrden>;
 
@@ -285,7 +300,15 @@ export async function crearRecepcionSinOrden(
       costoUnitario: costoUnitarioCompra(l, { conCreditoFiscal: datos.conCreditoFiscal }),
       costoOrigen: "manual" as const,
     }));
-    await tx.insert(recepcionLinea).values(conCosto);
+    const guardadas = await tx
+      .insert(recepcionLinea)
+      .values(conCosto)
+      .returning({ id: recepcionLinea.id, skuId: recepcionLinea.skuId });
+    await guardarSeriesDeRecepcion(
+      tx,
+      guardadas.map((g) => ({ recepcionLineaId: g.id, skuId: g.skuId })),
+      datos.series ?? {},
+    );
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "crear",

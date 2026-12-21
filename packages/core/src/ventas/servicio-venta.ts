@@ -60,6 +60,8 @@ const esquemaLinea = z
     descuento: esquemaDescuento.nullish(),
     /** Las aprobaciones (PIN o remotas) que la caja obtuvo para esta línea. */
     aprobacionIds: z.array(z.uuid()).max(4).default([]),
+    /** Un SKU con serie lleva una por unidad, `en_stock` en el almacén de la caja (garantias.md 4.3). */
+    series: z.array(z.string().max(60)).max(9999).optional(),
   })
   .extend(esquemaMotivoDescuento.shape);
 
@@ -469,6 +471,7 @@ export async function registrarVenta(
         skuId: l.skuId,
         pedido: { tipo: "salida_venta", cantidad: l.cantidad },
         origen: { ventaLineaId: exigir(lineaIds[i], "Falta el id de una línea de la venta.") },
+        series: entrada.lineas[i]?.series,
       })),
     });
 

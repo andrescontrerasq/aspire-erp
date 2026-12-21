@@ -8,6 +8,7 @@ import {
   numeroSerie,
   numeroSerieMovimiento,
   producto,
+  recepcionLineaSerie,
   sku,
   ventaLineaSeriePendiente,
 } from "@aspire/db/schema";
@@ -409,4 +410,49 @@ export async function lineasConSeriesPorAsignar(
     .from(ventaLineaSeriePendiente)
     .where(inArray(ventaLineaSeriePendiente.ventaLineaId, [...ventaLineaIds]));
   return new Map(filas.filter((f) => f.cantidad > 0).map((f) => [f.ventaLineaId, f.cantidad]));
+}
+
+/** Bloquea series por el producto de un SKU (en orden de serie). */
+export async function bloquearSeriesDeSku(tx: Tx, skuId: string, series: readonly string[]) {
+  const datos = exigir((await leerSkus(tx, [skuId])).get(skuId), "SKU sin datos.");
+  return bloquearSeries(tx, datos.productoId, series);
+}
+
+/**
+ * 4.3: guarda las series escaneadas en una recepción (con o sin orden, o de una importación). Se
+ * crean al entrar al stock (`ingresarCompraEn`), que exige una por unidad y que no existan.
+ */
+export async function guardarSeriesDeRecepcion(
+  tx: Tx,
+  lineas: readonly { recepcionLineaId: string; skuId: string }[],
+  seriesPorSku: Readonly<Record<string, readonly string[]>>,
+): Promise<void> {
+  const filas: { recepcionLineaId: string; serie: string }[] = [];
+  for (const l of lineas) {
+    const escaneadas = seriesPorSku[l.skuId] ?? [];
+    if (escaneadas.length === 0) continue;
+    if (!(await skuControlaSerie(tx, l.skuId))) {
+      throw new ErrorDeNegocio("SERIE_NO_APLICA", "Este producto no controla número de serie.");
+    }
+    for (const serie of validarSeriesDeMovimiento(escaneadas.length, escaneadas)) {
+      filas.push({ recepcionLineaId: l.recepcionLineaId, serie });
+    }
+  }
+  if (filas.length > 0) await tx.insert(recepcionLineaSerie).values(filas);
+}
+
+/** Las series guardadas de cada línea de recepción. */
+export async function seriesDeRecepcion(
+  tx: Tx,
+  recepcionLineaIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  if (recepcionLineaIds.length === 0) return new Map();
+  const filas = await tx
+    .select({ id: recepcionLineaSerie.recepcionLineaId, serie: recepcionLineaSerie.serie })
+    .from(recepcionLineaSerie)
+    .where(inArray(recepcionLineaSerie.recepcionLineaId, [...recepcionLineaIds]))
+    .orderBy(asc(recepcionLineaSerie.serie));
+  const r = new Map<string, string[]>();
+  for (const f of filas) r.set(f.id, [...(r.get(f.id) ?? []), f.serie]);
+  return r;
 }

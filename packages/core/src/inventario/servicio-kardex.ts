@@ -4,7 +4,7 @@
 import type { obtenerDb } from "@aspire/db";
 import { existencia, movimientoKardex } from "@aspire/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { aplicarSeriesDeKardex } from "../series/servicio";
+import { aplicarSeriesDeKardex, seriesDeRecepcion } from "../series/servicio";
 import { actualizarDisponibilidadWeb } from "./disponibilidad-web";
 import {
   aplicarMovimiento,
@@ -256,6 +256,11 @@ export async function ingresarCompraEn(
     tx,
     entrada.lineas.map((l) => ({ almacenId: entrada.almacenId, skuId: l.skuId })),
   );
+  // Las series escaneadas en la recepción entran aquí (garantias.md 4.3).
+  const series = await seriesDeRecepcion(
+    tx,
+    entrada.lineas.map((l) => l.recepcionLineaId),
+  );
   await registrarMovimientos(tx, {
     actorId: entrada.actorId,
     existencias,
@@ -265,6 +270,7 @@ export async function ingresarCompraEn(
       skuId: l.skuId,
       pedido: { tipo: "ingreso_compra", cantidad: l.cantidad, costoUnitario: l.costoUnitario },
       origen: { recepcionLineaId: l.recepcionLineaId },
+      series: series.get(l.recepcionLineaId),
     })),
   });
 }

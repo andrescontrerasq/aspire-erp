@@ -32,7 +32,10 @@ import { exigirTurnoParaVender } from "../caja/servicio-turnos";
 import { aTexto, comparar, monto, restar, sumar } from "../dinero";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { esRestriccionViolada } from "../errores/bd";
-import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
+import { almacenGarantia } from "../garantias/almacen";
+import { bloquearExistencias, registrarMovimientos, type Tx } from "../inventario/servicio-kardex";
+import { validarSeriesDeDevolucion } from "../series/reglas";
+import { seriesVendidasDeLinea, skuControlaSerie } from "../series/servicio";
 import { necesitaAprobadorParaDevolver, validarAprobadorDeDevolucion } from "./anulacion";
 import { calcularDevolucion, type LineaVendida, type MontosDevueltos } from "./devolucion";
 import type { MedioPago } from "./pagos";
@@ -51,7 +54,14 @@ const esquemaComprobanteBuscado = z.object({
 const esquemaDevolucion = z.object({
   ventaId: z.uuid(),
   lineas: z
-    .array(z.object({ ventaLineaId: z.uuid(), cantidad: z.number().int().positive().max(9999) }))
+    .array(
+      z.object({
+        ventaLineaId: z.uuid(),
+        cantidad: z.number().int().positive().max(9999),
+        /** Las series que vuelven, de esa venta (garantias.md 4.3): una por unidad. */
+        series: z.array(z.string().max(60)).max(9999).optional(),
+      }),
+    )
     .min(1, "Marca lo que el cliente devuelve.")
     .max(100),
   motivo: z.enum(["cambio", "falla"]),
@@ -61,6 +71,11 @@ const esquemaDevolucion = z.object({
    * (pedidos-mensaje.md, punto 19).
    */
   incluirEnvio: z.boolean().optional(),
+  /**
+   * Solo por falla: «Va a garantía con el proveedor» (garantias.md 6.1). La mercadería entra al
+   * almacén de garantía de la tienda y no queda como vendible.
+   */
+  aGarantia: z.boolean().optional(),
   /**
    * Solo por falla: el dinero vuelve en efectivo o por un medio con que se pagó la venta. En una
    * venta web, `pasarela` (a la tarjeta), también en un cambio (pago-web.md, DW-11 y P15); su
@@ -79,6 +94,25 @@ const esquemaDevolucion = z.object({
   aprobacion: z.object({ aprobadorId: z.uuid(), pin: z.string().max(20) }).nullish(),
 });
 export type DatosDevolucion = z.input<typeof esquemaDevolucion>;
+
+/**
+ * La nota de crédito de un caso de garantía (garantias.md 6.1, GS-P7): la misma devolución del POS,
+ * con el plazo de la garantía en vez de los 15 días y la mercadería al almacén de garantía. El
+ * caso se valida y se cierra en la misma transacción.
+ */
+export interface DevolucionPorGarantia {
+  /** Con la venta bloqueada: bloquea y valida el caso contra lo que se devuelve. */
+  preparar(
+    tx: Tx,
+    d: {
+      ventaId: string;
+      localId: string;
+      lineas: readonly { ventaLineaId: string; cantidad: number; series: readonly string[] }[];
+    },
+  ): Promise<void>;
+  /** Después del reingreso: cierra el caso con su nota. */
+  cerrar(tx: Tx, d: { devolucionId: string; notaCreditoId: string; ahora: Date }): Promise<void>;
+}
 
 export interface LineaParaDevolver {
   ventaLineaId: string;
@@ -585,8 +619,16 @@ export async function registrarDevolucion(
   ip: string | null,
   /** Solo el seed de historial de demo pasa una fecha pasada. */
   ahora: Date = new Date(),
+  /** Solo el servicio de garantías: la nota de crédito de un caso. */
+  garantia?: DevolucionPorGarantia,
 ): Promise<DevolucionRegistrada> {
   const entrada = esquemaDevolucion.parse(datos);
+  if ((entrada.aGarantia || garantia) && entrada.motivo !== "falla") {
+    throw new ErrorDeNegocio(
+      "MOTIVO_INVALIDO",
+      "Solo lo devuelto por falla va al almacén de garantía.",
+    );
+  }
   if (entrada.incluirEnvio && entrada.motivo !== "falla") {
     throw new ErrorDeNegocio(
       "ENVIO_SOLO_POR_FALLA",
@@ -643,9 +685,27 @@ export async function registrarDevolucion(
     if (entrada.incluirEnvio && !envio) {
       throw new ErrorDeNegocio("ENVIO_NO_DISPONIBLE", "Esta venta no tiene un envío por devolver.");
     }
-    // La mercadería vuelve al almacén de la tienda donde se devuelve (en una venta por chat).
-    const almacenReingreso = vendida.canal === "tienda" ? vendida.almacenId : equipo.almacenId;
+    if (garantia) {
+      await garantia.preparar(tx, {
+        ventaId: vendida.id,
+        localId: equipo.localId,
+        lineas: entrada.lineas.map((l) => ({
+          ventaLineaId: l.ventaLineaId,
+          cantidad: l.cantidad,
+          series: l.series ?? [],
+        })),
+      });
+    }
+    // La mercadería vuelve al almacén de la tienda donde se devuelve (en una venta por chat), o
+    // al de garantía de esa tienda si va al proveedor (garantias.md 6.1).
+    const almacenReingreso =
+      garantia || entrada.aGarantia
+        ? await almacenGarantia(tx, equipo.localId, actor.id)
+        : vendida.canal === "tienda"
+          ? vendida.almacenId
+          : equipo.almacenId;
     const calculada = calcularDevolucion({
+      porGarantia: garantia !== undefined,
       fechaVenta: fechaPlazo,
       lineasVendidas: lineasVendidas.map(aLineaVendida),
       pedido: entrada.lineas,
@@ -888,6 +948,25 @@ export async function registrarDevolucion(
       }
     }
 
+    // Las series que vuelven deben ser de esa venta (garantias.md 4.3, GS-14).
+    const seriesDevueltas = new Map<string, string[]>();
+    for (const l of entrada.lineas) {
+      const vendidaLinea = porId.get(l.ventaLineaId);
+      if (!vendidaLinea?.skuId || !(await skuControlaSerie(tx, vendidaLinea.skuId))) {
+        if ((l.series?.length ?? 0) > 0) {
+          throw new ErrorDeNegocio("SERIE_NO_APLICA", "Este producto no controla número de serie.");
+        }
+        continue;
+      }
+      seriesDevueltas.set(
+        l.ventaLineaId,
+        validarSeriesDeDevolucion(
+          l.cantidad,
+          l.series ?? [],
+          await seriesVendidasDeLinea(tx, l.ventaLineaId),
+        ),
+      );
+    }
     // Reingresa al costo de la venta, no al promedio de hoy (pos.md, sección 9).
     await registrarMovimientos(tx, {
       actorId: actor.id,
@@ -904,8 +983,10 @@ export async function registrarDevolucion(
         origen: {
           devolucionLineaId: exigir(lineaIds[i], "Falta el id de una línea de la devolución."),
         },
+        series: seriesDevueltas.get(l.ventaLineaId),
       })),
     });
+    await garantia?.cerrar(tx, { devolucionId, notaCreditoId, ahora });
 
     // Puntos: revierte lo ganado por lo devuelto y regresa el canje de esas unidades (reglas 19-21).
     const puntos = await puntosAlDevolver(tx, { devolucionId, ahora, actorId: actor.id });
