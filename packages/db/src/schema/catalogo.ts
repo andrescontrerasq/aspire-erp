@@ -7,6 +7,7 @@ import {
   integer,
   numeric,
   primaryKey,
+  smallint,
   text,
   unique,
   uniqueIndex,
@@ -53,13 +54,24 @@ export const categoria = erp.table(
   ],
 );
 
-export const marca = erp.table("marca", {
-  id: idPrimario(),
-  nombre: text("nombre").notNull().unique(),
-  activo: boolean("activo").notNull().default(true),
-  ...tiempos(),
-  createdBy: creadoPor(),
-});
+export const marca = erp.table(
+  "marca",
+  {
+    id: idPrimario(),
+    nombre: text("nombre").notNull().unique(),
+    activo: boolean("activo").notNull().default(true),
+    /** Plazo de garantía de la marca en meses (garantias.md, sección 5; migración 0058). */
+    garantiaMeses: smallint("garantia_meses"),
+    ...tiempos(),
+    createdBy: creadoPor(),
+  },
+  (t) => [
+    check(
+      "marca_garantia_meses",
+      sql`${t.garantiaMeses} IS NULL OR ${t.garantiaMeses} BETWEEN 1 AND 60`,
+    ),
+  ],
+);
 
 /** Lista de deportes que mantiene `admin` (tienda.md, 4.1b). Se desactivan, no se borran. */
 export const deporte = erp.table(
@@ -148,7 +160,12 @@ export const producto = erp.table(
       .notNull()
       .default("10"),
     /** Fase 2 (tecnología con garantía). En V1 siempre false. */
+    /** Una serie por unidad (garantias.md, sección 4). La activa el admin con el registro de series. */
     controlaSerie: boolean("controla_serie").notNull().default(false),
+    /** Plazo de garantía del producto en meses: manda sobre el de la marca (garantias.md, 5). */
+    garantiaMeses: smallint("garantia_meses"),
+    /** Lo que cubre el proveedor a la empresa (solo informa; garantias.md, 5). */
+    garantiaProveedorMeses: smallint("garantia_proveedor_meses"),
     /** `false` para medias, ropa interior y personalizados: no se cambian salvo falla (pos.md, 9). */
     admiteCambio: boolean("admite_cambio").notNull().default(true),
     activo: boolean("activo").notNull().default(true),
@@ -168,6 +185,11 @@ export const producto = erp.table(
     check("producto_unidad_valida", enLista("unidad_medida", UNIDADES_MEDIDA)),
     check("producto_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
     check("producto_publico_valido", enLista("publico", PUBLICOS_PRODUCTO)),
+    check(
+      "producto_garantia_meses",
+      sql`(${t.garantiaMeses} IS NULL OR ${t.garantiaMeses} BETWEEN 1 AND 60)
+        AND (${t.garantiaProveedorMeses} IS NULL OR ${t.garantiaProveedorMeses} BETWEEN 1 AND 60)`,
+    ),
     index("producto_categoria_idx").on(t.categoriaId),
     index("producto_marca_idx").on(t.marcaId),
     index("producto_grupo_talla_idx").on(t.grupoTallaId),
