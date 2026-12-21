@@ -123,6 +123,16 @@ const MATRIZ: Record<Accion, Fila> = {
   // Importaciones (importaciones.md, sección 11; aprobada el 2026-12-19)
   "importaciones.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no", "no"],
   "importaciones.liquidar": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  // Número de serie y garantía (garantias.md, sección 11; aprobada el 2026-12-19)
+  "series.consultar": ["todos", "todos", "todos", "todos", "no", "no", "no", "todos"],
+  "series.activar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "garantias.ver": ["todos", "todos", "local", "local", "no", "todos", "no", "todos"],
+  "garantias.recibir": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "garantias.gestionar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "garantias.resolver": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "garantias.excepcion": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "garantias.plazos": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "garantias.analisis": ["todos", "todos", "no", "no", "no", "no", "todos", "no"],
   // Pedidos por mensaje
   "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
   "pedidos.ver": ["todos", "todos", "local", "local", "no", "no", "todos", "todos"],
@@ -529,6 +539,40 @@ describe("importaciones (importaciones.md, sección 11)", () => {
     expect(motivo(a, "costos.ver", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
     expect(motivo(a, "compras.ver_documentos", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
     expect(motivo(a, "importaciones.gestionar", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
+  });
+});
+
+describe("garantías (garantias.md, sección 11)", () => {
+  it("GS-40: la vendedora recibe el caso pero no lo resuelve; operaciones no recibe", () => {
+    const vendedora = actor("vendedora");
+    expect(permitido(vendedora, "garantias.recibir", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      true,
+    );
+    expect(motivo(vendedora, "garantias.resolver", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      "rol",
+    );
+    const operaciones = actor("operaciones");
+    expect(permitido(operaciones, "garantias.gestionar", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      true,
+    );
+    expect(motivo(operaciones, "garantias.recibir", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      "rol",
+    );
+  });
+
+  it("la encargada resuelve solo en su tienda; la excepción y los plazos son del admin", () => {
+    const encargada = actor("encargada");
+    expect(permitido(encargada, "garantias.resolver", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      true,
+    );
+    expect(motivo(encargada, "garantias.resolver", { localId: TIENDA_2, ahora: AHORA })).toBe(
+      "local",
+    );
+    expect(motivo(encargada, "garantias.excepcion", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      "rol",
+    );
+    expect(permitido(actor("admin"), "garantias.excepcion", { ahora: AHORA })).toBe(true);
+    expect(motivo(actor("contador"), "garantias.ver", { ahora: AHORA })).toBe("rol");
   });
 });
 

@@ -281,7 +281,7 @@ function autorizarConsultaDeChat(actor: Actor, ahora: Date): void {
 }
 
 /** El pedido (por chat o web) de una venta, con lo que la devolución necesita de él. */
-async function pedidoDeLaVenta(db: Ejecutor, ventaId: string, canal: string) {
+export async function pedidoDeLaVenta(db: Ejecutor, ventaId: string, canal: string) {
   if (canal === "web") {
     const [w] = await db
       .select({ estado: pedidoWeb.estado, despachadoEn: pedidoWeb.despachadoEn })

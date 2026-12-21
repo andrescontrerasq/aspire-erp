@@ -198,7 +198,7 @@ export async function aplicarSeriesDeKardex(
   return aplicadas;
 }
 
-async function crearSerie(
+export async function crearSerie(
   tx: Tx,
   d: {
     productoId: string;

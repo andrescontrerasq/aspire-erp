@@ -8,3 +8,4 @@ export * from "./servicio-reportes";
 export * from "./excel-reportes";
 export * from "./servicio-rotacion";
 export * from "./servicio-importaciones";
+export * from "./servicio-garantias";

@@ -1,2 +1,10 @@
-// Número de serie (docs/modulos/garantias.md, sección 4). Se exporta desde core/index.ts en la 10.5c.
+// Número de serie (docs/modulos/garantias.md, sección 4).
 export * from "./reglas";
+export * from "./kardex";
+export {
+  asignarSeriesDeVenta,
+  lineasConSeriesPorAsignar,
+  seriesVendidasDeLinea,
+  skuControlaSerie,
+} from "./servicio";
+export * from "./servicio-activacion";
