@@ -1,6 +1,13 @@
 // Plazos, bandeja, avisos y costo de la garantía (docs/modulos/garantias.md 5, 6.4, 6.5, 7 y 8).
 import { obtenerDb } from "@aspire/db";
-import { cliente, garantiaCaso, marca, producto, ventaLinea } from "@aspire/db/schema";
+import {
+  cliente,
+  garantiaCaso,
+  garantiaUnidad,
+  marca,
+  producto,
+  ventaLinea,
+} from "@aspire/db/schema";
 import { and, desc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -101,7 +108,10 @@ export async function fijarPlazosProducto(
 type FilaCaso = typeof garantiaCaso.$inferSelect;
 
 /** El destino de la unidad para el costo: con el cliente si nunca entró a la empresa. */
-export function destinoParaCosto(c: FilaCaso): DestinoUnidad {
+export function destinoParaCosto(c: {
+  unidadDestino: FilaCaso["unidadDestino"];
+  notaProveedorMonto: string | null;
+}): DestinoUnidad {
   switch (c.unidadDestino) {
     case null:
       return { destino: "con_el_cliente" };
@@ -209,19 +219,29 @@ export async function bandejaGarantias(
 
 /**
  * Pendientes de operaciones (GS-P11): unidades en el almacén de garantía sin proveedor desde hace
- * 60 días o más, en las tiendas que ve quien pregunta.
+ * 60 días o más, en las tiendas que ve quien pregunta: las de un caso y las de una devolución por
+ * falla del POS (GS-42).
  */
 export async function unidadesOlvidadas(
   actor: Actor,
   ahora: Date = new Date(),
-): Promise<{ casoId: string; numero: string; localId: string; desde: Date }[]> {
+): Promise<
+  {
+    origen: "caso" | "devolucion";
+    /** El caso o la fila de `garantia_unidad`. */
+    id: string;
+    numero: string | null;
+    localId: string;
+    desde: Date;
+  }[]
+> {
   const locales = localesPermitidos(actor, "garantias.gestionar", ahora);
   if (locales !== "todos" && locales.length === 0) {
     throw new ErrorNoAutorizado("garantias.gestionar", "rol");
   }
-  const filas = await obtenerDb()
+  const casos = await obtenerDb()
     .select({
-      casoId: garantiaCaso.id,
+      id: garantiaCaso.id,
       numero: garantiaCaso.numero,
       localId: garantiaCaso.localId,
       desde: garantiaCaso.unidadEnGarantiaDesde,
@@ -234,11 +254,50 @@ export async function unidadesOlvidadas(
         ...(locales === "todos" ? [] : [inArray(garantiaCaso.localId, [...locales])]),
       ),
     );
-  return filas.flatMap((f) =>
-    f.desde && unidadOlvidada({ ingreso: f.desde, ahora, conCasoEnProveedor: false })
-      ? [{ casoId: f.casoId, numero: f.numero, localId: f.localId, desde: f.desde }]
-      : [],
-  );
+  const devueltas = await obtenerDb()
+    .select({
+      id: garantiaUnidad.id,
+      localId: garantiaUnidad.localId,
+      desde: garantiaUnidad.unidadEnGarantiaDesde,
+    })
+    .from(garantiaUnidad)
+    .where(
+      and(
+        eq(garantiaUnidad.unidadDestino, "en_garantia"),
+        isNull(garantiaUnidad.proveedorId),
+        ...(locales === "todos" ? [] : [inArray(garantiaUnidad.localId, [...locales])]),
+      ),
+    );
+  const olvidada = (desde: Date | null): desde is Date =>
+    desde !== null && unidadOlvidada({ ingreso: desde, ahora, conCasoEnProveedor: false });
+  return [
+    ...casos.flatMap((f) =>
+      olvidada(f.desde)
+        ? [
+            {
+              origen: "caso" as const,
+              id: f.id,
+              numero: f.numero,
+              localId: f.localId,
+              desde: f.desde,
+            },
+          ]
+        : [],
+    ),
+    ...devueltas.flatMap((f) =>
+      olvidada(f.desde)
+        ? [
+            {
+              origen: "devolucion" as const,
+              id: f.id,
+              numero: null,
+              localId: f.localId,
+              desde: f.desde,
+            },
+          ]
+        : [],
+    ),
+  ];
 }
 
 /** El costo de un caso (sección 7), para quien ve costos. */
@@ -251,4 +310,14 @@ export async function costoDeCaso(actor: Actor, casoId: string, ahora: Date = ne
     .where(eq(garantiaCaso.id, z.uuid().parse(casoId)));
   if (!f) throw new ErrorDeNegocio("CASO_NO_EXISTE", "Ese caso de garantía no existe.");
   return costoDeFila(f.caso, f.costoUnitario);
+}
+
+/** GS-42: el costo de la unidad de una devolución por falla, con la misma definición (sección 7). */
+export function costoDeUnidadDevuelta(u: typeof garantiaUnidad.$inferSelect) {
+  return costoDelCaso({
+    costoUnitario: u.costoUnitario,
+    cantidad: u.cantidad,
+    unidad: destinoParaCosto(u),
+    reparacion: null,
+  });
 }

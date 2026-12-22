@@ -1,6 +1,6 @@
 # Módulo: número de serie y garantía
 
-**Estado:** **aprobada por Andrés el 2026-12-19** (casos GS-01 a GS-40, GS-41 agregado el mismo día, y las recomendaciones GS-P1 a GS-P14, secciones 12 y 14). Las preguntas marcadas «contador» tocan comprobantes o el registro contable: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de usarlas con comprobantes reales.
+**Estado:** **aprobada por Andrés el 2026-12-19** (casos GS-01 a GS-40, GS-41 agregado el mismo día, GS-42 el 2026-12-21, y las recomendaciones GS-P1 a GS-P14, secciones 12 y 14). Las preguntas marcadas «contador» tocan comprobantes o el registro contable: se programan con la recomendación y se confirman con el contador (reunión L2, `roadmap-maestro.md`) antes de usarlas con comprobantes reales.
 **Roadmap:** `roadmap-maestro.md`, sección 6.10, entrega 10.5 (quinta de la ola 10). Migración tentativa **0058** (después de la 0057 de importaciones).
 **Relacionadas:** `catalogo.md` (`controla_serie`, que hoy siempre vale `false`), `inventario.md` (kardex, ajustes, tomas y transferencias), `compras.md` (recepción), `pos.md` (venta, devolución y devolución por falla, puntos 13, 19 y 23 de su revisión), `pedidos-mensaje.md` y `pedido-web.md` (salida de kardex al pagar y despacho), `personalizacion.md` §6.6, `comisiones.md` (las devoluciones restan), `acceso.md` (permisos previstos `series.*` y `garantias.*`), `organizacion.md`, `negocio.md` («a futuro, artículos tecnológicos con número de serie y garantía»).
 
@@ -333,6 +333,7 @@ Para admin y gerente (y operaciones, que negocia con los proveedores; sin costos
 | GS-37 | Respuesta «no procede» (golpe) | Se devuelve la unidad al cliente; sin kardex ni dinero; el caso no cuenta en la tasa de fallas |
 | GS-38 | Se abre un segundo caso para `SN-0001` con uno abierto | `CASO_YA_ABIERTO` |
 | GS-41 | El proveedor da una nota de crédito de 320.00 por `SN-0001` (costo 300.00) | Sale `SN-0001`; costo de unidades **0.00**, nunca negativo; los 20.00 de excedente no son ganancia de la garantía en Análisis |
+| GS-42 | La encargada devuelve `SN-0001` en el POS por falla con «Va a garantía con el proveedor» (sin caso); 61 días después operaciones la manda al proveedor, que la repone | Entra al almacén de garantía al costo de la venta y queda registrada como unidad en garantía, **sin caso**; sale en «Pendientes» a los 60 días; cuenta como falla en la tasa de su modelo; se liquida igual que la de un caso (repone, nota de crédito o no cubre): sale `SN-0001` (`devuelta_proveedor`) y entra la repuesta al mismo costo |
 
 ### 13.5 Análisis y permisos
 | # | Caso | Resultado |
@@ -370,7 +371,7 @@ Migración 0058, servicios en `packages/core/src/series/` y `packages/core/src/g
 - **Auditoría:** enviar, responder, liquidar la unidad y anotar la venta del cambio se registran como `modificar` con el detalle (la lista de acciones de auditoría no cambia). El historial propio del caso está en `garantia_evento`.
 - **Análisis → Garantías:** el costo se cuenta por los casos **cerrados en el período** (fecha de cierre); la tasa, por las unidades **vendidas** en el período. Proveedor de la unidad: el de la recepción de su serie; sin serie, el de la última recepción liberada del SKU antes de la venta. Operaciones lo ve sin el % sobre la venta.
 - **Personalización:** un producto con serie no se puede mandar a personalizar todavía (el movimiento pide series que la personalización no captura). Entra con la 10.5e si hace falta.
-- **Pendiente (pregunta a la coordinadora):** la unidad que entra al almacén de garantía por la **devolución por falla del POS** (casilla de 6.1) no tiene caso, así que no se puede liquidar con el proveedor por `liquidarUnidad` ni sale en el aviso de 60 días. Hoy solo sale por un ajuste manual (`dañado` o `merma`).
+- **Devolución por falla del POS a garantía (GS-42, aprobado el 2026-12-21):** la casilla de 6.1 deja la unidad registrada en `garantia_unidad` (una fila por línea devuelta, con su costo de venta), sin caso. `liquidarUnidadDevuelta` la liquida con la misma lógica que `liquidarUnidad` (el kardex lleva `garantia_unidad_id` en vez del caso); sale en `unidadesOlvidadas` y cuenta en la tasa de fallas (`tasaDeFallas`, `fallasSinCaso`) y en el costo de Análisis, por la fecha en que entró a garantía.
 
 ## 14. Revisión
 
@@ -391,4 +392,5 @@ Migración 0058, servicios en `packages/core/src/series/` y `packages/core/src/g
   - **GS-P13:** sin reparación cobrada fuera de garantía en la 10.5.
   - **GS-P14:** tasa de fallas con aviso «pocos datos» bajo 20 unidades vendidas.
   - **GS-P2, GS-P6 y GS-P12** se confirman con el contador o el abogado antes de usarlas con comprobantes reales o con clientes.
+- **2026-12-21 (Andrés, al implementar la 10.5c):** caso nuevo **GS-42**. La unidad que la devolución por falla del POS manda al almacén de garantía se liquida con el proveedor (repone, nota de crédito o no cubre) con la misma lógica que la de un caso cerrado, sin crear un caso falso; sale en el aviso de 60 días y cuenta en la tasa de fallas (opción elegida: «Igual que un caso»).
 - **2026-12-19 (Andrés, al implementar la 10.5b):** caso nuevo **GS-41**. Si la nota de crédito del proveedor cubre el costo de la unidad o más, el costo de unidades de la garantía es S/ 0.00, nunca negativo; el excedente no se cuenta como ganancia de la garantía en Análisis (opción elegida: «Costo S/ 0.00»).

@@ -83,7 +83,9 @@ export type OrigenMovimiento =
   /** La prenda de un pedido de personalización (migración 0054). */
   | { personalizacionLineaId: string }
   /** El cambio por la misma unidad y la respuesta del proveedor de un caso (migración 0058). */
-  | { garantiaCasoId: string };
+  | { garantiaCasoId: string }
+  /** GS-42: la unidad de una devolución por falla del POS que se liquida con el proveedor. */
+  | { garantiaUnidadId: string };
 
 export interface MovimientoARegistrar extends ParAlmacenSku {
   pedido: MovimientoPedido;
@@ -169,6 +171,7 @@ export async function registrarMovimientos(
         personalizacionLineaId:
           origen && "personalizacionLineaId" in origen ? origen.personalizacionLineaId : null,
         garantiaCasoId: origen && "garantiaCasoId" in origen ? origen.garantiaCasoId : null,
+        garantiaUnidadId: origen && "garantiaUnidadId" in origen ? origen.garantiaUnidadId : null,
         createdBy: entrada.actorId,
       };
     })

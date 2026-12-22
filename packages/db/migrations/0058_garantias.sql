@@ -317,6 +317,61 @@ $$;
 CREATE TRIGGER "garantia_caso_validar_cambio" AFTER UPDATE ON "erp"."garantia_caso"
   FOR EACH ROW EXECUTE FUNCTION "erp"."garantia_caso_validar_cambio"();
 --> statement-breakpoint
+-- GS-42 (2026-12-21): la unidad de una devolución por falla del POS que va al almacén de garantía.
+CREATE TABLE "erp"."garantia_unidad" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"local_id" uuid NOT NULL,
+	"devolucion_linea_id" uuid NOT NULL,
+	"venta_linea_id" uuid NOT NULL,
+	"sku_id" uuid NOT NULL,
+	"cantidad" integer NOT NULL,
+	"costo_unitario" numeric(14, 6) NOT NULL,
+	"unidad_destino" text DEFAULT 'en_garantia' NOT NULL,
+	"unidad_en_garantia_desde" timestamp with time zone NOT NULL,
+	"proveedor_id" uuid,
+	"nota_proveedor_numero" text,
+	"nota_proveedor_monto" numeric(14, 2),
+	"ajuste_danado_id" uuid,
+	"numero_serie_repuesta_id" uuid,
+	"liquidada_en" timestamp with time zone,
+	"liquidada_por" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"created_by" uuid NOT NULL,
+	CONSTRAINT "garantia_unidad_devolucion_linea_id_unique" UNIQUE("devolucion_linea_id"),
+	CONSTRAINT "garantia_unidad_destino" CHECK (unidad_destino IN ('en_garantia', 'repuesta', 'nota_credito_proveedor', 'danado')),
+	CONSTRAINT "garantia_unidad_cantidad" CHECK ("erp"."garantia_unidad"."cantidad" >= 1),
+	CONSTRAINT "garantia_unidad_costo" CHECK ("erp"."garantia_unidad"."costo_unitario" >= 0),
+	CONSTRAINT "garantia_unidad_liquidada" CHECK (("erp"."garantia_unidad"."unidad_destino" = 'en_garantia') = ("erp"."garantia_unidad"."liquidada_en" IS NULL AND "erp"."garantia_unidad"."liquidada_por" IS NULL)),
+	CONSTRAINT "garantia_unidad_nota_proveedor" CHECK (("erp"."garantia_unidad"."unidad_destino" = 'nota_credito_proveedor') =
+        ("erp"."garantia_unidad"."nota_proveedor_monto" IS NOT NULL AND btrim(coalesce("erp"."garantia_unidad"."nota_proveedor_numero", '')) <> '')
+        AND ("erp"."garantia_unidad"."nota_proveedor_monto" IS NULL OR "erp"."garantia_unidad"."nota_proveedor_monto" > 0)),
+	CONSTRAINT "garantia_unidad_danado" CHECK (("erp"."garantia_unidad"."unidad_destino" = 'danado') = ("erp"."garantia_unidad"."ajuste_danado_id" IS NOT NULL))
+);
+--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" DROP CONSTRAINT "kardex_garantia_de_su_caso";--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" DROP CONSTRAINT "kardex_un_solo_origen";--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" ADD COLUMN "garantia_unidad_id" uuid;--> statement-breakpoint
+ALTER TABLE "erp"."garantia_unidad" ADD CONSTRAINT "garantia_unidad_local_id_local_id_fk" FOREIGN KEY ("local_id") REFERENCES "erp"."local"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "erp"."garantia_unidad" ADD CONSTRAINT "garantia_unidad_devolucion_linea_id_devolucion_linea_id_fk" FOREIGN KEY ("devolucion_linea_id") REFERENCES "erp"."devolucion_linea"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "erp"."garantia_unidad" ADD CONSTRAINT "garantia_unidad_venta_linea_id_venta_linea_id_fk" FOREIGN KEY ("venta_linea_id") REFERENCES "erp"."venta_linea"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "erp"."garantia_unidad" ADD CONSTRAINT "garantia_unidad_sku_id_sku_id_fk" FOREIGN KEY ("sku_id") REFERENCES "erp"."sku"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "erp"."garantia_unidad" ADD CONSTRAINT "garantia_unidad_proveedor_id_proveedor_id_fk" FOREIGN KEY ("proveedor_id") REFERENCES "erp"."proveedor"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "erp"."garantia_unidad" ADD CONSTRAINT "garantia_unidad_ajuste_danado_id_ajuste_inventario_id_fk" FOREIGN KEY ("ajuste_danado_id") REFERENCES "erp"."ajuste_inventario"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "erp"."garantia_unidad" ADD CONSTRAINT "garantia_unidad_numero_serie_repuesta_id_numero_serie_id_fk" FOREIGN KEY ("numero_serie_repuesta_id") REFERENCES "erp"."numero_serie"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "erp"."garantia_unidad" ADD CONSTRAINT "garantia_unidad_liquidada_por_usuario_id_fk" FOREIGN KEY ("liquidada_por") REFERENCES "erp"."usuario"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "erp"."garantia_unidad" ADD CONSTRAINT "garantia_unidad_created_by_usuario_id_fk" FOREIGN KEY ("created_by") REFERENCES "erp"."usuario"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "garantia_unidad_local_destino" ON "erp"."garantia_unidad" USING btree ("local_id","unidad_destino");--> statement-breakpoint
+CREATE INDEX "garantia_unidad_venta_linea" ON "erp"."garantia_unidad" USING btree ("venta_linea_id");--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" ADD CONSTRAINT "movimiento_kardex_garantia_unidad_id_garantia_unidad_id_fk" FOREIGN KEY ("garantia_unidad_id") REFERENCES "erp"."garantia_unidad"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "kardex_garantia_unidad" ON "erp"."movimiento_kardex" USING btree ("garantia_unidad_id");--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" ADD CONSTRAINT "kardex_garantia_de_su_caso" CHECK (("erp"."movimiento_kardex"."tipo" IN ('ingreso_garantia', 'salida_garantia', 'salida_garantia_proveedor', 'ingreso_garantia_proveedor')) = (num_nonnulls("erp"."movimiento_kardex"."garantia_caso_id", "erp"."movimiento_kardex"."garantia_unidad_id") = 1)
+        AND ("erp"."movimiento_kardex"."garantia_unidad_id" IS NULL OR "erp"."movimiento_kardex"."tipo" IN ('salida_garantia_proveedor', 'ingreso_garantia_proveedor')));--> statement-breakpoint
+ALTER TABLE "erp"."movimiento_kardex" ADD CONSTRAINT "kardex_un_solo_origen" CHECK (num_nonnulls("erp"."movimiento_kardex"."transferencia_linea_id", "erp"."movimiento_kardex"."ajuste_linea_id", "erp"."movimiento_kardex"."recepcion_linea_id", "erp"."movimiento_kardex"."venta_linea_id", "erp"."movimiento_kardex"."devolucion_linea_id", "erp"."movimiento_kardex"."personalizacion_linea_id", "erp"."movimiento_kardex"."importacion_ajuste_id", "erp"."movimiento_kardex"."garantia_caso_id", "erp"."movimiento_kardex"."garantia_unidad_id") = 1);
+--> statement-breakpoint
+CREATE TRIGGER "garantia_unidad_sin_truncate" BEFORE TRUNCATE ON "erp"."garantia_unidad"
+  FOR EACH STATEMENT EXECUTE FUNCTION "auditoria"."rechazar_cambios"();
+--> statement-breakpoint
 -- Privilegios de aspire_app (por defecto SELECT, INSERT, UPDATE, 0015): nada se borra.
 -- - Lo que solo se inserta.
 REVOKE UPDATE, DELETE ON "erp"."numero_serie_movimiento", "erp"."garantia_evento",
@@ -333,13 +388,14 @@ REVOKE UPDATE, DELETE ON "erp"."venta_linea_serie_pendiente" FROM aspire_app;
 --> statement-breakpoint
 GRANT UPDATE ("cantidad", "updated_at") ON "erp"."venta_linea_serie_pendiente" TO aspire_app;
 --> statement-breakpoint
-REVOKE DELETE ON "erp"."garantia_caso" FROM aspire_app;
+REVOKE DELETE ON "erp"."garantia_caso", "erp"."garantia_unidad" FROM aspire_app;
 --> statement-breakpoint
 -- La API de la tienda no lee series ni casos (datos personales, 11.3); analytics tampoco: leerá una
 -- vista sin cliente cuando exista su esquema.
 REVOKE ALL ON "erp"."numero_serie", "erp"."numero_serie_movimiento", "erp"."recepcion_linea_serie",
   "erp"."ajuste_linea_serie", "erp"."transferencia_linea_serie", "erp"."venta_linea_serie_pendiente",
-  "erp"."garantia_caso", "erp"."garantia_evento" FROM aspire_api, aspire_analytics;
+  "erp"."garantia_caso", "erp"."garantia_evento", "erp"."garantia_unidad"
+  FROM aspire_api, aspire_analytics;
 --> statement-breakpoint
 -- El almacén de garantía de cada tienda (6.4). Si aún no hay un admin (base nueva), core lo crea
 -- al primer uso, como el de personalización.

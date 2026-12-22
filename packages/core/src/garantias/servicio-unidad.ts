@@ -1,22 +1,31 @@
 // La unidad fallada dentro de la empresa (docs/modulos/garantias.md 6.4 y 7): lo que responde el
 // proveedor por la unidad que está en el almacén de garantía. Se registra aunque el caso con el
-// cliente ya esté cerrado (el trigger de la 0058 deja cambiar solo estas columnas).
+// cliente ya esté cerrado (el trigger de la 0058 deja cambiar solo estas columnas), y también la
+// unidad que mandó al almacén de garantía la devolución por falla del POS, sin caso (GS-42).
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
   garantiaCaso,
   garantiaEvento,
+  garantiaUnidad,
+  movimientoKardex,
   numeroSerie,
+  numeroSerieMovimiento,
   proveedor,
   ventaLinea,
 } from "@aspire/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { crearAjusteEn } from "../inventario/servicio-ajustes";
-import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
+import {
+  bloquearExistencias,
+  registrarMovimientos,
+  type OrigenMovimiento,
+  type Tx,
+} from "../inventario/servicio-kardex";
 import { almacenGarantia } from "./almacen";
 import { efectoSobreUnidadEnGarantia } from "./reglas";
 
@@ -39,6 +48,125 @@ export const esquemaLiquidarUnidad = z.discriminatedUnion("destino", [
   z.object({ destino: z.literal("danado"), proveedorId: z.uuid().optional() }),
 ]);
 export type DatosLiquidarUnidad = z.input<typeof esquemaLiquidarUnidad>;
+
+/** La unidad en el almacén de garantía, venga de un caso o de una devolución por falla. */
+interface UnidadEnGarantia {
+  origen: OrigenMovimiento;
+  localId: string;
+  skuId: string;
+  cantidad: number;
+  /** El costo con que entró la fallada (el de la línea de venta). */
+  costoFallada: string;
+  seriesFallada: string[];
+  etiqueta: string;
+}
+
+type Liquidacion = z.output<typeof esquemaLiquidarUnidad>;
+
+async function verificarProveedor(tx: Tx, proveedorId: string | undefined): Promise<void> {
+  if (!proveedorId) return;
+  const [p] = await tx
+    .select({ id: proveedor.id })
+    .from(proveedor)
+    .where(eq(proveedor.id, proveedorId));
+  if (!p) throw new ErrorDeNegocio("PROVEEDOR_NO_EXISTE", "Ese proveedor no existe.");
+}
+
+/** 6.4: mueve el kardex (o crea el ajuste dañado) según lo que respondió el proveedor. */
+async function liquidarEnGarantia(
+  tx: Tx,
+  actorId: string,
+  u: UnidadEnGarantia,
+  datos: Liquidacion,
+  ip: string | null,
+  ahora: Date,
+): Promise<{ ajusteId: string | null; numeroSerieRepuestaId: string | null }> {
+  const garantia = await almacenGarantia(tx, u.localId, actorId);
+  const conSerie = u.seriesFallada.length > 0;
+  if (datos.destino === "danado") {
+    efectoSobreUnidadEnGarantia("no_cubre");
+    const ajuste = await crearAjusteEn(tx, {
+      actorId,
+      almacenId: garantia,
+      motivo: "dañado",
+      observacion: `Garantía ${u.etiqueta}: el proveedor no la cubre`,
+      lineas: [
+        {
+          skuId: u.skuId,
+          diferencia: -u.cantidad,
+          series: u.seriesFallada.map((serie) => ({ serie, sentido: "sale" as const })),
+        },
+      ],
+      ip,
+      ahora,
+    });
+    return { ajusteId: ajuste.id, numeroSerieRepuestaId: null };
+  }
+  const efecto = efectoSobreUnidadEnGarantia(
+    datos.destino === "repuesta" ? "repone" : "nota_credito",
+  );
+  let destino: string | null = null;
+  if (datos.destino === "repuesta") {
+    const [a] = await tx
+      .select({ tipo: almacen.tipo, activo: almacen.activo })
+      .from(almacen)
+      .where(eq(almacen.id, datos.almacenId));
+    if (a?.tipo !== "normal" || !a.activo) {
+      throw new ErrorDeNegocio(
+        "ALMACEN_INVALIDO",
+        "La unidad repuesta entra a un almacén de venta activo.",
+      );
+    }
+    destino = datos.almacenId;
+  }
+  const existencias = await bloquearExistencias(tx, [
+    { almacenId: garantia, skuId: u.skuId },
+    ...(destino ? [{ almacenId: destino, skuId: u.skuId }] : []),
+  ]);
+  const registrados = await registrarMovimientos(tx, {
+    actorId,
+    existencias,
+    fecha: ahora,
+    movimientos: efecto.kardex.map((m) =>
+      m.tipo === "salida_garantia_proveedor"
+        ? {
+            almacenId: garantia,
+            skuId: u.skuId,
+            pedido: { tipo: "salida_garantia_proveedor" as const, cantidad: u.cantidad },
+            origen: u.origen,
+            series: conSerie ? u.seriesFallada : undefined,
+          }
+        : {
+            almacenId: exigir(destino, "Falta el almacén de la unidad repuesta."),
+            skuId: u.skuId,
+            // Al mismo costo con que entró la fallada: el costo para la empresa es cero.
+            pedido: {
+              tipo: "ingreso_garantia_proveedor" as const,
+              cantidad: u.cantidad,
+              costoUnitario: u.costoFallada,
+            },
+            origen: u.origen,
+            series: conSerie ? (datos.destino === "repuesta" ? datos.series : []) : undefined,
+          },
+    ),
+  });
+  return { ajusteId: null, numeroSerieRepuestaId: registrados[1]?.numeroSerieIds[0] ?? null };
+}
+
+function detalleAuditoria(
+  datos: Liquidacion,
+  proveedorId: string | null,
+  r: { ajusteId: string | null; numeroSerieRepuestaId: string | null },
+) {
+  return {
+    unidadDestino: datos.destino,
+    proveedorId,
+    ...r,
+    ...(datos.destino === "nota_credito_proveedor"
+      ? { notaProveedor: datos.numero, monto: datos.monto }
+      : {}),
+  };
+}
 
 /**
  * 6.4: el proveedor repone (sale la fallada y entra la buena al mismo costo, con su serie nueva),
@@ -68,20 +196,12 @@ export async function liquidarUnidad(
         "La unidad de este caso no está en el almacén de garantía.",
       );
     }
+    await verificarProveedor(tx, datos.proveedorId);
     const proveedorId = datos.proveedorId ?? caso.proveedorId;
-    if (datos.proveedorId) {
-      const [p] = await tx
-        .select({ activo: proveedor.activo })
-        .from(proveedor)
-        .where(eq(proveedor.id, datos.proveedorId));
-      if (!p) throw new ErrorDeNegocio("PROVEEDOR_NO_EXISTE", "Ese proveedor no existe.");
-    }
-    const garantia = await almacenGarantia(tx, caso.localId, actor.id);
     const [linea] = await tx
       .select({ costoUnitario: ventaLinea.costoUnitario })
       .from(ventaLinea)
       .where(eq(ventaLinea.id, caso.ventaLineaId));
-    const costoFallada = exigir(linea, "El caso no tiene su línea de venta.").costoUnitario;
     const seriesFallada =
       caso.numeroSerieId === null
         ? []
@@ -91,80 +211,22 @@ export async function liquidarUnidad(
               .from(numeroSerie)
               .where(eq(numeroSerie.id, caso.numeroSerieId))
           ).map((s) => s.serie);
-    const conSerie = seriesFallada.length > 0;
-
-    let ajusteId: string | null = null;
-    let numeroSerieRepuestaId: string | null = null;
-    if (datos.destino === "danado") {
-      efectoSobreUnidadEnGarantia("no_cubre");
-      const ajuste = await crearAjusteEn(tx, {
-        actorId: actor.id,
-        almacenId: garantia,
-        motivo: "dañado",
-        observacion: `Garantía ${caso.numero}: el proveedor no la cubre`,
-        lineas: [
-          {
-            skuId: caso.skuId,
-            diferencia: -caso.cantidad,
-            series: seriesFallada.map((serie) => ({ serie, sentido: "sale" as const })),
-          },
-        ],
-        ip,
-        ahora,
-      });
-      ajusteId = ajuste.id;
-    } else {
-      const efecto = efectoSobreUnidadEnGarantia(
-        datos.destino === "repuesta" ? "repone" : "nota_credito",
-      );
-      let destino: string | null = null;
-      if (datos.destino === "repuesta") {
-        const [a] = await tx
-          .select({ tipo: almacen.tipo, activo: almacen.activo })
-          .from(almacen)
-          .where(eq(almacen.id, datos.almacenId));
-        if (a?.tipo !== "normal" || !a.activo) {
-          throw new ErrorDeNegocio(
-            "ALMACEN_INVALIDO",
-            "La unidad repuesta entra a un almacén de venta activo.",
-          );
-        }
-        destino = datos.almacenId;
-      }
-      const existencias = await bloquearExistencias(tx, [
-        { almacenId: garantia, skuId: caso.skuId },
-        ...(destino ? [{ almacenId: destino, skuId: caso.skuId }] : []),
-      ]);
-      const registrados = await registrarMovimientos(tx, {
-        actorId: actor.id,
-        existencias,
-        fecha: ahora,
-        movimientos: efecto.kardex.map((m) =>
-          m.tipo === "salida_garantia_proveedor"
-            ? {
-                almacenId: garantia,
-                skuId: caso.skuId,
-                pedido: { tipo: "salida_garantia_proveedor" as const, cantidad: caso.cantidad },
-                origen: { garantiaCasoId: caso.id },
-                series: conSerie ? seriesFallada : undefined,
-              }
-            : {
-                almacenId: exigir(destino, "Falta el almacén de la unidad repuesta."),
-                skuId: caso.skuId,
-                // Al mismo costo con que entró la fallada: el costo para la empresa es cero.
-                pedido: {
-                  tipo: "ingreso_garantia_proveedor" as const,
-                  cantidad: caso.cantidad,
-                  costoUnitario: costoFallada,
-                },
-                origen: { garantiaCasoId: caso.id },
-                series: conSerie ? (datos.destino === "repuesta" ? datos.series : []) : undefined,
-              },
-        ),
-      });
-      numeroSerieRepuestaId = registrados[1]?.numeroSerieIds[0] ?? null;
-    }
-
+    const r = await liquidarEnGarantia(
+      tx,
+      actor.id,
+      {
+        origen: { garantiaCasoId: caso.id },
+        localId: caso.localId,
+        skuId: caso.skuId,
+        cantidad: caso.cantidad,
+        costoFallada: exigir(linea, "El caso no tiene su línea de venta.").costoUnitario,
+        seriesFallada,
+        etiqueta: caso.numero,
+      },
+      datos,
+      ip,
+      ahora,
+    );
     await tx
       .update(garantiaCaso)
       .set({
@@ -172,8 +234,8 @@ export async function liquidarUnidad(
         proveedorId,
         notaProveedorNumero: datos.destino === "nota_credito_proveedor" ? datos.numero : null,
         notaProveedorMonto: datos.destino === "nota_credito_proveedor" ? datos.monto : null,
-        ajusteDanadoId: ajusteId,
-        numeroSerieRepuestaId,
+        ajusteDanadoId: r.ajusteId,
+        numeroSerieRepuestaId: r.numeroSerieRepuestaId,
         updatedAt: ahora,
       })
       .where(eq(garantiaCaso.id, caso.id));
@@ -192,17 +254,95 @@ export async function liquidarUnidad(
       entidad: "garantia_caso",
       entidadId: caso.id,
       antes: { unidadDestino: caso.unidadDestino },
-      despues: {
-        unidadDestino: datos.destino,
-        proveedorId,
-        ajusteId,
-        numeroSerieRepuestaId,
-        ...(datos.destino === "nota_credito_proveedor"
-          ? { notaProveedor: datos.numero, monto: datos.monto }
-          : {}),
-      },
+      despues: detalleAuditoria(datos, proveedorId, r),
       ip,
     });
-    return { ajusteId, numeroSerieRepuestaId };
+    return r;
+  });
+}
+
+/**
+ * GS-42: la unidad que la devolución por falla del POS mandó al almacén de garantía (6.1) se
+ * liquida con el proveedor igual que la de un caso cerrado, sin crear un caso.
+ */
+export async function liquidarUnidadDevuelta(
+  actor: Actor,
+  garantiaUnidadId: string,
+  entrada: DatosLiquidarUnidad,
+  ip: string | null,
+  ahora: Date = new Date(),
+): Promise<{ ajusteId: string | null; numeroSerieRepuestaId: string | null }> {
+  const datos = esquemaLiquidarUnidad.parse(entrada);
+  return obtenerDb().transaction(async (tx) => {
+    const [u] = await tx
+      .select()
+      .from(garantiaUnidad)
+      .where(eq(garantiaUnidad.id, z.uuid().parse(garantiaUnidadId)))
+      .for("update");
+    if (!u) throw new ErrorDeNegocio("UNIDAD_NO_EXISTE", "Esa unidad en garantía no existe.");
+    autorizar(actor, "garantias.gestionar", { localId: u.localId, ahora });
+    if (u.unidadDestino !== "en_garantia") {
+      throw new ErrorDeNegocio(
+        "UNIDAD_NO_EN_GARANTIA",
+        "Esta unidad ya no está en el almacén de garantía.",
+      );
+    }
+    await verificarProveedor(tx, datos.proveedorId);
+    const proveedorId = datos.proveedorId ?? u.proveedorId;
+    // Las series que entraron con el reingreso de esa línea de la devolución.
+    const series = await tx
+      .select({ serie: numeroSerie.serie })
+      .from(numeroSerieMovimiento)
+      .innerJoin(
+        movimientoKardex,
+        eq(movimientoKardex.id, numeroSerieMovimiento.movimientoKardexId),
+      )
+      .innerJoin(numeroSerie, eq(numeroSerie.id, numeroSerieMovimiento.numeroSerieId))
+      .where(
+        and(
+          eq(movimientoKardex.devolucionLineaId, u.devolucionLineaId),
+          eq(movimientoKardex.tipo, "ingreso_devolucion"),
+        ),
+      );
+    const r = await liquidarEnGarantia(
+      tx,
+      actor.id,
+      {
+        origen: { garantiaUnidadId: u.id },
+        localId: u.localId,
+        skuId: u.skuId,
+        cantidad: u.cantidad,
+        costoFallada: u.costoUnitario,
+        seriesFallada: series.map((s) => s.serie),
+        etiqueta: "de una devolución por falla",
+      },
+      datos,
+      ip,
+      ahora,
+    );
+    await tx
+      .update(garantiaUnidad)
+      .set({
+        unidadDestino: datos.destino,
+        proveedorId,
+        notaProveedorNumero: datos.destino === "nota_credito_proveedor" ? datos.numero : null,
+        notaProveedorMonto: datos.destino === "nota_credito_proveedor" ? datos.monto : null,
+        ajusteDanadoId: r.ajusteId,
+        numeroSerieRepuestaId: r.numeroSerieRepuestaId,
+        liquidadaEn: ahora,
+        liquidadaPor: actor.id,
+        updatedAt: ahora,
+      })
+      .where(eq(garantiaUnidad.id, u.id));
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: "modificar",
+      entidad: "garantia_unidad",
+      entidadId: u.id,
+      antes: { unidadDestino: u.unidadDestino },
+      despues: detalleAuditoria(datos, proveedorId, r),
+      ip,
+    });
+    return r;
   });
 }

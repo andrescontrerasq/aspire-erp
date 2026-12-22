@@ -7,6 +7,7 @@ import {
   existencia,
   garantiaCaso,
   garantiaEvento,
+  garantiaUnidad,
   movimientoKardex,
   numeroSerie,
   sku,
@@ -16,11 +17,19 @@ import { and, eq, sql } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
-import { costoDeCaso, fijarPlazosProducto, liquidarUnidad } from "../garantias";
+import { analisisGarantias } from "../analisis/servicio-garantias";
+import {
+  costoDeCaso,
+  fijarPlazosProducto,
+  liquidarUnidad,
+  liquidarUnidadDevuelta,
+  unidadesOlvidadas,
+} from "../garantias";
 import { aprobarAjuste, crearAjusteEn } from "../inventario/servicio-ajustes";
 import { actorDemo, codigoDe } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { activarSerie, descuadresDeSeries } from "../series/servicio-activacion";
+import { registrarDevolucion } from "../ventas/servicio-devolucion";
 import { registrarVenta } from "../ventas/servicio-venta";
 import { almacenGarantia } from "./almacen";
 import {
@@ -395,6 +404,113 @@ describe("resoluciones con stock (6.3 y 6.4)", () => {
     expect((await costoDeCaso(admin, caso.id)).costoUnidades).toBe("40.00");
     expect(await codigoDe(liquidarUnidad(operaciones, caso.id, { destino: "danado" }, null))).toBe(
       "UNIDAD_NO_EN_GARANTIA",
+    );
+    expect(await cuadraConKardex(skuId)).toBe(true);
+    expect(await descuadresDeSeries(db(), productoId)).toEqual([]);
+  });
+
+  it("GS-42: la unidad de una devolución por falla del POS se liquida como la de un caso", async () => {
+    const a = nuevaSerie();
+    const skuId = await skuConSerie([a]);
+    const productoId = await productoDe(skuId);
+    const { token, venta, ventaLineaId } = await venderSerie(skuId, a);
+    const garantia = await db().transaction((tx) => almacenGarantia(tx, tienda2, admin.id));
+
+    // «Va a garantía con el proveedor» en la devolución del POS, sin caso (6.1).
+    const devolucion = await registrarDevolucion(
+      encargada1,
+      token,
+      {
+        ventaId: venta.ventaId,
+        lineas: [{ ventaLineaId, cantidad: 1, series: [a] }],
+        motivo: "falla",
+        condicionesConfirmadas: true,
+        aGarantia: true,
+        reembolso: { medio: "efectivo" },
+      },
+      null,
+    );
+    expect(devolucion.total).toBe("236.00");
+    expect(await saldo(garantia, skuId)).toBe(1);
+    expect((await serieDe(productoId, a))?.estado).toBe("en_garantia");
+    const [unidad] = await db()
+      .select()
+      .from(garantiaUnidad)
+      .where(eq(garantiaUnidad.ventaLineaId, ventaLineaId));
+    if (!unidad) throw new Error("La devolución no registró la unidad en garantía.");
+    expect(unidad.unidadDestino).toBe("en_garantia");
+    expect(unidad.costoUnitario).toBe("100.000000");
+    // Sin caso: no hay un caso falso de esa venta.
+    expect(
+      await db().select().from(garantiaCaso).where(eq(garantiaCaso.ventaLineaId, ventaLineaId)),
+    ).toEqual([]);
+
+    // Sale en el aviso de 60 días (GS-P11) para operaciones.
+    const en61 = new Date(unidad.unidadEnGarantiaDesde.getTime() + 61 * 86_400_000);
+    const olvidadas = await unidadesOlvidadas(operaciones, en61);
+    expect(olvidadas.some((o) => o.origen === "devolucion" && o.id === unidad.id)).toBe(true);
+    const en59 = new Date(unidad.unidadEnGarantiaDesde.getTime() + 59 * 86_400_000);
+    expect((await unidadesOlvidadas(operaciones, en59)).some((o) => o.id === unidad.id)).toBe(
+      false,
+    );
+
+    // Cuenta en la tasa de fallas de su modelo y en el costo (sección 9).
+    const dia = (dias: number) =>
+      new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
+    const analisis = await analisisGarantias(admin, { desde: dia(-1), hasta: dia(1) });
+    expect(analisis.porModelo.find((f) => f.clave === productoId)?.procedentes).toBe(1);
+
+    // La vendedora no gestiona con el proveedor; operaciones sí (garantias.gestionar).
+    expect(
+      await codigoDe(
+        liquidarUnidadDevuelta(
+          vendedora,
+          unidad.id,
+          { destino: "nota_credito_proveedor", numero: "NC-1", monto: "1.00" },
+          null,
+        ),
+      ),
+    ).toBe("NO_AUTORIZADO");
+
+    // El proveedor repone: sale la fallada y entra la buena al mismo costo, con serie nueva.
+    const b = nuevaSerie();
+    const r = await liquidarUnidadDevuelta(
+      operaciones,
+      unidad.id,
+      {
+        destino: "repuesta",
+        almacenId: almacenTda2,
+        series: [b],
+        proveedorId: await proveedorDePrueba(),
+      },
+      null,
+    );
+    expect(r.numeroSerieRepuestaId).not.toBeNull();
+    expect(await saldo(garantia, skuId)).toBe(0);
+    expect(await saldo(almacenTda2, skuId)).toBe(1);
+    expect((await serieDe(productoId, a))?.estado).toBe("devuelta_proveedor");
+    expect((await serieDe(productoId, b))?.origen).toBe("reposicion_proveedor");
+    const [ingreso] = await db()
+      .select()
+      .from(movimientoKardex)
+      .where(
+        and(
+          eq(movimientoKardex.garantiaUnidadId, unidad.id),
+          eq(movimientoKardex.tipo, "ingreso_garantia_proveedor"),
+        ),
+      );
+    expect(ingreso?.costoUnitario).toBe("100.000000");
+    const [liquidada] = await db()
+      .select()
+      .from(garantiaUnidad)
+      .where(eq(garantiaUnidad.id, unidad.id));
+    expect(liquidada?.unidadDestino).toBe("repuesta");
+    expect(liquidada?.liquidadaPor).toBe(operaciones.id);
+    expect(
+      await codigoDe(liquidarUnidadDevuelta(operaciones, unidad.id, { destino: "danado" }, null)),
+    ).toBe("UNIDAD_NO_EN_GARANTIA");
+    expect((await unidadesOlvidadas(operaciones, en61)).some((o) => o.id === unidad.id)).toBe(
+      false,
     );
     expect(await cuadraConKardex(skuId)).toBe(true);
     expect(await descuadresDeSeries(db(), productoId)).toEqual([]);

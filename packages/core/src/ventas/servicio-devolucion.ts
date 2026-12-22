@@ -9,6 +9,7 @@ import {
   comprobanteLinea,
   devolucion,
   devolucionLinea,
+  garantiaUnidad,
   pagoPasarela,
   pedidoMensaje,
   pedidoWeb,
@@ -987,6 +988,27 @@ export async function registrarDevolucion(
       })),
     });
     await garantia?.cerrar(tx, { devolucionId, notaCreditoId, ahora });
+    // GS-42: lo que la devolución por falla mandó al almacén de garantía sin caso queda registrado
+    // para liquidarlo con el proveedor como la unidad de un caso (garantias.md 6.1 y 6.4).
+    if (entrada.aGarantia && !garantia) {
+      await tx.insert(garantiaUnidad).values(
+        calculada.lineas.map((l, i) => ({
+          localId: equipo.localId,
+          devolucionLineaId: exigir(lineaIds[i], "Falta el id de una línea de la devolución."),
+          ventaLineaId: l.ventaLineaId,
+          skuId: exigir(
+            porId.get(l.ventaLineaId)?.skuId,
+            "Una línea devuelta no es de esta venta.",
+          ),
+          cantidad: l.cantidad,
+          costoUnitario: l.costoUnitario,
+          unidadEnGarantiaDesde: ahora,
+          createdAt: ahora,
+          updatedAt: ahora,
+          createdBy: actor.id,
+        })),
+      );
+    }
 
     // Puntos: revierte lo ganado por lo devuelto y regresa el canje de esas unidades (reglas 19-21).
     const puntos = await puntosAlDevolver(tx, { devolucionId, ahora, actorId: actor.id });

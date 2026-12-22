@@ -9733,6 +9733,334 @@
       },
       "isRLSEnabled": false
     },
+    "erp.garantia_unidad": {
+      "name": "garantia_unidad",
+      "schema": "erp",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "local_id": {
+          "name": "local_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "devolucion_linea_id": {
+          "name": "devolucion_linea_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "venta_linea_id": {
+          "name": "venta_linea_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sku_id": {
+          "name": "sku_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cantidad": {
+          "name": "cantidad",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "costo_unitario": {
+          "name": "costo_unitario",
+          "type": "numeric(14, 6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unidad_destino": {
+          "name": "unidad_destino",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'en_garantia'"
+        },
+        "unidad_en_garantia_desde": {
+          "name": "unidad_en_garantia_desde",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "proveedor_id": {
+          "name": "proveedor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nota_proveedor_numero": {
+          "name": "nota_proveedor_numero",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "nota_proveedor_monto": {
+          "name": "nota_proveedor_monto",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ajuste_danado_id": {
+          "name": "ajuste_danado_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "numero_serie_repuesta_id": {
+          "name": "numero_serie_repuesta_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "liquidada_en": {
+          "name": "liquidada_en",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "liquidada_por": {
+          "name": "liquidada_por",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "garantia_unidad_local_destino": {
+          "name": "garantia_unidad_local_destino",
+          "columns": [
+            {
+              "expression": "local_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "unidad_destino",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "garantia_unidad_venta_linea": {
+          "name": "garantia_unidad_venta_linea",
+          "columns": [
+            {
+              "expression": "venta_linea_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "garantia_unidad_local_id_local_id_fk": {
+          "name": "garantia_unidad_local_id_local_id_fk",
+          "tableFrom": "garantia_unidad",
+          "tableTo": "local",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "local_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "garantia_unidad_devolucion_linea_id_devolucion_linea_id_fk": {
+          "name": "garantia_unidad_devolucion_linea_id_devolucion_linea_id_fk",
+          "tableFrom": "garantia_unidad",
+          "tableTo": "devolucion_linea",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "devolucion_linea_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "garantia_unidad_venta_linea_id_venta_linea_id_fk": {
+          "name": "garantia_unidad_venta_linea_id_venta_linea_id_fk",
+          "tableFrom": "garantia_unidad",
+          "tableTo": "venta_linea",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "venta_linea_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "garantia_unidad_sku_id_sku_id_fk": {
+          "name": "garantia_unidad_sku_id_sku_id_fk",
+          "tableFrom": "garantia_unidad",
+          "tableTo": "sku",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "sku_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "garantia_unidad_proveedor_id_proveedor_id_fk": {
+          "name": "garantia_unidad_proveedor_id_proveedor_id_fk",
+          "tableFrom": "garantia_unidad",
+          "tableTo": "proveedor",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "proveedor_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "garantia_unidad_ajuste_danado_id_ajuste_inventario_id_fk": {
+          "name": "garantia_unidad_ajuste_danado_id_ajuste_inventario_id_fk",
+          "tableFrom": "garantia_unidad",
+          "tableTo": "ajuste_inventario",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "ajuste_danado_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "garantia_unidad_numero_serie_repuesta_id_numero_serie_id_fk": {
+          "name": "garantia_unidad_numero_serie_repuesta_id_numero_serie_id_fk",
+          "tableFrom": "garantia_unidad",
+          "tableTo": "numero_serie",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "numero_serie_repuesta_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "garantia_unidad_liquidada_por_usuario_id_fk": {
+          "name": "garantia_unidad_liquidada_por_usuario_id_fk",
+          "tableFrom": "garantia_unidad",
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "liquidada_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "garantia_unidad_created_by_usuario_id_fk": {
+          "name": "garantia_unidad_created_by_usuario_id_fk",
+          "tableFrom": "garantia_unidad",
+          "tableTo": "usuario",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "garantia_unidad_devolucion_linea_id_unique": {
+          "name": "garantia_unidad_devolucion_linea_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "devolucion_linea_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "garantia_unidad_destino": {
+          "name": "garantia_unidad_destino",
+          "value": "unidad_destino IN ('en_garantia', 'repuesta', 'nota_credito_proveedor', 'danado')"
+        },
+        "garantia_unidad_cantidad": {
+          "name": "garantia_unidad_cantidad",
+          "value": "\"erp\".\"garantia_unidad\".\"cantidad\" >= 1"
+        },
+        "garantia_unidad_costo": {
+          "name": "garantia_unidad_costo",
+          "value": "\"erp\".\"garantia_unidad\".\"costo_unitario\" >= 0"
+        },
+        "garantia_unidad_liquidada": {
+          "name": "garantia_unidad_liquidada",
+          "value": "(\"erp\".\"garantia_unidad\".\"unidad_destino\" = 'en_garantia') = (\"erp\".\"garantia_unidad\".\"liquidada_en\" IS NULL AND \"erp\".\"garantia_unidad\".\"liquidada_por\" IS NULL)"
+        },
+        "garantia_unidad_nota_proveedor": {
+          "name": "garantia_unidad_nota_proveedor",
+          "value": "(\"erp\".\"garantia_unidad\".\"unidad_destino\" = 'nota_credito_proveedor') =\n        (\"erp\".\"garantia_unidad\".\"nota_proveedor_monto\" IS NOT NULL AND btrim(coalesce(\"erp\".\"garantia_unidad\".\"nota_proveedor_numero\", '')) <> '')\n        AND (\"erp\".\"garantia_unidad\".\"nota_proveedor_monto\" IS NULL OR \"erp\".\"garantia_unidad\".\"nota_proveedor_monto\" > 0)"
+        },
+        "garantia_unidad_danado": {
+          "name": "garantia_unidad_danado",
+          "value": "(\"erp\".\"garantia_unidad\".\"unidad_destino\" = 'danado') = (\"erp\".\"garantia_unidad\".\"ajuste_danado_id\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "erp.numero_serie": {
       "name": "numero_serie",
       "schema": "erp",
@@ -11973,7 +12301,7 @@
       "checkConstraints": {
         "ajuste_motivo_valido": {
           "name": "ajuste_motivo_valido",
-          "value": "motivo IN ('inventario_inicial', 'conteo', 'merma', 'dañado', 'robo', 'diferencia_transferencia', 'otro')"
+          "value": "motivo IN ('inventario_inicial', 'conteo', 'merma', 'da\u00f1ado', 'robo', 'diferencia_transferencia', 'otro')"
         },
         "ajuste_estado_valido": {
           "name": "ajuste_estado_valido",
@@ -12365,6 +12693,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "garantia_unidad_id": {
+          "name": "garantia_unidad_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -12478,6 +12812,21 @@
           "columns": [
             {
               "expression": "garantia_caso_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "kardex_garantia_unidad": {
+          "name": "kardex_garantia_unidad",
+          "columns": [
+            {
+              "expression": "garantia_unidad_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -12718,6 +13067,20 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "movimiento_kardex_garantia_unidad_id_garantia_unidad_id_fk": {
+          "name": "movimiento_kardex_garantia_unidad_id_garantia_unidad_id_fk",
+          "tableFrom": "movimiento_kardex",
+          "tableTo": "garantia_unidad",
+          "schemaTo": "erp",
+          "columnsFrom": [
+            "garantia_unidad_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "movimiento_kardex_created_by_usuario_id_fk": {
           "name": "movimiento_kardex_created_by_usuario_id_fk",
           "tableFrom": "movimiento_kardex",
@@ -12755,7 +13118,7 @@
         },
         "kardex_garantia_de_su_caso": {
           "name": "kardex_garantia_de_su_caso",
-          "value": "(\"erp\".\"movimiento_kardex\".\"tipo\" IN ('ingreso_garantia', 'salida_garantia', 'salida_garantia_proveedor', 'ingreso_garantia_proveedor')) = (\"erp\".\"movimiento_kardex\".\"garantia_caso_id\" IS NOT NULL)"
+          "value": "(\"erp\".\"movimiento_kardex\".\"tipo\" IN ('ingreso_garantia', 'salida_garantia', 'salida_garantia_proveedor', 'ingreso_garantia_proveedor')) = (num_nonnulls(\"erp\".\"movimiento_kardex\".\"garantia_caso_id\", \"erp\".\"movimiento_kardex\".\"garantia_unidad_id\") = 1)\n        AND (\"erp\".\"movimiento_kardex\".\"garantia_unidad_id\" IS NULL OR \"erp\".\"movimiento_kardex\".\"tipo\" IN ('salida_garantia_proveedor', 'ingreso_garantia_proveedor'))"
         },
         "kardex_costo_no_negativo": {
           "name": "kardex_costo_no_negativo",
@@ -12771,7 +13134,7 @@
         },
         "kardex_un_solo_origen": {
           "name": "kardex_un_solo_origen",
-          "value": "num_nonnulls(\"erp\".\"movimiento_kardex\".\"transferencia_linea_id\", \"erp\".\"movimiento_kardex\".\"ajuste_linea_id\", \"erp\".\"movimiento_kardex\".\"recepcion_linea_id\", \"erp\".\"movimiento_kardex\".\"venta_linea_id\", \"erp\".\"movimiento_kardex\".\"devolucion_linea_id\", \"erp\".\"movimiento_kardex\".\"personalizacion_linea_id\", \"erp\".\"movimiento_kardex\".\"importacion_ajuste_id\", \"erp\".\"movimiento_kardex\".\"garantia_caso_id\") = 1"
+          "value": "num_nonnulls(\"erp\".\"movimiento_kardex\".\"transferencia_linea_id\", \"erp\".\"movimiento_kardex\".\"ajuste_linea_id\", \"erp\".\"movimiento_kardex\".\"recepcion_linea_id\", \"erp\".\"movimiento_kardex\".\"venta_linea_id\", \"erp\".\"movimiento_kardex\".\"devolucion_linea_id\", \"erp\".\"movimiento_kardex\".\"personalizacion_linea_id\", \"erp\".\"movimiento_kardex\".\"importacion_ajuste_id\", \"erp\".\"movimiento_kardex\".\"garantia_caso_id\", \"erp\".\"movimiento_kardex\".\"garantia_unidad_id\") = 1"
         }
       },
       "isRLSEnabled": false

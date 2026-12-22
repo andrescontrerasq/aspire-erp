@@ -14,11 +14,11 @@ import {
 import { producto, sku } from "./catalogo";
 import { cliente } from "./clientes";
 import { proveedor, recepcionLinea } from "./compras";
-import { dinero, enLista, erp, idPrimario, marcaTiempo, numeroLegible, tiempos } from "./comunes";
+import { costo, dinero, enLista, erp, idPrimario, marcaTiempo, numeroLegible, tiempos } from "./comunes";
 import { ajusteInventario, ajusteLinea, movimientoKardex, transferenciaLinea } from "./inventario";
 import { almacen, local } from "./organizacion";
 import { usuario } from "./usuarios";
-import { comprobante, devolucion, venta, ventaLinea } from "./ventas";
+import { comprobante, devolucion, devolucionLinea, venta, ventaLinea } from "./ventas";
 
 // docs/modulos/garantias.md (aprobada el 2026-12-19), secciones 4, 6 y 10; migración 0058.
 
@@ -414,5 +414,64 @@ export const garantiaEvento = erp.table(
         AND ${enLista("estado_nuevo", ESTADOS_CASO)}`,
     ),
     index("garantia_evento_caso").on(t.casoId, t.fecha),
+  ],
+);
+
+/**
+ * GS-42 (2026-12-21): la unidad que la devolución por falla del POS mandó al almacén de garantía
+ * (6.1), sin caso. Se liquida con el proveedor igual que la de un caso cerrado (6.4).
+ */
+export const garantiaUnidad = erp.table(
+  "garantia_unidad",
+  {
+    id: idPrimario(),
+    localId: uuid("local_id")
+      .notNull()
+      .references(() => local.id),
+    devolucionLineaId: uuid("devolucion_linea_id")
+      .notNull()
+      .unique()
+      .references(() => devolucionLinea.id),
+    ventaLineaId: uuid("venta_linea_id")
+      .notNull()
+      .references(() => ventaLinea.id),
+    skuId: uuid("sku_id")
+      .notNull()
+      .references(() => sku.id),
+    cantidad: integer("cantidad").notNull(),
+    /** El costo con que entró (el de la línea de venta). */
+    costoUnitario: costo("costo_unitario").notNull(),
+    unidadDestino: text("unidad_destino", { enum: DESTINOS_UNIDAD }).notNull().default("en_garantia"),
+    unidadEnGarantiaDesde: marcaTiempo("unidad_en_garantia_desde").notNull(),
+    proveedorId: uuid("proveedor_id").references(() => proveedor.id),
+    notaProveedorNumero: text("nota_proveedor_numero"),
+    notaProveedorMonto: dinero("nota_proveedor_monto"),
+    ajusteDanadoId: uuid("ajuste_danado_id").references(() => ajusteInventario.id),
+    numeroSerieRepuestaId: uuid("numero_serie_repuesta_id").references(() => numeroSerie.id),
+    liquidadaEn: marcaTiempo("liquidada_en"),
+    liquidadaPor: refUsuario("liquidada_por"),
+    ...tiempos(),
+    createdBy: refUsuario("created_by").notNull(),
+  },
+  (t) => [
+    check("garantia_unidad_destino", enLista("unidad_destino", DESTINOS_UNIDAD)),
+    check("garantia_unidad_cantidad", sql`${t.cantidad} >= 1`),
+    check("garantia_unidad_costo", sql`${t.costoUnitario} >= 0`),
+    check(
+      "garantia_unidad_liquidada",
+      sql`(${t.unidadDestino} = 'en_garantia') = (${t.liquidadaEn} IS NULL AND ${t.liquidadaPor} IS NULL)`,
+    ),
+    check(
+      "garantia_unidad_nota_proveedor",
+      sql`(${t.unidadDestino} = 'nota_credito_proveedor') =
+        (${t.notaProveedorMonto} IS NOT NULL AND btrim(coalesce(${t.notaProveedorNumero}, '')) <> '')
+        AND (${t.notaProveedorMonto} IS NULL OR ${t.notaProveedorMonto} > 0)`,
+    ),
+    check(
+      "garantia_unidad_danado",
+      sql`(${t.unidadDestino} = 'danado') = (${t.ajusteDanadoId} IS NOT NULL)`,
+    ),
+    index("garantia_unidad_local_destino").on(t.localId, t.unidadDestino),
+    index("garantia_unidad_venta_linea").on(t.ventaLineaId),
   ],
 );

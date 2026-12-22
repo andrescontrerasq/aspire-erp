@@ -3,7 +3,7 @@
 // puras de `garantias/reglas.ts`; el costo de un caso, de `costoDeFila` (sección 7). Sin datos del
 // cliente. Operaciones lo ve sin montos de venta (11.1).
 import { obtenerDb } from "@aspire/db";
-import { garantiaCaso, ventaLinea } from "@aspire/db/schema";
+import { garantiaCaso, garantiaUnidad, ventaLinea } from "@aspire/db/schema";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
@@ -18,7 +18,7 @@ import {
   tiemposDeResolucion,
   type CasoParaTasa,
 } from "../garantias/reglas";
-import { costoDeFila } from "../garantias/servicio-lecturas";
+import { costoDeFila, costoDeUnidadDevuelta } from "../garantias/servicio-lecturas";
 
 export const esquemaPeriodoGarantias = z.object({
   desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -73,6 +73,8 @@ interface LineaVendida {
   ventaLineaId: string;
   cantidad: number;
   devueltasSinFalla: number;
+  /** GS-42: unidades de una devolución por falla que fueron al almacén de garantía sin caso. */
+  fallasSinCaso: number;
   baseImponible: string;
   productoId: string;
   producto: string;
@@ -94,6 +96,7 @@ async function lineasDelPeriodo(desde: Date, hasta: Date): Promise<LineaVendida[
     venta_linea_id: string;
     cantidad: number;
     devueltas_sin_falla: number;
+    fallas_sin_caso: number;
     base_imponible: string;
     producto_id: string;
     producto: string;
@@ -111,6 +114,9 @@ async function lineasDelPeriodo(desde: Date, hasta: Date): Promise<LineaVendida[
         JOIN erp.devolucion d ON d.id = dl.devolucion_id
         WHERE dl.venta_linea_id = vl.id AND d.motivo <> 'falla'
       ), 0)::int AS devueltas_sin_falla,
+      coalesce((
+        SELECT sum(gu.cantidad) FROM erp.garantia_unidad gu WHERE gu.venta_linea_id = vl.id
+      ), 0)::int AS fallas_sin_caso,
       p.id AS producto_id, p.nombre AS producto, m.id AS marca_id, m.nombre AS marca,
       c.id AS categoria_id, c.nombre AS categoria,
       coalesce(p.garantia_meses, m.garantia_meses)::int AS meses,
@@ -138,12 +144,14 @@ async function lineasDelPeriodo(desde: Date, hasta: Date): Promise<LineaVendida[
     ) ultima ON true
     LEFT JOIN erp.proveedor pr ON pr.id = coalesce(por_serie.proveedor_id, ultima.proveedor_id)
     WHERE v.estado <> 'anulada' AND vl.tipo = 'producto'
-      AND v.fecha >= ${desde} AND v.fecha < ${hasta}
+      AND v.fecha >= ${desde.toISOString()}::timestamptz
+      AND v.fecha < ${hasta.toISOString()}::timestamptz
   `);
   return filas.map((f) => ({
     ventaLineaId: f.venta_linea_id,
     cantidad: Number(f.cantidad),
     devueltasSinFalla: Number(f.devueltas_sin_falla),
+    fallasSinCaso: Number(f.fallas_sin_caso),
     baseImponible: f.base_imponible,
     productoId: f.producto_id,
     producto: f.producto,
@@ -155,6 +163,13 @@ async function lineasDelPeriodo(desde: Date, hasta: Date): Promise<LineaVendida[
     proveedorId: f.proveedor_id,
     proveedor: f.proveedor,
   }));
+}
+
+/** Lo que cuesta un caso cerrado o una unidad devuelta por falla (sección 7 y GS-42). */
+interface ConCosto {
+  ventaLineaId: string;
+  proveedorId: string | null;
+  costo: ReturnType<typeof costoDeFila>;
 }
 
 function agrupar<T>(items: readonly T[], clave: (t: T) => string | null): Map<string, T[]> {
@@ -195,6 +210,7 @@ export async function analisisGarantias(
     const r = tasaDeFallas({
       vendidas: grupo.reduce((s, l) => s + l.cantidad, 0),
       devueltasSinFalla: grupo.reduce((s, l) => s + l.devueltasSinFalla, 0),
+      fallasSinCaso: grupo.reduce((s, l) => s + l.fallasSinCaso, 0),
       casos: grupo.flatMap((l) =>
         (casosDe.get(l.ventaLineaId) ?? []).map((c): CasoParaTasa => ({
           estado: c.caso.estado,
@@ -252,8 +268,30 @@ export async function analisisGarantias(
         lt(garantiaCaso.cerradoEn, hasta),
       ),
     );
+  // GS-42: las unidades de una devolución por falla que entraron a garantía en el período.
+  const devueltas = await obtenerDb()
+    .select()
+    .from(garantiaUnidad)
+    .where(
+      and(
+        gte(garantiaUnidad.unidadEnGarantiaDesde, desde),
+        lt(garantiaUnidad.unidadEnGarantiaDesde, hasta),
+      ),
+    );
+  const conCosto: ConCosto[] = [
+    ...cerrados.map((c) => ({
+      ventaLineaId: c.caso.ventaLineaId,
+      proveedorId: c.caso.proveedorId,
+      costo: costoDeFila(c.caso, c.costoUnitario),
+    })),
+    ...devueltas.map((u) => ({
+      ventaLineaId: u.ventaLineaId,
+      proveedorId: u.proveedorId,
+      costo: costoDeUnidadDevuelta(u),
+    })),
+  ];
   const datosDe = new Map<string, { marcaId: string | null; marca: string | null }>();
-  if (cerrados.length > 0) {
+  if (conCosto.length > 0) {
     const marcas = await obtenerDb().execute<{
       venta_linea_id: string;
       marca_id: string | null;
@@ -263,7 +301,7 @@ export async function analisisGarantias(
       FROM erp.venta_linea vl JOIN erp.sku s ON s.id = vl.sku_id
       JOIN erp.producto p ON p.id = s.producto_id LEFT JOIN erp.marca m ON m.id = p.marca_id
       WHERE vl.id IN (${sql.join(
-        cerrados.map((c) => sql`${c.caso.ventaLineaId}`),
+        conCosto.map((c) => sql`${c.ventaLineaId}`),
         sql`, `,
       )})
     `);
@@ -284,16 +322,16 @@ export async function analisisGarantias(
     );
   }
   const filasCosto = (
-    clave: (c: (typeof cerrados)[number]) => string | null,
+    clave: (c: ConCosto) => string | null,
     nombre: (k: string) => string,
     venta: Map<string, string>,
   ): FilaCosto[] =>
-    [...agrupar(cerrados, clave)].map(([k, grupo]) => {
+    [...agrupar(conCosto, clave)].map(([k, grupo]) => {
       let unidades = monto("0");
       let reparacion = monto("0");
       let riesgo = monto("0");
       for (const c of grupo) {
-        const costo = costoDeFila(c.caso, c.costoUnitario);
+        const costo = c.costo;
         unidades = sumar(unidades, monto(costo.costoUnidades));
         reparacion = sumar(reparacion, monto(costo.costoReparacion));
         riesgo = sumar(riesgo, monto(costo.enRiesgo));
@@ -316,7 +354,7 @@ export async function analisisGarantias(
     [...datosDe.values()].flatMap((d) => (d.marcaId ? [[d.marcaId, d.marca ?? ""] as const] : [])),
   );
   const costoPorMarca = filasCosto(
-    (c) => datosDe.get(c.caso.ventaLineaId)?.marcaId ?? null,
+    (c) => datosDe.get(c.ventaLineaId)?.marcaId ?? null,
     (k) => nombreMarca.get(k) ?? "",
     ventaDeMarca,
   );
@@ -324,7 +362,7 @@ export async function analisisGarantias(
     lineas.flatMap((l) => (l.proveedorId ? [[l.proveedorId, l.proveedor ?? ""] as const] : [])),
   );
   const costoPorProveedor = filasCosto(
-    (c) => c.caso.proveedorId,
+    (c) => c.proveedorId,
     (k) => nombreProveedor.get(k) ?? "",
     ventaDeProveedor,
   );

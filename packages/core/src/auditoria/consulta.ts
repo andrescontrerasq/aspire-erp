@@ -66,6 +66,7 @@ export const ENTIDADES_AUDITADAS = [
   "importacion_dua",
   "importacion_gasto",
   "garantia_caso",
+  "garantia_unidad",
   "numero_serie",
 ] as const;
 
