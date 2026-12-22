@@ -234,6 +234,20 @@ describe("errores de Nubefact y de HTTP (sección 6)", () => {
     expect(!r.ok && r.fallo).toEqual({ tipo: "nubefact", codigo: 20 });
   });
 
+  it("{ errors, codigo: 21 }: el fallo lleva el texto para distinguir un problema de la cuenta", async () => {
+    manejador = (_p, res) =>
+      json(res, 400, {
+        errors: "Su estado y condición en la SUNAT son 'BAJA DE OFICIO'",
+        codigo: 21,
+      });
+    const r = await proveedor().emitir(DOCUMENTO);
+    expect(!r.ok && r.fallo).toEqual({
+      tipo: "nubefact",
+      codigo: 21,
+      detalle: "Su estado y condición en la SUNAT son 'BAJA DE OFICIO'",
+    });
+  });
+
   it('código como texto ("10") se lee como número', async () => {
     manejador = (_p, res) => json(res, 401, { errors: "Token inválido", codigo: "10" });
     const r = await proveedor().emitir(DOCUMENTO);

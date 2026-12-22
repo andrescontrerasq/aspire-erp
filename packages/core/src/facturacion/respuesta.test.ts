@@ -146,6 +146,53 @@ describe("clasificarErrorNubefact (sección 6)", () => {
     expect(clasificarErrorNubefact({ tipo: "nubefact", codigo: 21 })).toBe("corregir");
   });
 
+  describe("21 por el estado del emisor: pausar la cola (revisión 2026-12-22, casos 1 a 6)", () => {
+    const fallo = (codigo: number, detalle?: string) =>
+      ({ tipo: "nubefact", codigo, ...(detalle === undefined ? {} : { detalle }) }) as const;
+
+    it("1: «BAJA DE OFICIO» (el mensaje real del 2026-11-27) pausa la cola", () => {
+      expect(
+        clasificarErrorNubefact(
+          fallo(21, "Su estado y condición en la SUNAT son 'BAJA DE OFICIO'"),
+        ),
+      ).toBe("pausar_cola");
+    });
+
+    it("2: «SUSPENSIÓN TEMPORAL» pausa la cola", () => {
+      expect(
+        clasificarErrorNubefact(
+          fallo(21, "Su estado y condición en la SUNAT son 'SUSPENSIÓN TEMPORAL'"),
+        ),
+      ).toBe("pausar_cola");
+    });
+
+    it("3: sin tildes y en minúsculas también pausa la cola", () => {
+      expect(
+        clasificarErrorNubefact(
+          fallo(21, "su estado y condicion en la sunat son 'baja de oficio'"),
+        ),
+      ).toBe("pausar_cola");
+    });
+
+    it("4: un 21 sobre el cliente se corrige", () => {
+      expect(clasificarErrorNubefact(fallo(21, "El RUC del cliente no está activo"))).toBe(
+        "corregir",
+      );
+    });
+
+    it("5: un 21 sin mensaje se corrige, como antes", () => {
+      expect(clasificarErrorNubefact(fallo(21))).toBe("corregir");
+    });
+
+    it("6: un 20 con ese mensaje se corrige (solo el 21 pausa)", () => {
+      expect(
+        clasificarErrorNubefact(
+          fallo(20, "Su estado y condición en la SUNAT son 'BAJA DE OFICIO'"),
+        ),
+      ).toBe("corregir");
+    });
+  });
+
   it("22 fuera de plazo: fuera_de_plazo (decide admin con el contador)", () => {
     expect(clasificarErrorNubefact({ tipo: "nubefact", codigo: 22 })).toBe("fuera_de_plazo");
   });

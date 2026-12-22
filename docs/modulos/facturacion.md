@@ -59,6 +59,7 @@
 | `20` formato o `21` con mensaje | **No reintenta solo**: es un defecto del documento; queda visible con el mensaje para corregir el código |
 | `22` fuera de plazo | No reintenta; alerta a admin y contador (decisión de ellos) |
 | `10`, `11`, `12`, `50`, `51` | Pausa la cola y alerta a admin: es configuración o cuenta, reintentar no sirve |
+| `21` cuyo texto dice «Su estado y condición…» (estado del emisor en SUNAT) | Pausa la cola como los anteriores: es la cuenta, no el documento (revisión 2026-12-22) |
 | Rechazo de SUNAT | `rechazado`, sin reintento; alerta |
 
 Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin token ni datos personales.
@@ -231,7 +232,7 @@ Se parte en dos entregas, cada una con su rama y su PR.
 - **Conciliación:** `conciliar_comprobantes` cada minuto encola lo que lleva 1 minuto sin intento. Las notas de crédito y las bajas salen en hasta ~1 minuto.
 - **`FACTURACION_DESDE` (AAAA-MM-DD, día de Lima), obligatoria:** el worker y la caja solo envían comprobantes creados desde ese día. Sin ella el worker no arranca y la caja no llama a Nubefact. Motivo: el 2026-11-27, un worker de desarrollo tomó los ~1,200 comprobantes pendientes que dejan las pruebas en la base local y mandó unos 415 a la cuenta de Nubefact; ninguno se aceptó (código 21). En producción protege de enviar lo anterior a la activación.
 - **`NUBEFACT_MODO=falso`** usa el doble en memoria (valor por defecto en `.env.example`). Las e2e lo fuerzan.
-- **Pendiente para F:** ese día Nubefact contestó `21` con «Su estado y condición en la SUNAT son 'BAJA DE OFICIO'». Es un problema de la cuenta, no del documento, pero la tabla de la sección 6 manda todo `21` a `corregir`, así que cada comprobante se detuvo por separado en vez de pausarse la cola. Revisar con la cuenta demo qué mensajes del `21` deben pausar.
+- **Pendiente para F:** ese día Nubefact contestó `21` con «Su estado y condición en la SUNAT son 'BAJA DE OFICIO'». Es un problema de la cuenta, no del documento, pero la tabla de la sección 6 manda todo `21` a `corregir`, así que cada comprobante se detuvo por separado en vez de pausarse la cola. Revisar con la cuenta demo qué mensajes del `21` deben pausar. **Resuelto el 2026-12-22** (ver esa revisión).
 
 **2026-11-27 — Entrega E1 (caja; agregado al implementar):**
 - `estadoEnCaja` (`core/facturacion/comun.ts`): `pendiente` y `enviado` son «en proceso»; aceptado u observado con la venta anulada, «por dar de baja». Lo usan el ticket y «Ventas del turno» (columna «SUNAT»).
@@ -251,3 +252,11 @@ Se parte en dos entregas, cada una con su rama y su PR.
 - «Reanudar» (`comprobantes.reanudar`, **solo admin**) con confirmación en la franja roja del encabezado. Pausa (sin usuario) y reanudación (con usuario e IP) quedan en la auditoría, entidad `cola_facturacion`.
 - Avisos del encabezado (`avisosFacturacion`): los ve quien ve la lista (admin, contador y la encargada, en su tienda; la vendedora no). «N comprobantes por revisar» (detenidos o rechazados creados en los últimos 30 × 24 horas; «Más de 99» desde 100) enlaza a la lista filtrada. La franja roja de la cola pausada la ven los mismos, con la hora y el comprobante que la pausó.
 - La hoja de la nota de crédito lleva hash, QR y leyenda cuando SUNAT la acepta; si no, sigue «SIN VALOR TRIBUTARIO».
+
+**2026-12-22 — Entrega F: el `21` por el estado del emisor pausa la cola (casos aprobados por Andrés):** el RUC salió de «baja de oficio» y arranca la pasada contra la demo. Antes, un `21` por la cuenta detenía cada comprobante por separado. Ahora `clasificarErrorNubefact` mira el texto del `21` (el adaptador lo pasa en `fallo.detalle`, ya saneado): si dice «su estado y condición», sin importar tildes ni mayúsculas, **pausa la cola**; cualquier otro `21`, o uno sin texto, sigue en «corregir». Casos:
+1. `21` «Su estado y condición en la SUNAT son 'BAJA DE OFICIO'» (el real del 2026-11-27) → pausar la cola.
+2. `21` «… 'SUSPENSIÓN TEMPORAL'» → pausar la cola.
+3. `21` «su estado y condicion …» (sin tildes, en minúsculas) → pausar la cola.
+4. `21` «El RUC del cliente no está activo» → corregir.
+5. `21` sin texto → corregir.
+6. `20` con el texto del caso 1 → corregir (solo el `21` pausa).

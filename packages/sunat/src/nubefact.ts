@@ -210,7 +210,10 @@ export function crearProveedorNubefact(config: ConfigNubefact): ProveedorComprob
     if (error.success) {
       const detalle = typeof error.data.errors === "string" ? error.data.errors : "sin detalle";
       return fallo(
-        { tipo: "nubefact", codigo: error.data.codigo },
+        // Solo el 21 lleva el texto: con él `core` distingue un problema de la cuenta.
+        error.data.codigo === 21 && typeof error.data.errors === "string"
+          ? { tipo: "nubefact", codigo: error.data.codigo, detalle: sanear(error.data.errors) }
+          : { tipo: "nubefact", codigo: error.data.codigo },
         `Nubefact ${String(error.data.codigo)}: ${detalle}`,
       );
     }

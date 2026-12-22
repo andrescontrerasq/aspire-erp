@@ -93,7 +93,22 @@ export type FalloNubefact =
   /** La respuesta no es JSON o no tiene la forma esperada (o es de otro documento). */
   | { tipo: "respuesta_invalida" }
   | { tipo: "http"; estado: number }
-  | { tipo: "nubefact"; codigo: number };
+  /** `detalle`: el texto de error de Nubefact, si vino (decide si un 21 es de la cuenta). */
+  | { tipo: "nubefact"; codigo: number; detalle?: string };
+
+/**
+ * Un 21 que habla del estado del emisor («Su estado y condición en la SUNAT son 'BAJA DE
+ * OFICIO'») es un problema de la cuenta, no del documento: pausa la cola (revisión 2026-12-22).
+ * Se compara sin tildes ni mayúsculas. Un 21 sobre el cliente o sin texto sigue en «corregir».
+ */
+function esEstadoDelEmisor(detalle: string | undefined): boolean {
+  if (detalle === undefined) return false;
+  const normal = detalle
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return normal.includes("su estado y condicion");
+}
 
 /**
  * Qué hace el worker ante un fallo (sección 6):
@@ -101,6 +116,7 @@ export type FalloNubefact =
  * - `consultar`: 23 ya existe (se comprueba con `esMismoDocumento`).
  * - `emitir`: 24 no existe (al consultar): nunca llegó, se envía de nuevo.
  * - `corregir`: 20 o 21, u otro HTTP 4xx: defecto del documento, no se reintenta solo.
+ *   Salvo un 21 por el estado del emisor, que pausa la cola (`esEstadoDelEmisor`).
  * - `fuera_de_plazo`: 22; deciden admin y contador.
  * - `pausar_cola`: 10, 11, 12, 50, 51, HTTP 401, 403, 404 o 415: configuración o cuenta.
  */
@@ -127,8 +143,9 @@ export function clasificarErrorNubefact(fallo: FalloNubefact): AccionAnteFallo {
           return "consultar";
         case 24:
           return "emitir";
-        case 20:
         case 21:
+          return esEstadoDelEmisor(fallo.detalle) ? "pausar_cola" : "corregir";
+        case 20:
           return "corregir";
         case 22:
           return "fuera_de_plazo";
