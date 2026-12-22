@@ -6,6 +6,7 @@ import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { cn } from "@aspire/ui/utils";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Selector, Tarjeta } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
@@ -145,6 +146,8 @@ function FormularioDevolucion({
   const [condiciones, setCondiciones] = useState(false);
   const [reembolsar, setReembolsar] = useState(false);
   const [incluirEnvio, setIncluirEnvio] = useState(false);
+  // garantias.md 6.1: la unidad fallada va al almacén de garantía y no queda vendible en la tienda.
+  const [aGarantia, setAGarantia] = useState(false);
   // Una venta por chat (pedido por WhatsApp, Instagram o teléfono) se devuelve en la tienda, pero el
   // dinero no pasó por esta caja: solo vuelve por el medio con que se pagó, nunca en efectivo.
   const esChat = venta.canal !== "tienda";
@@ -227,6 +230,7 @@ function FormularioDevolucion({
       lineas,
       motivo,
       incluirEnvio: conEnvio,
+      ...(motivo === "falla" && aGarantia ? { aGarantia: true } : {}),
       condicionesConfirmadas: motivo === "cambio" && condiciones,
       reembolso: aPasarela
         ? { medio: "pasarela" as const, numeroOperacion: null }
@@ -461,6 +465,33 @@ function FormularioDevolucion({
                       </span>
                     </label>
                   )}
+                  <label className="flex items-start gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4"
+                      checked={aGarantia}
+                      disabled={ocupado}
+                      onChange={(e) => {
+                        setAGarantia(e.target.checked);
+                      }}
+                      data-testid="va-a-garantia"
+                    />
+                    <span>
+                      <strong>Va a garantía con el proveedor</strong>: la unidad entra al almacén de
+                      garantía y no se vende de nuevo.
+                    </span>
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    ¿Pasaron los 15 días, la unidad tiene serie o hay que revisarla antes de
+                    decidir?{" "}
+                    <Link
+                      href={`/garantias/consulta?comprobante=${encodeURIComponent(venta.comprobante)}`}
+                      className="font-semibold text-aspire-indigo hover:underline"
+                      data-testid="recibir-en-garantia"
+                    >
+                      Recibir en garantía
+                    </Link>
+                  </p>
                   {venta.envio && (
                     <label className="flex items-start gap-3 text-sm">
                       <input

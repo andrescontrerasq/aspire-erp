@@ -373,6 +373,18 @@ Migración 0058, servicios en `packages/core/src/series/` y `packages/core/src/g
 - **Personalización:** un producto con serie no se puede mandar a personalizar todavía (el movimiento pide series que la personalización no captura). Entra con la 10.5e si hace falta.
 - **Devolución por falla del POS a garantía (GS-42, aprobado el 2026-12-21):** la casilla de 6.1 deja la unidad registrada en `garantia_unidad` (una fila por línea devuelta, con su costo de venta), sin caso. `liquidarUnidadDevuelta` la liquida con la misma lógica que `liquidarUnidad` (el kardex lleva `garantia_unidad_id` en vez del caso); sale en `unidadesOlvidadas` y cuenta en la tasa de fallas (`tasaDeFallas`, `fallasSinCaso`) y en el costo de Análisis, por la fecha en que entró a garantía.
 
+## 13d. Agregado al implementar la 10.5d (2026-12-22)
+
+Pantallas y e2e en `apps/erp` (sin migración ni reglas nuevas). Sin pantallas de escaneo de serie (10.5e, GS-P1).
+
+- **Rutas:** `/garantias` (bandeja con filtro por estado, «Sin recoger» y pendientes), `/garantias/consulta` (serie o comprobante), `/garantias/recibir` (formulario; la excepción del admin con motivo solo aparece si la unidad está vencida o sin garantía), `/garantias/[id]` (detalle, historial y las acciones que el rol y la tienda permiten), `/garantias/almacen` (unidades en el almacén de garantía y su liquidación), `/hojas/garantia/[id]` (constancia en A4 o, con `?formato=rollo`, en 80 mm) y `/analisis/garantias`. Los plazos van en «Categorías y tallas» (por marca) y en la ficha del producto (también el del proveedor), solo para el admin.
+- **Menú:** «Garantías» en Ventas y caja, «Almacén de garantía» en Inventario (con el número de unidades olvidadas, GS-P11, en la insignia) y «Garantías» en Análisis. La consulta es un botón de la bandeja.
+- **Devolución del POS:** casilla «Va a garantía con el proveedor» cuando el motivo es falla (GS-42), y un enlace «Recibir en garantía» a la consulta con el comprobante (GS-30).
+- **Lecturas nuevas en `core`** (solo lecturas, en `garantias/servicio-lecturas.ts`, con su prueba de integración): `unidadesEnAlmacenGarantia` (casos y devoluciones por falla, con el costo en riesgo solo para quien tiene `costos.ver`), `detalleCasoGarantia` (el caso con nombres, historial y costo; sin nombre ni teléfono del cliente para operaciones y compras), nombres y días abiertos en `bandejaGarantias`, y `plazosGarantiaMarcas` y `plazosGarantiaProducto`.
+- **Nota de crédito:** desde el caso se usa la misma función de la devolución del POS (`cerrarCasoConNotaCredito`) con el equipo de caja vinculado y su turno abierto; la nota se ve desde el caso. No se pide PIN de aprobación en esta pantalla: quien resuelve (encargada, admin) ya tiene `ventas.devolver`.
+- **Pendiente para la coordinadora:** las tarjetas de pendientes del inicio (D2) las arma `pendientesInicio` en `core`; aquí los avisos de 60 y 90 días salen en la insignia del menú, en la bandeja y en el almacén. Falta sumarlos a esa lectura.
+- **Límites que quedan:** quien tiene `garantias.gestionar` pero no `proveedores.gestionar` (la encargada) no ve la lista de proveedores para enviar un caso: lo envía operaciones. La unidad de una devolución por falla no muestra su serie (la tabla `garantia_unidad` no la guarda; sigue en el kardex).
+
 ## 14. Revisión
 
 - **2026-12-19:** spec escrita (Opus, 10.5a).
