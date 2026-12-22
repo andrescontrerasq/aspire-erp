@@ -401,9 +401,7 @@ export const movimientoKardex = erp.table(
     /** El cambio por la misma unidad y la respuesta del proveedor de un caso (migración 0058). */
     garantiaCasoId: uuid("garantia_caso_id").references((): AnyPgColumn => garantiaCaso.id),
     /** GS-42: la unidad de una devolución por falla del POS que se liquida con el proveedor. */
-    garantiaUnidadId: uuid("garantia_unidad_id").references(
-      (): AnyPgColumn => garantiaUnidad.id,
-    ),
+    garantiaUnidadId: uuid("garantia_unidad_id").references((): AnyPgColumn => garantiaUnidad.id),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
     createdBy: refUsuario("created_by"),
   },

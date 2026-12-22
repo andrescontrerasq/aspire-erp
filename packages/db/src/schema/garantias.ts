@@ -14,7 +14,16 @@ import {
 import { producto, sku } from "./catalogo";
 import { cliente } from "./clientes";
 import { proveedor, recepcionLinea } from "./compras";
-import { costo, dinero, enLista, erp, idPrimario, marcaTiempo, numeroLegible, tiempos } from "./comunes";
+import {
+  costo,
+  dinero,
+  enLista,
+  erp,
+  idPrimario,
+  marcaTiempo,
+  numeroLegible,
+  tiempos,
+} from "./comunes";
 import { ajusteInventario, ajusteLinea, movimientoKardex, transferenciaLinea } from "./inventario";
 import { almacen, local } from "./organizacion";
 import { usuario } from "./usuarios";
@@ -441,7 +450,9 @@ export const garantiaUnidad = erp.table(
     cantidad: integer("cantidad").notNull(),
     /** El costo con que entró (el de la línea de venta). */
     costoUnitario: costo("costo_unitario").notNull(),
-    unidadDestino: text("unidad_destino", { enum: DESTINOS_UNIDAD }).notNull().default("en_garantia"),
+    unidadDestino: text("unidad_destino", { enum: DESTINOS_UNIDAD })
+      .notNull()
+      .default("en_garantia"),
     unidadEnGarantiaDesde: marcaTiempo("unidad_en_garantia_desde").notNull(),
     proveedorId: uuid("proveedor_id").references(() => proveedor.id),
     notaProveedorNumero: text("nota_proveedor_numero"),
