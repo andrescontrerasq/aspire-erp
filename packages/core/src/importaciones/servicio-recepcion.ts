@@ -12,6 +12,7 @@ import { notaLoQueNoEntro, type LineaCantidadCompra } from "../compras";
 import { esquemaTextoOpcional, leerAlmacenDeCompra } from "../compras/servicio-comun";
 import { aTexto, monto, multiplicar, redondear, sumar } from "../dinero";
 import { ingresarCompraEn } from "../inventario/servicio-kardex";
+import { guardarSeriesDeRecepcion } from "../series/servicio";
 import { costoProvisional, recibirContraExpediente } from "./reglas";
 import { LIMITE_LINEAS_IMPORTACION } from "./servicio-expedientes";
 import {
@@ -30,6 +31,8 @@ export const esquemaRecepcionImportacion = z.object({
   lecturas: z
     .array(z.object({ skuId: z.uuid(), cantidad: z.number().int() }))
     .max(LIMITE_LINEAS_IMPORTACION * 10),
+  /** Por SKU con serie, una por unidad que entra (garantias.md 4.3). */
+  series: z.record(z.uuid(), z.array(z.string().max(60)).max(9999)).optional(),
 });
 export type DatosRecepcionImportacion = z.input<typeof esquemaRecepcionImportacion>;
 
@@ -142,6 +145,11 @@ export async function recibirImportacion(
       .values(entran.map(({ recibidoDespues: _, ...l }) => ({ ...l, recepcionId: creada.id })))
       .returning({ id: recepcionLinea.id, skuId: recepcionLinea.skuId });
     const idDe = new Map(guardadas.map((g) => [g.skuId, g.id]));
+    await guardarSeriesDeRecepcion(
+      tx,
+      guardadas.map((g) => ({ recepcionLineaId: g.id, skuId: g.skuId })),
+      datos.series ?? {},
+    );
 
     await ingresarCompraEn(tx, {
       actorId: actor.id,

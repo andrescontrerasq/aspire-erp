@@ -24,6 +24,7 @@ import { liberarUsoDeVentaAnulada } from "../cupones/servicio";
 import { turnoAbiertoDeCaja } from "../caja/servicio-turnos";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
+import { seriesVendidasDeLinea } from "../series/servicio";
 import { validarAnulacion, validarAprobadorDeVenta, validarCorreccionPago } from "./anulacion";
 
 const esquemaPin = {
@@ -227,7 +228,10 @@ export async function anularVenta(
     await liberarUsoDeVentaAnulada(tx, vendida.id, ahora);
     await puntosAlAnular(tx, { ventaId: vendida.id, ahora, actorId: aprobador.id });
 
-    // El stock vuelve al costo de la venta, como en una devolución (pos.md, sección 8).
+    // El stock vuelve al costo de la venta, como en una devolución (pos.md, sección 8). Las series
+    // de la venta vuelven solas (garantias.md 4.3, GS-15).
+    const seriesPorLinea = new Map<string, string[]>();
+    for (const l of lineas) seriesPorLinea.set(l.id, await seriesVendidasDeLinea(tx, l.id));
     await registrarMovimientos(tx, {
       actorId: actor.id,
       existencias,
@@ -241,6 +245,7 @@ export async function anularVenta(
           costoUnitario: l.costoUnitario,
         },
         origen: { ventaLineaId: l.id },
+        series: seriesPorLinea.get(l.id) ?? [],
       })),
     });
 

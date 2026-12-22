@@ -251,6 +251,28 @@ describe("calcularDevolucion · plazo de 15 días", () => {
   });
 });
 
+describe("calcularDevolucion · nota de crédito de un caso de garantía (garantias.md 6.1)", () => {
+  const meses = new Date("2027-03-02T15:00:00Z");
+  it("GS-31: el caso reemplaza los 15 días por el plazo de la garantía", () => {
+    expect(() =>
+      devolver([{ ventaLineaId: "vl-medias", cantidad: 1 }], { ahora: meses, motivo: "falla" }),
+    ).toThrow(expect.objectContaining({ codigo: "PLAZO_VENCIDO" }));
+    expect(
+      devolver([{ ventaLineaId: "vl-medias", cantidad: 1 }], {
+        ahora: meses,
+        motivo: "falla",
+        porGarantia: true,
+      }).lineas,
+    ).toHaveLength(1);
+  });
+
+  it("por garantía solo con motivo falla", () => {
+    expect(() =>
+      devolver([{ ventaLineaId: "vl-medias", cantidad: 1 }], { porGarantia: true }),
+    ).toThrow(expect.objectContaining({ codigo: "MOTIVO_INVALIDO" }));
+  });
+});
+
 describe("calcularDevolucion · condiciones, productos sin cambio y falla", () => {
   const sinCambio: LineaVendida = { ...MEDIAS, admiteCambio: false };
 

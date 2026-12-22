@@ -180,6 +180,36 @@ const PERMISOS = {
   "importaciones.gestionar": { admin: T, operaciones: T, compras: T },
   /** Liquidar (IM-P12): distinto de quien creó el expediente (separación de funciones). */
   "importaciones.liquidar": { admin: T, gerente: T },
+  // Número de serie y garantía (garantias.md, sección 11; aprobada el 2026-12-19). Capturar series
+  // no tiene permiso aparte: lo hace quien ya puede recibir, transferir, contar, vender o despachar.
+  /**
+   * Consulta de garantía por serie o comprobante. La serie y el plazo, en todas las tiendas; la
+   * venta con su cliente, solo la de su tienda (lo filtra core).
+   */
+  "series.consultar": { admin: T, operaciones: T, encargada: T, vendedora: T, ventas_online: T },
+  /** `controla_serie`, registro de series existentes y desactivación (GS-P4). */
+  "series.activar": { admin: T },
+  /** Ver casos: compras, en lectura y sin datos del cliente (11.1 y 11.3). */
+  "garantias.ver": {
+    admin: T,
+    operaciones: T,
+    encargada: L,
+    vendedora: L,
+    compras: T,
+    ventas_online: T,
+  },
+  /** Abrir el caso y la constancia (ventas_online, el de un pedido por chat). */
+  "garantias.recibir": { admin: T, encargada: L, vendedora: L, ventas_online: T },
+  /** Enviar al proveedor, anotar la respuesta, costos y la unidad en el almacén de garantía. */
+  "garantias.gestionar": { admin: T, operaciones: T, encargada: L },
+  /** Resolver y cerrar con el cliente; la nota de crédito pide además `ventas.devolver`. */
+  "garantias.resolver": { admin: T, encargada: L },
+  /** Abrir un caso vencido o sin garantía (GS-P10). */
+  "garantias.excepcion": { admin: T },
+  /** Plazos de garantía en marca y producto. */
+  "garantias.plazos": { admin: T },
+  /** Análisis → Garantías (operaciones, sin montos de venta: lo filtra core). */
+  "garantias.analisis": { admin: T, operaciones: T, gerente: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   /** La vendedora, los de su tienda (pedido-web.md, PW10; tienda.md 11b). */

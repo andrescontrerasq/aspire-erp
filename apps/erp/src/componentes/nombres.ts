@@ -55,6 +55,10 @@ export const NOMBRE_MOVIMIENTO: Record<TipoMovimiento | TipoAjusteCosto, string>
   ingreso_transferencia: "Transferencia (ingreso)",
   ajuste_ingreso: "Ajuste (ingreso)",
   ajuste_salida: "Ajuste (salida)",
+  ingreso_garantia: "Garantía (ingreso)",
+  salida_garantia: "Garantía (cambio al cliente)",
+  salida_garantia_proveedor: "Garantía (al proveedor)",
+  ingreso_garantia_proveedor: "Garantía (repuesta por el proveedor)",
   ajuste_costo: "Ajuste de costo (importación)",
 };
 

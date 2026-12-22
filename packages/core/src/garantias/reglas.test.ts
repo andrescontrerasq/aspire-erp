@@ -571,6 +571,17 @@ describe("9. Análisis → Garantías", () => {
     expect(tasaDeFallas({ vendidas: 20, devueltasSinFalla: 0, casos: [] }).pocosDatos).toBe(false);
     expect(tasaDeFallas({ vendidas: 21, devueltasSinFalla: 2, casos: [] }).pocosDatos).toBe(true);
   });
+  it("GS-42: las unidades de una devolución por falla que fueron a garantía cuentan como fallas", () => {
+    // 40 vendidas, 2 devueltas sin falla, 3 casos procedentes y 2 unidades devueltas por falla
+    // al almacén de garantía (sin caso): 5 fallas sobre 38 unidades.
+    const casos = [caso({}), caso({}), caso({})];
+    expect(tasaDeFallas({ vendidas: 40, devueltasSinFalla: 2, casos, fallasSinCaso: 2 })).toEqual({
+      unidades: 38,
+      procedentes: 5,
+      tasa: "13.2",
+      pocosDatos: false,
+    });
+  });
   it("sin unidades vendidas no hay tasa", () => {
     expect(tasaDeFallas({ vendidas: 0, devueltasSinFalla: 0, casos: [] }).tasa).toBeNull();
   });

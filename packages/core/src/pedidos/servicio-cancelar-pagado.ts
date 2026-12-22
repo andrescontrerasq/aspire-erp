@@ -215,6 +215,9 @@ export async function cancelarPedidoPagado(
                 origen: {
                   devolucionLineaId: exigir(lineaIds[i], "Falta el id de una línea devuelta."),
                 },
+                // Antes del despacho no hubo serie: se quita lo que estaba por asignar (4.4).
+                seriesPorAsignar: true,
+                ventaLineaSerie: l.id,
               },
             ]
           : [],

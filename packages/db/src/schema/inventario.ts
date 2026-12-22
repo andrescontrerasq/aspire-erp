@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sku } from "./catalogo";
 import { recepcionLinea } from "./compras";
+import { garantiaCaso, garantiaUnidad } from "./garantias";
 import { importacionAjuste } from "./importaciones";
 import { costo, enLista, erp, idPrimario, marcaTiempo, numeroLegible, tiempos } from "./comunes";
 import { almacen } from "./organizacion";
@@ -33,6 +34,12 @@ export const TIPOS_MOVIMIENTO = [
   "ajuste_salida",
   // Cambia el promedio sin mover unidades: la liquidación de una importación (migración 0057).
   "ajuste_costo",
+  // Garantías (migración 0058, garantias.md 6.3 y 6.4): el cambio por la misma unidad y lo que
+  // responde el proveedor por la unidad fallada.
+  "ingreso_garantia",
+  "salida_garantia",
+  "salida_garantia_proveedor",
+  "ingreso_garantia_proveedor",
 ] as const;
 export const MOTIVOS_AJUSTE = [
   "inventario_inicial",
@@ -167,11 +174,17 @@ export const tomaLectura = erp.table(
       .references(() => sku.id),
     cantidad: integer("cantidad").notNull(),
     ronda: text("ronda", { enum: RONDAS_TOMA }).notNull(),
+    /** La serie escaneada de un SKU con serie: cada una cuenta 1 (garantias.md 4.5; 0058). */
+    serie: text("serie"),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
     createdBy: creadoPor(),
   },
   (t) => [
     index("toma_lectura_toma_ronda").on(t.tomaId, t.ronda),
+    check("toma_lectura_serie_unidad", sql`${t.serie} IS NULL OR ${t.cantidad} = 1`),
+    uniqueIndex("toma_lectura_serie_unica")
+      .on(t.tomaId, t.ronda, t.serie)
+      .where(sql`${t.serie} IS NOT NULL`),
     check("toma_lectura_ronda_valida", enLista("ronda", RONDAS_TOMA)),
     check("toma_lectura_cantidad", sql`${t.cantidad} BETWEEN 1 AND 999`),
     check(
@@ -385,6 +398,10 @@ export const movimientoKardex = erp.table(
     importacionAjusteId: uuid("importacion_ajuste_id").references(
       (): AnyPgColumn => importacionAjuste.id,
     ),
+    /** El cambio por la misma unidad y la respuesta del proveedor de un caso (migración 0058). */
+    garantiaCasoId: uuid("garantia_caso_id").references((): AnyPgColumn => garantiaCaso.id),
+    /** GS-42: la unidad de una devolución por falla del POS que se liquida con el proveedor. */
+    garantiaUnidadId: uuid("garantia_unidad_id").references((): AnyPgColumn => garantiaUnidad.id),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
     createdBy: refUsuario("created_by"),
   },
@@ -399,7 +416,13 @@ export const movimientoKardex = erp.table(
     ),
     check(
       "kardex_signo_segun_tipo",
-      sql`(${t.cantidad} > 0) = (${t.tipo} IN ('inventario_inicial', 'ingreso_compra', 'ingreso_devolucion', 'ingreso_transferencia', 'ajuste_ingreso'))`,
+      sql`(${t.cantidad} > 0) = (${t.tipo} IN ('inventario_inicial', 'ingreso_compra', 'ingreso_devolucion', 'ingreso_transferencia', 'ajuste_ingreso', 'ingreso_garantia', 'ingreso_garantia_proveedor'))`,
+    ),
+    // Los movimientos de garantía salen solo de su caso, y el caso solo mueve esos tipos.
+    check(
+      "kardex_garantia_de_su_caso",
+      sql`(${t.tipo} IN ('ingreso_garantia', 'salida_garantia', 'salida_garantia_proveedor', 'ingreso_garantia_proveedor')) = (num_nonnulls(${t.garantiaCasoId}, ${t.garantiaUnidadId}) = 1)
+        AND (${t.garantiaUnidadId} IS NULL OR ${t.tipo} IN ('salida_garantia_proveedor', 'ingreso_garantia_proveedor'))`,
     ),
     check("kardex_costo_no_negativo", sql`${t.costoUnitario} >= 0`),
     check("kardex_saldo_no_negativo", sql`${t.saldoCantidad} >= 0`),
@@ -412,12 +435,14 @@ export const movimientoKardex = erp.table(
     ),
     check(
       "kardex_un_solo_origen",
-      sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}, ${t.recepcionLineaId}, ${t.ventaLineaId}, ${t.devolucionLineaId}, ${t.personalizacionLineaId}, ${t.importacionAjusteId}) = 1`,
+      sql`num_nonnulls(${t.transferenciaLineaId}, ${t.ajusteLineaId}, ${t.recepcionLineaId}, ${t.ventaLineaId}, ${t.devolucionLineaId}, ${t.personalizacionLineaId}, ${t.importacionAjusteId}, ${t.garantiaCasoId}, ${t.garantiaUnidadId}) = 1`,
     ),
     index("kardex_recepcion_linea").on(t.recepcionLineaId),
     index("kardex_venta_linea").on(t.ventaLineaId),
     index("kardex_devolucion_linea").on(t.devolucionLineaId),
     index("kardex_personalizacion_linea").on(t.personalizacionLineaId),
+    index("kardex_garantia_caso").on(t.garantiaCasoId),
+    index("kardex_garantia_unidad").on(t.garantiaUnidadId),
     // Un solo movimiento por ajuste de la liquidación.
     uniqueIndex("kardex_importacion_ajuste")
       .on(t.importacionAjusteId)

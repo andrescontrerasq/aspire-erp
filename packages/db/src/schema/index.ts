@@ -9,6 +9,7 @@ export * from "./crm";
 export * from "./puntos";
 export * from "./cupones";
 export * from "./envios";
+export * from "./garantias";
 export * from "./importaciones";
 export * from "./inventario";
 export * from "./organizacion";

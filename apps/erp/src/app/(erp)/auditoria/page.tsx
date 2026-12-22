@@ -94,6 +94,9 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   importacion: "Expediente de importación",
   importacion_dua: "DUA de importación",
   importacion_gasto: "Gasto de importación",
+  garantia_caso: "Caso de garantía",
+  garantia_unidad: "Unidad en garantía (devolución)",
+  numero_serie: "Número de serie",
 };
 
 function primero(valor: string | string[] | undefined): string | null {

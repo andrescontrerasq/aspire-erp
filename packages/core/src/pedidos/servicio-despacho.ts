@@ -6,7 +6,8 @@ import { pedidoMensaje } from "@aspire/db/schema";
 import { eq } from "drizzle-orm";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
-import { ErrorDeNegocio } from "../errores";
+import { ErrorDeNegocio, exigir } from "../errores";
+import { asignarSeriesDeVenta } from "../series/servicio";
 import { validarTransicionPedido } from "./reglas";
 import { bloquearPedido, registrarEstado } from "./servicio-pedidos";
 
@@ -15,6 +16,8 @@ export interface DatosDespacho {
   courier: string;
   /** Número de guía del courier. */
   guia: string;
+  /** Las series de lo que va en el paquete, por SKU con serie (garantias.md 4.4). */
+  series?: Readonly<Record<string, readonly string[]>>;
 }
 
 /**
@@ -48,6 +51,13 @@ export async function despacharPedido(
     if (guia === "") {
       throw new ErrorDeNegocio("GUIA_REQUERIDA", "Anota el número de guía.");
     }
+    // GS-12: no sale sin sus series.
+    await asignarSeriesDeVenta(tx, {
+      actorId: actor.id,
+      ventaId: exigir(p.ventaId, "Un pedido pagado sin venta."),
+      seriesPorSku: datos.series ?? {},
+      fecha: ahora,
+    });
     await tx
       .update(pedidoMensaje)
       .set({
@@ -80,6 +90,8 @@ export async function entregarRecojo(
   actor: Actor,
   pedidoId: string,
   ip: string | null,
+  /** Las series de lo que se entrega, por SKU con serie (garantias.md 4.4). */
+  seriesPorSku: Readonly<Record<string, readonly string[]>> = {},
 ): Promise<void> {
   const ahora = new Date();
   await obtenerDb().transaction(async (tx) => {
@@ -95,6 +107,12 @@ export async function entregarRecojo(
       );
     }
     validarTransicionPedido(p.estado, "despachado");
+    await asignarSeriesDeVenta(tx, {
+      actorId: actor.id,
+      ventaId: exigir(p.ventaId, "Un pedido pagado sin venta."),
+      seriesPorSku,
+      fecha: ahora,
+    });
     await tx
       .update(pedidoMensaje)
       .set({

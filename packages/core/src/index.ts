@@ -16,6 +16,8 @@ export * from "./personalizacion";
 export * from "./personal";
 export * from "./comisiones";
 export * from "./importaciones";
+export * from "./garantias";
+export * from "./series";
 export * from "./tienda";
 export * from "./dinero";
 export * from "./errores";

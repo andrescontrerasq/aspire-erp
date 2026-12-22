@@ -453,9 +453,11 @@ export function tasaDeFallas(d: {
   vendidas: number;
   devueltasSinFalla: number;
   casos: readonly CasoParaTasa[];
+  /** GS-42: unidades que una devolución por falla del POS mandó al almacén de garantía. */
+  fallasSinCaso?: number;
 }): { unidades: number; procedentes: number; tasa: string | null; pocosDatos: boolean } {
   const unidades = d.vendidas - d.devueltasSinFalla;
-  const procedentes = d.casos.filter(esProcedente).length;
+  const procedentes = d.casos.filter(esProcedente).length + (d.fallasSinCaso ?? 0);
   return {
     unidades,
     procedentes,

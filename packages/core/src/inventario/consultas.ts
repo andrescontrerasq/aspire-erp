@@ -50,7 +50,7 @@ export interface AlmacenVista {
   /** Nombre del local («Tienda 1»), para mostrar en vez del código; `null` en el de tránsito. */
   localNombre?: string | null;
   localId: string | null;
-  tipo: "normal" | "transito" | "personalizacion";
+  tipo: "normal" | "transito" | "personalizacion" | "garantia";
 }
 
 /** Almacenes activos: los de los locales por código y al final el de tránsito. */
