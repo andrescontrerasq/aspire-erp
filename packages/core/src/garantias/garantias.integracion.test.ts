@@ -42,7 +42,11 @@ import {
   responderCaso,
   verCaso,
 } from "./servicio-casos";
-import { bandejaGarantias } from "./servicio-lecturas";
+import {
+  bandejaGarantias,
+  detalleCasoGarantia,
+  unidadesEnAlmacenGarantia,
+} from "./servicio-lecturas";
 
 const db = () => obtenerDb();
 
@@ -520,5 +524,76 @@ describe("resoluciones con stock (6.3 y 6.4)", () => {
     const garantia = await db().transaction((tx) => almacenGarantia(tx, tienda2, admin.id));
     const [a] = await db().select().from(almacen).where(eq(almacen.id, garantia));
     expect(a?.tipo).toBe("garantia");
+  });
+});
+
+describe("lecturas de las pantallas (10.5d)", () => {
+  it("bandeja y detalle: nombres para mostrar, filtro por tienda y sin datos del cliente", async () => {
+    const [a, b] = [nuevaSerie(), nuevaSerie()];
+    const skuId = await skuConSerie([a, b]);
+    const { ventaLineaId } = await venderSerie(skuId, a);
+    const caso = await recibir(ventaLineaId, a);
+
+    const bandeja = await bandejaGarantias(operaciones, { localId: tienda2 });
+    const fila = bandeja.find((c) => c.id === caso.id);
+    expect(fila?.productoNombre).not.toBe("");
+    expect(fila?.serie).toBe(a);
+    expect(fila?.comprobante).toMatch(/^[A-Z0-9]{4}-\d+$/);
+    expect(fila?.diasAbierto).toBe(0);
+    expect(fila?.clienteNombre).toBeNull();
+    expect(fila?.clienteTelefono).toBeNull();
+    // La encargada de la tienda sí ve al cliente.
+    const propia = await bandejaGarantias(encargada1, { localId: tienda2 });
+    expect(propia.find((c) => c.id === caso.id)?.clienteNombre).toBe("Cliente de prueba");
+    // La encargada de otra tienda no ve los casos de TDA2.
+    const otra = await actorDemo("demo.encargada");
+    expect((await bandejaGarantias(otra)).some((c) => c.id === caso.id)).toBe(false);
+    expect(await codigoDe(bandejaGarantias(otra, { localId: tienda2 }))).toBe("NO_AUTORIZADO");
+
+    const det = await detalleCasoGarantia(operaciones, caso.id);
+    expect(det.serie).toBe(a);
+    expect(det.clienteNombre).toBeNull();
+    expect(det.contactoTelefono).toBe("");
+    expect(det.eventos.map((e) => e.accion)).toEqual(["recibir"]);
+    // Costo solo con costos.ver: operaciones lo ve, la encargada no.
+    expect(det.costo?.costoTotal).toBe("0.00");
+    expect((await detalleCasoGarantia(encargada1, caso.id)).costo).toBeNull();
+    expect((await detalleCasoGarantia(encargada1, caso.id)).clienteNombre).toBe(
+      "Cliente de prueba",
+    );
+    expect(await codigoDe(detalleCasoGarantia(otra, caso.id))).toBe("NO_AUTORIZADO");
+  });
+
+  it("unidades en el almacén de garantía: del caso y de la devolución del POS, con su costo en riesgo", async () => {
+    const [a, b] = [nuevaSerie(), nuevaSerie()];
+    const skuId = await skuConSerie([a, b]);
+    const { ventaLineaId } = await venderSerie(skuId, a);
+    const caso = await recibir(ventaLineaId, a);
+    await cerrarCaso(
+      encargada1,
+      caso.id,
+      { resolucion: "cambio_misma_unidad", seriesNuevas: [b] },
+      null,
+    );
+
+    const lista = await unidadesEnAlmacenGarantia(operaciones);
+    const u = lista.find((x) => x.id === caso.id);
+    expect(u?.origen).toBe("caso");
+    expect(u?.serie).toBe(a);
+    expect(u?.costoEnRiesgo).toBe("100.00");
+    expect(u?.olvidada).toBe(false);
+    // 60 días después, sin proveedor: olvidada (GS-P11).
+    const mas60 = new Date(Date.now() + 61 * 86_400_000);
+    expect(
+      (await unidadesEnAlmacenGarantia(operaciones, mas60)).find((x) => x.id === caso.id)?.olvidada,
+    ).toBe(true);
+    // La encargada de la tienda la ve, pero sin costo; la de otra tienda no la ve.
+    expect(
+      (await unidadesEnAlmacenGarantia(encargada1)).find((x) => x.id === caso.id)?.costoEnRiesgo,
+    ).toBeNull();
+    const otra = await actorDemo("demo.encargada");
+    expect((await unidadesEnAlmacenGarantia(otra)).some((x) => x.id === caso.id)).toBe(false);
+    // La vendedora no gestiona garantías.
+    expect(await codigoDe(unidadesEnAlmacenGarantia(vendedora))).toBe("NO_AUTORIZADO");
   });
 });
