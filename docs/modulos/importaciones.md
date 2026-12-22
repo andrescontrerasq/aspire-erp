@@ -170,6 +170,14 @@ El contador ve la DUA y los gastos (para el registro de compras y el crédito fi
 - **Liberación:** el creador no libera su propio expediente (como la orden de compra); se puede retirar a borrador (nueva ronda) o anular si no tiene recepciones. Incoterm: FOB, FCA, EXW, CFR o CIF.
 - **Liquidación:** se audita como `cerrar` con `operacion: liquidar`. El expediente liquidado no cambia en la base (trigger AFTER UPDATE; la tabla conserva UPDATE para el borrador). La liquidación propuesta y el costo por SKU piden `costos.ver` (IM-38).
 
+## 11c. Agregado al implementar la 10.4d, pantallas (2026-12-21)
+
+- **Rutas:** `Compras → Importaciones` (lista con filtro por estado y «Por liquidar», alta, edición del borrador, detalle, `/liquidar`), `Importaciones → Proveedores del exterior` (alta y lista; sin edición, `core` aún no la ofrece), `Por recibir → importación/[id]` (recepción ciega) y `Análisis → Costeo de importaciones`.
+- **Por liberar** lista también los expedientes. Como `core` no tiene un listado propio de «lo que te toca», la pantalla oculta los que creó quien mira, los que ya liberó y los de gerencia si su rol no es admin ni gerente (comparando por nombre). Es solo comodidad: `liberarImportacion` verifica todo en el servidor. Pendiente opcional: `listarImportacionesPorLiberar(actor)` en `core`, como el de compras.
+- **Margen real** muestra, bajo el costo de cada fila y del total, «incluye S/ X de ajuste por costeo de importación» (IM-32).
+- **Contador (IM-38):** ve factura comercial, DUA y gastos con su IGV; no ve la sección de costos por SKU ni `/liquidar`. **Encargada (IM-39):** no ve el módulo; recibe sin cantidades pedidas, FOB ni costos.
+- Un gasto estimado ya reemplazado se muestra como «estimado · reemplazado» y no cuenta en «Al costo».
+
 ## 12. Casos de prueba (los aprueba Andrés)
 
 **Ejemplo base** (`IM-000001`, proveedor «Fábrica Ningbo», USD, tipo de cambio de la DUA 3.750):

@@ -1,5 +1,7 @@
 import type {
+  ConceptoGasto,
   EstadoAjuste,
+  EstadoImportacion,
   MedioPago,
   EstadoOrden,
   EstadoPersonalizacion,
@@ -287,3 +289,36 @@ export const NOMBRE_ACCION_PERSONALIZACION: Record<string, string> = {
   cancelar: "Cancelado con devolución del adelanto",
   abandonar: "Dado por no recogido",
 };
+
+/** Estados del expediente de importación (importaciones.md, sección 4). */
+export const NOMBRE_ESTADO_IMPORTACION: Record<EstadoImportacion, string> = {
+  borrador: "Borrador",
+  por_liberar: "Por liberar",
+  emitida: "Emitida",
+  recibida_parcial: "Recibida en parte",
+  recibida: "Recibida",
+  liquidada: "Liquidada",
+  rechazada: "Rechazada",
+  anulada: "Anulada",
+};
+
+/** Conceptos de gasto del expediente; el concepto decide si entra al costo (sección 6). */
+export const NOMBRE_CONCEPTO_GASTO: Record<ConceptoGasto, string> = {
+  flete: "Flete internacional",
+  seguro: "Seguro",
+  derechos_antidumping: "Derechos antidumping o compensatorios",
+  agente_aduanas: "Agente de aduanas",
+  almacen: "Almacén o terminal",
+  estiba: "Estiba",
+  transporte_local: "Transporte local",
+  comision_bancaria: "Comisión bancaria",
+  intereses: "Intereses",
+  itf: "ITF",
+  multa: "Multa o recargo de aduana",
+};
+
+export const NOMBRE_COMPROBANTE_GASTO = {
+  factura: "Factura",
+  boleta: "Boleta",
+  ninguno: "Sin comprobante",
+} as const;

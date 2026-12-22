@@ -16,3 +16,9 @@ export function formatoCosto(valor: string): string {
   // Con los decimales que quedaron (2 a 4): formatoSoles redondea a 2 si no se le dice.
   return formatoSoles(texto, texto.split(".")[1]?.length ?? 2);
 }
+
+/** Monto en la moneda del documento: "S/ 1,234.50" o "US$ 1,234.50". */
+export function formatoMonto(valor: string, moneda: "USD" | "PEN", decimales = 2): string {
+  const enSoles = formatoSoles(valor, decimales);
+  return moneda === "USD" ? enSoles.replace("S/", "US$") : enSoles;
+}

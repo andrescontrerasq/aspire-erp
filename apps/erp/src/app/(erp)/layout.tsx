@@ -80,6 +80,11 @@ const MODULOS: ModuloMenu[] = [
       // Quien tiene `costos.ver` también tiene `compras.ver_documentos`; la página verifica ambos.
       { href: "/compras/diferencias", etiqueta: "Diferencias de costo", accion: "costos.ver" },
       { href: "/compras/ultimo-costo", etiqueta: "Último costo", accion: "costos.ver" },
+      {
+        href: "/analisis/importaciones",
+        etiqueta: "Costeo de importaciones",
+        accion: "costos.ver",
+      },
     ],
   },
   {
@@ -162,6 +167,11 @@ const MODULOS: ModuloMenu[] = [
       {
         href: "/compras/ordenes",
         etiqueta: "Órdenes de compra",
+        accion: "compras.ver_documentos",
+      },
+      {
+        href: "/compras/importaciones",
+        etiqueta: "Importaciones",
         accion: "compras.ver_documentos",
       },
       { href: "/compras/por-liberar", etiqueta: "Por liberar", accion: "compras.liberar" },
