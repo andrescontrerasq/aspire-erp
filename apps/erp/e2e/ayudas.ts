@@ -462,7 +462,7 @@ export async function productoParaVender(datos: {
   precio: string;
   escala6?: string;
   stock: number;
-}): Promise<{ nombre: string; skus: Record<string, SkuParaVenderE2E> }> {
+}): Promise<{ id: string; nombre: string; skus: Record<string, SkuParaVenderE2E> }> {
   const { id, codigo } = await crearProductoConCore({
     tallas: datos.tallas,
     colores: ["Azul"],
@@ -497,7 +497,7 @@ export async function productoParaVender(datos: {
       );
     }
   }
-  return { nombre: `Camiseta ${codigo}`, skus };
+  return { id, nombre: `Camiseta ${codigo}`, skus };
 }
 
 /**

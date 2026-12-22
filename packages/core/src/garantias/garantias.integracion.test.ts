@@ -45,6 +45,8 @@ import {
 import {
   bandejaGarantias,
   detalleCasoGarantia,
+  plazosGarantiaMarcas,
+  plazosGarantiaProducto,
   unidadesEnAlmacenGarantia,
 } from "./servicio-lecturas";
 
@@ -595,5 +597,18 @@ describe("lecturas de las pantallas (10.5d)", () => {
     expect((await unidadesEnAlmacenGarantia(otra)).some((x) => x.id === caso.id)).toBe(false);
     // La vendedora no gestiona garantías.
     expect(await codigoDe(unidadesEnAlmacenGarantia(vendedora))).toBe("NO_AUTORIZADO");
+  });
+});
+
+describe("plazos para las pantallas de marca y producto (10.5d)", () => {
+  it("se leen con el plazo del producto y el de su marca", async () => {
+    const skuId = await skuConSerie([], 18);
+    const productoId = await productoDe(skuId);
+    const p = await plazosGarantiaProducto(encargada1, productoId);
+    expect(p.garantiaMeses).toBe(18);
+    expect((await plazosGarantiaMarcas(encargada1)).length).toBeGreaterThan(0);
+    expect(await codigoDe(plazosGarantiaProducto(encargada1, crypto.randomUUID()))).toBe(
+      "PRODUCTO_NO_EXISTE",
+    );
   });
 });

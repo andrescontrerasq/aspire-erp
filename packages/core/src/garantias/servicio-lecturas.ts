@@ -113,6 +113,42 @@ export async function fijarPlazosProducto(
   });
 }
 
+/** Los plazos de cada marca (pantalla de marcas; lectura del catálogo). */
+export async function plazosGarantiaMarcas(
+  actor: Actor,
+): Promise<{ id: string; nombre: string; garantiaMeses: number | null }[]> {
+  autorizar(actor, "catalogo.ver");
+  return obtenerDb()
+    .select({ id: marca.id, nombre: marca.nombre, garantiaMeses: marca.garantiaMeses })
+    .from(marca)
+    .orderBy(asc(marca.nombre));
+}
+
+/** Los plazos de un producto, con el de su marca, para ver cuál manda (sección 5). */
+export async function plazosGarantiaProducto(
+  actor: Actor,
+  productoId: string,
+): Promise<{
+  garantiaMeses: number | null;
+  garantiaProveedorMeses: number | null;
+  marcaNombre: string | null;
+  marcaMeses: number | null;
+}> {
+  autorizar(actor, "catalogo.ver");
+  const [f] = await obtenerDb()
+    .select({
+      garantiaMeses: producto.garantiaMeses,
+      garantiaProveedorMeses: producto.garantiaProveedorMeses,
+      marcaNombre: marca.nombre,
+      marcaMeses: marca.garantiaMeses,
+    })
+    .from(producto)
+    .leftJoin(marca, eq(marca.id, producto.marcaId))
+    .where(eq(producto.id, z.uuid().parse(productoId)));
+  if (!f) throw new ErrorDeNegocio("PRODUCTO_NO_EXISTE", "Ese producto no existe.");
+  return f;
+}
+
 // ─── Costo de un caso (sección 7) ────────────────────────────────────────────
 
 type FilaCaso = typeof garantiaCaso.$inferSelect;

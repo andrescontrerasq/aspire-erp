@@ -12,6 +12,7 @@ import {
   type Accion,
   type Actor,
   type Rol,
+  unidadesOlvidadas,
 } from "@aspire/core";
 import { Logo } from "@aspire/ui/logo";
 import Link from "next/link";
@@ -85,6 +86,7 @@ const MODULOS: ModuloMenu[] = [
         etiqueta: "Costeo de importaciones",
         accion: "costos.ver",
       },
+      { href: "/analisis/garantias", etiqueta: "Garantías", accion: "garantias.analisis" },
     ],
   },
   {
@@ -123,6 +125,7 @@ const MODULOS: ModuloMenu[] = [
       { href: "/clientes/tareas", etiqueta: "Tareas", accion: "crm.tareas" },
       { href: "/clientes/campanas", etiqueta: "Campañas", accion: ["crm.campanas", "crm.ver"] },
       { href: "/ventas/devoluciones", etiqueta: "Devoluciones", accion: "reportes.ventas" },
+      { href: "/garantias", etiqueta: "Garantías", accion: "garantias.ver" },
       {
         href: "/ventas/comprobantes",
         etiqueta: "Comprobantes",
@@ -158,6 +161,11 @@ const MODULOS: ModuloMenu[] = [
       },
       { href: "/inventario/tomas", etiqueta: "Tomas de inventario", accion: "inventario.contar" },
       { href: "/inventario/ajustes", etiqueta: "Ajustes", accion: "inventario.ajustar" },
+      {
+        href: "/garantias/almacen",
+        etiqueta: "Almacén de garantía",
+        accion: "garantias.gestionar",
+      },
     ],
   },
   {
@@ -281,6 +289,11 @@ async function contadoresMenu(actor: Actor): Promise<Record<string, number>> {
     const href = PENDIENTE_EN_MENU[t.clave];
     if (!href || !t.cantidad) continue;
     porEnlace[href] = (porEnlace[href] ?? 0) + t.cantidad;
+  }
+  // Garantías (garantias.md, GS-P11): unidades olvidadas en el almacén de garantía (60 días).
+  if (puedeEnAlgunLocal(actor, "garantias.gestionar")) {
+    const olvidadas = (await unidadesOlvidadas(actor)).length;
+    if (olvidadas > 0) porEnlace["/garantias/almacen"] = olvidadas;
   }
   return porEnlace;
 }

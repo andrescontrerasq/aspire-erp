@@ -326,3 +326,45 @@ export const NOMBRE_COMPROBANTE_GASTO = {
   boleta: "Boleta",
   ninguno: "Sin comprobante",
 } as const;
+
+// ─── Garantías (docs/modulos/garantias.md) ───────────────────────────────────
+
+export const NOMBRE_ESTADO_CASO = {
+  recibido: "Recibido en tienda",
+  en_proveedor: "Con el proveedor",
+  respondido: "Respondido",
+  cerrado: "Cerrado",
+  anulado: "Anulado",
+} as const;
+
+export const NOMBRE_RESPUESTA_PROVEEDOR = {
+  reparado: "Reparado",
+  reponer: "El proveedor repone la unidad",
+  no_procede: "No procede",
+  nota_credito_proveedor: "Nota de crédito del proveedor",
+} as const;
+
+export const NOMBRE_RESOLUCION_CASO = {
+  reparado: "Reparado: vuelve al cliente",
+  cambio_misma_unidad: "Cambio por otra unidad igual",
+  cambio_otro_producto: "Cambio por otro producto (nota de crédito)",
+  nota_credito: "Nota de crédito",
+  no_procede: "No procede: se devuelve al cliente",
+} as const;
+
+export const NOMBRE_DESTINO_UNIDAD = {
+  en_garantia: "En el almacén de garantía",
+  repuesta: "El proveedor la repuso",
+  nota_credito_proveedor: "Nota de crédito del proveedor",
+  danado: "El proveedor no la cubre (dañado)",
+} as const;
+
+export const NOMBRE_ACCION_CASO = {
+  recibir: "Recibido en tienda",
+  enviar: "Enviado al proveedor",
+  responder: "Respuesta del proveedor",
+  cerrar: "Cerrado con el cliente",
+  anular: "Anulado",
+  liquidar_unidad: "Unidad liquidada con el proveedor",
+  costo: "Costo anotado",
+} as const;

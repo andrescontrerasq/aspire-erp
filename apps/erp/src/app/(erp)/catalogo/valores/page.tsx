@@ -5,6 +5,8 @@ import {
   listarGruposTalla,
   listarMarcas,
   permisosCatalogo,
+  plazosGarantiaMarcas,
+  puedeEnAlgunLocal,
 } from "@aspire/core";
 import { Input } from "@aspire/ui/input";
 import type { Metadata } from "next";
@@ -12,6 +14,7 @@ import { BotonAccion } from "@/componentes/boton-accion";
 import { Campo, Selector, Tarjeta } from "@/componentes/campos";
 import { FormularioAccion } from "@/componentes/formulario-accion";
 import { SinPermiso } from "@/componentes/sin-permiso";
+import { accionPlazoMarca } from "../../garantias/acciones";
 import { requerirSesion } from "@/servidor/sesion";
 import {
   accionCrearCategoria,
@@ -34,12 +37,14 @@ function Etiqueta({ activo, children }: { activo: boolean; children: React.React
 export default async function PaginaValores() {
   const { actor } = await requerirSesion();
   if (!permisosCatalogo(actor).gestiona) return <SinPermiso />;
-  const [categorias, marcas, deportes, grupos, colores] = await Promise.all([
+  const editaPlazos = puedeEnAlgunLocal(actor, "garantias.plazos");
+  const [categorias, marcas, deportes, grupos, colores, plazos] = await Promise.all([
     listarCategorias(actor),
     listarMarcas(actor),
     listarDeportes(actor),
     listarGruposTalla(actor),
     listarColores(actor),
+    editaPlazos ? plazosGarantiaMarcas(actor) : [],
   ]);
 
   return (
@@ -128,6 +133,39 @@ export default async function PaginaValores() {
           </Campo>
         </FormularioAccion>
       </Tarjeta>
+
+      {editaPlazos && (
+        <Tarjeta titulo="Plazos de garantía por marca">
+          <p className="mb-3 max-w-2xl text-sm text-muted-foreground">
+            Meses de garantía de cada marca, desde la venta (1 a 60). Un producto puede tener su
+            propio plazo, que manda sobre el de la marca. Sin plazo, el producto no tiene garantía
+            comercial.
+          </p>
+          <ul className="space-y-2 text-sm" data-testid="plazos-marcas">
+            {plazos.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-end justify-between gap-3">
+                <span className="font-medium">{m.nombre}</span>
+                <FormularioAccion
+                  accion={accionPlazoMarca.bind(null, m.id)}
+                  boton="Guardar"
+                  variante="outline"
+                  tamano="sm"
+                  className="flex flex-wrap items-end gap-2"
+                >
+                  <Input
+                    name="meses"
+                    inputMode="numeric"
+                    defaultValue={m.garantiaMeses ?? ""}
+                    placeholder="Sin plazo"
+                    aria-label={`Meses de garantía de ${m.nombre}`}
+                    className="w-28"
+                  />
+                </FormularioAccion>
+              </li>
+            ))}
+          </ul>
+        </Tarjeta>
+      )}
 
       <Tarjeta titulo="Deportes">
         <p className="mb-3 text-sm text-muted-foreground">

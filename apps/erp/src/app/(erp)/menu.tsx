@@ -26,6 +26,8 @@ export type ContadoresMenu = Promise<Record<string, number>>;
 const MAXIMO_TODO_ABIERTO = 12;
 
 function esActivo(ruta: string, href: string) {
+  // El almacén de garantía tiene su enlace en Inventario: no enciende también «Garantías».
+  if (href === "/garantias") return ruta === href || /^\/garantias\/(?!almacen)/.test(ruta);
   return href === "/" ? ruta === "/" : ruta.startsWith(href);
 }
 
