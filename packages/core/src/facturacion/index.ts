@@ -37,6 +37,7 @@ export {
   INTENTOS_MAXIMOS,
   armarAnulacion,
   clasificarErrorNubefact,
+  bajaYaRegistrada,
   rechazoPorLaCuenta,
   esMismoDocumento,
   esperaReintento,

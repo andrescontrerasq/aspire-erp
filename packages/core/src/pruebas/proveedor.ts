@@ -51,6 +51,8 @@ export interface ProveedorDePrueba {
   retrasoMs: number;
   /** Marca como ya emitido en «Nubefact» un documento (el reintento recibirá el 23). */
   yaEmitido: (documento: DocumentoNubefact) => void;
+  /** Marca como ya dado de baja en «Nubefact» un documento (la consulta de la baja lo encuentra). */
+  yaAnulado: (id: IdentificadorNubefact) => void;
 }
 
 export const falla = (fallo: FalloNubefact): Programada => ({ tipo: "fallo", fallo });
@@ -146,6 +148,9 @@ export function crearProveedorDePrueba(): ProveedorDePrueba {
     },
     yaEmitido(documento) {
       emitidos.set(clave(documento), structuredClone(documento));
+    },
+    yaAnulado(id) {
+      bajas.set(clave(id), String(ticket++));
     },
     proveedor: {} as ProveedorComprobantes,
   };

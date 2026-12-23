@@ -401,18 +401,87 @@ describe("consultar, anular y consultar la baja", () => {
     });
   });
 
-  it("consultarAnulacion envía consultar_anulacion; una baja de otro número es respuesta_invalida", async () => {
+  // Revisión 2026-12-23 (pasada contra la demo, casos 1 a 3): en la respuesta de una baja,
+  // `numero` es el de la comunicación de baja (RA-AAAAMMDD-numero), no el del comprobante.
+  it("caso 1: anular con el número de la comunicación de baja y aceptada: se lee la respuesta", async () => {
     manejador = (_p, res) =>
-      json(res, 200, { numero: 99, sunat_ticket_numero: "1", aceptada_por_sunat: true });
-    const r = await proveedor().consultarAnulacion({
+      json(res, 200, {
+        numero: 2000,
+        sunat_ticket_numero: "2026122301107105552",
+        aceptada_por_sunat: true,
+        sunat_description: "La Comunicación de Baja RA-20261223-2000 ha sido ACEPTADA",
+        sunat_note: null,
+        sunat_responsecode: "0",
+        sunat_soap_error: null,
+      });
+    const r = await proveedor().anular({
+      operacion: "generar_anulacion",
+      tipo_de_comprobante: 1,
+      serie: "F001",
+      numero: 4,
+      motivo: "Venta anulada",
+      codigo_unico: "",
+    });
+    expect(r).toEqual({
+      ok: true,
+      respuesta: {
+        sunat_ticket_numero: "2026122301107105552",
+        aceptada_por_sunat: true,
+        sunat_description: "La Comunicación de Baja RA-20261223-2000 ha sido ACEPTADA",
+        sunat_note: null,
+        sunat_responsecode: "0",
+        sunat_soap_error: null,
+      },
+    });
+  });
+
+  it("caso 2: anular con el número de la comunicación de baja y sin respuesta de SUNAT: se lee el ticket", async () => {
+    manejador = (_p, res) =>
+      json(res, 200, {
+        numero: 2001,
+        sunat_ticket_numero: "2026122301107105553",
+        aceptada_por_sunat: false,
+        sunat_description: null,
+        sunat_note: null,
+        sunat_responsecode: null,
+        sunat_soap_error: null,
+      });
+    const r = await proveedor().anular({
+      operacion: "generar_anulacion",
       tipo_de_comprobante: 2,
       serie: "B001",
       numero: 15,
+      motivo: "Venta anulada",
+      codigo_unico: "",
+    });
+    expect(r.ok && r.respuesta).toMatchObject({
+      sunat_ticket_numero: "2026122301107105553",
+      aceptada_por_sunat: false,
+    });
+  });
+
+  it("caso 3: consultarAnulacion envía consultar_anulacion y lee la baja aunque el número sea el de la comunicación", async () => {
+    manejador = (_p, res) =>
+      json(res, 200, {
+        numero: 2000,
+        sunat_ticket_numero: "2026122301107105552",
+        aceptada_por_sunat: true,
+        sunat_description: "La Comunicación de Baja RA-20261223-2000 ha sido ACEPTADA",
+        sunat_responsecode: "0",
+      });
+    const r = await proveedor().consultarAnulacion({
+      tipo_de_comprobante: 1,
+      serie: "F001",
+      numero: 4,
     });
     expect(JSON.parse(pedidos[0]?.cuerpo ?? "")).toMatchObject({
       operacion: "consultar_anulacion",
     });
-    expect(!r.ok && r.fallo).toEqual({ tipo: "respuesta_invalida" });
+    expect(r.ok && r.respuesta).toMatchObject({
+      sunat_ticket_numero: "2026122301107105552",
+      aceptada_por_sunat: true,
+      sunat_responsecode: "0",
+    });
   });
 });
 

@@ -10,6 +10,7 @@ import {
   interpretarRespuestaBaja,
   interpretarRespuestaEmision,
   type RespuestaNubefact,
+  bajaYaRegistrada,
 } from ".";
 
 // docs/modulos/facturacion.md, secciones 4.7, 6 y la revisión del 2026-11-27.
@@ -429,5 +430,35 @@ describe("respuestas contradictorias y HTTP 408 (revisión de código del 2026-1
 
   it("HTTP 408 (timeout del servidor): reintentar", () => {
     expect(clasificarErrorNubefact({ tipo: "http", estado: 408 })).toBe("reintentar");
+  });
+});
+
+// Revisión 2026-12-23 (pasada contra la demo, casos 4 y 5): al dar de baja, Nubefact responde 21
+// «Este documento ya fue anulado» cuando la baja ya la registró (por ejemplo, tras una respuesta
+// que el ERP no pudo leer). No es un defecto: se consulta la baja para cerrarla.
+describe("21 al dar de baja (revisión 2026-12-23, casos 4 y 5)", () => {
+  it("caso 4: «Este documento ya fue anulado» es una baja ya registrada", () => {
+    expect(
+      bajaYaRegistrada({
+        tipo: "nubefact",
+        codigo: 21,
+        detalle: "Voided document lines invoice Este documento ya fue anulado",
+      }),
+    ).toBe(true);
+  });
+
+  it("caso 5: otro 21 (por ejemplo, de la serie), un 21 sin texto u otro código no lo son", () => {
+    expect(
+      bajaYaRegistrada({
+        tipo: "nubefact",
+        codigo: 21,
+        detalle: "Serie No puedes emitir comprobantes con esta serie'",
+      }),
+    ).toBe(false);
+    expect(bajaYaRegistrada({ tipo: "nubefact", codigo: 21 })).toBe(false);
+    expect(
+      bajaYaRegistrada({ tipo: "nubefact", codigo: 20, detalle: "Este documento ya fue anulado" }),
+    ).toBe(false);
+    expect(bajaYaRegistrada({ tipo: "red" })).toBe(false);
   });
 });

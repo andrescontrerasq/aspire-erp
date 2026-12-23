@@ -127,6 +127,20 @@ function esEstadoDelEmisor(detalle: string | undefined): boolean {
 }
 
 /**
+ * Al dar de baja, un 21 «Este documento ya fue anulado» dice que Nubefact ya registró la baja
+ * (por ejemplo, tras una respuesta que no se pudo leer): no es un defecto, se consulta la baja
+ * para cerrarla (revisión 2026-12-23, casos 4 y 5). Cualquier otro 21 sigue en «corregir».
+ */
+export function bajaYaRegistrada(fallo: FalloNubefact): boolean {
+  if (fallo.tipo !== "nubefact" || fallo.codigo !== 21 || fallo.detalle === undefined) return false;
+  return fallo.detalle
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .includes("ya fue anulado");
+}
+
+/**
  * Qué hace el worker ante un fallo (sección 6):
  * - `reintentar`: red, timeout, respuesta ilegible, HTTP 5xx, 408 o 429, código 40 o desconocido.
  * - `consultar`: 23 ya existe (se comprueba con `esMismoDocumento`).

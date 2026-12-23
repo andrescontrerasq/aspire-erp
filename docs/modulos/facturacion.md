@@ -295,4 +295,17 @@ Hallazgos:
 - Para enviar un solo comprobante sin encender el worker (la base tenía 1706 `pendiente` de las pruebas de integración, todos posteriores a `FACTURACION_DESDE`) se usó un script desechable que llama a `procesarComprobante`, como el worker o «Reintentar». **No encender el worker de esa base** sin limpiar antes esos pendientes.
 - Los datos del emisor del ticket son los del seed («EMPRESA DEMO S.A.C.», RUC 20999999990); Nubefact emite con el RUC de la cuenta. Antes de producción, Empresa con razón social, RUC y dirección reales.
 
-**Sin probar todavía:** boleta aceptada (B001-1 sigue `enviado` desde el 22-12: depende del resumen diario, y con ella la decisión del QR de las boletas), nota de crédito de boleta, baja de boleta y de factura, y la consulta de la baja. Las bajas y la consulta de boletas las hace el worker.
+**Sin probar todavía:** boleta aceptada (B001-1 sigue `enviado` desde el 22-12: depende del resumen diario, y con ella la decisión del QR de las boletas), nota de crédito de boleta y baja de boleta. Las hace el worker.
+
+**2026-12-23 — Entrega F: baja de factura y un error del adaptador (casos 1 a 5 aprobados por Andrés).** Con el worker en modo demo (los comprobantes de las pruebas de integración apartados con un intento «PRUEBA-8F» que los detiene):
+- **F001-4** (S/ 149.00): en el cobro Nubefact tardó más de 5 s; la caja la dejó para el worker, que recibió `23` «ya existe», la consultó y quedó `aceptado` sin duplicarse.
+- La venta se anuló (vendedora, aprueba el admin con PIN: quien cobró no aprueba su propia anulación) y el worker mandó la baja. **SUNAT la aceptó** («La Comunicación de Baja RA-20261223-2000 ha sido ACEPTADA»), pero el ERP descartó la respuesta: en la respuesta de una baja, `numero` es el de la **comunicación de baja**, no el del comprobante, y el adaptador lo comparaba con el número de la factura. El reintento recibió `21` «Este documento ya fue anulado» y quedó detenido.
+
+Casos aprobados (TDD: los casos 1 a 4 se vieron fallar; el 5 describe lo que ya pasaba):
+1. `generar_anulacion` responde con el número de la comunicación y aceptada → se lee la respuesta (de baja, con ticket).
+2. Igual, sin respuesta de SUNAT todavía → se lee el ticket y se consulta la baja.
+3. `consultar_anulacion` responde con el número de la comunicación y aceptada → de baja. Reemplaza la prueba «una baja de otro número es respuesta_invalida», que suponía lo contrario.
+4. Al dar de baja, `21` «Este documento ya fue anulado» → no se detiene: se anota el intento (`consultar_baja`) y se consulta la baja en la misma pasada (`bajaYaRegistrada`, `core/facturacion/respuesta.ts`).
+5. Otro `21` al dar de baja (por ejemplo, de la serie) → sigue detenido «corregir».
+
+Con el arreglo, el reintento manual cerró la F001-4 como `de_baja` con su ticket. **Probadas en la demo:** factura aceptada con QR, nota de crédito de factura (06 y 01), venta por chat, timeout con `23` y consulta, baja de factura y su consulta.

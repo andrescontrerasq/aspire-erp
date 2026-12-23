@@ -525,6 +525,50 @@ describe("baja de una venta anulada", () => {
     expect(p.llamadas.filter((l) => l.operacion === "anular")).toHaveLength(1);
   });
 
+  // Revisión 2026-12-23 (pasada contra la demo, casos 4 y 5).
+  it("caso 4: Nubefact responde 21 «ya fue anulado»: se consulta la baja y queda de baja", async () => {
+    const p = crearProveedorDePrueba();
+    const v = await anulada();
+    await procesarComprobante(v.comprobanteId, worker(p));
+    p.yaAnulado({ tipo_de_comprobante: 2, serie: v.serie, numero: v.correlativo });
+    p.programar(
+      "anular",
+      falla({
+        tipo: "nubefact",
+        codigo: 21,
+        detalle: "Voided document lines invoice Este documento ya fue anulado",
+      }),
+    );
+    const r = await procesarComprobante(v.comprobanteId, worker(p));
+    expect(r).toMatchObject({ estado: "de_baja", siguiente: { tipo: "nada" } });
+    expect(p.llamadas.map((l) => l.operacion)).toEqual(["emitir", "anular", "consultarAnulacion"]);
+    expect((await comprobanteDe(v.comprobanteId)).ticketBaja).toMatch(/^\d+$/);
+    expect((await intentosDe(v.comprobanteId)).slice(-2)).toMatchObject([
+      { operacion: "baja", exito: false, codigoRespuesta: "21", siguiente: "consultar_baja" },
+      { operacion: "consultar_baja", exito: true, siguiente: "nada" },
+    ]);
+  });
+
+  it("caso 5: otro 21 al dar de baja sigue detenido para corregir", async () => {
+    const p = crearProveedorDePrueba();
+    const v = await anulada();
+    await procesarComprobante(v.comprobanteId, worker(p));
+    p.programar(
+      "anular",
+      falla({
+        tipo: "nubefact",
+        codigo: 21,
+        detalle: "Serie No puedes emitir comprobantes con esta serie'",
+      }),
+    );
+    const r = await procesarComprobante(v.comprobanteId, worker(p));
+    expect(r).toMatchObject({
+      estado: "aceptado",
+      siguiente: { tipo: "detenido", motivo: "corregir" },
+    });
+    expect(p.llamadas.map((l) => l.operacion)).toEqual(["emitir", "anular"]);
+  });
+
   it("una boleta rechazada no se da de baja: no hay nada en SUNAT", async () => {
     const p = crearProveedorDePrueba();
     p.programar("emitir", sunat("rechazado"));

@@ -30,6 +30,7 @@ import { armarDocumentoNubefact, type ComprobanteParaEmitir } from "./documento"
 import type { IdentificadorNubefact, ProveedorComprobantes, ResultadoLlamada } from "./proveedor";
 import {
   armarAnulacion,
+  bajaYaRegistrada,
   clasificarErrorNubefact,
   esMismoDocumento,
   esperaReintento,
@@ -369,6 +370,18 @@ class Envio {
     const { resultado, duracionMs } = await this.llamar(() =>
       this.opciones.proveedor.anular(anulacion, this.llamada),
     );
+    if (!resultado.ok && bajaYaRegistrada(resultado.fallo)) {
+      // Nubefact ya tiene la baja (revisión 2026-12-23, caso 4): se anota el intento y se consulta
+      // la baja para cerrarla, en vez de detener el comprobante.
+      await this.registrar("baja", {
+        exito: false,
+        codigo: codigoDeFallo(resultado.fallo),
+        mensaje: resultado.mensaje,
+        duracionMs,
+        siguiente: "consultar_baja",
+      });
+      return this.consultarBaja();
+    }
     return this.aplicarBaja("baja", resultado, duracionMs);
   }
 
