@@ -280,3 +280,19 @@ Se parte en dos entregas, cada una con su rama y su PR.
 4. Con la cola pausada, «Reintentar» (admin o contador) → sí llama; la cola sigue pausada hasta que el admin la reanude, salga bien o mal.
 5. La caja cobra y el problema es del documento (`20`, o un rechazo como el 2017) → detenido o rechazado; la cola sigue.
 6. Ya pausada, llega otro problema de la cuenta → se conserva el primer motivo, comprobante y hora.
+
+**2026-12-23 — Entrega F: la pasada contra la demo de Nubefact, segunda parte.** Nubefact respondió el ticket («en producción no debe tener el problema», «puede seguir haciendo pruebas») y desde las 11:07 SUNAT ya acepta el RUC en la demo. Resultados (base desechable del worktree, ERP en el 3008, `NUBEFACT_MODO=demo`):
+
+| Comprobante | Cómo se emitió | Resultado |
+|---|---|---|
+| Factura **F001-3** (S/ 149.00, RUC 20131312955) | Cobro en Tienda 1 · Caja 1 | `aceptado`, código `0`; ticket con QR, hash y leyenda |
+| Nota de crédito **F001-1** (devolución total de la F001-3, motivo 06) | Devolución en la caja; la envía el worker | Primero `21` «No puedes emitir comprobantes con esta serie» (detenido «corregir», la cola **no** se pausó: es del documento); tras registrar la serie en Nubefact, `aceptado` con el reintento manual (3.7 s) |
+| Factura **F003-7** (pedido por chat PM-000683, recojo en Tienda 1) | Arma ventas online, confirma el pago el admin; la envía el worker | `aceptado`, código `0` (3.7 s) |
+| Nota de crédito **F003-4** (cancelar el pedido pagado, motivo 01) | Cancelación con reembolso por Yape; la envía el worker | `aceptado`, código `0` (4.4 s) |
+
+Hallazgos:
+- **En Nubefact cada serie se registra una vez por tipo de documento.** El ERP usa la misma serie para el comprobante y su nota (`F001` factura y `F001` nota de crédito, con correlativos propios), así que en Nubefact hay que crear, además de la factura y la boleta, la fila «NOTA DE CRÉDITO ELECTRÓNICA» de cada serie. En la demo se agregaron las de F001, B001, F003 y B003. **Para producción:** crear todas las filas (factura, boleta y sus notas, por local y canal) antes de emitir; la falta de una sale como `21` «Serie…» y detiene solo ese comprobante.
+- Para enviar un solo comprobante sin encender el worker (la base tenía 1706 `pendiente` de las pruebas de integración, todos posteriores a `FACTURACION_DESDE`) se usó un script desechable que llama a `procesarComprobante`, como el worker o «Reintentar». **No encender el worker de esa base** sin limpiar antes esos pendientes.
+- Los datos del emisor del ticket son los del seed («EMPRESA DEMO S.A.C.», RUC 20999999990); Nubefact emite con el RUC de la cuenta. Antes de producción, Empresa con razón social, RUC y dirección reales.
+
+**Sin probar todavía:** boleta aceptada (B001-1 sigue `enviado` desde el 22-12: depende del resumen diario, y con ella la decisión del QR de las boletas), nota de crédito de boleta, baja de boleta y de factura, y la consulta de la baja. Las bajas y la consulta de boletas las hace el worker.
