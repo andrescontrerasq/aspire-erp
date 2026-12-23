@@ -36,6 +36,7 @@ import {
   INTENTOS_MAXIMOS,
   interpretarRespuestaBaja,
   interpretarRespuestaEmision,
+  rechazoPorLaCuenta,
   type FalloNubefact,
   type RespuestaNubefact,
 } from "./respuesta";
@@ -120,7 +121,15 @@ function paso(siguiente: Siguiente, esperaMs = 0): SiguientePaso {
 type FilaComprobante = typeof comprobante.$inferSelect;
 
 /** Lo que pasa después de que el comprobante quedó en `estado` ante SUNAT. */
-function despuesDeEmitir(estado: EstadoSunat, c: FilaComprobante, intentosConsulta: number) {
+function despuesDeEmitir(
+  estado: EstadoSunat,
+  codigo: string | null,
+  c: FilaComprobante,
+  intentosConsulta: number,
+) {
+  if (estado === "rechazado" && rechazoPorLaCuenta(estado, codigo)) {
+    return { siguiente: "pausar_cola" as const, esperaMs: 0 };
+  }
   if (estado === "enviado") {
     const espera = esperaReintento(intentosConsulta + 1);
     return espera === null
@@ -250,7 +259,12 @@ class Envio {
     );
     if (resultado.ok) {
       const aplicado = await this.aplicar(resultado.respuesta);
-      const despues = despuesDeEmitir(aplicado.estado, this.c, this.conteo.get("consultar") ?? 0);
+      const despues = despuesDeEmitir(
+        aplicado.estado,
+        aplicado.codigo,
+        this.c,
+        this.conteo.get("consultar") ?? 0,
+      );
       await this.registrar("emitir", {
         exito: true,
         codigo: aplicado.codigo,
@@ -302,7 +316,12 @@ class Envio {
         return { siguiente: "correlativo_usado", esperaMs: 0 };
       }
       const aplicado = await this.aplicar(resultado.respuesta);
-      const despues = despuesDeEmitir(aplicado.estado, this.c, this.intento("consultar"));
+      const despues = despuesDeEmitir(
+        aplicado.estado,
+        aplicado.codigo,
+        this.c,
+        this.intento("consultar"),
+      );
       await this.registrar("consultar", {
         exito: true,
         codigo: aplicado.codigo,

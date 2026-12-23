@@ -86,6 +86,22 @@ export function interpretarRespuestaEmision(r: RespuestaNubefact): ResultadoEmis
   };
 }
 
+/** Rechazos de SUNAT por el estado del emisor, no por el documento (revisión 2026-12-23). */
+const RECHAZOS_DE_LA_CUENTA: readonly number[] = [
+  2010, // El contribuyente no está activo.
+  2011, // El contribuyente no está habido.
+];
+
+/**
+ * Un comprobante rechazado por el estado del emisor (2010 o 2011) queda rechazado, como todo
+ * rechazo, pero además pausa la cola: el siguiente se rechazaría igual y gastaría su correlativo.
+ * Cualquier otro rechazo, o un estado que no sea `rechazado`, no pausa.
+ */
+export function rechazoPorLaCuenta(estado: EstadoEmision, codigoRespuesta: string | null): boolean {
+  const codigo = codigoNumerico(codigoRespuesta);
+  return estado === "rechazado" && codigo !== null && RECHAZOS_DE_LA_CUENTA.includes(codigo);
+}
+
 /** Lo que pasó al llamar a Nubefact cuando no hubo una respuesta válida. */
 export type FalloNubefact =
   | { tipo: "red" }

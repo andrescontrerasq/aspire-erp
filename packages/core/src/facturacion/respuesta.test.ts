@@ -6,6 +6,7 @@ import {
   clasificarErrorNubefact,
   esMismoDocumento,
   esperaReintento,
+  rechazoPorLaCuenta,
   interpretarRespuestaBaja,
   interpretarRespuestaEmision,
   type RespuestaNubefact,
@@ -212,6 +213,27 @@ describe("clasificarErrorNubefact (sección 6)", () => {
 
   it("código desconocido: reintentar (respuesta sin definir sigue pendiente)", () => {
     expect(clasificarErrorNubefact({ tipo: "nubefact", codigo: 99 })).toBe("reintentar");
+  });
+});
+
+describe("rechazoPorLaCuenta: un rechazo de SUNAT por el emisor pausa la cola (revisión 2026-12-23)", () => {
+  it("1: rechazado con 2010 (el contribuyente no está activo): pausa", () => {
+    expect(rechazoPorLaCuenta("rechazado", "2010")).toBe(true);
+  });
+
+  it("2: rechazado con 2011 (el contribuyente no está habido): pausa", () => {
+    expect(rechazoPorLaCuenta("rechazado", "2011")).toBe(true);
+  });
+
+  it("3: rechazado por un dato del documento (2017, RUC del cliente): no pausa", () => {
+    expect(rechazoPorLaCuenta("rechazado", "2017")).toBe(false);
+  });
+
+  it("4: aceptado u observado: no pausa", () => {
+    expect(rechazoPorLaCuenta("aceptado", "0")).toBe(false);
+    expect(rechazoPorLaCuenta("observado", "4252")).toBe(false);
+    // Una respuesta contradictoria (aceptada con 2010) queda «enviado» y se vuelve a consultar.
+    expect(rechazoPorLaCuenta("enviado", "2010")).toBe(false);
   });
 });
 

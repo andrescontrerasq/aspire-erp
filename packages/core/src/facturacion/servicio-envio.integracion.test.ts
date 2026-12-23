@@ -210,6 +210,18 @@ describe("emitir", () => {
     expect((await comprobanteDe(v.comprobanteId)).descripcionRespuesta).toContain("Observación");
   });
 
+  it("rechazado con 2010 (emisor no activo): queda rechazado y pausa la cola (revisión 2026-12-23)", async () => {
+    const p = crearProveedorDePrueba();
+    p.programar("emitir", sunat("rechazado_cuenta"));
+    const v = await boleta();
+    const r = await procesarComprobante(v.comprobanteId, worker(p));
+    expect(r).toMatchObject({
+      estado: "rechazado",
+      siguiente: { tipo: "detenido", motivo: "pausar_cola" },
+    });
+    expect((await comprobanteDe(v.comprobanteId)).codigoRespuesta).toBe("2010");
+  });
+
   it("rechazado: terminal; volver a procesarlo no llama a Nubefact", async () => {
     const p = crearProveedorDePrueba();
     p.programar("emitir", sunat("rechazado"));

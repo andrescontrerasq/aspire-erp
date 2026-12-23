@@ -61,6 +61,7 @@
 | `10`, `11`, `12`, `50`, `51` | Pausa la cola y alerta a admin: es configuración o cuenta, reintentar no sirve |
 | `21` cuyo texto dice «Su estado y condición…» (estado del emisor en SUNAT) | Pausa la cola como los anteriores: es la cuenta, no el documento (revisión 2026-12-22) |
 | Rechazo de SUNAT | `rechazado`, sin reintento; alerta |
+| Rechazo de SUNAT **2010** (emisor no activo) o **2011** (emisor no habido) | `rechazado`, sin reintento, y además **pausa la cola**: el siguiente se rechazaría igual (revisión 2026-12-23) |
 
 Nunca se tragan excepciones: todo intento deja su fila en `envio_sunat`, sin token ni datos personales.
 
@@ -260,3 +261,14 @@ Se parte en dos entregas, cada una con su rama y su PR.
 4. `21` «El RUC del cliente no está activo» → corregir.
 5. `21` sin texto → corregir.
 6. `20` con el texto del caso 1 → corregir (solo el `21` pausa).
+
+**2026-12-23 — Entrega F: un rechazo de SUNAT por el estado del emisor pausa la cola (casos aprobados por Andrés):** en la pasada contra la demo, SUNAT rechazó F001-1 (22-12) y F001-2 (23-12) con `2010` «El contribuyente no esta activo | Indicador de Estado de Contribuyente … != 00», aunque la Consulta RUC ya mostraba ACTIVO y HABIDO (el entorno de pruebas de SUNAT valida contra un padrón que se actualiza aparte). Nubefact sí aceptó el envío (sin `21`): la cuenta ya no está en «baja de oficio». Regla nueva, `rechazoPorLaCuenta` (`core/facturacion/respuesta.ts`):
+1. Rechazado con `2010` → queda `rechazado` y la cola se pausa (`pausar_cola`).
+2. Rechazado con `2011` → igual que el 1.
+3. Rechazado por un dato del documento (por ejemplo `2017`) → `rechazado`; la cola sigue.
+4. Aceptado u observado → sin cambios. Una respuesta contradictoria (aceptada con `2010`) sigue `enviado` y se consulta de nuevo.
+
+**Hallazgos de la pasada (pendientes de decidir):**
+- **La pausa solo la guarda el worker.** Si el `pausar_cola` (un `21` del emisor, un 2010 o un 10/11/12/50/51) llega en el cobro de la caja, el comprobante queda detenido pero la cola no se pausa, y en la práctica la primera emisión de cada venta es la de la caja. Propuesta: que `procesarComprobante` pause la cola sin importar el origen.
+- **Boletas sin QR.** B001-1 (22-12) se envió bien en 1.7 s, pero quedó `enviado` más de un día: Nubefact no la manda a SUNAT al instante (resumen diario). Como el ticket solo lleva QR con el comprobante aceptado, toda boleta de caja saldría «en proceso».
+- Probado: header `Authorization`, montos, cliente VARIOS, tiempo de respuesta (1.7 s boleta, 4.1–4.2 s factura, bajo el tope de 5 s) y la recuperación del worker tras un corte de red.
