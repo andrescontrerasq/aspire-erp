@@ -25,7 +25,7 @@ import type { Ejecutor } from "../auditoria";
 import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
 import { sigueDetenido } from "./avisos";
 import { tipoComprobanteNubefact } from "./comun";
-import { leerReanudadaEn, ultimoIntentoDetiene } from "./detencion";
+import { colaPausadaEn, leerReanudadaEn, pausarColaEn, ultimoIntentoDetiene } from "./detencion";
 import { armarDocumentoNubefact, type ComprobanteParaEmitir } from "./documento";
 import type { IdentificadorNubefact, ProveedorComprobantes, ResultadoLlamada } from "./proveedor";
 import {
@@ -63,6 +63,8 @@ export type SiguientePaso =
   | { tipo: "dar_de_baja" }
   /** Otro proceso tiene el comprobante en este momento: no se hizo nada. */
   | { tipo: "ocupado" }
+  /** La caja no llamó porque la cola está pausada: queda pendiente para el worker (2026-12-23). */
+  | { tipo: "cola_pausada" }
   | { tipo: "detenido"; motivo: MotivoDetencion };
 
 export interface ResultadoEnvio {
@@ -637,6 +639,39 @@ export async function procesarComprobante(
     }
     return resultado(c, paso(hecho.siguiente, hecho.esperaMs));
   });
+}
+
+/**
+ * Si el envío se detuvo por la cuenta (`pausar_cola`), pausa la cola, venga de donde venga
+ * (revisión 2026-12-23). Si ya estaba pausada, conserva el primer motivo. El worker lo hace por su
+ * lado al decidir su acción; la caja y el reintento manual pasan por aquí.
+ */
+export async function pausarSiEsDeLaCuenta(r: ResultadoEnvio): Promise<void> {
+  if (r.siguiente.tipo !== "detenido" || r.siguiente.motivo !== "pausar_cola") return;
+  const motivo = r.siguiente.motivo;
+  await obtenerDb().transaction((tx) =>
+    pausarColaEn(tx, { comprobanteId: r.comprobanteId, motivo }),
+  );
+}
+
+/**
+ * El primer intento al cobrar (revisión 2026-12-23): con la cola pausada no llama a Nubefact (la
+ * venta vale igual, el comprobante queda pendiente y el ticket sale «en proceso»); si el envío se
+ * detiene por la cuenta, pausa la cola.
+ */
+export async function emitirEnCaja(
+  comprobanteId: string,
+  opciones: { proveedor: ProveedorComprobantes; timeoutMs?: number },
+): Promise<ResultadoEnvio> {
+  const db = obtenerDb();
+  if (await colaPausadaEn(db)) {
+    const [c] = await db.select().from(comprobante).where(eq(comprobante.id, comprobanteId));
+    if (!c) throw new ErrorDeNegocio("COMPROBANTE_NO_EXISTE", "El comprobante no existe.");
+    return resultado(c, { tipo: "cola_pausada" });
+  }
+  const r = await procesarComprobante(comprobanteId, { ...opciones, origen: "caja" });
+  await pausarSiEsDeLaCuenta(r);
+  return r;
 }
 
 /**

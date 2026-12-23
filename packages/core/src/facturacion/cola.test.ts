@@ -34,6 +34,10 @@ describe("accionDelWorker", () => {
     });
   });
 
+  it("si la caja no envió porque la cola está pausada, termina (revisión 2026-12-23)", () => {
+    expect(accionDelWorker({ tipo: "cola_pausada" })).toEqual({ tipo: "terminar" });
+  });
+
   it("si otro proceso lo tiene, lo intenta de nuevo en 10 s", () => {
     expect(accionDelWorker({ tipo: "ocupado" })).toEqual({ tipo: "encolar", esperaSegundos: 10 });
   });

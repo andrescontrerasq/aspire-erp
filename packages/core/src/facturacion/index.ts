@@ -54,6 +54,8 @@ export {
 } from "./respuesta";
 export {
   listarPorConciliar,
+  emitirEnCaja,
+  pausarSiEsDeLaCuenta,
   procesarComprobante,
   type EstadoSunat,
   type MotivoDetencion,

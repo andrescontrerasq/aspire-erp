@@ -269,6 +269,14 @@ Se parte en dos entregas, cada una con su rama y su PR.
 4. Aceptado u observado → sin cambios. Una respuesta contradictoria (aceptada con `2010`) sigue `enviado` y se consulta de nuevo.
 
 **Hallazgos de la pasada (pendientes de decidir):**
-- **La pausa solo la guarda el worker.** Si el `pausar_cola` (un `21` del emisor, un 2010 o un 10/11/12/50/51) llega en el cobro de la caja, el comprobante queda detenido pero la cola no se pausa, y en la práctica la primera emisión de cada venta es la de la caja. Propuesta: que `procesarComprobante` pause la cola sin importar el origen.
+- ~~**La pausa solo la guarda el worker.**~~ Resuelto el mismo día (ver abajo).
 - **Boletas sin QR.** B001-1 (22-12) se envió bien en 1.7 s, pero quedó `enviado` más de un día: Nubefact no la manda a SUNAT al instante (resumen diario). Como el ticket solo lleva QR con el comprobante aceptado, toda boleta de caja saldría «en proceso».
 - Probado: header `Authorization`, montos, cliente VARIOS, tiempo de respuesta (1.7 s boleta, 4.1–4.2 s factura, bajo el tope de 5 s) y la recuperación del worker tras un corte de red.
+
+**2026-12-23 — Entrega F: la caja y el reintento manual también pausan la cola (casos aprobados por Andrés; cambia la D3/E2b, donde solo el worker guardaba la pausa):** antes, un problema de la cuenta en el cobro detenía ese comprobante sin pausar la cola, y la caja seguía llamando a Nubefact con la cola pausada: con el 2010, cada venta habría gastado un correlativo en un rechazo. Ahora la caja entra por `emitirEnCaja` y el reintento manual por `reintentarComprobante`, que pausan con `pausarSiEsDeLaCuenta` (`core/facturacion/servicio-envio.ts`). `procesarComprobante` no lee ni escribe la pausa: el worker la sigue revisando y guardando por su lado.
+1. La caja cobra y Nubefact responde `21` «Su estado y condición…» → comprobante detenido y la cola se pausa (motivo, comprobante y hora; franja roja).
+2. La caja cobra y SUNAT rechaza con 2010 o 2011 → `rechazado` y la cola se pausa.
+3. Con la cola pausada, la caja cobra → la venta vale, **la caja no llama a Nubefact** (`cola_pausada`), el comprobante queda pendiente y el ticket sale «en proceso»; al reanudar, el worker lo envía.
+4. Con la cola pausada, «Reintentar» (admin o contador) → sí llama; la cola sigue pausada hasta que el admin la reanude, salga bien o mal.
+5. La caja cobra y el problema es del documento (`20`, o un rechazo como el 2017) → detenido o rechazado; la cola sigue.
+6. Ya pausada, llega otro problema de la cuenta → se conserva el primer motivo, comprobante y hora.
