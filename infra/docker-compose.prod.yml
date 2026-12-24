@@ -35,6 +35,12 @@ x-pasarela: &pasarela
   IZIPAY_CLAVE_HMAC: ${IZIPAY_CLAVE_HMAC:-}
   IZIPAY_URL: ${IZIPAY_URL:-}
 
+x-respaldo: &respaldo
+  RESPALDO_S3_URL: ${RESPALDO_S3_URL:?}
+  RESPALDO_BUCKET: ${RESPALDO_BUCKET:?}
+  RESPALDO_LLAVE_ID: ${RESPALDO_LLAVE_ID:?}
+  RESPALDO_LLAVE_SECRETA: ${RESPALDO_LLAVE_SECRETA:?}
+
 x-tarea: &tarea
   image: aspire/herramientas:${VERSION:?}
   build: { context: .., dockerfile: infra/Dockerfile, target: herramientas }
@@ -206,6 +212,42 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?}
 
+  # Respaldo cifrado: lo lanza cada noche infra/systemd/aspire-respaldo.timer.
+  respaldo:
+    <<: *tarea
+    image: aspire/respaldo:${VERSION:?}
+    build: { context: ./respaldo }
+    read_only: true
+    environment:
+      <<: *respaldo
+      PGHOST: postgres
+      PGDATABASE: aspire
+      PGUSER: aspire_respaldo
+      PGPASSWORD: ${DB_RESPALDO_PASSWORD:?}
+      # Solo cifra. La llave privada se guarda fuera del servidor.
+      RESPALDO_LLAVE_PUBLICA: ${RESPALDO_LLAVE_PUBLICA:?}
+    volumes: [respaldo:/respaldo]
+    tmpfs: [/tmp]
+    networks: [datos, salida]
+    mem_limit: 512m
+    cpus: 0.75
+
+  # A mano, sobre una base vacía: `run --rm -T restaurar restaurar ultimo < llave-privada.txt`.
+  restaurar:
+    <<: *tarea
+    image: aspire/respaldo:${VERSION:?}
+    build: { context: ./respaldo }
+    read_only: true
+    command: [restaurar, lista]
+    environment:
+      <<: *respaldo
+      PGHOST: postgres
+      PGDATABASE: aspire
+      PGUSER: aspire
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    tmpfs: [/tmp]
+    networks: [datos, salida]
+
 networks:
   # Sin salida a internet: PostgreSQL y las tareas.
   datos: { internal: true }
@@ -219,3 +261,5 @@ volumes:
   correos:
   caddy-datos:
   caddy-config:
+  # Solo el archivo cifrado mientras se sube.
+  respaldo:
