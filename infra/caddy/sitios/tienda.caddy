@@ -1,0 +1,31 @@
+{$API_HOST} {
+	import comun
+	request_body {
+		# La API acepta hasta 64 KB (avisos y respuestas de pago); aquí, un tope previo.
+		max_size 256KB
+	}
+
+	# El aviso de pago es lo único público: Izipay lo firma y la API verifica la firma.
+	@aviso {
+		method POST
+		path /v1/pasarela/aviso
+	}
+	handle @aviso {
+		log_skip
+		reverse_proxy api:3200
+	}
+
+	# Todo lo demás, solo desde el servidor de la tienda (y además con su token).
+	@tienda {
+		remote_ip {$TIENDA_IPS}
+		path /v1/*
+	}
+	handle @tienda {
+		log_skip
+		reverse_proxy api:3200
+	}
+
+	handle {
+		respond 403
+	}
+}

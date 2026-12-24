@@ -14,6 +14,8 @@ azar() { node -e "console.log(require('crypto').randomBytes(24).toString('hex'))
 paso() { printf '\n▶ %s\n' "$*"; }
 fallar() { printf '✗ %s\n' "$*" >&2; exit 1; }
 
+# Red de la prueba: de aquí salen las IP «permitidas» y las «de fuera».
+RED_PRUEBA=172.31.250
 entorno="$(mktemp)"
 cat > "$entorno" <<ENV
 VERSION=prueba
@@ -23,7 +25,13 @@ DB_APP_PASSWORD=$(azar)
 DB_ANALYTICS_PASSWORD=$(azar)
 DB_API_PASSWORD=$(azar)
 BETTER_AUTH_SECRET=$(azar)
-BETTER_AUTH_URL=http://localhost:${PUERTO_ERP_PRUEBA:-8300}
+BETTER_AUTH_URL=https://erp.localhost:${PUERTO_PRUEBA:-8443}
+ACME_EMAIL=prueba@ejemplo.pe
+ERP_HOST=erp.localhost
+ERP_IPS=$RED_PRUEBA.0/28
+SITIO_TIENDA=tienda
+API_HOST=api.localhost
+TIENDA_IPS=$RED_PRUEBA.20
 CODIGOS_WEB_CLAVE=$(azar)
 NUBEFACT_MODO=falso
 FACTURACION_DESDE=2026-01-01
@@ -98,9 +106,62 @@ echo "✓ pg-boss creó su esquema con aspire_app ($(sql 'select version from pg
 trabajo_hecho() { [ "$(sql "select count(*) from pgboss.job where state = 'completed'")" -gt 0 ]; }
 esperar 100 "El worker completó una tarea programada" trabajo_hecho
 
-codigo="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:${PUERTO_ERP_PRUEBA:-8300}/ingresar")"
-[ "$codigo" = 200 ] || fallar "/ingresar respondió $codigo"
-echo "✓ /ingresar responde 200"
+paso "Caddy: HTTPS, IP permitidas y x-forwarded-for"
+dc up -d caddy
+# Los nombres *.localhost usan el certificado interno de Caddy. Cada visita sale de un contenedor
+# con IP fija en la red `borde`; -k porque ese certificado no es público.
+ip_caddy="$RED_PRUEBA.2"
+visita() { # visita <último número de la IP> <argumentos de curl…>
+  local ip="$RED_PRUEBA.$1"
+  shift
+  docker run --rm --network aspire-prueba_borde --ip "$ip" curlimages/curl:8.17.0 -sk --max-time 15 \
+    --resolve "erp.localhost:443:$ip_caddy" --resolve "api.localhost:443:$ip_caddy" \
+    --resolve "erp.localhost:80:$ip_caddy" "$@"
+}
+estado() { visita "$1" -o /dev/null -w '%{http_code}' "${@:2}"; }
+espera_estado() { # espera_estado <esperado> <descripción> <ip> <argumentos…>
+  local obtenido
+  obtenido="$(estado "${@:3}")" || true
+  [ "$obtenido" = "$1" ] || fallar "$2: esperaba $1 y respondió $obtenido"
+  echo "✓ $2 ($1)"
+}
+caddy_responde() { [ "$(estado 10 https://erp.localhost/ingresar)" = 200 ]; }
+esperar 40 "ERP por HTTPS desde una IP permitida" caddy_responde
+espera_estado 308 "HTTP redirige a HTTPS" 10 http://erp.localhost/ingresar
+espera_estado 403 "ERP desde otra IP" 30 https://erp.localhost/ingresar
+espera_estado 403 "ERP desde otra IP que finge una permitida" 30 \
+  -H "X-Forwarded-For: $RED_PRUEBA.10" https://erp.localhost/ingresar
+visita 10 -D - -o /dev/null https://erp.localhost/ingresar |
+  grep -qi '^strict-transport-security: max-age=31536000' || fallar "Falta HSTS"
+echo "✓ HSTS"
+espera_estado 401 "API desde la tienda, sin token" 20 https://api.localhost/v1/catalogo/instantanea
+espera_estado 403 "API desde otra IP" 30 https://api.localhost/v1/catalogo/instantanea
+espera_estado 403 "/salud no se publica" 20 https://api.localhost/salud
+espera_estado 401 "Aviso de pago público, firma inválida" 30 -X POST \
+  -H 'content-type: application/json' -d '{"kr-answer":"{}","kr-hash":"x"}' \
+  https://api.localhost/v1/pasarela/aviso
+espera_estado 403 "Aviso de pago solo por POST" 30 https://api.localhost/v1/pasarela/aviso
+# Lo que recibe el ERP: la IP de la conexión, no la que escribe el cliente. Se mira con un servidor
+# de eco en el lugar del ERP, detrás del mismo Caddyfile.
+eco="$(dc run --rm -d --no-deps --name aspire-prueba-eco --entrypoint node erp -e \
+  "require('http').createServer((q,r)=>r.end(q.headers['x-forwarded-for'])).listen(3000)")"
+docker network disconnect aspire-prueba_borde "$eco" 2>/dev/null || true
+dc stop erp >/dev/null 2>&1
+docker network connect --alias erp aspire-prueba_borde "$eco"
+recibida=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  recibida="$(visita 10 -H 'X-Forwarded-For: 9.9.9.9' https://erp.localhost/)" || true
+  [ -n "$recibida" ] && break
+  sleep 1
+done
+docker rm -f "$eco" >/dev/null
+dc up -d --wait erp >/dev/null 2>&1
+[ "$recibida" = "$RED_PRUEBA.10" ] || fallar "x-forwarded-for llegó como «$recibida»"
+echo "✓ x-forwarded-for lleva la IP real aunque el cliente mande otra"
+if dc logs caddy | grep '"logger":"http.log.access' | grep -qE '"uri"|kr-|"headers"'; then
+  fallar "El registro de Caddy guarda rutas o cabeceras"
+fi
+echo "✓ El registro de rechazos no guarda rutas ni cabeceras"
 for servicio in erp worker api; do
   [ "$(dc exec -T "$servicio" id -u)" = 1000 ] || fallar "$servicio corre como root"
 done

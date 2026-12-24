@@ -126,6 +126,29 @@ services:
     mem_limit: 512m
     cpus: 0.75
 
+  caddy:
+    <<: *seguro
+    image: caddy:2.11-alpine
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?}
+      ERP_HOST: ${ERP_HOST:?}
+      ERP_IPS: ${ERP_IPS:?}
+      SITIO_TIENDA: ${SITIO_TIENDA:-apagada}
+      API_HOST: ${API_HOST:-}
+      TIENDA_IPS: ${TIENDA_IPS:-}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      # Certificados: si se pierde, se vuelven a pedir (Let's Encrypt limita cuántos por semana).
+      - caddy-datos:/data
+      - caddy-config:/config
+    # Solo IPv4: por IPv6 Docker le mostraría a Caddy su propia IP y no la del cliente.
+    ports: ["0.0.0.0:80:80", "0.0.0.0:443:443"]
+    networks: [borde, borde_tienda]
+    depends_on: [erp]
+    mem_limit: 128m
+    cpus: 0.5
+
   # Solo cuando salga la tienda web: `--profile tienda`. En el piloto queda apagada.
   api:
     <<: *seguro
@@ -193,3 +216,5 @@ volumes:
   postgres-datos:
   fotos:
   correos:
+  caddy-datos:
+  caddy-config:
