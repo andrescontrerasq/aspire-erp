@@ -17,7 +17,15 @@ const cabecerasSeguridad = [
   { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
 ];
 
+// Solo la imagen de Docker (infra/Dockerfile) pide `standalone`: `next start`, que usan las e2e, no
+// funciona con esa salida.
+const salidaDocker: NextConfig =
+  process.env.ASPIRE_STANDALONE === "1"
+    ? { output: "standalone", outputFileTracingRoot: path.resolve(process.cwd(), "../..") }
+    : {};
+
 const nextConfig: NextConfig = {
+  ...salidaDocker,
   poweredByHeader: false,
   transpilePackages: ["@aspire/core", "@aspire/db", "@aspire/sunat", "@aspire/ui"],
   // Por Server Action llegan el Excel del catálogo (hasta 1 MB, ver servidor/excel.ts) y las fotos

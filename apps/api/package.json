@@ -17,13 +17,13 @@
     "@aspire/pasarela": "workspace:*",
     "@hono/node-server": "catalog:",
     "hono": "catalog:",
+    "tsx": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "drizzle-orm": "catalog:",
     "sharp": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
