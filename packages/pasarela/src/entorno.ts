@@ -9,6 +9,8 @@ import { ConfigPasarelaInvalida, type Pasarela, type Proveedor } from "./tipos";
 
 type Entorno = Readonly<Record<string, string | undefined>>;
 
+const SIN_PASARELA = "ninguna";
+
 const requerida = z.string().trim().min(1);
 
 const esquemaIzipay = z.object({
@@ -77,5 +79,25 @@ export function pasarelaDesdeEntorno(env: Entorno): { pasarela: Pasarela; provee
   if (proveedor === "izipay") {
     return { pasarela: crearPasarelaIzipay(configIzipayDesdeEntorno(env)), proveedor };
   }
+  if (proveedor === SIN_PASARELA) {
+    throw new ConfigPasarelaInvalida(
+      "PASARELA=ninguna solo sirve para el worker: la API de la tienda necesita una pasarela.",
+    );
+  }
   throw new ConfigPasarelaInvalida('PASARELA debe ser "simulador" o "izipay".');
+}
+
+/**
+ * La pasarela del worker. `PASARELA=ninguna` (el piloto, antes de abrir la tienda web) la apaga:
+ * no se procesan avisos ni se piden devoluciones, y lo pendiente se queda como está en la base.
+ * Hay que pedirlo a mano: sin `PASARELA` se usa el simulador, que en producción no se permite.
+ */
+export function pasarelaDelWorkerDesdeEntorno(
+  env: Entorno,
+):
+  | { pasarela: Pasarela; proveedor: Proveedor }
+  | { pasarela: null; proveedor: typeof SIN_PASARELA } {
+  const proveedor = env.PASARELA?.trim() || "simulador";
+  if (proveedor === SIN_PASARELA) return { pasarela: null, proveedor };
+  return pasarelaDesdeEntorno({ ...env, PASARELA: proveedor });
 }

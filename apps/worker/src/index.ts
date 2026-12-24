@@ -28,7 +28,7 @@ import {
 } from "@aspire/core";
 import { proveedorCorreoDesdeEntorno } from "@aspire/correo";
 import { leerUrlBaseDatos } from "@aspire/db";
-import { pasarelaDesdeEntorno } from "@aspire/pasarela";
+import { pasarelaDelWorkerDesdeEntorno } from "@aspire/pasarela";
 import { leerFacturacionDesde, proveedorDesdeEntorno } from "@aspire/sunat";
 import { PgBoss, type Job } from "pg-boss";
 import {
@@ -91,11 +91,9 @@ const creadosDesde = leerFacturacionDesde(process.env);
 const configTienda = leerConfigTienda(process.env);
 
 // Pago web y correo (5.1b): falla al arrancar si la configuración no sirve. Sin `PASARELA`, el
-// simulador (que `pasarelaDesdeEntorno` niega en producción); sin `CORREO`, la carpeta local.
-const { pasarela, proveedor: proveedorPasarela } = pasarelaDesdeEntorno({
-  ...process.env,
-  PASARELA: process.env.PASARELA?.trim() || "simulador",
-});
+// simulador (prohibido en producción); con `ninguna`, sin pagos web (el piloto). Sin `CORREO`, la
+// carpeta local.
+const { pasarela, proveedor: proveedorPasarela } = pasarelaDelWorkerDesdeEntorno(process.env);
 const { proveedor: proveedorCorreo, modo: modoCorreo } = proveedorCorreoDesdeEntorno(process.env);
 
 // Fotos de producto: falla al arrancar si falta su almacenamiento (en producción, R2).
@@ -206,18 +204,23 @@ await boss.schedule(
 const registroInfo = (linea: string) => {
   console.info(linea);
 };
-await boss.work(
-  COLAS_PAGOS_WEB.devoluciones.name,
-  seguro(async () => {
-    const r = await mandarDevolucionesPendientes(pasarela, { registro: registroInfo });
-    if (r.fallidas > 0) {
-      console.error(
-        `[alerta] ${String(r.fallidas)} devolución(es) web fallida(s): el admin las hace a mano.`,
-      );
-    }
-  }),
-);
-await boss.schedule(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.cronMinuto);
+// Sin pasarela se quita la programación: queda guardada en la base si antes hubo una.
+if (pasarela) {
+  await boss.work(
+    COLAS_PAGOS_WEB.devoluciones.name,
+    seguro(async () => {
+      const r = await mandarDevolucionesPendientes(pasarela, { registro: registroInfo });
+      if (r.fallidas > 0) {
+        console.error(
+          `[alerta] ${String(r.fallidas)} devolución(es) web fallida(s): el admin las hace a mano.`,
+        );
+      }
+    }),
+  );
+  await boss.schedule(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.cronMinuto);
+} else {
+  await boss.unschedule(COLAS_PAGOS_WEB.devoluciones.name);
+}
 
 // Recojos web: cada minuto cancela los vencidos (día 7, 22:00) y manda el recordatorio del día 5.
 await boss.work(
@@ -319,25 +322,31 @@ await boss.schedule(COLAS_CRM.recordatorios.name, COLAS_CRM.cron, undefined, {
 
 // Avisos de la pasarela: cada pocos segundos, fuera de pg-boss (como el publicador de la tienda),
 // para que el pago se confirme en segundos y no en la revisión del minuto.
-const avisos = repetirCada(
-  () =>
-    manejarAvisos({
-      procesar: () => procesarAvisosPendientes(),
-      registro: (linea) => {
-        if (linea.startsWith("[alerta]")) console.error(linea);
-        else console.info(linea);
+const avisos = pasarela
+  ? repetirCada(
+      () =>
+        manejarAvisos({
+          procesar: () => procesarAvisosPendientes(),
+          registro: (linea) => {
+            if (linea.startsWith("[alerta]")) console.error(linea);
+            else console.info(linea);
+          },
+        }),
+      INTERVALO_AVISOS_MS,
+      (error) => {
+        console.error("[worker] error al procesar avisos de pago:", errorSeguro(error));
       },
-    }),
-  INTERVALO_AVISOS_MS,
-  (error) => {
-    console.error("[worker] error al procesar avisos de pago:", errorSeguro(error));
-  },
-);
+    )
+  : null;
 
 console.info(
   `[worker] listo. Facturación con Nubefact (${modo}), comprobantes desde ${creadosDesde.toISOString()}.`,
 );
-console.info(`[worker] pago web con ${proveedorPasarela}; correo por ${modoCorreo}.`);
+console.info(
+  pasarela
+    ? `[worker] pago web con ${proveedorPasarela}; correo por ${modoCorreo}.`
+    : `[worker] pago web apagado (PASARELA=ninguna); correo por ${modoCorreo}.`,
+);
 
 let deteniendo = false;
 
@@ -345,7 +354,7 @@ async function detener(senal: NodeJS.Signals): Promise<void> {
   if (deteniendo) return;
   deteniendo = true;
   console.info(`[worker] ${senal} recibido, terminando trabajos en curso…`);
-  await avisos.detener();
+  await avisos?.detener();
   await boss.stop({ graceful: true });
   process.exit(0);
 }

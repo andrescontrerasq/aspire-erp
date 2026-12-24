@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { configIzipayDesdeEntorno, pasarelaDesdeEntorno } from "./entorno";
+import {
+  configIzipayDesdeEntorno,
+  pasarelaDelWorkerDesdeEntorno,
+  pasarelaDesdeEntorno,
+} from "./entorno";
 import { ConfigPasarelaInvalida } from "./tipos";
 
 const IZIPAY = {
@@ -46,6 +50,32 @@ describe("pasarelaDesdeEntorno", () => {
 
   it.each([undefined, "", "culqi"])("sin PASARELA válida (%s) no elige ninguna", (valor) => {
     expect(mensajeDe(() => pasarelaDesdeEntorno({ PASARELA: valor }))).toContain("PASARELA");
+  });
+});
+
+describe("pasarelaDelWorkerDesdeEntorno (PASARELA=ninguna, piloto sin tienda web)", () => {
+  it("ninguna: sin pasarela, también en producción y sin permitir los dobles", () => {
+    expect(
+      pasarelaDelWorkerDesdeEntorno({ PASARELA: " ninguna ", NODE_ENV: "production" }),
+    ).toEqual({ pasarela: null, proveedor: "ninguna" });
+  });
+
+  it("sin PASARELA usa el simulador, que en producción sigue prohibido", () => {
+    expect(pasarelaDelWorkerDesdeEntorno({ NODE_ENV: "test" }).proveedor).toBe("simulador");
+    expect(
+      mensajeDe(() => pasarelaDelWorkerDesdeEntorno({ PASARELA: "", NODE_ENV: "production" })),
+    ).toContain("producción");
+  });
+
+  it("izipay sigue exigiendo sus credenciales", () => {
+    expect(pasarelaDelWorkerDesdeEntorno(IZIPAY).proveedor).toBe("izipay");
+    expect(mensajeDe(() => pasarelaDelWorkerDesdeEntorno({ PASARELA: "izipay" }))).toContain(
+      "IZIPAY_USUARIO",
+    );
+  });
+
+  it("la API no acepta ninguna: sus rutas de pago necesitan una pasarela", () => {
+    expect(mensajeDe(() => pasarelaDesdeEntorno({ PASARELA: "ninguna" }))).toContain("API");
   });
 });
 
