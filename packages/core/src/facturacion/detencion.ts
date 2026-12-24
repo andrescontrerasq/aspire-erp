@@ -4,8 +4,9 @@
 // worker, `procesarComprobante` y la lista de comprobantes, para que los tres digan lo mismo.
 import { colaFacturacion, DETENCIONES_ENVIO_SUNAT } from "@aspire/db/schema";
 import { sql, type SQL } from "drizzle-orm";
-import type { Ejecutor } from "../auditoria";
+import { registrarAuditoria, type Ejecutor } from "../auditoria";
 import { DETENCIONES_DE_LA_CUENTA } from "./avisos";
+import type { MotivoDetencion } from "./servicio-envio";
 
 const lista = (valores: readonly string[]) =>
   sql.join(
@@ -31,4 +32,51 @@ export async function leerReanudadaEn(db: Ejecutor): Promise<Date | null> {
     .select({ reanudadaEn: colaFacturacion.reanudadaEn })
     .from(colaFacturacion);
   return fila?.reanudadaEn ?? null;
+}
+
+/** Si la cola está pausada ahora. */
+export async function colaPausadaEn(db: Ejecutor): Promise<boolean> {
+  const [fila] = await db.select({ pausada: colaFacturacion.pausada }).from(colaFacturacion);
+  return fila?.pausada ?? false;
+}
+
+/**
+ * Pausa la cola dentro de `tx`. Si ya estaba pausada no cambia nada: el primer motivo, comprobante
+ * y hora son los que sirven para revisar. Devuelve si la pausó ahora.
+ */
+export async function pausarColaEn(
+  tx: Ejecutor,
+  entrada: { comprobanteId: string; motivo: MotivoDetencion },
+): Promise<boolean> {
+  const filas = await tx
+    .insert(colaFacturacion)
+    .values({
+      pausada: true,
+      motivo: entrada.motivo,
+      comprobanteId: entrada.comprobanteId,
+      pausadaEn: sql`now()`,
+    })
+    .onConflictDoUpdate({
+      target: colaFacturacion.unica,
+      set: {
+        pausada: true,
+        motivo: entrada.motivo,
+        comprobanteId: entrada.comprobanteId,
+        pausadaEn: sql`now()`,
+        updatedAt: sql`now()`,
+      },
+      setWhere: sql`not ${colaFacturacion.pausada}`,
+    })
+    .returning({ id: colaFacturacion.id });
+  const fila = filas[0];
+  if (!fila) return false;
+  await registrarAuditoria(tx, {
+    usuarioId: null,
+    accion: "modificar",
+    entidad: "cola_facturacion",
+    entidadId: fila.id,
+    antes: { pausada: false },
+    despues: { pausada: true, motivo: entrada.motivo, comprobanteId: entrada.comprobanteId },
+  });
+  return true;
 }

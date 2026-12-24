@@ -25,17 +25,19 @@ import type { Ejecutor } from "../auditoria";
 import { ErrorDeNegocio, esErrorDeNegocio } from "../errores";
 import { sigueDetenido } from "./avisos";
 import { tipoComprobanteNubefact } from "./comun";
-import { leerReanudadaEn, ultimoIntentoDetiene } from "./detencion";
+import { colaPausadaEn, leerReanudadaEn, pausarColaEn, ultimoIntentoDetiene } from "./detencion";
 import { armarDocumentoNubefact, type ComprobanteParaEmitir } from "./documento";
 import type { IdentificadorNubefact, ProveedorComprobantes, ResultadoLlamada } from "./proveedor";
 import {
   armarAnulacion,
+  bajaYaRegistrada,
   clasificarErrorNubefact,
   esMismoDocumento,
   esperaReintento,
   INTENTOS_MAXIMOS,
   interpretarRespuestaBaja,
   interpretarRespuestaEmision,
+  rechazoPorLaCuenta,
   type FalloNubefact,
   type RespuestaNubefact,
 } from "./respuesta";
@@ -62,6 +64,8 @@ export type SiguientePaso =
   | { tipo: "dar_de_baja" }
   /** Otro proceso tiene el comprobante en este momento: no se hizo nada. */
   | { tipo: "ocupado" }
+  /** La caja no llamó porque la cola está pausada: queda pendiente para el worker (2026-12-23). */
+  | { tipo: "cola_pausada" }
   | { tipo: "detenido"; motivo: MotivoDetencion };
 
 export interface ResultadoEnvio {
@@ -120,7 +124,15 @@ function paso(siguiente: Siguiente, esperaMs = 0): SiguientePaso {
 type FilaComprobante = typeof comprobante.$inferSelect;
 
 /** Lo que pasa después de que el comprobante quedó en `estado` ante SUNAT. */
-function despuesDeEmitir(estado: EstadoSunat, c: FilaComprobante, intentosConsulta: number) {
+function despuesDeEmitir(
+  estado: EstadoSunat,
+  codigo: string | null,
+  c: FilaComprobante,
+  intentosConsulta: number,
+) {
+  if (estado === "rechazado" && rechazoPorLaCuenta(estado, codigo)) {
+    return { siguiente: "pausar_cola" as const, esperaMs: 0 };
+  }
   if (estado === "enviado") {
     const espera = esperaReintento(intentosConsulta + 1);
     return espera === null
@@ -250,7 +262,12 @@ class Envio {
     );
     if (resultado.ok) {
       const aplicado = await this.aplicar(resultado.respuesta);
-      const despues = despuesDeEmitir(aplicado.estado, this.c, this.conteo.get("consultar") ?? 0);
+      const despues = despuesDeEmitir(
+        aplicado.estado,
+        aplicado.codigo,
+        this.c,
+        this.conteo.get("consultar") ?? 0,
+      );
       await this.registrar("emitir", {
         exito: true,
         codigo: aplicado.codigo,
@@ -302,7 +319,12 @@ class Envio {
         return { siguiente: "correlativo_usado", esperaMs: 0 };
       }
       const aplicado = await this.aplicar(resultado.respuesta);
-      const despues = despuesDeEmitir(aplicado.estado, this.c, this.intento("consultar"));
+      const despues = despuesDeEmitir(
+        aplicado.estado,
+        aplicado.codigo,
+        this.c,
+        this.intento("consultar"),
+      );
       await this.registrar("consultar", {
         exito: true,
         codigo: aplicado.codigo,
@@ -348,6 +370,18 @@ class Envio {
     const { resultado, duracionMs } = await this.llamar(() =>
       this.opciones.proveedor.anular(anulacion, this.llamada),
     );
+    if (!resultado.ok && bajaYaRegistrada(resultado.fallo)) {
+      // Nubefact ya tiene la baja (revisión 2026-12-23, caso 4): se anota el intento y se consulta
+      // la baja para cerrarla, en vez de detener el comprobante.
+      await this.registrar("baja", {
+        exito: false,
+        codigo: codigoDeFallo(resultado.fallo),
+        mensaje: resultado.mensaje,
+        duracionMs,
+        siguiente: "consultar_baja",
+      });
+      return this.consultarBaja();
+    }
     return this.aplicarBaja("baja", resultado, duracionMs);
   }
 
@@ -618,6 +652,39 @@ export async function procesarComprobante(
     }
     return resultado(c, paso(hecho.siguiente, hecho.esperaMs));
   });
+}
+
+/**
+ * Si el envío se detuvo por la cuenta (`pausar_cola`), pausa la cola, venga de donde venga
+ * (revisión 2026-12-23). Si ya estaba pausada, conserva el primer motivo. El worker lo hace por su
+ * lado al decidir su acción; la caja y el reintento manual pasan por aquí.
+ */
+export async function pausarSiEsDeLaCuenta(r: ResultadoEnvio): Promise<void> {
+  if (r.siguiente.tipo !== "detenido" || r.siguiente.motivo !== "pausar_cola") return;
+  const motivo = r.siguiente.motivo;
+  await obtenerDb().transaction((tx) =>
+    pausarColaEn(tx, { comprobanteId: r.comprobanteId, motivo }),
+  );
+}
+
+/**
+ * El primer intento al cobrar (revisión 2026-12-23): con la cola pausada no llama a Nubefact (la
+ * venta vale igual, el comprobante queda pendiente y el ticket sale «en proceso»); si el envío se
+ * detiene por la cuenta, pausa la cola.
+ */
+export async function emitirEnCaja(
+  comprobanteId: string,
+  opciones: { proveedor: ProveedorComprobantes; timeoutMs?: number },
+): Promise<ResultadoEnvio> {
+  const db = obtenerDb();
+  if (await colaPausadaEn(db)) {
+    const [c] = await db.select().from(comprobante).where(eq(comprobante.id, comprobanteId));
+    if (!c) throw new ErrorDeNegocio("COMPROBANTE_NO_EXISTE", "El comprobante no existe.");
+    return resultado(c, { tipo: "cola_pausada" });
+  }
+  const r = await procesarComprobante(comprobanteId, { ...opciones, origen: "caja" });
+  await pausarSiEsDeLaCuenta(r);
+  return r;
 }
 
 /**

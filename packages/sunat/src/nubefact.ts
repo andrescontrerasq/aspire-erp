@@ -94,8 +94,10 @@ const esquemaRespuesta = z.object({
   codigo_hash: textoONulo,
 });
 
+// Sin `numero`: en la baja es el de la comunicación (RA-AAAAMMDD-numero), no el del comprobante, y
+// no sirve para comprobar que la respuesta es de este documento (revisión 2026-12-23). Zod lo
+// descarta junto con los demás campos que no se usan.
 const esquemaBaja = z.object({
-  numero: z.number(),
   sunat_ticket_numero: textoONulo,
   aceptada_por_sunat: z.boolean(),
   sunat_description: textoONulo,
@@ -210,7 +212,10 @@ export function crearProveedorNubefact(config: ConfigNubefact): ProveedorComprob
     if (error.success) {
       const detalle = typeof error.data.errors === "string" ? error.data.errors : "sin detalle";
       return fallo(
-        { tipo: "nubefact", codigo: error.data.codigo },
+        // Solo el 21 lleva el texto: con él `core` distingue un problema de la cuenta.
+        error.data.codigo === 21 && typeof error.data.errors === "string"
+          ? { tipo: "nubefact", codigo: error.data.codigo, detalle: sanear(error.data.errors) }
+          : { tipo: "nubefact", codigo: error.data.codigo },
         `Nubefact ${String(error.data.codigo)}: ${detalle}`,
       );
     }
@@ -246,21 +251,14 @@ export function crearProveedorNubefact(config: ConfigNubefact): ProveedorComprob
     };
   }
 
-  function leerBaja(id: IdentificadorNubefact) {
+  function leerBaja() {
     return (datos: unknown): ResultadoLlamada<RespuestaBajaNubefact> => {
       const r = esquemaBaja.safeParse(datos);
       if (!r.success) {
         const campos = r.error.issues.map((i) => i.path.join(".")).join(", ");
         return fallo({ tipo: "respuesta_invalida" }, `Respuesta de baja incompleta: ${campos}.`);
       }
-      const { numero, ...respuesta } = r.data;
-      if (numero !== undefined && numero !== id.numero) {
-        return fallo(
-          { tipo: "respuesta_invalida" },
-          `Nubefact respondió la baja de otro número (${String(numero)}).`,
-        );
-      }
-      return { ok: true, respuesta };
+      return { ok: true, respuesta: r.data };
     };
   }
 
@@ -281,18 +279,14 @@ export function crearProveedorNubefact(config: ConfigNubefact): ProveedorComprob
       return await llamar(cuerpo, leerComprobante(id), opciones);
     },
     async anular(anulacion: AnulacionNubefact, opciones?: OpcionesLlamada) {
-      return await llamar(
-        serializarParaNubefact(anulacion),
-        leerBaja(identificador(anulacion)),
-        opciones,
-      );
+      return await llamar(serializarParaNubefact(anulacion), leerBaja(), opciones);
     },
     async consultarAnulacion(id: IdentificadorNubefact, opciones?: OpcionesLlamada) {
       const cuerpo = serializarParaNubefact({
         operacion: "consultar_anulacion",
         ...identificador(id),
       });
-      return await llamar(cuerpo, leerBaja(id), opciones);
+      return await llamar(cuerpo, leerBaja(), opciones);
     },
   };
 }

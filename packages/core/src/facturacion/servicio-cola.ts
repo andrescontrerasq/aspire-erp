@@ -14,6 +14,7 @@ import { eq, sql } from "drizzle-orm";
 import { autorizar, localesPermitidos, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { contarPorRevisar, puedeVerListaComprobantes } from "./servicio-comprobantes";
+import { pausarColaEn } from "./detencion";
 import type { MotivoDetencion } from "./servicio-envio";
 
 export interface EstadoCola {
@@ -51,46 +52,14 @@ export async function leerEstadoCola(): Promise<EstadoCola> {
 }
 
 /**
- * La pausa el worker. Si ya estaba pausada no cambia nada: el primer motivo y la primera hora son
+ * La pausan el worker, la caja y el reintento manual (revisión 2026-12-23). Si ya estaba pausada no cambia nada: el primer motivo y la primera hora son
  * los que sirven para revisar. Devuelve si la pausó ahora.
  */
 export async function pausarCola(entrada: {
   comprobanteId: string;
   motivo: MotivoDetencion;
 }): Promise<boolean> {
-  return obtenerDb().transaction(async (tx) => {
-    const filas = await tx
-      .insert(colaFacturacion)
-      .values({
-        pausada: true,
-        motivo: entrada.motivo,
-        comprobanteId: entrada.comprobanteId,
-        pausadaEn: sql`now()`,
-      })
-      .onConflictDoUpdate({
-        target: colaFacturacion.unica,
-        set: {
-          pausada: true,
-          motivo: entrada.motivo,
-          comprobanteId: entrada.comprobanteId,
-          pausadaEn: sql`now()`,
-          updatedAt: sql`now()`,
-        },
-        setWhere: sql`not ${colaFacturacion.pausada}`,
-      })
-      .returning({ id: colaFacturacion.id });
-    const fila = filas[0];
-    if (!fila) return false;
-    await registrarAuditoria(tx, {
-      usuarioId: null,
-      accion: "modificar",
-      entidad: "cola_facturacion",
-      entidadId: fila.id,
-      antes: { pausada: false },
-      despues: { pausada: true, motivo: entrada.motivo, comprobanteId: entrada.comprobanteId },
-    });
-    return true;
-  });
+  return obtenerDb().transaction((tx) => pausarColaEn(tx, entrada));
 }
 
 /**

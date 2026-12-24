@@ -44,6 +44,9 @@ export function accionDelWorker(siguiente: SiguientePaso): AccionDelWorker {
       return { tipo: "encolar", esperaSegundos: segundos(siguiente.esperaMs) };
     case "dar_de_baja":
       return { tipo: "encolar", esperaSegundos: 0 };
+    case "cola_pausada":
+      // No se envió: el worker lo toma al reanudar la cola (lo pendiente vuelve en la revisión).
+      return { tipo: "terminar" };
     case "ocupado":
       return { tipo: "encolar", esperaSegundos: segundos(ESPERA_OCUPADO_MS) };
     case "detenido":

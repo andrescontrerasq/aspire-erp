@@ -37,6 +37,8 @@ export {
   INTENTOS_MAXIMOS,
   armarAnulacion,
   clasificarErrorNubefact,
+  bajaYaRegistrada,
+  rechazoPorLaCuenta,
   esMismoDocumento,
   esperaReintento,
   interpretarRespuestaBaja,
@@ -53,6 +55,8 @@ export {
 } from "./respuesta";
 export {
   listarPorConciliar,
+  emitirEnCaja,
+  pausarSiEsDeLaCuenta,
   procesarComprobante,
   type EstadoSunat,
   type MotivoDetencion,

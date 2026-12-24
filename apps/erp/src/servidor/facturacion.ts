@@ -6,7 +6,7 @@
 // Sin `FACTURACION_DESDE`, o antes de esa fecha, la caja no llama a Nubefact: el comprobante
 // queda `pendiente` y lo envía el worker cuando corresponda.
 import {
-  procesarComprobante,
+  emitirEnCaja,
   textoDeError,
   type EstadoSunat,
   type ProveedorComprobantes,
@@ -41,11 +41,8 @@ export async function emitirAlCobrar(comprobanteId: string): Promise<EstadoSunat
   try {
     const { proveedor, desde } = obtenerConfiguracion();
     if (Date.now() < desde.getTime()) return "pendiente";
-    const r = await procesarComprobante(comprobanteId, {
-      proveedor,
-      origen: "caja",
-      timeoutMs: TOPE_COBRO_MS,
-    });
+    // Con la cola pausada no llama a Nubefact; un problema de la cuenta la pausa (2026-12-23).
+    const r = await emitirEnCaja(comprobanteId, { proveedor, timeoutMs: TOPE_COBRO_MS });
     return r.estado;
   } catch (error) {
     // Sin el mensaje: el de un error de la base trae los datos de la clienta (PW-45).

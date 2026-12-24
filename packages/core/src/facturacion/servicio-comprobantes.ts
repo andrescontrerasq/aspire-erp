@@ -24,7 +24,12 @@ import { inicioPorRevisar, sigueDetenido } from "./avisos";
 import { estadoEnCaja, type EstadoEnCaja } from "./comun";
 import { leerReanudadaEn, ultimoIntentoDetiene } from "./detencion";
 import type { ProveedorComprobantes } from "./proveedor";
-import { procesarComprobante, type MotivoDetencion, type ResultadoEnvio } from "./servicio-envio";
+import {
+  pausarSiEsDeLaCuenta,
+  procesarComprobante,
+  type MotivoDetencion,
+  type ResultadoEnvio,
+} from "./servicio-envio";
 
 export const LIMITE_LISTA_COMPROBANTES = 500;
 
@@ -415,6 +420,9 @@ export async function reintentarComprobante(
     origen: "manual",
     solicitadoPor: actor.id,
   });
+  // Con la cola pausada sí se intenta (lo pide alguien a propósito); si vuelve a fallar por la
+  // cuenta, la cola queda pausada con su primer motivo (revisión 2026-12-23).
+  await pausarSiEsDeLaCuenta(r);
   await registrarAuditoria(db, {
     usuarioId: actor.id,
     accion: "modificar",

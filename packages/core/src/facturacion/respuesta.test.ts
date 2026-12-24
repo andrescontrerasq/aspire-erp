@@ -6,9 +6,11 @@ import {
   clasificarErrorNubefact,
   esMismoDocumento,
   esperaReintento,
+  rechazoPorLaCuenta,
   interpretarRespuestaBaja,
   interpretarRespuestaEmision,
   type RespuestaNubefact,
+  bajaYaRegistrada,
 } from ".";
 
 // docs/modulos/facturacion.md, secciones 4.7, 6 y la revisión del 2026-11-27.
@@ -146,6 +148,53 @@ describe("clasificarErrorNubefact (sección 6)", () => {
     expect(clasificarErrorNubefact({ tipo: "nubefact", codigo: 21 })).toBe("corregir");
   });
 
+  describe("21 por el estado del emisor: pausar la cola (revisión 2026-12-22, casos 1 a 6)", () => {
+    const fallo = (codigo: number, detalle?: string) =>
+      ({ tipo: "nubefact", codigo, ...(detalle === undefined ? {} : { detalle }) }) as const;
+
+    it("1: «BAJA DE OFICIO» (el mensaje real del 2026-11-27) pausa la cola", () => {
+      expect(
+        clasificarErrorNubefact(
+          fallo(21, "Su estado y condición en la SUNAT son 'BAJA DE OFICIO'"),
+        ),
+      ).toBe("pausar_cola");
+    });
+
+    it("2: «SUSPENSIÓN TEMPORAL» pausa la cola", () => {
+      expect(
+        clasificarErrorNubefact(
+          fallo(21, "Su estado y condición en la SUNAT son 'SUSPENSIÓN TEMPORAL'"),
+        ),
+      ).toBe("pausar_cola");
+    });
+
+    it("3: sin tildes y en minúsculas también pausa la cola", () => {
+      expect(
+        clasificarErrorNubefact(
+          fallo(21, "su estado y condicion en la sunat son 'baja de oficio'"),
+        ),
+      ).toBe("pausar_cola");
+    });
+
+    it("4: un 21 sobre el cliente se corrige", () => {
+      expect(clasificarErrorNubefact(fallo(21, "El RUC del cliente no está activo"))).toBe(
+        "corregir",
+      );
+    });
+
+    it("5: un 21 sin mensaje se corrige, como antes", () => {
+      expect(clasificarErrorNubefact(fallo(21))).toBe("corregir");
+    });
+
+    it("6: un 20 con ese mensaje se corrige (solo el 21 pausa)", () => {
+      expect(
+        clasificarErrorNubefact(
+          fallo(20, "Su estado y condición en la SUNAT son 'BAJA DE OFICIO'"),
+        ),
+      ).toBe("corregir");
+    });
+  });
+
   it("22 fuera de plazo: fuera_de_plazo (decide admin con el contador)", () => {
     expect(clasificarErrorNubefact({ tipo: "nubefact", codigo: 22 })).toBe("fuera_de_plazo");
   });
@@ -165,6 +214,27 @@ describe("clasificarErrorNubefact (sección 6)", () => {
 
   it("código desconocido: reintentar (respuesta sin definir sigue pendiente)", () => {
     expect(clasificarErrorNubefact({ tipo: "nubefact", codigo: 99 })).toBe("reintentar");
+  });
+});
+
+describe("rechazoPorLaCuenta: un rechazo de SUNAT por el emisor pausa la cola (revisión 2026-12-23)", () => {
+  it("1: rechazado con 2010 (el contribuyente no está activo): pausa", () => {
+    expect(rechazoPorLaCuenta("rechazado", "2010")).toBe(true);
+  });
+
+  it("2: rechazado con 2011 (el contribuyente no está habido): pausa", () => {
+    expect(rechazoPorLaCuenta("rechazado", "2011")).toBe(true);
+  });
+
+  it("3: rechazado por un dato del documento (2017, RUC del cliente): no pausa", () => {
+    expect(rechazoPorLaCuenta("rechazado", "2017")).toBe(false);
+  });
+
+  it("4: aceptado u observado: no pausa", () => {
+    expect(rechazoPorLaCuenta("aceptado", "0")).toBe(false);
+    expect(rechazoPorLaCuenta("observado", "4252")).toBe(false);
+    // Una respuesta contradictoria (aceptada con 2010) queda «enviado» y se vuelve a consultar.
+    expect(rechazoPorLaCuenta("enviado", "2010")).toBe(false);
   });
 });
 
@@ -360,5 +430,35 @@ describe("respuestas contradictorias y HTTP 408 (revisión de código del 2026-1
 
   it("HTTP 408 (timeout del servidor): reintentar", () => {
     expect(clasificarErrorNubefact({ tipo: "http", estado: 408 })).toBe("reintentar");
+  });
+});
+
+// Revisión 2026-12-23 (pasada contra la demo, casos 4 y 5): al dar de baja, Nubefact responde 21
+// «Este documento ya fue anulado» cuando la baja ya la registró (por ejemplo, tras una respuesta
+// que el ERP no pudo leer). No es un defecto: se consulta la baja para cerrarla.
+describe("21 al dar de baja (revisión 2026-12-23, casos 4 y 5)", () => {
+  it("caso 4: «Este documento ya fue anulado» es una baja ya registrada", () => {
+    expect(
+      bajaYaRegistrada({
+        tipo: "nubefact",
+        codigo: 21,
+        detalle: "Voided document lines invoice Este documento ya fue anulado",
+      }),
+    ).toBe(true);
+  });
+
+  it("caso 5: otro 21 (por ejemplo, de la serie), un 21 sin texto u otro código no lo son", () => {
+    expect(
+      bajaYaRegistrada({
+        tipo: "nubefact",
+        codigo: 21,
+        detalle: "Serie No puedes emitir comprobantes con esta serie'",
+      }),
+    ).toBe(false);
+    expect(bajaYaRegistrada({ tipo: "nubefact", codigo: 21 })).toBe(false);
+    expect(
+      bajaYaRegistrada({ tipo: "nubefact", codigo: 20, detalle: "Este documento ya fue anulado" }),
+    ).toBe(false);
+    expect(bajaYaRegistrada({ tipo: "red" })).toBe(false);
   });
 });

@@ -27,7 +27,9 @@ export interface LlamadaDePrueba {
 }
 
 /** Cómo responde SUNAT a una emisión o una consulta. */
-export type RespuestaSunat = "aceptado" | "observado" | "enviado" | "rechazado";
+/** `rechazado_cuenta`: rechazo 2010, el emisor no está activo (revisión 2026-12-23). */
+export type RespuestaSunat =
+  "aceptado" | "observado" | "enviado" | "rechazado" | "rechazado_cuenta";
 /** Cómo responde SUNAT a una baja. */
 export type RespuestaBaja = "aceptada" | "en_proceso" | "rechazada";
 
@@ -49,6 +51,8 @@ export interface ProveedorDePrueba {
   retrasoMs: number;
   /** Marca como ya emitido en «Nubefact» un documento (el reintento recibirá el 23). */
   yaEmitido: (documento: DocumentoNubefact) => void;
+  /** Marca como ya dado de baja en «Nubefact» un documento (la consulta de la baja lo encuentra). */
+  yaAnulado: (id: IdentificadorNubefact) => void;
 }
 
 export const falla = (fallo: FalloNubefact): Programada => ({ tipo: "fallo", fallo });
@@ -90,7 +94,15 @@ function respuestaSunat(
     sunat_description: r === "enviado" ? null : `Respuesta simulada: ${r}.`,
     sunat_note: r === "observado" ? "Observación simulada." : null,
     sunat_responsecode:
-      r === "rechazado" ? "2017" : r === "observado" ? "4252" : r === "aceptado" ? "0" : null,
+      r === "rechazado"
+        ? "2017"
+        : r === "rechazado_cuenta"
+          ? "2010"
+          : r === "observado"
+            ? "4252"
+            : r === "aceptado"
+              ? "0"
+              : null,
     sunat_soap_error: null,
     enlace,
     enlace_del_pdf: `${enlace}.pdf`,
@@ -136,6 +148,9 @@ export function crearProveedorDePrueba(): ProveedorDePrueba {
     },
     yaEmitido(documento) {
       emitidos.set(clave(documento), structuredClone(documento));
+    },
+    yaAnulado(id) {
+      bajas.set(clave(id), String(ticket++));
     },
     proveedor: {} as ProveedorComprobantes,
   };
