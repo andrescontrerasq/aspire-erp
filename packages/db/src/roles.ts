@@ -6,6 +6,8 @@ export const ROL_APP = "aspire_app";
 export const ROL_ANALYTICS = "aspire_analytics";
 /** La API de la tienda: solo lectura y sin costos, márgenes ni datos de clientes (ADR 0017). */
 export const ROL_API = "aspire_api";
+/** El respaldo diario del servidor: lee toda la base y no escribe nada (ADR 0017). */
+export const ROL_RESPALDO = "aspire_respaldo";
 
 const clave = z.string().min(16, "mínimo 16 caracteres");
 
@@ -15,12 +17,14 @@ const esquemaEnv = z.object({
   DB_APP_PASSWORD: clave,
   DB_ANALYTICS_PASSWORD: clave,
   DB_API_PASSWORD: clave,
+  // Solo en producción: sin ella (o vacía) no se crea el rol de respaldo.
+  DB_RESPALDO_PASSWORD: z.preprocess((v) => (v === "" ? undefined : v), clave.optional()),
 });
 
 export type ConfigRoles = {
   /** URL de un administrador (superusuario) de la base que se prepara. */
   urlAdmin: string;
-  claves: { migrador: string; app: string; analytics: string; api: string };
+  claves: { migrador: string; app: string; analytics: string; api: string; respaldo?: string };
 };
 
 /** Lee y valida lo que necesita `pnpm db:roles`. Los mensajes nunca incluyen los valores. */
@@ -38,6 +42,7 @@ export function leerConfigRoles(env: NodeJS.ProcessEnv = process.env): ConfigRol
     datos.DB_APP_PASSWORD,
     datos.DB_ANALYTICS_PASSWORD,
     datos.DB_API_PASSWORD,
+    ...(datos.DB_RESPALDO_PASSWORD ? [datos.DB_RESPALDO_PASSWORD] : []),
   ];
   if (new Set(claves).size !== claves.length) {
     throw new Error("Cada rol necesita su propia contraseña: no repitas valores.");
@@ -49,6 +54,7 @@ export function leerConfigRoles(env: NodeJS.ProcessEnv = process.env): ConfigRol
       app: datos.DB_APP_PASSWORD,
       analytics: datos.DB_ANALYTICS_PASSWORD,
       api: datos.DB_API_PASSWORD,
+      ...(datos.DB_RESPALDO_PASSWORD ? { respaldo: datos.DB_RESPALDO_PASSWORD } : {}),
     },
   };
 }
