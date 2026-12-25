@@ -688,7 +688,13 @@ export interface ResultadoVencimientoPuntos {
  * `diasAviso` días. La última compra es la venta no anulada más reciente del cliente, de cualquier
  * canal; sin compras, cuenta desde la inscripción.
  */
-export async function vencerPuntos(ahora: Date = new Date()): Promise<ResultadoVencimientoPuntos> {
+export async function vencerPuntos(
+  ahora: Date = new Date(),
+  opciones: {
+    /** Limita la tarea a estas cuentas (pruebas). */
+    soloCuentas?: readonly string[];
+  } = {},
+): Promise<ResultadoVencimientoPuntos> {
   const db = obtenerDb();
   const p = await parametrosPuntosEn(db, ahora);
   const candidatas = await db
@@ -705,8 +711,11 @@ export async function vencerPuntos(ahora: Date = new Date()): Promise<ResultadoV
     })
     .from(puntosCuenta)
     .where(
-      sql`(select coalesce(sum(${puntosMovimiento.puntos}), 0) from ${puntosMovimiento}
+      and(
+        sql`(select coalesce(sum(${puntosMovimiento.puntos}), 0) from ${puntosMovimiento}
         where ${puntosMovimiento.cuentaId} = ${puntosCuenta.id}) > 0`,
+        opciones.soloCuentas ? inArray(puntosCuenta.id, [...opciones.soloCuentas]) : undefined,
+      ),
     );
   const resultado: ResultadoVencimientoPuntos = { vencidas: 0, puntosVencidos: 0, avisos: 0 };
   for (const c of candidatas) {
