@@ -284,6 +284,13 @@ describe("editar, descartar, dar de baja y registrar", () => {
       expect(descartar({ ultimoFallo: codigo(21) })).toThrow(error("GUIA_SIN_CONFIRMAR"));
     });
 
+    it("GR-53: se permite si el número ya era de otra guía (23 en el primer intento)", () => {
+      expect(descartar({ ultimoFallo: codigo(23), algunIntentoPudoLlegar: false })).not.toThrow();
+      expect(descartar({ ultimoFallo: codigo(23), algunIntentoPudoLlegar: true })).toThrow(
+        error("GUIA_SIN_CONFIRMAR"),
+      );
+    });
+
     it("no se descarta una guía aceptada", () => {
       expect(descartar({ estado: "aceptado", consultaAhora: codigo(24) })).toThrow(
         error("GUIA_ESTADO_INVALIDO"),

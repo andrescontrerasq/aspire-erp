@@ -229,7 +229,8 @@ function estadoInvalido(mensaje: string): never {
 
 /**
  * Descartar solo si se confirma que la guía no existe en Nubefact (13.8, GR-35): una consulta
- * hecha ahora responde 24, o la rechazó con 20, 21 o 22 y ningún intento anterior pudo llegar.
+ * hecha ahora responde 24, o ningún intento pudo llegar y la rechazó con 20, 21 o 22, o con 23
+ * porque el número ya era de otra guía (GR-53).
  */
 export function validarDescarteGuia(d: {
   estado: EstadoGuia;
@@ -244,7 +245,8 @@ export function validarDescarteGuia(d: {
   }
   const codigo = (f: FalloNubefact | null) => (f?.tipo === "nubefact" ? f.codigo : null);
   const noExiste = codigo(d.consultaAhora) === 24;
-  const nuncaEntro = !d.algunIntentoPudoLlegar && [20, 21, 22].includes(codigo(d.ultimoFallo) ?? 0);
+  const nuncaEntro =
+    !d.algunIntentoPudoLlegar && [20, 21, 22, 23].includes(codigo(d.ultimoFallo) ?? 0);
   if (!noExiste && !nuncaEntro) {
     throw new ErrorDeNegocio(
       "GUIA_SIN_CONFIRMAR",
