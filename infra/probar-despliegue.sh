@@ -24,6 +24,7 @@ DB_MIGRATOR_PASSWORD=$(azar)
 DB_APP_PASSWORD=$(azar)
 DB_ANALYTICS_PASSWORD=$(azar)
 DB_API_PASSWORD=$(azar)
+DB_RESPALDO_PASSWORD=$(azar)
 BETTER_AUTH_SECRET=$(azar)
 BETTER_AUTH_URL=https://erp.localhost:${PUERTO_PRUEBA:-8443}
 ACME_EMAIL=prueba@ejemplo.pe
@@ -105,6 +106,39 @@ dc logs worker | grep -q 'pago web apagado' || fallar "El worker no apagó los p
 echo "✓ pg-boss creó su esquema con aspire_app ($(sql 'select version from pgboss.version'))"
 trabajo_hecho() { [ "$(sql "select count(*) from pgboss.job where state = 'completed'")" -gt 0 ]; }
 esperar 100 "El worker completó una tarea programada" trabajo_hecho
+
+paso "Roles (ADR 0017)"
+# rechaza <rol> <descripción> <sql>: la base debe negarse por permisos, no por otro error.
+rechaza() {
+  local salida
+  salida="$(dc exec -T postgres psql -U "$1" -d aspire -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -Atc "$3" 2>&1)" &&
+    fallar "$1 pudo $2"
+  grep -qE '42501|25006' <<<"$salida" || fallar "$1 al $2 falló por otra causa: $salida"
+  echo "✓ $1 no puede $2"
+}
+rechaza aspire_app "crear tablas en erp" "create table erp.intrusa (id int)"
+rechaza aspire_app "apagar triggers" "alter table erp.movimiento_kardex disable trigger all"
+rechaza aspire_api "leer clientes" "select * from erp.cliente"
+rechaza aspire_respaldo "escribir" "update erp.producto set nombre = nombre"
+rechaza aspire_respaldo "escribir aunque quite el modo de solo lectura" \
+  "set default_transaction_read_only = off; begin read write; update erp.producto set nombre = nombre"
+rechaza aspire_respaldo "crear esquemas" "begin read write; create schema intruso"
+
+paso "Actualización de pg-boss con el rol del worker"
+# Se devuelve el esquema a una versión anterior con el propio pg-boss y se reinicia el worker: debe
+# migrarlo solo, como pasará cuando una versión nueva de la dependencia traiga cambios.
+version_boss="$(sql 'select version from pgboss.version')"
+dc stop worker >/dev/null 2>&1
+for salto in 0 1 2; do
+  dc run --rm -T --no-deps worker node -e \
+    "console.log(require('pg-boss').getRollbackPlans('pgboss', $((version_boss - salto))))" |
+    dc exec -T postgres psql -q -U aspire_app -d aspire -v ON_ERROR_STOP=1 >/dev/null
+done
+[ "$(sql 'select version from pgboss.version')" = "$((version_boss - 3))" ] ||
+  fallar "No se pudo devolver pg-boss a una versión anterior"
+dc up -d worker >/dev/null 2>&1
+boss_al_dia() { [ "$(sql 'select version from pgboss.version')" = "$version_boss" ]; }
+esperar 60 "aspire_app migró pg-boss de la $((version_boss - 3)) a la $version_boss" boss_al_dia
 
 paso "Caddy: HTTPS, IP permitidas y x-forwarded-for"
 dc up -d caddy
