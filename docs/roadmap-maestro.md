@@ -73,7 +73,7 @@ Cada ola: hasta 3 agentes en paralelo, una migración a la vez. Una ola termina 
 | **6 · Reposición y seguridad** | 0042 stock mínimo · 0043 2FA · 0044 «Mis compras» (2026-12-13) · 0045 bloqueo del PIN por caja (2026-12-13) | Compras del cliente por la API · e2e en la CI · deuda técnica | «Mis compras» (W8) | La operación ve qué reponer; `admin` y `contador` entran con 2FA |
 | **7 · Puntos y CRM** | 0046 CRM (contactos y parámetros) · 0047 puntos (2026-12-15) · 0048 canje en el pedido por chat (2026-12-16) · 0049 puntos por la web (2026-12-16) | Puntos por la API · CRM: ficha con historial, segmentos y lista para contactar | Puntos (W9) | Una venta suma puntos y la nota de crédito los revierte; se lista a los dormidos de una tienda |
 | **8 · Clientes a fondo** | 0050 fusión de duplicados · 0051 retirar `aprobacion_id` · 0052 seguimiento del CRM | Derecho de cancelación (Ley 29733) | — | Dos fichas duplicadas se fusionan sin perder historial |
-| **9 · Contabilidad** | 0053+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
+| **9 · Contabilidad** | 0060+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
 | **10 · Operación ampliada** | una por módulo | — | — | Cada módulo con su spec aprobada y en uso |
 
 Los números de migración son **tentativos**: el coordinador confirma el número al abrir la entrega.
@@ -105,7 +105,9 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0051 | Retirar `pedido_mensaje_linea.aprobacion_id` y `usuario.pin_intentos_fallidos` y `pin_bloqueado_hasta` (plan en `pedidos-mensaje.md` §15.6, aprobado por Andrés el 2026-12-16) | 8 |
 | 0052 | Seguimiento del CRM: tareas, recordatorios, campañas y puntos de regalo (`crm.md` §13) | 8 |
 | 0053 | Derecho de cancelación: solicitudes y anonimizar (`clientes.md` §14, CA-P6, aprobada por Andrés el 2026-12-16; corre la fila una posición) | 8 |
-| 0054+ | Contabilidad (una por entrega) | 9 |
+| 0054 a 0058 | Operación ampliada: personalización, trabajador, comisiones, importaciones y garantías | 10 |
+| 0059 | Guía de remisión electrónica de las transferencias (`facturacion.md` §13, aprobada por Andrés el 2026-12-25; se confirma al abrir la G3) | L9 |
+| 0060+ | Contabilidad (una por entrega) | 9 |
 | — | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13). Va en la 0051 (aprobado 2026-12-16) | 8 |
 
 ---
