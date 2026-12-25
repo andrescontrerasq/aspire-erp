@@ -1,4 +1,4 @@
-# Producción (VPS). La guía de despliegue está en docs/.
+# Producción (VPS). Guía: docs/despliegue.md.
 #   docker compose -f infra/docker-compose.prod.yml --env-file /etc/aspire/produccion.env up -d
 # Cada servicio recibe solo las variables que usa. PostgreSQL no publica ningún puerto.
 name: aspire
