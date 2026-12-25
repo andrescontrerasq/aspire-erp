@@ -6,10 +6,14 @@ import type {
   AnulacionNubefact,
   DocumentoNubefact,
   FalloNubefact,
+  GuiaNubefact,
   IdentificadorNubefact,
   ProveedorComprobantes,
+  ProveedorGuias,
   RespuestaBajaNubefact,
+  RespuestaGuiaNubefact,
   RespuestaNubefact,
+  ResultadoGuia,
   ResultadoLlamada,
 } from "@aspire/core";
 
@@ -93,13 +97,17 @@ function respuestaDe(
   };
 }
 
-export function crearProveedorFalso(
-  opciones: { respuesta?: RespuestaSimulada } = {},
-): ProveedorFalso {
+function negarseEnProduccion(): void {
   if (process.env.NODE_ENV === "production" && process.env.ASPIRE_PERMITIR_FALSO !== "1") {
     // Las e2e corren contra el build de producción (ADR 0014) y lo habilitan a propósito.
     throw new Error("El proveedor falso de Nubefact no se usa en producción.");
   }
+}
+
+export function crearProveedorFalso(
+  opciones: { respuesta?: RespuestaSimulada } = {},
+): ProveedorFalso {
+  negarseEnProduccion();
   const emitidos = new Map<string, DocumentoNubefact>();
   const respuestas = new Map<string, RespuestaSimulada>();
   const bajas = new Map<string, { ticket: string; consultada: boolean }>();
@@ -198,6 +206,105 @@ export function crearProveedorFalso(
     llamadas,
     fallarProximas(fallo, veces = 1) {
       for (let i = 0; i < veces; i += 1) fallos.push(fallo);
+    },
+    responderComo(respuesta) {
+      simulada = respuesta;
+    },
+  };
+}
+
+/** Cómo responde SUNAT al consultar una guía. `enviado`: todavía no responde. */
+export type RespuestaGuiaSimulada = "aceptado" | "observado" | "rechazado" | "enviado";
+
+export interface ProveedorGuiasFalso {
+  proveedor: ProveedorGuias;
+  /** Las guías que «Nubefact» tiene guardadas, por `serie-numero`. */
+  emitidas: ReadonlyMap<string, GuiaNubefact>;
+  llamadas: readonly { operacion: "emitir" | "consultar"; serie: string; numero: number }[];
+  /** Las próximas `veces` llamadas fallan así, sin guardar nada. */
+  fallarProximas: (fallo: FalloNubefact, veces?: number) => void;
+  /** La próxima emisión llega y se guarda, pero quien llama ve un timeout (GR-28). */
+  perderProximaRespuesta: () => void;
+  /** Cambia lo que SUNAT responde a las consultas desde ahora. */
+  responderComo: (respuesta: RespuestaGuiaSimulada) => void;
+}
+
+function respuestaDeGuia(
+  id: { serie: string; numero: number },
+  simulada: RespuestaGuiaSimulada,
+): RespuestaGuiaNubefact {
+  const aceptada = simulada === "aceptado" || simulada === "observado";
+  const enlace = aceptada
+    ? `https://falso.nubefact.local/guia/${id.serie}-${String(id.numero)}`
+    : "";
+  const codigo = { aceptado: "0", observado: "4000", rechazado: "2017", enviado: null };
+  return {
+    tipo_de_comprobante: 7,
+    serie: id.serie,
+    numero: id.numero,
+    aceptada_por_sunat: aceptada,
+    sunat_description:
+      simulada === "enviado" || simulada === "aceptado" ? null : `Guía: ${simulada} (simulado).`,
+    sunat_note: null,
+    sunat_responsecode: codigo[simulada],
+    sunat_soap_error: null,
+    enlace,
+    enlace_del_pdf: aceptada ? `${enlace}.pdf` : "",
+    enlace_del_xml: aceptada ? `${enlace}.xml` : "",
+    enlace_del_cdr: aceptada ? `${enlace}.cdr` : "",
+    cadena_para_codigo_qr: aceptada ? `${enlace}?qr` : "",
+  };
+}
+
+/** Doble de las guías. Como Nubefact, son dos pasos: SUNAT solo responde al consultar. */
+export function crearProveedorGuiasFalso(
+  opciones: { respuesta?: RespuestaGuiaSimulada } = {},
+): ProveedorGuiasFalso {
+  negarseEnProduccion();
+  const emitidas = new Map<string, GuiaNubefact>();
+  const llamadas: { operacion: "emitir" | "consultar"; serie: string; numero: number }[] = [];
+  const fallos: FalloNubefact[] = [];
+  let simulada = opciones.respuesta ?? "aceptado";
+  let perder = false;
+
+  const clave = (id: { serie: string; numero: number }) => `${id.serie}-${String(id.numero)}`;
+  const fallar = (fallo: FalloNubefact): Promise<ResultadoGuia> =>
+    Promise.resolve({ ok: false, fallo, mensaje: `Fallo simulado: ${fallo.tipo}.` });
+
+  return {
+    emitidas,
+    llamadas,
+    proveedor: {
+      emitirGuia(guia) {
+        llamadas.push({ operacion: "emitir", serie: guia.serie, numero: guia.numero });
+        const programado = fallos.shift();
+        if (programado) return fallar(programado);
+        if (emitidas.has(clave(guia))) return fallar({ tipo: "nubefact", codigo: 23 });
+        emitidas.set(clave(guia), structuredClone(guia));
+        if (perder) {
+          perder = false;
+          return fallar({ tipo: "timeout" });
+        }
+        return Promise.resolve({ ok: true, respuesta: respuestaDeGuia(guia, "enviado") });
+      },
+      consultarGuia({ serie, numero }) {
+        llamadas.push({ operacion: "consultar", serie, numero });
+        const programado = fallos.shift();
+        if (programado) return fallar(programado);
+        if (!emitidas.has(clave({ serie, numero }))) {
+          return fallar({ tipo: "nubefact", codigo: 24 });
+        }
+        return Promise.resolve({
+          ok: true,
+          respuesta: respuestaDeGuia({ serie, numero }, simulada),
+        });
+      },
+    },
+    fallarProximas(fallo, veces = 1) {
+      for (let i = 0; i < veces; i += 1) fallos.push(fallo);
+    },
+    perderProximaRespuesta() {
+      perder = true;
     },
     responderComo(respuesta) {
       simulada = respuesta;

@@ -66,6 +66,7 @@ export {
   type EstadoGuia,
   type GuiaQueAparta,
 } from "./guia-envio";
+export type { ConsultaGuia, DatosConductor, ProveedorGuias } from "./guia-proveedor";
 export {
   CONSULTAS_GUIA_MAXIMAS,
   esperaConsultaGuia,
