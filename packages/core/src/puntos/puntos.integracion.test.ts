@@ -4,6 +4,7 @@
 import { obtenerDb } from "@aspire/db";
 import {
   correo,
+  crmCampana,
   puntosCanje,
   puntosCuenta,
   puntosMovimiento,
@@ -20,8 +21,10 @@ import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos
 import { clavesCodigos, hashCodigo } from "../tienda/mis-compras";
 import { enviarCorreosPendientes } from "../tienda/servicio-correo";
 import { registrarVenta } from "../ventas/servicio-venta";
+import { armarCorreoPuntos } from "./correo";
 import { PARAMETROS_PUNTOS_POR_DEFECTO } from "./reglas";
 import {
+  abonarRegaloDeCampana,
   ajustarPuntos,
   confirmarCodigoCanje,
   guardarParametrosPuntos,
@@ -514,5 +517,95 @@ describe("vencer y avisar (reglas 23 a 25; PT-31, PT-33 y PT-34)", () => {
       .from(correo)
       .where(and(eq(correo.tipo, "aviso_vencimiento_puntos"), inArray(correo.entidadId, cuentas)));
     expect(avisadas).toEqual([{ cuentaId: porAvisar.cuentaId }]);
+  });
+
+  /** Un regalo de campaña de ahora mismo para el cliente. */
+  async function regalar(clienteId: string, puntos: number) {
+    const ahora = new Date();
+    const [campana] = await db()
+      .insert(crmCampana)
+      .values({
+        nombre: "IT PUNTOS REGALO",
+        filtros: {},
+        plantilla: "Hola",
+        roles: ["vendedora"],
+        venceEl: "2030-12-31",
+        puntosRegalo: puntos,
+        createdBy: admin.id,
+      })
+      .returning({ id: crmCampana.id });
+    if (!campana) throw new Error("Sin campaña.");
+    await abonarRegaloDeCampana(db(), {
+      campanaId: campana.id,
+      clienteIds: [clienteId],
+      puntos,
+      usuarioId: admin.id,
+      ahora,
+    });
+    return ahora;
+  }
+
+  it("PT-50, PT-51 y PT-55: el regalo a quien lleva 400 días sin comprar dura 30 días y se avisa una vez", async () => {
+    const rosa = await cuentaInscritaHace(400);
+    const regalo = await regalar(rosa.clienteId, 200);
+    const el = (dias: number) => new Date(regalo.getTime() + dias * DIA_MS);
+    const vencer = (ahora: Date) => vencerPuntos(ahora, { soloCuentas: [rosa.cuentaId] });
+
+    expect(await vencer(el(1))).toEqual({ vencidas: 0, puntosVencidos: 0, avisos: 1 });
+    expect(await vencer(el(2))).toEqual({ vencidas: 0, puntosVencidos: 0, avisos: 0 });
+    // El correo dice la fecha real, no la del plazo normal, que ya pasó.
+    const r = await armarCorreoPuntos(
+      db(),
+      { tipo: "aviso_vencimiento_puntos", entidadId: rosa.cuentaId, codigoCifrado: null },
+      el(1),
+      () => claves,
+    );
+    const fecha = new Intl.DateTimeFormat("es-PE", {
+      dateStyle: "medium",
+      timeZone: "America/Lima",
+    }).format(el(31));
+    expect("armado" in r ? r.armado.texto : r.fallo).toContain(`vencen el ${fecha}`);
+
+    expect(await vencer(el(30))).toEqual({ vencidas: 0, puntosVencidos: 0, avisos: 0 });
+    expect(await vencer(el(31))).toEqual({ vencidas: 1, puntosVencidos: 1000, avisos: 0 });
+  });
+
+  it("PT-57: una compra hecha mientras la tarea espera la cuenta sí cuenta", async () => {
+    const c = await cuentaInscritaHace(400);
+    let soltar = () => {};
+    const suelta = new Promise<void>((ok) => (soltar = ok));
+    let tomada = () => {};
+    const lista = new Promise<void>((ok) => (tomada = ok));
+    // Frena la tarea (pide FOR UPDATE) sin frenar la venta (que solo referencia la cuenta).
+    const candado = db().transaction(async (tx) => {
+      await tx
+        .select({ id: puntosCuenta.id })
+        .from(puntosCuenta)
+        .where(eq(puntosCuenta.id, c.cuentaId))
+        .for("key share");
+      tomada();
+      await suelta;
+    });
+    await lista;
+    const tarea = vencerPuntos(new Date(), { soloCuentas: [c.cuentaId] });
+    try {
+      await expect
+        .poll(
+          async () => {
+            const [f] = await db().execute<{ n: number }>(sql`
+              select count(*)::int as n from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'
+                and query like '%puntos_cuenta%for update%'`);
+            return f?.n ?? 0;
+          },
+          { timeout: 4000 },
+        )
+        .toBeGreaterThan(0);
+      await comprarHoy(c.clienteId);
+    } finally {
+      soltar();
+      await candado;
+    }
+    expect(await tarea).toEqual({ vencidas: 0, puntosVencidos: 0, avisos: 0 });
   });
 });
