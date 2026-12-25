@@ -536,11 +536,17 @@ describe("vencer, cancelar y limpiar", () => {
     });
 
     await comoApp();
-    expect((await vencerPedidosWeb({ ahora: despues })).pedidos).toBeGreaterThanOrEqual(1);
-    const [p] = await obtenerDb()
-      .select({ id: pedidoWeb.id, estado: pedidoWeb.estado })
-      .from(pedidoWeb)
-      .where(eq(pedidoWeb.numero, vencido));
+    const leer = async () => {
+      const [fila] = await obtenerDb()
+        .select({ id: pedidoWeb.id, estado: pedidoWeb.estado })
+        .from(pedidoWeb)
+        .where(eq(pedidoWeb.numero, vencido));
+      return fila;
+    };
+    // Con hora futura la tarea vencería también los pedidos de los archivos que corren a la vez.
+    const soloPedidos = [(await leer())?.id ?? ""];
+    expect(await vencerPedidosWeb({ ahora: despues, soloPedidos })).toEqual({ pedidos: 1 });
+    const p = await leer();
     expect(p?.estado).toBe("vencido");
     const [uso] = await obtenerDb()
       .select({ estado: cuponUso.estado })
@@ -573,7 +579,8 @@ describe("vencer, cancelar y limpiar", () => {
     const [fila] = await obtenerDb()
       .select({ n: sql<number>`count(*)::int` })
       .from(pedidoWeb)
-      .where(eq(pedidoWeb.nivelesPendientes, true));
+      // Solo los de este archivo: otros crean pedidos web a la vez.
+      .where(and(eq(pedidoWeb.nivelesPendientes, true), eq(pedidoWeb.tokenId, tokenId)));
     expect(fila?.n).toBe(0);
     await comoApi();
   });
