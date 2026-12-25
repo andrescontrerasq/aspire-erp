@@ -23,7 +23,12 @@ import { ErrorDeNegocio, esErrorDeNegocio, exigir } from "../errores";
 import { actualizarDisponibilidadWeb } from "../inventario/disponibilidad-web";
 import type { Tx } from "../inventario/servicio-kardex";
 import { pausarColaEn } from "./detencion";
-import { armarGuiaNubefact, type ConductorGuia, type GuiaNubefact } from "./guia";
+import {
+  armarGuiaNubefact,
+  type ConductorGuia,
+  type GuiaNubefact,
+  type TrasladoIngresado,
+} from "./guia";
 import { taparDatosConductor } from "./guia-conductor";
 import { esGuiaViva, permiteEnviar, validarDescarteGuia, type EstadoGuia } from "./guia-envio";
 import type { ProveedorGuias } from "./guia-proveedor";
@@ -88,6 +93,28 @@ export function conductorDeGuia(g: FilaGuia): ConductorGuia | null {
     nombres: g.conductorNombres,
     apellidos: g.conductorApellidos,
     licencia: g.conductorLicencia,
+  };
+}
+
+/** Los datos del traslado como los escribió quien emitió. */
+export function trasladoDeGuia(g: FilaGuia): TrasladoIngresado {
+  return {
+    forma:
+      g.modalidad === "privado"
+        ? "vehiculo_propio"
+        : g.vehiculoM1L
+          ? "taxi_moto"
+          : "empresa_transporte",
+    pesoBrutoKg: g.pesoBrutoKg,
+    bultos: g.bultos,
+    fechaTraslado: g.fechaTraslado,
+    vehiculoM1L: g.vehiculoM1L,
+    placa: g.placa,
+    conductor: conductorDeGuia(g),
+    transportista:
+      g.transportistaRuc === null
+        ? null
+        : { ruc: g.transportistaRuc, razonSocial: g.transportistaRazonSocial ?? "" },
   };
 }
 
@@ -177,24 +204,7 @@ async function armarDesdeFila(tx: Ejecutor, g: FilaGuia): Promise<GuiaNubefact> 
       ubigeo: g.llegadaUbigeo,
       codigoEstablecimiento: g.llegadaEstablecimiento,
     },
-    traslado: {
-      forma:
-        g.modalidad === "privado"
-          ? "vehiculo_propio"
-          : g.vehiculoM1L
-            ? "taxi_moto"
-            : "empresa_transporte",
-      pesoBrutoKg: g.pesoBrutoKg,
-      bultos: g.bultos,
-      fechaTraslado: g.fechaTraslado,
-      vehiculoM1L: g.vehiculoM1L,
-      placa: g.placa,
-      conductor: conductorDeGuia(g),
-      transportista:
-        g.transportistaRuc === null
-          ? null
-          : { ruc: g.transportistaRuc, razonSocial: g.transportistaRazonSocial ?? "" },
-    },
+    traslado: trasladoDeGuia(g),
     lineas,
   });
 }

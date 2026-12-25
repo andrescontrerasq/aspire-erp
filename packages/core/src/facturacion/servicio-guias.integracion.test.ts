@@ -51,7 +51,11 @@ import {
   ponerPrecio,
   prepararPedidos,
 } from "../pruebas/pedidos";
-import { leerConstanciaGuia, leerGuiasDeTransferencia } from "./consultas-guias";
+import {
+  leerConstanciaGuia,
+  leerFormularioGuia,
+  leerGuiasDeTransferencia,
+} from "./consultas-guias";
 import { CONDUCTOR, RUC_TRANSPORTISTA } from "./guia-de-prueba";
 import { listarGuiasPorProcesar, procesarGuia } from "./servicio-envio-guia";
 import {
@@ -776,6 +780,63 @@ describe("permisos y datos personales", () => {
       motivo: "local",
     });
     await expect(emitir(tr, doble, { actor: contador })).rejects.toMatchObject({ motivo: "rol" });
+  });
+
+  it("la pantalla dice por qué no se puede enviar, con la misma regla que «Enviar»", async () => {
+    const tr = await transferenciaA(admin);
+    const ver = (ahora = AHORA) => leerGuiasDeTransferencia(operaciones, tr.id, { ahora });
+    expect(await ver()).toMatchObject({
+      guiaObligatoria: true,
+      bloqueoEnvio: expect.stringContaining("sin una guía") as string,
+      puedeEmitir: true,
+      puedeRegistrar: true,
+    });
+    await conGuiaAceptada(tr);
+    expect(await ver()).toMatchObject({ guiaObligatoria: true, bloqueoEnvio: null });
+    const manana = new Date(AHORA.getTime() + 24 * 60 * 60_000);
+    expect((await ver(manana)).bloqueoEnvio).toContain("solo se puede enviar ese día");
+
+    process.env.GUIA_REMISION_DESDE = "15/01/2027";
+    expect((await ver()).bloqueoEnvio).toContain("GUIA_REMISION_DESDE está mal escrita");
+    delete process.env.GUIA_REMISION_DESDE;
+    expect(await ver()).toMatchObject({ guiaObligatoria: false, bloqueoEnvio: null });
+  });
+
+  it("los permisos de la pantalla son por el local de partida", async () => {
+    const tr = await transferenciaA(admin);
+    const permisos = async (actor: Actor) => {
+      const g = await leerGuiasDeTransferencia(actor, tr.id, { ahora: AHORA });
+      return [g.puedeEmitir, g.puedeRegistrar];
+    };
+    expect(await permisos(encargadaDe(tr.origen.localId))).toEqual([true, false]);
+    expect(await permisos(encargadaDe(tr.destino.localId))).toEqual([false, false]);
+    expect(await permisos(contador)).toEqual([false, true]);
+  });
+
+  it("el formulario trae las direcciones, las listas y los datos de la guía anterior", async () => {
+    const tr = await transferenciaA(admin);
+    const leer = (actor: Actor) => leerFormularioGuia(actor, tr.id, { ahora: AHORA });
+    expect(await leer(operaciones)).toMatchObject({
+      transferenciaId: tr.id,
+      hoy: HOY,
+      partida: { ubigeo: expect.any(String) as string },
+      anterior: null,
+    });
+    const { guiaId } = await conGuiaAceptada(tr);
+    await registrarBajaGuia(
+      contador,
+      { guiaId, fecha: HOY, motivo: "Cambió el conductor" },
+      { ip: null, ahora: AHORA },
+    );
+    expect((await leer(operaciones)).anterior).toMatchObject({
+      forma: "vehiculo_propio",
+      placa: "ABC123",
+      conductor: { numeroDocumento: "12345678" },
+    });
+    // El contador registra guías de SUNAT, pero no elige de las listas: escribe los datos.
+    expect(await leer(contador)).toMatchObject({ vehiculos: [], conductores: [] });
+    await expect(leer(encargadaDe(tr.destino.localId))).rejects.toMatchObject({ motivo: "local" });
+    await expect(leer(vendedora)).rejects.toMatchObject({ motivo: "rol" });
   });
 
   it("GR-51: la encargada del destino ve lo justo antes de recibir", async () => {

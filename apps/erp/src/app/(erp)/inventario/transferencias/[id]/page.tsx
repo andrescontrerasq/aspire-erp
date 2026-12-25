@@ -1,4 +1,10 @@
-import { esErrorDeNegocio, obtenerTransferencia, puedeEnAlgunLocal } from "@aspire/core";
+import {
+  esErrorDeNegocio,
+  esGuiaViva,
+  leerGuiasDeTransferencia,
+  obtenerTransferencia,
+  puedeEnAlgunLocal,
+} from "@aspire/core";
 import { variantesBoton } from "@aspire/ui/button";
 import { cn } from "@aspire/ui/utils";
 import type { Metadata } from "next";
@@ -17,6 +23,7 @@ import {
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { accionAnularTransferencia, accionEnviarTransferencia } from "../acciones";
+import { BloqueGuia } from "./guia/bloque";
 
 export const metadata: Metadata = { title: "Transferencia" };
 
@@ -38,6 +45,11 @@ export default async function PaginaTransferencia({
     if (esErrorDeNegocio(error) && error.codigo === "TRANSFERENCIA_NO_EXISTE") notFound();
     throw error;
   });
+  const guias = puedeEnAlgunLocal(actor, "guias.ver")
+    ? await leerGuiasDeTransferencia(actor, t.id)
+    : null;
+  const conGuiaViva = guias?.guias.some((g) => esGuiaViva(g.estado)) ?? false;
+  const mismoLocal = t.origen.local === t.destino.local;
   const sp = await searchParams;
   const recibida = t.estado === "recibida" || t.estado === "recibida_con_diferencias";
   const mostrarRecibido = recibida;
@@ -93,6 +105,26 @@ export default async function PaginaTransferencia({
         </p>
       )}
 
+      {sp.guia === "registrada" && conGuiaViva && (
+        <p
+          role="status"
+          data-testid="mensaje-ok"
+          className="rounded-md bg-success px-3 py-2 text-sm font-semibold text-success-foreground"
+        >
+          Guía registrada.
+        </p>
+      )}
+      {sp.guia === "faltan" && conGuiaViva && t.estado === "borrador" && (
+        <p
+          role="status"
+          data-testid="aviso-faltantes"
+          className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+        >
+          Guía registrada, pero el stock libre no alcanza para todo lo que declara. No se podrá
+          enviar hasta que haya unidades; si no va a viajar, regístrale la baja.
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-3 text-sm" data-testid="estado-transferencia">
         <span
           className={cn(
@@ -122,6 +154,10 @@ export default async function PaginaTransferencia({
         <p className="text-sm">
           <span className="font-semibold">Observación:</span> {t.observacion}
         </p>
+      )}
+
+      {guias && (guias.guiaObligatoria || guias.guias.length > 0) && (
+        <BloqueGuia guias={guias} enBorrador={t.estado === "borrador"} />
       )}
 
       {t.puedeRecibir && (
@@ -238,17 +274,32 @@ export default async function PaginaTransferencia({
           <Tarjeta titulo="Enviar">
             <p className="mb-4 text-sm text-muted-foreground">
               Sale del stock de {nombreAlmacen(t.origen)} y queda en tránsito hasta que la reciban.
-              La guía de remisión electrónica llegará con la facturación (paso 8).
+              {mismoLocal && " Es dentro del mismo local: no hace falta guía de remisión."}
             </p>
-            <BotonAccion accion={accionEnviarTransferencia.bind(null, t.id)} variante="default">
-              Enviar transferencia
-            </BotonAccion>
+            {guias?.bloqueoEnvio ? (
+              <p className="text-sm font-semibold" data-testid="bloqueo-envio">
+                {guias.bloqueoEnvio}
+              </p>
+            ) : (
+              <BotonAccion accion={accionEnviarTransferencia.bind(null, t.id)} variante="default">
+                Enviar transferencia
+              </BotonAccion>
+            )}
           </Tarjeta>
           <Tarjeta titulo="Anular">
-            <p className="mb-4 text-sm text-muted-foreground">El stock no cambia.</p>
-            <BotonAccion accion={accionAnularTransferencia.bind(null, t.id)} variante="outline">
-              Anular transferencia
-            </BotonAccion>
+            {conGuiaViva ? (
+              <p className="text-sm text-muted-foreground" data-testid="bloqueo-anular">
+                Tiene una guía vigente. Para anularla, primero descarta la guía o, si SUNAT ya la
+                aceptó, dala de baja allá y registra aquí la baja.
+              </p>
+            ) : (
+              <>
+                <p className="mb-4 text-sm text-muted-foreground">El stock no cambia.</p>
+                <BotonAccion accion={accionAnularTransferencia.bind(null, t.id)} variante="outline">
+                  Anular transferencia
+                </BotonAccion>
+              </>
+            )}
           </Tarjeta>
         </div>
       )}
