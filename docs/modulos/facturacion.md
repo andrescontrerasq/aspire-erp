@@ -460,7 +460,7 @@ Entre «Emitir guía» y «Enviar» pueden venderse las mismas unidades. Si pasa
 | SUNAT `1033` (registrada antes con otros datos) | Se detiene (`correlativo_usado`): se revisa en el portal de SUNAT |
 | Problema de la cuenta (`10`, `11`, `12`, `50`, `51`, `21` del emisor, rechazo 2010 o 2011) | Pausa **la misma cola** de los comprobantes: la cuenta es una sola. Con la cola pausada, «Emitir guía» no gasta correlativo |
 
-**«Descartar»** solo se permite si se confirma que no existe: Nubefact la rechazó con `20`, `21` o `22`, o una consulta hecha en ese momento responde `24`. Con timeout no se descarta: puede haber llegado.
+**«Descartar»** solo se permite si se confirma que no existe: Nubefact la rechazó con `20`, `21` o `22`, o una consulta hecha en ese momento responde `24`. Con timeout no se descarta: puede haber llegado. También se permite si se detuvo por un `23` en su primer intento (`correlativo_usado`): el número es de otra guía y la nuestra nunca entró (GR-53; aprobado por Andrés el 2026-12-25).
 
 **Si Nubefact no responde y hay que salir:** la mercadería **no sale sin guía aceptada**. La salida es:
 1. Alguien con clave SOL emite la guía en el portal de SUNAT.
@@ -625,6 +625,7 @@ La demo de Nubefact valida solo una parte (su documento lo advierte): una guía 
 | GR-50 | La encargada de TDA1 emite una guía que sale de TDA2, o registra una baja; una vendedora abre una guía por URL | Rechazo en el servidor en los tres casos |
 | GR-51 | La encargada de TDA1 abre la guía de TR-A antes de recibir | Ve número, estado, placa, bultos y QR; no ve líneas, cantidades, PDF ni documento |
 | GR-52 | Nubefact devuelve un error que repite `12345678`, la licencia y el nombre del conductor | `envio_sunat`, logs y auditoría no los contienen |
+| GR-53 | Descartar la guía detenida por GR-29 (`23` en su primer intento); lo mismo si antes hubo un timeout | `descartada`, stock liberado y se puede emitir otra con número nuevo; con timeout previo, rechazo `GUIA_SIN_CONFIRMAR` (aprobado el 2026-12-25) |
 
 **Además:** adaptador contra un servidor HTTP falso con las respuestas de la documentación; integración con PostgreSQL (inmutabilidad, una guía viva, `envio_sunat` con exactamente un documento); y una e2e con el proveedor falso: emitir, aceptar, imprimir, enviar y recibir con faltante. Ninguna prueba automática llama a Nubefact.
 
