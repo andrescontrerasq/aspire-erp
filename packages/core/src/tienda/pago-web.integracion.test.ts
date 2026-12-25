@@ -36,7 +36,7 @@ import {
 import { crearSimulador, type OpcionesAviso } from "@aspire/pasarela/simulador";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ErrorNoAutorizado } from "../acceso/permisos";
 import type { ActorConDatos } from "../acceso/servicio";
 import { listarCategorias, listarColores, listarGruposTalla } from "../catalogo/maestros";
@@ -999,12 +999,23 @@ describe("comprobante y ficha (CW-02, CW-04, CW-07, CW-08, CW-09, CW-10)", () =>
   it("CW-10: sin local «Tienda web» activo: el cobro queda a revisar y nada se confirma", async () => {
     const creado = new Date();
     const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
-    await obtenerDb().update(local).set({ activo: false }).where(eq(local.codigo, "WEB"));
+    const aviso = await avisar(p, en(creado, MIN));
+    // El local «WEB» es de todas las pruebas: se apaga y se vuelve a encender dentro de la misma
+    // transacción que procesa el cobro, para que los archivos que corren a la vez no lo vean apagado.
+    const base = obtenerDb();
+    const transaccion = base.transaction.bind(base);
+    const espia = vi.spyOn(base, "transaction").mockImplementationOnce((trabajo, config) =>
+      transaccion(async (tx) => {
+        await tx.update(local).set({ activo: false }).where(eq(local.codigo, "WEB"));
+        const resultado = await trabajo(tx);
+        await tx.update(local).set({ activo: true }).where(eq(local.codigo, "WEB"));
+        return resultado;
+      }, config),
+    );
     try {
-      const r = await pagar(p, en(creado, MIN));
-      expect(r.resultado).toBe("a_revisar");
+      expect(await procesarAvisoPago(aviso.id ?? "", { ahora: en(creado, MIN) })).toBe("a_revisar");
     } finally {
-      await obtenerDb().update(local).set({ activo: true }).where(eq(local.codigo, "WEB"));
+      espia.mockRestore();
     }
     const [cobro] = await cobrosDe(p.id);
     expect(cobro).toMatchObject({ resultado: "a_revisar", ultimoError: "SIN_SERIE" });
