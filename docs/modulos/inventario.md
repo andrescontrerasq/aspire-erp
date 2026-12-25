@@ -19,7 +19,7 @@ Saber en todo momento cuántas unidades de cada SKU hay en cada almacén y cuán
 **No entra**
 - Ingresos por compra: paso 6 (usa la misma función de kardex con `ingreso_compra`).
 - Salidas por venta e ingresos por devolución: paso 7.
-- Guía de remisión electrónica de las transferencias: paso 8 (aquí la transferencia deja el hueco para ligarla).
+- Guía de remisión electrónica de las transferencias: [`facturacion.md`, sección 13](facturacion.md#13-guía-de-remisión-electrónica-de-las-transferencias-motivo-04) (pendiente de aprobación). Aquí la transferencia deja el hueco para ligarla.
 - Stock mínimo y sugerencias de reposición: sección 16 (spec en la Ola 2, construcción en la Ola 6 con la migración 0042). Pedidos de la tienda al central: después.
 - Lotes, vencimientos y número de serie.
 
@@ -92,7 +92,7 @@ Se carga una vez por almacén, antes de empezar a vender ahí.
 - **Faltante:** lo que no llegó queda en tránsito y se genera un ajuste `diferencia_transferencia` en borrador; al aprobarlo sale de tránsito. Mientras tanto se ve como «faltante por resolver».
 - **Sobrante** (llegó más de lo enviado o un SKU que no venía): no entra por la transferencia; se avisa y se registra con un ajuste aparte en el destino, para que alguien lo revise.
 - La encargada envía desde su tienda y recibe en su tienda; operaciones y admin, en cualquier almacén.
-- Se imprime una **hoja de transferencia** (A4, con número, origen, destino, líneas y firmas). La guía de remisión electrónica (motivo `04`, entre establecimientos de la misma empresa) se agrega en el paso 8 y desde entonces será obligatoria para enviar.
+- Se imprime una **hoja de transferencia** (A4, con número, origen, destino, líneas y firmas). La guía de remisión electrónica (motivo `04`, entre establecimientos de la misma empresa) se especifica en [`facturacion.md`, sección 13](facturacion.md#13-guía-de-remisión-electrónica-de-las-transferencias-motivo-04), **pendiente de aprobación**. Cuando se active será obligatoria para enviar: se emite con la transferencia en borrador y «Enviar» espera a que SUNAT la acepte. La recepción, los faltantes y los sobrantes no cambian.
 
 ## 9. Consultas
 - **Stock por SKU:** cantidad en cada almacén y en tránsito. La vendedora ve las otras tiendas, solo cantidades.
@@ -151,7 +151,7 @@ Requieren aprobación (nueva versión de `docs/modelo-datos.md` y migración nue
 - **Nuevas:** `toma_inventario` (número `TI-…`, almacén, tipo, alcance, estado `abierta` → `en_recuento` → `cerrada` | `anulada`, `ajuste_id`), `toma_zona` (nombre, estado, contada por), `toma_lectura` (zona, SKU, cantidad, ronda `conteo` | `recuento`, quién y cuándo; solo se inserta, salvo borrar la última lectura propia antes de cerrar la zona) y `toma_resultado` (SKU, cantidad del sistema, conteo, recuento, final).
 - **`ajuste_inventario`:** estado `rechazado`, `aprobado_en`, `toma_id` y `transferencia_id` (opcionales).
 - **`ajuste_linea`:** `costo_estimado` (booleano, solo en inventario inicial).
-- **`transferencia`:** `guia_remision_id` (nulo hasta el paso 8).
+- **`transferencia`:** `guia_remision_id` (nulo hasta que exista la guía: [`facturacion.md`, sección 13](facturacion.md#13-guía-de-remisión-electrónica-de-las-transferencias-motivo-04)).
 - **Números legibles:** `AJ-000001`, `TR-000001`, `TI-000001`.
 
 ## 14. Entregas
