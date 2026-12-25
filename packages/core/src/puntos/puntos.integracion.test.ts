@@ -10,15 +10,16 @@ import {
   puntosParametro,
   registroAuditoria,
 } from "@aspire/db/schema";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
 import { crearCliente } from "../clientes/servicio-ficha";
 import { codigoDe } from "../pruebas/integracion";
-import { prepararPos } from "../pruebas/pos";
+import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { clavesCodigos, hashCodigo } from "../tienda/mis-compras";
 import { enviarCorreosPendientes } from "../tienda/servicio-correo";
+import { registrarVenta } from "../ventas/servicio-venta";
 import { PARAMETROS_PUNTOS_POR_DEFECTO } from "./reglas";
 import {
   ajustarPuntos,
@@ -471,5 +472,47 @@ describe("vencer y avisar (reglas 23 a 25; PT-31, PT-33 y PT-34)", () => {
     expect(todos).toHaveLength(1);
     // El testigo, inscrito el mismo día, hace de cuenta de otro archivo: nadie la tocó.
     expect((await leerPuntosCliente(vendedora, testigo.id, enTienda())).saldo.saldo).toBe(500);
+  });
+
+  /** Cuenta inscrita hace `dias` días, con 800 puntos y sin compras. */
+  async function cuentaInscritaHace(dias: number) {
+    const c = await clienteConPuntos(800);
+    const [cuenta] = await db()
+      .update(puntosCuenta)
+      .set({ inscritoEn: new Date(Date.now() - dias * DIA_MS) })
+      .where(eq(puntosCuenta.clienteId, c.id))
+      .returning({ id: puntosCuenta.id });
+    if (!cuenta) throw new Error("Sin cuenta.");
+    return { clienteId: c.id, cuentaId: cuenta.id };
+  }
+
+  /** Una venta de caja de hoy a nombre del cliente. */
+  async function comprarHoy(clienteId: string) {
+    const { token } = await cajaLista();
+    const skuId = await skuConStock({ precio: "20.00", stock: 1, costo: "5.000000" });
+    await registrarVenta(vendedora, token, ventaSimple(skuId, 1, "20.00", { clienteId }), null);
+  }
+
+  it("cuenta solo la compra del titular: la de otro cliente no frena el vencimiento ni el aviso", async () => {
+    const vencida = await cuentaInscritaHace(400);
+    const porAvisar = await cuentaInscritaHace(335);
+    const compradora = await cuentaInscritaHace(400);
+    await comprarHoy(compradora.clienteId);
+    const cuentas = [vencida.cuentaId, porAvisar.cuentaId, compradora.cuentaId];
+
+    const r = await vencerPuntos(new Date(), { soloCuentas: cuentas });
+    expect(r).toEqual({ vencidas: 1, puntosVencidos: 800, avisos: 1 });
+
+    const vencimientos = await db()
+      .select({ cuentaId: puntosMovimiento.cuentaId, puntos: puntosMovimiento.puntos })
+      .from(puntosMovimiento)
+      .where(and(eq(puntosMovimiento.tipo, "vence"), inArray(puntosMovimiento.cuentaId, cuentas)));
+    expect(vencimientos).toEqual([{ cuentaId: vencida.cuentaId, puntos: -800 }]);
+    // Su propia compra de hoy reinicia el plazo de la compradora: ni vence ni se le avisa.
+    const avisadas = await db()
+      .select({ cuentaId: correo.entidadId })
+      .from(correo)
+      .where(and(eq(correo.tipo, "aviso_vencimiento_puntos"), inArray(correo.entidadId, cuentas)));
+    expect(avisadas).toEqual([{ cuentaId: porAvisar.cuentaId }]);
   });
 });
