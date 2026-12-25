@@ -249,7 +249,7 @@ S17. **Grupo de control** (SG-P3): si la audiencia tiene **50 o más** clientes,
 S18. Un cliente puede estar en varias campañas, pero no en dos **lanzadas** con ventanas que se cruzan: la segunda lo deja fuera (y lo dice al ver el borrador). Así la medición no se mezcla.
 
 ### 13.5 Puntos de regalo
-S19. Solo para clientes del grupo objetivo **inscritos en puntos** con cuenta vigente (no retirada). Se abonan **al lanzar** como movimiento nuevo **`regalo`**, con la campaña como referencia, **disponibles al instante** y con la regla de vencimiento normal (regla 23 de `puntos.md`). Los no inscritos reciben la tarea sin regalo.
+S19. Solo para clientes del grupo objetivo **inscritos en puntos** con cuenta vigente (no retirada). Se abonan **al lanzar** como movimiento nuevo **`regalo`**, con la campaña como referencia, **disponibles al instante** y con la regla de vencimiento normal (regla 23 de `puntos.md`), salvo que **nada vence hasta pasados 30 días del regalo** (regla 25-A, 2026-12-25). Los no inscritos reciben la tarea sin regalo.
 S20. **Tope:** de 1 a **500 puntos** por cliente y campaña (S/ 10.00 al valor actual), parámetro de `crm.parametros`. El borrador muestra el **costo máximo** = puntos × valor vigente del punto × clientes inscritos de la audiencia (antes de separar el control).
 S21. Solo `admin` lanza una campaña con puntos (SG-P2). Queda en la auditoría con la cantidad de clientes y de puntos, sin datos personales.
 S22. **Contabilidad:** los puntos de regalo son, como el canje, **pendiente del contador (L2)**; el ERP registra el movimiento y el costo máximo, y el asiento se define en la ola 9.
@@ -399,3 +399,4 @@ Más la función de fusión (S28) y la cola diaria `crm_recordatorios` del worke
 4. **SG-P4:** ventana de medición de 30 días desde el lanzamiento, editable por campaña de 7 a 90.
 5. **SG-P5:** Brevo no entra en la 8.3; se reevalúa con la web en producción y 500 o más correos con consentimiento.
 6. **SG-P6:** reparto automático de la regla S8.
+7. **2026-12-25:** los puntos de regalo duran al menos 30 días («Sí, 30 días»). Sin esto, el regalo a un dormido con más de 365 días sin comprar vencía esa misma noche. Detalle y casos PT-50 a PT-56 en `puntos.md`, reglas 25-A y 25-B.

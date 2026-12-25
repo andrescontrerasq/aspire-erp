@@ -15,7 +15,7 @@ import {
   usuario,
   venta,
 } from "@aspire/db/schema";
-import { and, desc, eq, gte, inArray, isNull, lte, ne, sql, sum } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, max, ne, sql, sum } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
@@ -198,6 +198,30 @@ export async function saldoDeCuenta(
       ),
     );
   return saldoPuntos(movimientos, ahora, Number(r?.total ?? 0));
+}
+
+/**
+ * De qué depende cuándo vence el saldo (reglas 23 y 25-A): la última venta no anulada del titular,
+ * de cualquier canal, o la inscripción si es posterior; y el último regalo de campaña.
+ */
+export async function plazoDeCuenta(
+  db: Ejecutor,
+  cuenta: { id: string; clienteId: string; inscritoEn: Date },
+): Promise<{ ultimaCompra: Date; ultimoRegalo: Date | null }> {
+  const [compra] = await db
+    .select({ ultima: max(venta.fecha) })
+    .from(venta)
+    .where(and(eq(venta.clienteId, cuenta.clienteId), ne(venta.estado, "anulada")));
+  const [regalo] = await db
+    .select({ ultimo: max(puntosMovimiento.createdAt) })
+    .from(puntosMovimiento)
+    .where(and(eq(puntosMovimiento.cuentaId, cuenta.id), eq(puntosMovimiento.tipo, "regalo")));
+  const ultima = compra?.ultima ?? null;
+  return {
+    ultimaCompra:
+      ultima && ultima.getTime() > cuenta.inscritoEn.getTime() ? ultima : cuenta.inscritoEn,
+    ultimoRegalo: regalo?.ultimo ?? null,
+  };
 }
 
 export interface MovimientoPuntosVista {
@@ -686,7 +710,8 @@ export interface ResultadoVencimientoPuntos {
  * Tarea diaria del worker: vence el saldo positivo de las cuentas con más de `diasVencer` días sin
  * comprar (con la fecha que correspondía) y encola un aviso a las que entran en los últimos
  * `diasAviso` días. La última compra es la venta no anulada más reciente del cliente, de cualquier
- * canal; sin compras, cuenta desde la inscripción.
+ * canal; sin compras, cuenta desde la inscripción. Nada vence hasta pasados 30 días de un regalo de
+ * campaña (regla 25-A).
  */
 export async function vencerPuntos(
   ahora: Date = new Date(),
@@ -698,19 +723,7 @@ export async function vencerPuntos(
   const db = obtenerDb();
   const p = await parametrosPuntosEn(db, ahora);
   const candidatas = await db
-    .select({
-      cuentaId: puntosCuenta.id,
-      clienteId: puntosCuenta.clienteId,
-      inscritoEn: puntosCuenta.inscritoEn,
-      avisoEn: puntosCuenta.avisoVencimientoEn,
-      // La condición va con `eq` y `ne`: en los campos de un `select` sin joins, Drizzle no pone la
-      // tabla a las columnas sueltas del `sql` y quedaría "cliente_id" = "cliente_id".
-      ultimaCompra: sql<Date | null>`(
-        select max(${venta.fecha}) from ${venta}
-        where ${and(eq(venta.clienteId, puntosCuenta.clienteId), ne(venta.estado, "anulada"))})`.mapWith(
-        (v: string | Date | null) => (v === null ? null : new Date(v)),
-      ),
-    })
+    .select({ cuentaId: puntosCuenta.id })
     .from(puntosCuenta)
     .where(
       and(
@@ -722,17 +735,21 @@ export async function vencerPuntos(
   const resultado: ResultadoVencimientoPuntos = { vencidas: 0, puntosVencidos: 0, avisos: 0 };
   for (const c of candidatas) {
     await db.transaction(async (tx) => {
-      await tx
-        .select({ id: puntosCuenta.id })
+      const [cuenta] = await tx
+        .select({
+          id: puntosCuenta.id,
+          clienteId: puntosCuenta.clienteId,
+          inscritoEn: puntosCuenta.inscritoEn,
+          avisoEn: puntosCuenta.avisoVencimientoEn,
+        })
         .from(puntosCuenta)
         .where(eq(puntosCuenta.id, c.cuentaId))
         .for("update");
-      const { saldo } = await saldoDeCuenta(tx, c.cuentaId, ahora);
-      const ultima =
-        c.ultimaCompra && c.ultimaCompra.getTime() > c.inscritoEn.getTime()
-          ? c.ultimaCompra
-          : c.inscritoEn;
-      const vence = vencimientoPuntos({ ultimaCompra: ultima, saldo, hoy: ahora }, p);
+      if (!cuenta) return;
+      // Con la cuenta ya bloqueada: una compra o un regalo hechos mientras tanto cuentan (PT-57).
+      const plazo = await plazoDeCuenta(tx, cuenta);
+      const { saldo } = await saldoDeCuenta(tx, cuenta.id, ahora);
+      const vence = vencimientoPuntos({ ...plazo, saldo, hoy: ahora }, p);
       if (vence) {
         await liberarCanjesAbiertos(tx, eq(puntosCanje.cuentaId, c.cuentaId), ahora);
         await tx.insert(puntosMovimiento).values({
@@ -749,16 +766,16 @@ export async function vencerPuntos(
       const [ficha] = await tx
         .select({ email: cliente.email })
         .from(cliente)
-        .where(eq(cliente.id, c.clienteId));
+        .where(eq(cliente.id, cuenta.clienteId));
       const para = ficha?.email?.trim() ?? "";
       if (
         debeAvisarVencimiento(
           {
-            ultimaCompra: ultima,
+            ...plazo,
             saldo,
             hoy: ahora,
             tieneCorreo: para !== "",
-            avisoEnviadoEn: c.avisoEn,
+            avisoEnviadoEn: cuenta.avisoEn,
           },
           p,
         )
