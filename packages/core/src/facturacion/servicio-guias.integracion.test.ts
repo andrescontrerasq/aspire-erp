@@ -44,7 +44,13 @@ import {
   type TransferenciaDePrueba,
 } from "../pruebas/guias";
 import { actorDemo, codigoDe, esperar } from "../pruebas/integracion";
-import { pedidoEsperandoPago, ponerPrecio, prepararPedidos } from "../pruebas/pedidos";
+import { confirmarPago, obtenerPedido } from "../pedidos";
+import {
+  numeroOperacionNuevo,
+  pedidoEsperandoPago,
+  ponerPrecio,
+  prepararPedidos,
+} from "../pruebas/pedidos";
 import { leerConstanciaGuia, leerGuiasDeTransferencia } from "./consultas-guias";
 import { CONDUCTOR, RUC_TRANSPORTISTA } from "./guia-de-prueba";
 import { listarGuiasPorProcesar, procesarGuia } from "./servicio-envio-guia";
@@ -569,6 +575,53 @@ describe("baja, guía hecha en SUNAT y recepción", () => {
     traslado: trasladoHoy(),
   });
   const serieSol = () => `E${Math.random().toString(36).slice(2, 5).toUpperCase().padEnd(3, "0")}`;
+
+  it("GR-54: sin stock libre, la guía de SUNAT se registra igual y «Enviar» espera", async () => {
+    const tr = await transferenciaA(admin);
+    const ctx = await prepararPedidos();
+    await ponerPrecio(tr.sku1, "60.00", admin.id);
+    const pedidoId = await pedidoEsperandoPago(ctx, [[tr.sku1, 3]], {
+      almacenOrigenId: tr.origen.almacenId,
+    });
+    expect(await disponible(tr)).toBe(9);
+
+    const r = await registrarGuiaDeSunat(operaciones, deSunat(tr, serieSol()), {
+      ip: null,
+      ahora: AHORA,
+    });
+    expect(r.faltantes).toEqual([{ skuId: tr.sku1, disponible: 9, solicitado: 10 }]);
+    expect((await guiaDe(r.guiaId)).estadoSunat).toBe("aceptado");
+    expect(await disponible(tr)).toBe(0);
+    const sinStock = {
+      codigo: "STOCK_INSUFICIENTE",
+      faltantes: [{ skuId: tr.sku1, disponible: 9, solicitado: 10 }],
+    };
+    await expect(enviar(tr)).rejects.toMatchObject(sinStock);
+
+    // El pedido conserva sus 3: se cobra igual, y la transferencia sigue esperando.
+    const { totales } = await obtenerPedido(ctx.admin, pedidoId);
+    await confirmarPago(
+      ctx.gerente,
+      pedidoId,
+      {
+        medio: "yape",
+        numeroOperacion: numeroOperacionNuevo(),
+        monto: totales.total,
+        pagadoEn: new Date(),
+      },
+      null,
+    );
+    expect(await saldo(tr.origen.almacenId, tr.sku1)).toBe(9);
+    expect(await disponible(tr)).toBe(0);
+    await expect(enviar(tr)).rejects.toMatchObject(sinStock);
+
+    await registrarBajaGuia(
+      contador,
+      { guiaId: r.guiaId, fecha: HOY, motivo: "No alcanzó la mercadería" },
+      { ip: null, ahora: AHORA },
+    );
+    expect(await disponible(tr)).toBe(9);
+  });
 
   it("GR-44 y GR-45: la baja guarda quién y cuándo; ya enviada, no se registra", async () => {
     const { tr, guiaId } = await conGuiaAceptada();

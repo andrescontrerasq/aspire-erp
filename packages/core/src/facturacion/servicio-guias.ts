@@ -26,7 +26,7 @@ import { esUnicoDuplicado } from "../errores/bd";
 import { actualizarDisponibilidadWeb } from "../inventario/disponibilidad-web";
 import { bloquearExistencias, clave, type Tx } from "../inventario/servicio-kardex";
 import { leerAlmacen, leerTransferencia } from "../inventario/servicio-transferencias";
-import { StockInsuficiente } from "../inventario/errores";
+import type { Faltante } from "../inventario/errores";
 import { validarAccionTransferencia } from "../inventario/transferencias";
 import { reservasActivasPorAlmacenSku } from "../pedidos/reservas";
 import { limpiarTexto } from "./comun";
@@ -456,12 +456,15 @@ export async function descartarGuia(
 /**
  * Registra una guía hecha en el portal de SUNAT (13.8, GR-46). Si había una del ERP sin respuesta,
  * pasa a `sustituida`: no se emite más, pero se sigue consultando si alguna vez pudo llegar.
+ *
+ * Se registra aunque el stock libre no alcance, porque ya existe en SUNAT (GR-54): `faltantes` dice
+ * qué falta, para avisarlo, y «Enviar» sigue exigiendo las unidades.
  */
 export async function registrarGuiaDeSunat(
   actor: Actor,
   entrada: DatosGuiaDeSunat,
   opciones: Opciones,
-): Promise<{ guiaId: string; numero: string }> {
+): Promise<{ guiaId: string; numero: string; faltantes: Faltante[] }> {
   const datos = esquemaGuiaDeSunat.parse(entrada);
   const ahora = opciones.ahora ?? new Date();
   try {
@@ -486,18 +489,7 @@ export async function registrarGuiaDeSunat(
           `La serie ${g.serie} es del ERP: escribe la que puso SUNAT, por ejemplo EG07.`,
         );
       }
-      if (g.sustituyeA === null) {
-        // Sin una guía previa nada estaba apartado. Pendiente de Andrés qué hacer si ya no alcanza:
-        // mientras tanto se rechaza y no se guarda nada.
-        const faltantes = d.lineas
-          .map((l) => ({
-            skuId: l.skuId,
-            disponible: disponible.get(l.skuId) ?? 0,
-            solicitado: l.cantidad,
-          }))
-          .filter((f) => f.solicitado > f.disponible);
-        if (faltantes.length > 0) throw new StockInsuficiente(d.almacenId, faltantes);
-      } else {
+      if (g.sustituyeA !== null) {
         const anterior = await bloquearGuia(tx, g.sustituyeA);
         // Mientras se esperaba el candado pudo responder SUNAT.
         if (!puedePasarA(anterior.estadoSunat, "sustituida")) {
@@ -527,6 +519,17 @@ export async function registrarGuiaDeSunat(
           ip: opciones.ip,
         });
       }
+      // Si sustituye a otra, sus unidades ya estaban apartadas para esta transferencia.
+      const faltantes =
+        g.sustituyeA !== null
+          ? []
+          : d.lineas
+              .map((l) => ({
+                skuId: l.skuId,
+                disponible: disponible.get(l.skuId) ?? 0,
+                solicitado: l.cantidad,
+              }))
+              .filter((f) => f.solicitado > f.disponible);
       const guiaId = await guardarGuia(
         tx,
         d,
@@ -550,7 +553,7 @@ export async function registrarGuiaDeSunat(
         ip: opciones.ip,
       });
       await avisarWeb(tx, d, ahora);
-      return { guiaId, numero: numeroGuia(g) };
+      return { guiaId, numero: numeroGuia(g), faltantes };
     });
   } catch (error) {
     if (!esUnicoDuplicado(error, "guia_remision_numero")) throw error;
