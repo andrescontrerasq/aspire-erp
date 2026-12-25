@@ -675,3 +675,12 @@ La demo de Nubefact valida solo una parte (su documento lo advierte): una guía 
 - **La API de la tienda** resta lo apartado leyendo solo la transferencia, el estado, el SKU y la cantidad de la guía.
 
 **Decidido (Andrés, 2026-12-25: «Registrarla igual»), GR-54.** Una guía hecha en SUNAT se registra aunque el stock libre no alcance, porque ya existe. Aparta lo que declara y el disponible queda en 0. El registro devuelve qué falta, para que la pantalla (G4b) lo avise. «Enviar» sigue exigiendo las unidades: lo reservado por un pedido no sale en la transferencia.
+
+### 13.18 Notas de la entrega G4a (2026-12-25)
+- **Dónde:** el bloque «Guía de remisión» en el detalle de la transferencia, `/inventario/transferencias/[id]/guia/nueva` (emitir), `/inventario/transferencias/[id]/guia/sunat` (registrar) y `/hojas/guia/[id]` (constancia). Con la guía apagada el bloque no aparece, salvo que la transferencia ya tenga guías.
+- **Por qué no se puede enviar** lo calcula la misma regla que usa «Enviar». Una fecha de activación mal escrita se muestra ahí y no rompe la pantalla.
+- **La pantalla se refresca cada 5 s** mientras se espera a SUNAT; quien pregunta a Nubefact es el worker. «Consultar ahora» sirve sin él.
+- **GR-54:** al registrar una guía de SUNAT sin stock libre suficiente, la transferencia avisa que no se podrá enviar hasta que haya unidades.
+- **El contador** registra guías pero no las emite, y no abre transferencias: llega a su formulario desde la lista de guías (G4b).
+- **Guía de SUNAT sin QR:** la constancia pide llevar también la impresión del portal.
+- **E2e:** el servidor de pruebas corre con la guía encendida y el doble en memoria; las transferencias con la guía apagada las cubre la integración.

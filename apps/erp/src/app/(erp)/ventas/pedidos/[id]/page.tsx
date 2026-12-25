@@ -15,7 +15,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BotonAccion } from "@/componentes/boton-accion";
-import { Refrescar } from "../../por-aprobar/refrescar";
+import { Refrescar } from "@/componentes/refrescar";
 import { Button, variantesBoton } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { Campo, Selector, Tarjeta } from "@/componentes/campos";

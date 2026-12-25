@@ -10,6 +10,11 @@ export function formatoSoles(valor: string, decimales = 2): string {
   return `${negativo ? "-" : ""}S/ ${conMiles}${fraccion ? `.${fraccion}` : ""}`;
 }
 
+/** Kilos sin ceros de más: "8.500" → "8.5". En Perú «8.500» se puede leer como ocho mil quinientos. */
+export function formatoKilos(kilos: string): string {
+  return kilos.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
+
 /** Costo unitario: 2 decimales y hasta 4 cuando hacen falta ("25.00", "31.5833"). */
 export function formatoCosto(valor: string): string {
   const texto = aTexto(monto(valor), 4).replace(/(\.\d{2}\d*?)0+$/, "$1");

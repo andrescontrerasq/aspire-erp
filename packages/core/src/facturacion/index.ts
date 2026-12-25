@@ -176,8 +176,10 @@ export {
 } from "./servicio-guias";
 export {
   leerConstanciaGuia,
+  leerFormularioGuia,
   leerGuiasDeTransferencia,
   type ConstanciaGuia,
+  type FormularioGuia,
   type GuiaCompleta,
   type GuiaDeRecepcion,
   type GuiaVisible,

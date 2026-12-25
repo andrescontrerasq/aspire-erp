@@ -5,25 +5,41 @@ import {
   almacen,
   guiaRemision,
   guiaRemisionLinea,
+  local,
   transferencia,
+  transferenciaLinea,
   type ESTADOS_TRANSFERENCIA,
 } from "@aspire/db/schema";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { autorizar, localesPermitidos, type Actor } from "../acceso/permisos";
-import { ErrorDeNegocio } from "../errores";
-import type { ModalidadTraslado, TransportistaGuia } from "./guia";
+import {
+  autorizar,
+  localesPermitidos,
+  puedeEnAlgunLocal,
+  type Accion,
+  type Actor,
+} from "../acceso/permisos";
+import { diaEnLima } from "../acceso/vigencia";
+import { ErrorDeNegocio, esErrorDeNegocio, exigir } from "../errores";
+import type { ModalidadTraslado, TransportistaGuia, TrasladoIngresado } from "./guia";
 import { conductorParaVer, guiaParaRecibir, type ConductorVisible } from "./guia-conductor";
 import { permiteEnviar, type EstadoGuia } from "./guia-envio";
-import { guiaActiva } from "./guia-transferencia";
+import { guiaActiva, guiaParaEnviar } from "./guia-transferencia";
 import {
   conductorDeGuia,
   hayDosGuias,
   leerHistorialGuia,
   numeroGuia,
+  trasladoDeGuia,
   type FilaGuia,
 } from "./servicio-envio-guia";
+import {
+  listarConductores,
+  listarVehiculos,
+  type ConductorTraslado,
+  type VehiculoTraslado,
+} from "./servicio-traslados";
 
 type EstadoTransferencia = (typeof ESTADOS_TRANSFERENCIA)[number];
 const RECIBIDA: readonly EstadoTransferencia[] = ["recibida", "recibida_con_diferencias"];
@@ -78,6 +94,11 @@ export interface GuiasDeTransferencia {
   transferenciaId: string;
   /** Hoy hace falta una guía aceptada para enviar esta transferencia. */
   guiaObligatoria: boolean;
+  /** Por qué no se puede enviar todavía, con la misma regla que «Enviar»; `null` si la guía no lo impide. */
+  bloqueoEnvio: string | null;
+  /** Permisos sobre el local de partida, sin mirar el estado de la guía. */
+  puedeEmitir: boolean;
+  puedeRegistrar: boolean;
   /** De la más nueva a la más antigua. */
   guias: GuiaVisible[];
 }
@@ -114,9 +135,41 @@ function autorizarVer(actor: Actor, ruta: Ruta | undefined): void {
   autorizar(actor, "guias.ver", enLocal(porPartida ? sale : ruta?.destinoLocalId));
 }
 
-function veConductor(actor: Actor, localPartida: string | null): boolean {
-  const locales = localesPermitidos(actor, "guias.ver_conductor");
+function puedeEnPartida(actor: Actor, accion: Accion, localPartida: string | null): boolean {
+  const locales = localesPermitidos(actor, accion);
   return locales === "todos" || (localPartida !== null && locales.includes(localPartida));
+}
+
+/** Si «Enviar» pide guía hoy y qué falta. Una fecha mal configurada bloquea, no rompe la pantalla. */
+async function envioConGuia(
+  ruta: Ruta,
+  ahora: Date,
+): Promise<Pick<GuiasDeTransferencia, "guiaObligatoria" | "bloqueoEnvio">> {
+  if (ruta.estado !== "borrador" || ruta.origenLocalId === ruta.destinoLocalId) {
+    return { guiaObligatoria: false, bloqueoEnvio: null };
+  }
+  const db = obtenerDb();
+  try {
+    if (!guiaActiva(ahora)) return { guiaObligatoria: false, bloqueoEnvio: null };
+    const lineas = await db
+      .select({ skuId: transferenciaLinea.skuId, cantidad: transferenciaLinea.cantidadEnviada })
+      .from(transferenciaLinea)
+      .where(eq(transferenciaLinea.transferenciaId, ruta.transferenciaId));
+    await guiaParaEnviar(
+      db,
+      {
+        transferenciaId: ruta.transferenciaId,
+        localOrigenId: ruta.origenLocalId,
+        localDestinoId: ruta.destinoLocalId,
+        lineas,
+      },
+      ahora,
+    );
+    return { guiaObligatoria: true, bloqueoEnvio: null };
+  } catch (error) {
+    if (!esErrorDeNegocio(error)) throw error;
+    return { guiaObligatoria: true, bloqueoEnvio: error.message };
+  }
 }
 
 export async function leerGuiasDeTransferencia(
@@ -134,13 +187,12 @@ export async function leerGuiasDeTransferencia(
     .from(guiaRemision)
     .where(eq(guiaRemision.transferenciaId, id))
     .orderBy(desc(guiaRemision.createdAt), desc(guiaRemision.id));
-  const completo = veConductor(actor, ruta.origenLocalId);
+  const completo = puedeEnPartida(actor, "guias.ver_conductor", ruta.origenLocalId);
   const base = {
     transferenciaId: id,
-    guiaObligatoria:
-      ruta.estado === "borrador" &&
-      ruta.origenLocalId !== ruta.destinoLocalId &&
-      guiaActiva(opciones.ahora ?? new Date()),
+    ...(await envioConGuia(ruta, opciones.ahora ?? new Date())),
+    puedeEmitir: puedeEnPartida(actor, "guias.emitir", ruta.origenLocalId),
+    puedeRegistrar: puedeEnPartida(actor, "guias.registrar_sunat", ruta.origenLocalId),
   };
   // Quien solo la ve porque llega a su tienda no conoce el contenido hasta confirmar la recepción.
   if (!completo && !RECIBIDA.includes(ruta.estado)) {
@@ -230,6 +282,71 @@ function completa(
         ? null
         : { numero: g.eventoNumero, nota: g.eventoNota, en: g.eventoEn },
     lineas: lineas.map(({ codigo, descripcion, cantidad }) => ({ codigo, descripcion, cantidad })),
+  };
+}
+
+export interface FormularioGuia {
+  transferenciaId: string;
+  numeroTransferencia: string;
+  /** Hoy en Lima, `AAAA-MM-DD`. */
+  hoy: string;
+  partida: LugarGuia & { nombre: string };
+  llegada: LugarGuia & { nombre: string };
+  /** Solo los activos; vacías para quien registra sin poder emitir. */
+  vehiculos: VehiculoTraslado[];
+  conductores: ConductorTraslado[];
+  /** Lo que se escribió en la guía anterior, para no repetirlo al corregir. */
+  anterior: TrasladoIngresado | null;
+}
+
+/**
+ * Lo que muestran «Emitir guía» y «Registrar guía hecha en SUNAT» (13.13, pantallas 1 y 2). Exige
+ * una de las dos acciones en el local de partida. Trae al conductor de la guía anterior: quien
+ * puede emitir o registrar tiene `guias.ver_conductor` en ese local.
+ */
+export async function leerFormularioGuia(
+  actor: Actor,
+  transferenciaId: string,
+  opciones: { ahora?: Date } = {},
+): Promise<FormularioGuia> {
+  const id = z.uuid().parse(transferenciaId);
+  const ruta = await leerRuta(id);
+  const partidaId = ruta?.origenLocalId ?? null;
+  if (!puedeEnPartida(actor, "guias.registrar_sunat", partidaId)) {
+    autorizar(actor, "guias.emitir", enLocal(partidaId));
+  }
+  if (!ruta) throw new ErrorDeNegocio("TRANSFERENCIA_NO_EXISTE", "La transferencia no existe.");
+  const db = obtenerDb();
+  const [t] = await db
+    .select({ numero: transferencia.numero })
+    .from(transferencia)
+    .where(eq(transferencia.id, id));
+  const lugar = async (localId: string | null) => {
+    const [l] = await db
+      .select({ nombre: local.nombre, direccion: local.direccion, ubigeo: local.ubigeo })
+      .from(local)
+      .where(eq(local.id, exigir(localId, "El almacén no tiene local.")));
+    const { nombre, direccion, ubigeo } = exigir(l, "No existe el local.");
+    return { nombre, direccion: direccion ?? "", ubigeo: ubigeo ?? "" };
+  };
+  const [anterior] = await db
+    .select()
+    .from(guiaRemision)
+    .where(eq(guiaRemision.transferenciaId, id))
+    .orderBy(desc(guiaRemision.createdAt), desc(guiaRemision.id))
+    .limit(1);
+  const elige = puedeEnAlgunLocal(actor, "guias.emitir");
+  const verConductor = puedeEnPartida(actor, "guias.ver_conductor", partidaId);
+  const traslado = anterior ? trasladoDeGuia(anterior) : null;
+  return {
+    transferenciaId: id,
+    numeroTransferencia: exigir(t, "La transferencia no existe.").numero,
+    hoy: diaEnLima(opciones.ahora ?? new Date()),
+    partida: await lugar(ruta.origenLocalId),
+    llegada: await lugar(ruta.destinoLocalId),
+    vehiculos: elige ? (await listarVehiculos(actor)).filter((v) => v.activo) : [],
+    conductores: elige ? (await listarConductores(actor)).filter((c) => c.activo) : [],
+    anterior: traslado && { ...traslado, conductor: verConductor ? traslado.conductor : null },
   };
 }
 
