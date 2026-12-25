@@ -274,6 +274,12 @@ async function pagar(p: Pedido, ahora: Date, opciones: Partial<OpcionesAviso> = 
   return { ...aviso, resultado: await procesarAvisoPago(aviso.id, { ahora }) };
 }
 
+/**
+ * La tarea que vence reservas, solo para ese pedido: con hora futura vencería también los de los
+ * archivos que corren a la vez.
+ */
+const vencer = (p: Pedido, ahora: Date) => vencerPedidosWeb({ ahora, soloPedidos: [p.id] });
+
 async function leerPedido(id: string) {
   const [p] = await obtenerDb().select().from(pedidoWeb).where(eq(pedidoWeb.id, id));
   if (!p) throw new Error("Falta el pedido.");
@@ -319,16 +325,13 @@ async function ventaCompleta(ventaId: string) {
   return { v, lineas, pagos, cpe, kardex };
 }
 
-/** Un proveedor de correo que anota cada llamada (también las que fallan) y falla solo con un id. */
-function proveedorQueAnota(soloId?: string) {
+/** Un proveedor de correo que anota cada llamada (también las que fallan). */
+function proveedorQueAnota() {
   const llamadas: CorreoParaEnviar[] = [];
   const fallos: Error[] = [];
   let enviados = 0;
   const proveedor: ProveedorCorreo = {
     enviar(c) {
-      if (soloId && c.id !== soloId) {
-        return Promise.resolve({ proveedorId: "otro" });
-      }
       llamadas.push(c);
       const fallo = fallos.shift();
       if (fallo) return Promise.reject(fallo);
@@ -758,7 +761,7 @@ describe("pagos tardíos (PG-08, PG-09, PG-10, PG-11, PG-16)", () => {
   it("PG-08: reserva vencida y el stock sigue libre: se reserva de nuevo y se confirma", async () => {
     const creado = new Date();
     const p = await crearPedido([[T, 1, "49.90"]], { envio: "10.00", total: "59.90" }, creado);
-    await vencerPedidosWeb({ ahora: en(creado, 30 * MIN) });
+    await vencer(p, en(creado, 30 * MIN));
     expect(await leerPedido(p.id)).toMatchObject({ estado: "vencido" });
     const r = await pagar(p, en(creado, 30 * MIN + 5_000));
     expect(r.resultado).toBe("pagado");
@@ -791,7 +794,7 @@ describe("pagos tardíos (PG-08, PG-09, PG-10, PG-11, PG-16)", () => {
   it("PG-09: otra clienta se llevó el último par: devolución, cancelado y correo de cancelación", async () => {
     const creado = new Date();
     sinStock = await crearPedido([[U, 1, "49.90"]], { envio: "10.00", total: "59.90" }, creado);
-    await vencerPedidosWeb({ ahora: en(creado, 30 * MIN) });
+    await vencer(sinStock, en(creado, 30 * MIN));
     // La otra clienta reserva el último par a las 10:30:02.
     await crearPedido(
       [[U, 1, "49.90"]],
@@ -827,7 +830,7 @@ describe("pagos tardíos (PG-08, PG-09, PG-10, PG-11, PG-16)", () => {
     const p = await crearPedido([[A, 1, "199.90"]], { envio: "10.00", total: "189.91" }, creado, {
       cupon: codigo,
     });
-    await vencerPedidosWeb({ ahora: en(creado, 30 * MIN) });
+    await vencer(p, en(creado, 30 * MIN));
     // Otra clienta toma el único uso.
     const otra = await crearPedido(
       [[A, 1, "199.90"]],
@@ -1021,7 +1024,7 @@ describe("carrera con la tarea que vence reservas", () => {
     const aviso = await avisar(p, en(creado, 30 * MIN - 1_000));
     const [resultado] = await Promise.all([
       procesarAvisoPago(aviso.id ?? "", { ahora: en(creado, 30 * MIN - 1_000) }),
-      vencerPedidosWeb({ ahora: en(creado, 30 * MIN) }),
+      vencer(p, en(creado, 30 * MIN)),
     ]);
     expect(resultado).toBe("pagado");
     const pedido = await leerPedido(p.id);
@@ -1081,24 +1084,22 @@ describe("cola de correo (CO-02, CO-04, CO-05, CO-06, CO-11, CO-12)", () => {
   });
 
   it("CO-04 y CO-11: dos errores temporales y luego bien: 3 llamadas con la misma clave", async () => {
-    // Primero se vacía la cola de las pruebas anteriores (algunas encolan con horas futuras).
-    const ahora = new Date(Date.now() + 2 * 24 * 60 * MIN);
-    const vaciar = proveedorQueAnota();
-    await enviarCorreosPendientes(vaciar.proveedor, { ahora, limite: 500 });
     const creado = new Date();
     const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
     await pagar(p, en(creado, MIN));
     const [fila] = await correosDe(p.id);
-    const anota = proveedorQueAnota(fila?.id ?? "-");
+    const anota = proveedorQueAnota();
+    // Con hora futura la tarea mandaría también los correos de los archivos que corren a la vez.
+    const soloCorreos = [fila?.id ?? ""];
     anota.fallar(new ErrorTemporal("HTTP 500"), new ErrorTemporal("HTTP 500"));
     const registro: string[] = [];
     const t0 = en(creado, 2 * MIN);
-    const anotar = { registro: (l: string) => registro.push(l) };
+    const anotar = { registro: (l: string) => registro.push(l), soloCorreos };
     await enviarCorreosPendientes(anota.proveedor, { ahora: t0, ...anotar });
     expect(anota.llamadas).toHaveLength(1);
     expect((await correosDe(p.id))[0]).toMatchObject({ estado: "pendiente", intentos: 1 });
     // Antes de la hora del reintento (1 minuto) no se manda.
-    await enviarCorreosPendientes(anota.proveedor, { ahora: en(t0, 30_000) });
+    await enviarCorreosPendientes(anota.proveedor, { ahora: en(t0, 30_000), soloCorreos });
     expect(anota.llamadas).toHaveLength(1);
     await enviarCorreosPendientes(anota.proveedor, { ahora: en(t0, MIN), ...anotar });
     expect(anota.llamadas).toHaveLength(2);
@@ -1126,9 +1127,12 @@ describe("cola de correo (CO-02, CO-04, CO-05, CO-06, CO-11, CO-12)", () => {
     const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
     await pagar(p, en(creado, MIN));
     const [pendiente] = await correosDe(p.id);
-    const anota = proveedorQueAnota(pendiente?.id ?? "-");
+    const anota = proveedorQueAnota();
     anota.fallar(new ErrorPermanente("HTTP 422"));
-    await enviarCorreosPendientes(anota.proveedor, { ahora: en(creado, 2 * MIN) });
+    await enviarCorreosPendientes(anota.proveedor, {
+      ahora: en(creado, 2 * MIN),
+      soloCorreos: [pendiente?.id ?? ""],
+    });
     expect(anota.llamadas).toHaveLength(1);
     const [fila] = await correosDe(p.id);
     expect(fila).toMatchObject({ estado: "fallido", intentos: 1 });
@@ -1137,13 +1141,20 @@ describe("cola de correo (CO-02, CO-04, CO-05, CO-06, CO-11, CO-12)", () => {
 
   it("CO-12: enviado hace 180 días y 1 minuto pierde el destinatario; el de 180 días menos 1 minuto, no", async () => {
     const ahora = new Date();
-    const filas = await obtenerDb()
-      .select({ id: correo.id })
-      .from(correo)
-      .where(and(eq(correo.estado, "enviado"), sql`${correo.para} is not null`))
-      .limit(2);
-    expect(filas).toHaveLength(2);
-    const [viejo, reciente] = filas;
+    // Dos correos propios enviados: los de otros archivos no se tocan.
+    const enviado = async () => {
+      const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, ahora);
+      await pagar(p, en(ahora, MIN));
+      const [fila] = await correosDe(p.id);
+      const soloCorreos = [fila?.id ?? ""];
+      await enviarCorreosPendientes(proveedorQueAnota().proveedor, {
+        ahora: en(ahora, 2 * MIN),
+        soloCorreos,
+      });
+      return fila;
+    };
+    const viejo = await enviado();
+    const reciente = await enviado();
     const dia = 24 * 3600_000;
     await obtenerDb()
       .update(correo)
