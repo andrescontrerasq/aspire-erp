@@ -49,6 +49,7 @@ export {
   type MedioTurno,
 } from "./caja/arqueo";
 export { estadoEnCaja, type EstadoEnCaja } from "./facturacion/comun";
+export { taparDatosConductor } from "./facturacion/guia-conductor";
 export { segundosRestantes, vencePronto, type EstadoPedido } from "./pedidos/reglas";
 export { destinosDeTipo, type DestinoEnvio } from "./envios/reglas";
 export type { HabitosCliente, SegmentoFicha } from "./crm/reglas";
