@@ -136,6 +136,15 @@ const PERMISOS = {
   "comprobantes.reintentar": { admin: T, contador: T },
   /** Reanudar la cola de envío a SUNAT pausada por la cuenta de Nubefact (facturacion.md, E2b). */
   "comprobantes.reanudar": { admin: T },
+  // Guías de remisión de las transferencias (docs/modulos/facturacion.md, 13.11)
+  /** Una encargada, las que salen de su tienda o llegan a ella (hasta recibir, solo lo justo). */
+  "guias.ver": { admin: T, operaciones: T, encargada: L, contador: T },
+  /** Emitir, descartar, consultar y reintentar: por el local de partida. */
+  "guias.emitir": { admin: T, operaciones: T, encargada: L },
+  /** Registrar una guía hecha en SUNAT, una baja o un evento. */
+  "guias.registrar_sunat": { admin: T, operaciones: T, contador: T },
+  /** Documento y licencia del conductor, y el PDF: por el local de partida. */
+  "guias.ver_conductor": { admin: T, operaciones: T, encargada: L, contador: T },
   // Tienda virtual (docs/modulos/tienda.md, sección 8, punto 29)
   /** Ver el aviso de eventos a la tienda que fallaron y volver a enviarlos. */
   "tienda.eventos": { admin: T, operaciones: T },

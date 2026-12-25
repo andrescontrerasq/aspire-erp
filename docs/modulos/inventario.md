@@ -187,7 +187,7 @@ Spec completa, con los cambios al modelo de la sección 13: **aprobada** (2026-1
 - **Mínimo:** entero mayor que 0, por SKU y almacén. Es el **punto de pedido**: cuando lo disponible queda por debajo, hay que reponer.
 - **Máximo** (opcional): entero mayor o igual al mínimo. Es hasta dónde se repone.
 - **Objetivo** = máximo si existe; si no, **2 × mínimo** (aprobado, 16.11 punto 2).
-- **Disponible** = existencia del kardex − reservas activas de ese SKU en ese almacén (`disponibleDeSku` de `core/pedidos`: una reserva vencida ya no cuenta). Es lo que hoy ve el POS.
+- **Disponible** = existencia del kardex − reservas activas de ese SKU en ese almacén (`disponibleDeSku` de `core/pedidos`: una reserva vencida ya no cuenta) − lo apartado por guías de remisión vivas (`facturacion.md` 13.5, desde 2026-12-25). Es lo que hoy ve el POS.
 - **En camino** hacia el almacén = unidades en **transferencias enviadas** con ese destino que aún no se reciben + unidades **pendientes de recibir en órdenes de compra** `emitida` o `recibida_parcial` con ese almacén de destino (aprobado, 16.11 punto 6). Se leen con funciones públicas de transferencias y de `compras`, sin tocar sus tablas.
 - **Bajo mínimo:** `disponible < mínimo`. Justo en el mínimo **no** alerta.
 - **Faltante** = `max(0, objetivo − disponible − en camino)`. Un SKU puede estar bajo mínimo con faltante 0: lo que viene en camino ya lo cubre. Se muestra como «bajo mínimo, en camino» y no se sugiere nada.

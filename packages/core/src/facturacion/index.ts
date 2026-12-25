@@ -3,6 +3,7 @@
 export {
   COLA_CONCILIAR_COMPROBANTES,
   COLA_EMITIR_COMPROBANTE,
+  COLA_EMITIR_GUIA,
   CRON_CONCILIAR,
   ESPERA_OCUPADO_MS,
   MINUTOS_SIN_INTENTO,
@@ -150,3 +151,46 @@ export {
   type AvisosFacturacion,
   type EstadoCola,
 } from "./servicio-cola";
+export { guiaActiva } from "./guia-transferencia";
+export {
+  listarGuiasPorProcesar,
+  procesarGuia,
+  type OpcionesEnvioGuia,
+  type ResultadoEnvioGuia,
+} from "./servicio-envio-guia";
+export {
+  consultarGuiaAhora,
+  descartarGuia,
+  emitirGuia,
+  esquemaBajaGuia,
+  esquemaEmitirGuia,
+  esquemaEventoGuia,
+  esquemaGuiaDeSunat,
+  registrarBajaGuia,
+  registrarEventoGuia,
+  registrarGuiaDeSunat,
+  type DatosBajaGuia,
+  type DatosEmitirGuia,
+  type DatosEventoGuia,
+  type DatosGuiaDeSunat,
+} from "./servicio-guias";
+export {
+  leerConstanciaGuia,
+  leerGuiasDeTransferencia,
+  type ConstanciaGuia,
+  type GuiaCompleta,
+  type GuiaDeRecepcion,
+  type GuiaVisible,
+  type GuiasDeTransferencia,
+} from "./consultas-guias";
+export {
+  desactivarConductor,
+  esquemaConductor,
+  esquemaVehiculo,
+  guardarConductor,
+  guardarVehiculo,
+  listarConductores,
+  listarVehiculos,
+  type ConductorTraslado,
+  type VehiculoTraslado,
+} from "./servicio-traslados";

@@ -99,6 +99,11 @@ const MATRIZ: Record<Accion, Fila> = {
   "comprobantes.ver": ["todos", "no", "local", "local", "todos", "no", "no", "no"],
   "comprobantes.reintentar": ["todos", "no", "no", "no", "todos", "no", "no", "no"],
   "comprobantes.reanudar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Guías de remisión (facturacion.md, 13.11)
+  "guias.ver": ["todos", "todos", "local", "no", "todos", "no", "no", "no"],
+  "guias.emitir": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "guias.registrar_sunat": ["todos", "todos", "no", "no", "todos", "no", "no", "no"],
+  "guias.ver_conductor": ["todos", "todos", "local", "no", "todos", "no", "no", "no"],
   // Tienda virtual
   "tienda.eventos": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
   // Cupones (cupones.md, sección 5)

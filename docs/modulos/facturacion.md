@@ -665,3 +665,12 @@ La demo de Nubefact valida solo una parte (su documento lo advierte): una guía 
 6. Si quedan dos guías aceptadas para un mismo traslado (13.8), ¿se da de baja la que no viajó aunque la mercadería ya haya salido?
 7. ¿Conviene tener un talonario de contingencia?
 8. ¿Cuántos años se conservan las guías y qué sanción se aplica hoy por un traslado sin guía (N7)?
+
+### 13.17 Notas de la entrega G3 (2026-12-25)
+- **Apagada:** sin `GUIA_REMISION_DESDE`, o antes de esa fecha, no se emiten ni se registran guías, y las transferencias se envían como siempre. Una fecha mal escrita detiene el worker al arrancar.
+- **Quién envía:** la llamada a Nubefact no retiene la transacción ni una conexión. Quien envía toma la guía por 2 minutos (`tomada_hasta`); si se cae, otro la retoma. Cada emisión se cuenta **antes** de llamar.
+- **Cuándo le toca** lo dice `proximo_intento_en`. El worker revisa cada 5 s y encola `emitir_guia`, un trabajo por guía. Con la cola común pausada no encola ni envía.
+- **Datos del conductor:** ni los registros ni la auditoría los llevan; la auditoría guarda solo números, estados y fechas.
+- **La API de la tienda** resta lo apartado leyendo solo la transferencia, el estado, el SKU y la cantidad de la guía.
+
+**Caso por decidir (Andrés).** Hay 12 pelotas en el central y un pedido por chat reservó 3: quedan 9. Operaciones ya hizo en el portal de SUNAT la guía `EG07-25` por 10 y la registra en el ERP, sin una guía del ERP antes. ¿Se registra igual o se rechaza? Mientras se decide, **se rechaza y no se guarda nada**. La propuesta es registrarla: ya existe en SUNAT; el disponible quedaría en 0 y «Enviar» seguiría bloqueado hasta que haya unidades o se registre la baja.

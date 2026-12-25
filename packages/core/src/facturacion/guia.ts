@@ -129,7 +129,7 @@ function normalizarCodigo(texto: string): string {
   return texto.replace(/[\s-]+/g, "").toUpperCase();
 }
 
-function validarPlaca(texto: string): string {
+export function validarPlaca(texto: string): string {
   const placa = normalizarCodigo(texto);
   if (!/^[A-Z0-9]{6,8}$/.test(placa) || /^0+$/.test(placa)) {
     rechazar("GUIA_PLACA_INVALIDA", "La placa lleva de 6 a 8 letras o números, sin guion.");
@@ -137,7 +137,7 @@ function validarPlaca(texto: string): string {
   return placa;
 }
 
-function validarConductor(c: ConductorGuia | null): ConductorGuia {
+export function validarConductor(c: ConductorGuia | null): ConductorGuia {
   const conductor = c && {
     tipoDocumento: c.tipoDocumento,
     numeroDocumento: normalizarCodigo(c.numeroDocumento),

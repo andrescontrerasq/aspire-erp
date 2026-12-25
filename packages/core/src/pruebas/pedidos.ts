@@ -112,13 +112,9 @@ export async function cargarStock(
   });
 }
 
-/** SKU nuevo con precio base (con IGV, S/ 59.90 por defecto) y stock en el central y en TDA1. */
-export async function skuConStock(
-  ctx: ContextoPedidos,
-  datos: { centro: number; tienda?: number; costo?: string; precio?: string },
-): Promise<string> {
+/** Precio en la lista base (con IGV) para un SKU de prueba. */
+export async function ponerPrecio(skuId: string, monto: string, creadorId: string): Promise<void> {
   const db = obtenerDb();
-  const skuId = await crearSkuDePrueba(ctx.admin.id);
   const [base] = await db
     .select({ id: listaPrecio.id })
     .from(listaPrecio)
@@ -128,9 +124,18 @@ export async function skuConStock(
     listaPrecioId: base.id,
     skuId,
     cantidadMinima: 1,
-    precio: datos.precio ?? "59.90",
-    createdBy: ctx.admin.id,
+    precio: monto,
+    createdBy: creadorId,
   });
+}
+
+/** SKU nuevo con precio base (con IGV, S/ 59.90 por defecto) y stock en el central y en TDA1. */
+export async function skuConStock(
+  ctx: ContextoPedidos,
+  datos: { centro: number; tienda?: number; costo?: string; precio?: string },
+): Promise<string> {
+  const skuId = await crearSkuDePrueba(ctx.admin.id);
+  await ponerPrecio(skuId, datos.precio ?? "59.90", ctx.admin.id);
   if (datos.centro > 0) await cargarStock(skuId, "CEN", datos.centro, datos.costo);
   if ((datos.tienda ?? 0) > 0) await cargarStock(skuId, "TDA1", datos.tienda ?? 0, datos.costo);
   return skuId;

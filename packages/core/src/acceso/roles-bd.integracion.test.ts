@@ -197,7 +197,7 @@ describe("el rol de la app (aspire_app)", () => {
     }
   });
 
-  it("en precio, venta, venta_pago y comprobante solo se actualizan las columnas que permite el trigger", async () => {
+  it("en precio, venta, venta_pago, comprobante y guia_remision solo se actualizan las columnas que permite el trigger", async () => {
     const permitidas: Record<string, string[]> = {
       "erp.precio": ["vigente_hasta"],
       "erp.venta": ["estado", "anulada_por", "anulada_en", "motivo_anulacion", "updated_at"],
@@ -215,6 +215,31 @@ describe("el rol de la app (aspire_app)", () => {
         "por_dar_de_baja",
         "updated_at",
       ],
+      "erp.guia_remision": [
+        "estado_sunat",
+        "codigo_respuesta",
+        "descripcion_respuesta",
+        "qr_cadena",
+        "enlace_pdf",
+        "enlace_xml",
+        "enlace_cdr",
+        "aceptada_en",
+        "sustituida_en",
+        "proximo_intento_en",
+        "tomada_hasta",
+        "emisiones_iniciadas",
+        "baja_fecha",
+        "baja_motivo",
+        "baja_por",
+        "baja_en",
+        "evento_numero",
+        "evento_nota",
+        "evento_por",
+        "evento_en",
+        "viajo_con_sobrante",
+        "updated_at",
+      ],
+      "erp.guia_remision_linea": [],
     };
     for (const [tabla, columnas] of Object.entries(permitidas)) {
       const todas = await obtenerDb().execute<{ columna: string }>(sql`

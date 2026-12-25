@@ -17,6 +17,12 @@ import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio, exigir } from "../errores";
+import { validarSinGuiaViva } from "../facturacion/guia-envio";
+import {
+  guiaParaEnviar,
+  leerEstadosDeGuias,
+  marcarGuiaConSobrante,
+} from "../facturacion/guia-transferencia";
 import { crearAjusteEn } from "./servicio-ajustes";
 import {
   bloquearExistencias,
@@ -30,7 +36,7 @@ import { calcularRecepcion, validarAccionTransferencia, validarEnvio } from "./t
 
 const LIMITE_LINEAS = 500;
 
-async function leerAlmacen(tx: Tx, almacenId: string) {
+export async function leerAlmacen(tx: Tx, almacenId: string) {
   const [fila] = await tx
     .select({
       id: almacen.id,
@@ -133,7 +139,8 @@ export async function crearTransferencia(
   });
 }
 
-async function leerTransferencia(tx: Tx, transferenciaId: string) {
+/** Bloquea la transferencia hasta el fin de la transacción. También la usa la guía de remisión. */
+export async function leerTransferencia(tx: Tx, transferenciaId: string) {
   const [t] = await tx
     .select()
     .from(transferencia)
@@ -166,17 +173,30 @@ export async function enviarTransferencia(
     const destino = await leerAlmacen(tx, t.almacenDestinoId);
     autorizar(actor, "transferencias.gestionar", contextoLocal(origen.localId));
     validarAccionTransferencia(t.estado, "enviar");
+    // Entre locales no sale sin una guía aceptada por SUNAT, desde `GUIA_REMISION_DESDE` (13.4).
+    const guiaRemisionId = await guiaParaEnviar(
+      tx,
+      {
+        transferenciaId: t.id,
+        localOrigenId: origen.localId,
+        localDestinoId: destino.localId,
+        lineas: lineas.map((l) => ({ skuId: l.skuId, cantidad: l.cantidadEnviada })),
+      },
+      ahora,
+    );
     const transito = await almacenTransito(tx);
 
     const bloqueadas = await bloquearExistencias(tx, [
       ...lineas.map((l) => ({ almacenId: origen.id, skuId: l.skuId })),
       ...lineas.map((l) => ({ almacenId: transito, skuId: l.skuId })),
     ]);
-    // Lo reservado por un pedido por chat (sin vencer) no sale en una transferencia (E5b).
+    // Lo reservado por un pedido por chat (sin vencer, E5b) o apartado por la guía de otra
+    // transferencia (facturacion.md, 13.5) no sale en esta.
     const reservado = await reservasActivasPorAlmacenSku(
       tx,
       lineas.map((l) => l.skuId),
       ahora,
+      { exceptoTransferenciaId: t.id },
     );
     const existenciasOrigen = new Map<string, Existencia>();
     for (const l of lineas) {
@@ -235,7 +255,7 @@ export async function enviarTransferencia(
 
     await tx
       .update(transferencia)
-      .set({ estado: "enviada", enviadaEn: ahora, enviadaPor: actor.id })
+      .set({ estado: "enviada", enviadaEn: ahora, enviadaPor: actor.id, guiaRemisionId })
       .where(eq(transferencia.id, t.id));
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
@@ -243,7 +263,11 @@ export async function enviarTransferencia(
       entidad: "transferencia",
       entidadId: t.id,
       antes: { estado: "borrador" },
-      despues: { estado: "enviada", numero: t.numero },
+      despues: {
+        estado: "enviada",
+        numero: t.numero,
+        ...(guiaRemisionId ? { guiaRemisionId } : {}),
+      },
       ip,
     });
     return { numero: t.numero };
@@ -261,6 +285,7 @@ export async function anularTransferencia(
     const origen = await leerAlmacen(tx, t.almacenOrigenId);
     autorizar(actor, "transferencias.gestionar", contextoLocal(origen.localId));
     validarAccionTransferencia(t.estado, "anular");
+    validarSinGuiaViva(await leerEstadosDeGuias(tx, t.id));
     await tx.update(transferencia).set({ estado: "anulada" }).where(eq(transferencia.id, t.id));
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
@@ -453,6 +478,7 @@ export async function recibirTransferencia(
           ip,
         })
       ).id;
+      if (t.guiaRemisionId !== null) await marcarGuiaConSobrante(tx, t.guiaRemisionId, ahora);
     }
 
     await tx
