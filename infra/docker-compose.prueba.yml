@@ -1,0 +1,11 @@
+# Solo para probar el Compose de producción sin servicios reales (infra/probar-despliegue.sh y la
+# CI). Nunca en el VPS: permite los dobles de Nubefact y deja sembrar datos demo.
+services:
+  erp:
+    environment: { ASPIRE_PERMITIR_FALSO: "1" }
+    ports: ["127.0.0.1:${PUERTO_ERP_PRUEBA:-8300}:3000"]
+  worker:
+    environment: { ASPIRE_PERMITIR_FALSO: "1" }
+  api:
+    # La API no arranca con PASARELA=ninguna (la del worker en el piloto).
+    environment: { ASPIRE_PERMITIR_FALSO: "1", PASARELA: simulador }
