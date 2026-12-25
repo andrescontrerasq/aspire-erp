@@ -136,6 +136,20 @@ export {
   type FiltrosComprobantes,
   type IntentoEnvio,
 } from "./servicio-comprobantes";
+export type { MotivoGuiaPorRevisar } from "./detencion-guia";
+export {
+  avisoGuiasPorRevisar,
+  esquemaFiltrosGuias,
+  FILTROS_ESTADO_GUIA,
+  leerDetalleGuia,
+  LIMITE_LISTA_GUIAS,
+  listarGuias,
+  localesDeGuias,
+  textoGuiasPorRevisar,
+  type DetalleGuia,
+  type FilaListaGuia,
+  type FiltroEstadoGuia,
+} from "./lista-guias";
 export {
   DETENCIONES_DE_LA_CUENTA,
   DIAS_POR_REVISAR,
@@ -192,6 +206,7 @@ export {
   guardarConductor,
   guardarVehiculo,
   listarConductores,
+  administraTraslados,
   listarVehiculos,
   type ConductorTraslado,
   type VehiculoTraslado,

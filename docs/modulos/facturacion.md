@@ -684,3 +684,15 @@ La demo de Nubefact valida solo una parte (su documento lo advierte): una guía 
 - **El contador** registra guías pero no las emite, y no abre transferencias: llega a su formulario desde la lista de guías (G4b).
 - **Guía de SUNAT sin QR:** la constancia pide llevar también la impresión del portal.
 - **E2e:** el servidor de pruebas corre con la guía encendida y el doble en memoria; las transferencias con la guía apagada las cubre la integración.
+
+### 13.19 Notas de la entrega G4b (2026-12-25)
+- **Dónde:** `/inventario/guias` (lista), `/inventario/guias/[id]` (detalle con lo que declara y sus intentos) y `/maestros/traslados` (vehículos y conductores, para admin y operaciones).
+- **Qué cuenta en «N guías por revisar»** (una sola definición, en `core/facturacion/detencion-guia.ts`, para la lista, el bloque de la transferencia y el aviso):
+  - *Detenida:* el worker ya no la mueve. Las que esperan a que se reanude la cola no cuentan: para eso está el aviso rojo.
+  - *Rechazada:* la transferencia sigue en borrador y no se emitió ni registró otra después. Una descartada no la reemplaza.
+  - *Vencida:* aceptada, la transferencia sigue en borrador y ya pasó el día del traslado. Avisa hasta que se registre la baja, porque sigue apartando stock.
+  - *Duplicada:* SUNAT aceptó una guía ya sustituida (GR-47).
+- **Una sustituida avisa solo 30 días** (duplicada o detenida), como los comprobantes: no tiene cómo pasar a otro estado y si no avisaría para siempre. Se sigue viendo en la lista.
+- **A quién se le avisa:** a quien puede emitir o registrar en el local de partida. La encargada del destino ve la guía en su lista, pero no el motivo ni el aviso.
+- **El contador** entra por la lista: desde el detalle registra bajas y guías de SUNAT. Si la transferencia nunca tuvo una guía en el ERP no aparece ahí: la registra operaciones o el admin.
+- **Corregido:** una guía sustituida que nunca llegó a Nubefact se mostraba detenida, aunque ya había terminado.

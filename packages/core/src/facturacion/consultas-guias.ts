@@ -10,7 +10,7 @@ import {
   transferenciaLinea,
   type ESTADOS_TRANSFERENCIA,
 } from "@aspire/db/schema";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import {
@@ -22,6 +22,7 @@ import {
 } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { ErrorDeNegocio, esErrorDeNegocio, exigir } from "../errores";
+import { motivoDetencionGuia, ultimoIntentoGuia } from "./detencion-guia";
 import type { ModalidadTraslado, TransportistaGuia, TrasladoIngresado } from "./guia";
 import { conductorParaVer, guiaParaRecibir, type ConductorVisible } from "./guia-conductor";
 import { permiteEnviar, type EstadoGuia } from "./guia-envio";
@@ -29,7 +30,6 @@ import { guiaActiva, guiaParaEnviar } from "./guia-transferencia";
 import {
   conductorDeGuia,
   hayDosGuias,
-  leerHistorialGuia,
   numeroGuia,
   trasladoDeGuia,
   type FilaGuia,
@@ -216,25 +216,26 @@ export async function leerGuiasDeTransferencia(
             ),
           )
           .orderBy(asc(guiaRemisionLinea.codigo));
-  const guias = await Promise.all(
-    filas.map(async (g) =>
-      completa(
-        g,
-        completo,
-        lineas.filter((l) => l.guiaId === g.id),
-        await detencionDe(g),
-      ),
+  const detenciones = await detencionesDe(id);
+  const guias = filas.map((g) =>
+    completa(
+      g,
+      completo,
+      lineas.filter((l) => l.guiaId === g.id),
+      detenciones.get(g.id) ?? null,
     ),
   );
   return { ...base, guias };
 }
 
-/** El motivo del último intento, si la guía sigue sin terminar y ya no le toca a nadie. */
-async function detencionDe(g: FilaGuia): Promise<string | null> {
-  const sinTerminar = ["pendiente", "enviado", "sustituida"].includes(g.estadoSunat);
-  if (!sinTerminar || g.proximoIntentoEn !== null || hayDosGuias(g)) return null;
-  const { ultimoSiguiente } = await leerHistorialGuia(obtenerDb(), g);
-  return ultimoSiguiente === "nada" ? null : ultimoSiguiente;
+/** Por qué está detenida cada guía de la transferencia, por su id. */
+async function detencionesDe(transferenciaId: string): Promise<Map<string, string | null>> {
+  const filas = await obtenerDb()
+    .select({ id: guiaRemision.id, motivo: motivoDetencionGuia })
+    .from(guiaRemision)
+    .leftJoinLateral(ultimoIntentoGuia, sql`true`)
+    .where(eq(guiaRemision.transferenciaId, transferenciaId));
+  return new Map(filas.map((f) => [f.id, f.motivo]));
 }
 
 function paraRecibir(g: FilaGuia): GuiaDeRecepcion {

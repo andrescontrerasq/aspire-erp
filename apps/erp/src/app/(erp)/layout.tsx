@@ -1,7 +1,9 @@
 import {
+  administraTraslados,
   avisoAprobacionesPedido,
   avisoBloqueoPin,
   avisoSolicitudesCancelacion,
+  avisoGuiasPorRevisar,
   avisosFacturacion,
   avisoReconciliacion,
   avisosPedidosWeb,
@@ -25,7 +27,7 @@ import { AvisoAprobacionesPedidoRespondidas } from "./aviso-aprobaciones-pedido"
 import { AvisoBloqueoPinCaja } from "./aviso-bloqueo-pin";
 import { AvisoCancelacionDatos } from "./aviso-cancelacion-datos";
 import { AvisoPedidosWeb } from "./aviso-pedidos-web";
-import { AvisoColaPausada, EnlacePorRevisar } from "./avisos-facturacion";
+import { AvisoColaPausada, EnlaceGuiasPorRevisar, EnlacePorRevisar } from "./avisos-facturacion";
 import { AvisoEventosTienda, AvisoReconciliacionWeb } from "./avisos-tienda";
 import { BarraInferior } from "./barra-inferior";
 import { BuscadorGeneral } from "./buscador-general";
@@ -153,6 +155,7 @@ const MODULOS: ModuloMenu[] = [
         etiqueta: "Transferencias",
         accion: "transferencias.gestionar",
       },
+      { href: "/inventario/guias", etiqueta: "Guías de remisión", accion: "guias.ver" },
       { href: "/inventario/reposicion", etiqueta: "Reposición", accion: "reportes.stock" },
       {
         href: "/inventario/stock-minimo",
@@ -223,6 +226,11 @@ const MODULOS: ModuloMenu[] = [
       },
       { href: "/maestros/envios", etiqueta: "Envíos", accion: "envios.gestionar" },
       {
+        href: "/maestros/traslados",
+        etiqueta: "Vehículos y conductores",
+        visible: administraTraslados,
+      },
+      {
         href: "/maestros/personalizacion",
         etiqueta: "Tarifas de personalización",
         accion: "personalizacion.tarifas",
@@ -240,11 +248,19 @@ const MODULOS: ModuloMenu[] = [
 const ORDEN_MODULOS: Record<Rol, readonly string[]> = {
   admin: ["analisis", "ventas", "inventario", "compras", "catalogo", "personal", "administracion"],
   gerente: ["analisis", "compras", "inventario", "ventas", "catalogo", "personal"],
-  contador: ["ventas", "compras", "analisis", "personal", "administracion"],
+  contador: ["ventas", "compras", "inventario", "analisis", "personal", "administracion"],
   encargada: ["ventas", "inventario", "catalogo", "compras", "personal", "analisis"],
   vendedora: ["ventas", "inventario", "catalogo"],
   ventas_online: ["ventas", "inventario", "catalogo", "analisis"],
-  operaciones: ["inventario", "compras", "catalogo", "ventas", "analisis", "personal"],
+  operaciones: [
+    "inventario",
+    "compras",
+    "catalogo",
+    "ventas",
+    "analisis",
+    "personal",
+    "administracion",
+  ],
   compras: ["compras", "catalogo", "inventario", "analisis"],
 };
 
@@ -333,6 +349,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
     pedidosWeb,
     bloqueosPin,
     cancelacionDatos,
+    guiasPorRevisar,
   ] = await Promise.all([
     tiendaActiva(actor),
     avisosFacturacion(actor),
@@ -342,6 +359,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
     avisosPedidosWeb(actor),
     avisoBloqueoPin(actor),
     avisoSolicitudesCancelacion(actor),
+    avisoGuiasPorRevisar(actor),
   ]);
   const selector =
     tiendas.length > 1 ? <SelectorTienda tiendas={tiendas} activaId={activa?.id ?? null} /> : null;
@@ -356,6 +374,7 @@ export default async function LayoutErp({ children }: { children: ReactNode }) {
         <BuscadorGeneral grupos={grupos} className="hidden max-w-md flex-1 md:block" />
         <div className="flex items-center gap-3 text-sm md:gap-4">
           <EnlacePorRevisar avisos={avisos} />
+          <EnlaceGuiasPorRevisar cantidad={guiasPorRevisar} />
           <div className="hidden md:block">{selector}</div>
           <MenuUsuario
             nombre={actor.nombre}

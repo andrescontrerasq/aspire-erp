@@ -26,11 +26,16 @@ import {
   accionRegistrarEventoGuia,
 } from "./acciones";
 
-const REFRESCO_MS = 5_000;
+export const REFRESCO_MS = 5_000;
 
 const ruta = (transferenciaId: string) => `/inventario/transferencias/${transferenciaId}/guia`;
 const detenidaDe = (g: GuiaVisible) => (g.vista === "completa" ? g.detenida : null);
 const enEspera = (g: GuiaVisible) => g.estado === "pendiente" || g.estado === "enviado";
+/** El worker la sigue moviendo: la pantalla se refresca. */
+export const sigueSola = (g: GuiaVisible) => enEspera(g) && detenidaDe(g) === null;
+/** Falta una guía aceptada y la persona puede registrar la que se hizo en SUNAT. */
+export const puedeRegistrarOtra = (g: GuiasDeTransferencia) =>
+  g.guiaObligatoria && g.puedeRegistrar && !g.guias.some((x) => permiteEnviar(x.estado));
 
 export function BloqueGuia({
   guias: g,
@@ -45,11 +50,8 @@ export function BloqueGuia({
   const anteriores = g.guias.filter((x) => x !== actual);
   const viva = actual !== undefined && esGuiaViva(actual.estado);
   const emite = g.guiaObligatoria && g.puedeEmitir && !viva;
-  const registra =
-    g.guiaObligatoria &&
-    g.puedeRegistrar &&
-    (actual === undefined || !permiteEnviar(actual.estado));
-  const refresca = g.guias.some((x) => enEspera(x) && detenidaDe(x) === null);
+  const registra = puedeRegistrarOtra(g);
+  const refresca = g.guias.some(sigueSola);
 
   return (
     <Tarjeta titulo="Guía de remisión">
@@ -99,7 +101,8 @@ export function BloqueGuia({
   );
 }
 
-function Guia({
+/** Una guía con su estado y lo que la persona puede hacer con ella. También la usa la lista. */
+export function Guia({
   guia,
   contexto,
   enBorrador,
@@ -112,7 +115,12 @@ function Guia({
   return (
     <div className="space-y-4" data-testid={`guia-${guia.numero}`}>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="font-display text-lg font-bold tabular-nums">{guia.numero}</span>
+        <Link
+          href={`/inventario/guias/${guia.id}`}
+          className="font-display text-lg font-bold tabular-nums hover:underline"
+        >
+          {guia.numero}
+        </Link>
         <EstadoGuiaRemision estado={guia.estado} detenida={detenida !== null} />
         {permiteEnviar(guia.estado) && (
           <Link
