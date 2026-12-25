@@ -1,0 +1,15 @@
+# Se copia a /etc/systemd/system/. Ver el resultado: journalctl -u aspire-respaldo -n 30
+[Unit]
+Description=Respaldo cifrado de la base del ERP
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/aspire
+ExecStart=/usr/bin/docker compose -f infra/docker-compose.prod.yml --env-file /etc/aspire/produccion.env run --rm -T respaldo
+TimeoutStartSec=1h
+# Un corte de red o de R2 no deja el día sin respaldo.
+Restart=on-failure
+RestartSec=10min
