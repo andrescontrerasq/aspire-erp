@@ -8,6 +8,8 @@
 import type { MotivoDetencion, SiguientePaso } from "./servicio-envio";
 
 export const COLA_EMITIR_COMPROBANTE = "emitir_comprobante";
+/** Guías de remisión: un trabajo por guía. Cuándo le toca lo dice `proximo_intento_en` (13.8). */
+export const COLA_EMITIR_GUIA = "emitir_guia";
 export const COLA_CONCILIAR_COMPROBANTES = "conciliar_comprobantes";
 
 /** Cada cuánto revisa el trabajo periódico (cron de pg-boss) y desde cuántos minutos sin intento. */

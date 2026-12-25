@@ -8,6 +8,7 @@ import { registroAuditoria } from "@aspire/db/schema";
 import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
+import { AHORA, falloGuia, proveedorDeGuias, transferenciaA, trasladoHoy } from "../pruebas/guias";
 import { actorDemo, codigoDe } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { crearProveedorDePrueba, falla, sunat } from "../pruebas/proveedor";
@@ -19,6 +20,8 @@ import {
 } from "./servicio-comprobantes";
 import { avisosFacturacion, leerEstadoCola, pausarCola, reanudarCola } from "./servicio-cola";
 import { emitirEnCaja, listarPorConciliar, procesarComprobante } from "./servicio-envio";
+import { procesarGuia } from "./servicio-envio-guia";
+import { emitirGuia } from "./servicio-guias";
 
 let admin: ActorConDatos;
 let encargada1: ActorConDatos;
@@ -289,6 +292,69 @@ describe("avisos del encabezado", () => {
       expect(avisos?.colaPausada).not.toBeNull();
       expect(avisos?.puedeReanudar).toBe(false);
     }
+  });
+});
+
+describe("la misma cola para las guías de remisión (13.8)", () => {
+  beforeAll(() => {
+    process.env.GUIA_REMISION_DESDE = "2026-01-01";
+  });
+  afterAll(() => {
+    delete process.env.GUIA_REMISION_DESDE;
+  });
+  const emitir = (transferenciaId: string, doble: ReturnType<typeof proveedorDeGuias>) =>
+    emitirGuia(
+      admin,
+      { transferenciaId, traslado: trasladoHoy() },
+      { proveedor: doble.proveedor, ip: null, ahora: AHORA },
+    );
+
+  it("GR-32: el problema de la cuenta en una guía pausa la cola y tampoco salen comprobantes", async () => {
+    const tr = await transferenciaA(admin);
+    const doble = proveedorDeGuias({
+      emitir: [falloGuia(21, "Su estado y condición en la SUNAT son 'BAJA DE OFICIO'")],
+    });
+    const r = await emitir(tr.id, doble);
+    expect(r.siguiente).toEqual({ tipo: "detenido", motivo: "pausar_cola" });
+    expect(await leerEstadoCola()).toMatchObject({
+      pausada: true,
+      motivo: "pausar_cola",
+      comprobanteId: null,
+      guiaRemisionId: r.guiaId,
+    });
+    expect((await avisosFacturacion(admin))?.colaPausada?.comprobante).toBe(r.numero);
+    const p = crearProveedorDePrueba();
+    const v = await vender();
+    expect((await emitirEnCaja(v.comprobanteId, { proveedor: p.proveedor })).siguiente).toEqual({
+      tipo: "cola_pausada",
+    });
+
+    // Al reanudar, la guía vuelve sola a la lista del worker, como los comprobantes.
+    await reanudarCola(admin, {});
+    const despues = await procesarGuia(r.guiaId, {
+      proveedor: doble.proveedor,
+      origen: "worker",
+      ahora: AHORA,
+    });
+    expect(despues.estado).toBe("enviado");
+  });
+
+  it("GR-32: el rechazo 2010 de SUNAT cierra la guía y también pausa", async () => {
+    const tr = await transferenciaA(admin);
+    const r = await emitir(tr.id, proveedorDeGuias({ emitir: [{ sunat_responsecode: "2010" }] }));
+    expect(r.estado).toBe("rechazado");
+    expect((await leerEstadoCola()).pausada).toBe(true);
+  });
+
+  it("GR-21: con la cola pausada no se gasta correlativo ni se llama a Nubefact", async () => {
+    const v = await detenidoPorLaCuenta();
+    await pausarCola({ comprobanteId: v.comprobanteId, motivo: "pausar_cola" });
+    const tr = await transferenciaA(admin);
+    const doble = proveedorDeGuias();
+    expect(await codigoDe(emitir(tr.id, doble))).toBe("COLA_PAUSADA");
+    expect(doble.llamadas).toEqual([]);
+    await reanudarCola(admin, {});
+    expect((await emitir(tr.id, doble)).numero).toBe(`${tr.origen.serie}-1`);
   });
 });
 

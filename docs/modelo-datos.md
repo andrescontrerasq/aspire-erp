@@ -193,7 +193,7 @@ Conteos, mermas y correcciones.
 - `toma_resultado`: `sku_id`, cantidad del sistema, conteo, recuento y cantidad final.
 - `ajuste_inventario`: estado `rechazado`, `aprobado_en`, `toma_id` y `transferencia_id` (opcionales). Números `AJ-…`.
 - `ajuste_linea.costo_estimado` (booleano, solo en inventario inicial).
-- `transferencia.guia_remision_id` (nulo hasta el paso 8). Números `TR-…`.
+- `transferencia.guia_remision_id`: la guía con la que salió; se fija al enviar (llave foránea desde la 0059; nulo si salió sin guía). Números `TR-…`.
 
 ### Agregado al implementar el paso 5 (migraciones 0006 y 0007)
 - `movimiento_kardex`: por ahora su origen es `ajuste_linea_id` o `transferencia_linea_id` (exactamente uno). Las llaves a `venta_linea`, `devolucion_linea` y `recepcion_linea` y su `CHECK` se agregan con esas tablas (pasos 6 y 7). Un `CHECK` amarra el signo de la cantidad al tipo. Trigger de solo inserción (0007).
@@ -319,15 +319,23 @@ Boletas, facturas y notas de crédito.
 ### `comprobante_linea` (inmutable)
 Copia de lo que se declaró a SUNAT: `sku_id`, `descripcion`, `unidad_medida`, `cantidad`, `valor_unitario`, `precio_unitario`, `afectacion_igv`, `base_imponible`, `igv`, `total`. Es una copia y no una referencia porque una nota de crédito parcial tiene líneas distintas a la venta.
 
-### `guia_remision`, `guia_remision_linea`
-- Cabecera: `serie_id`, `serie`, `correlativo`, `fecha_emision`, `fecha_traslado`, `motivo_traslado` (catálogo SUNAT 20; `04` = entre establecimientos de la misma empresa), `local_partida_id`, `local_llegada_id`, `modalidad` (`privado` | `publico`), `peso_bruto_kg`, `transferencia_id`, más los mismos campos de estado SUNAT que `comprobante`.
-- Datos del conductor y vehículo (DNI, nombre, licencia, placa): son datos personales, con acceso restringido.
-- Línea: `sku_id`, `descripcion`, `unidad_medida`, `cantidad`.
+### `guia_remision`, `guia_remision_linea` (migración 0059; `facturacion.md`, sección 13)
+La guía de remisión remitente de una transferencia, motivo `04`.
+- **Identificación:** `transferencia_id`, `origen` (`erp` | `sol`, hecha en el portal de SUNAT), `serie_id` (nulo si es `sol`), `serie` y `correlativo` (únicos juntos), `fecha_emision`, `fecha_traslado`, `motivo_traslado`.
+- **Copia de lo declarado:** `modalidad` (`privado` | `publico`), `vehiculo_m1_l`, `peso_bruto_kg`, `bultos`, partida y llegada (local, dirección, ubigeo, establecimiento), destinatario, `placa`, conductor y transportista. `CHECK` por modalidad: privado exige placa y conductor; público no admite conductor.
+- **Estado:** `estado_sunat` (`pendiente`, `enviado`, `aceptado`, `observado`, `rechazado`, `descartada`, `sustituida`, `de_baja`), respuesta, `qr_cadena`, enlaces, `aceptada_en`, `sustituida_en`, la baja, la nota de evento y `viajo_con_sobrante`. Índice único parcial: una guía viva por transferencia.
+- **Envío:** `proximo_intento_en` (cuándo le toca al worker; nulo si terminó o está detenida), `tomada_hasta` (un proceso la está enviando) y `emisiones_iniciadas` (se cuenta antes de llamar a Nubefact).
+- Inmutable salvo el estado y el envío (trigger y permisos por columna); no se borra. Los datos del conductor son personales: solo con `guias.ver_conductor`.
+- Mientras está viva y la transferencia sigue en borrador, sus líneas **restan del disponible** del origen, como una reserva. No es un saldo: se calcula de la guía. `aspire_api` lee solo las columnas para ese cálculo.
+- **Línea** (solo se inserta): `sku_id`, `codigo`, `descripcion`, `unidad_medida`, `cantidad`. Sin costos ni precios.
+
+### `vehiculo_traslado`, `conductor_traslado` (migración 0059)
+Listas para no reescribir los datos: placa y M1/L; documento, nombres, apellidos y licencia. Se desactivan, no se borran; al desactivar un conductor se vacían su documento y su licencia (`CHECK`).
 
 ### `envio_sunat`
 Bitácora de cada intento con el proveedor PSE/OSE (migración 0020; solo se inserta). Alimenta la cola de reintentos del worker.
 - `comprobante_id`, `operacion` (`emitir` | `consultar` | `baja` | `consultar_baja`), `origen` (`caja` | `worker` | `manual`), `intento` (desde 1), `exito`, `codigo_respuesta`, `mensaje` (hasta 500 caracteres), `duracion_ms`, `siguiente` (0021: qué quedó por hacer; los motivos de detención frenan el reintento automático), `created_at` y `created_by` (solo en el reintento manual).
-- La guía de remisión sumará `guia_remision_id` con su propia migración.
+- `guia_remision_id` (0059): un intento es de un comprobante **o** de una guía, exactamente uno (`CHECK`). De una guía solo se emite y se consulta. `cola_facturacion` también guarda qué guía pausó la cola.
 - Nunca guarda el token ni la ruta. El mensaje de Nubefact puede repetir el nombre o el documento de la cliente: se lee solo con `comprobantes.ver`.
 
 ## 11. Auditoría

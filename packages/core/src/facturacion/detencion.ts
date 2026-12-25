@@ -40,20 +40,27 @@ export async function colaPausadaEn(db: Ejecutor): Promise<boolean> {
   return fila?.pausada ?? false;
 }
 
+/** Qué la pausó: un comprobante o una guía de remisión (la cuenta de Nubefact es una sola). */
+export type CausaPausa = { motivo: MotivoDetencion } & (
+  | { comprobanteId: string; guiaRemisionId?: undefined }
+  | { guiaRemisionId: string; comprobanteId?: undefined }
+);
+
 /**
  * Pausa la cola dentro de `tx`. Si ya estaba pausada no cambia nada: el primer motivo, comprobante
  * y hora son los que sirven para revisar. Devuelve si la pausó ahora.
  */
-export async function pausarColaEn(
-  tx: Ejecutor,
-  entrada: { comprobanteId: string; motivo: MotivoDetencion },
-): Promise<boolean> {
+export async function pausarColaEn(tx: Ejecutor, entrada: CausaPausa): Promise<boolean> {
+  const documento = {
+    comprobanteId: entrada.comprobanteId ?? null,
+    guiaRemisionId: entrada.guiaRemisionId ?? null,
+  };
   const filas = await tx
     .insert(colaFacturacion)
     .values({
       pausada: true,
       motivo: entrada.motivo,
-      comprobanteId: entrada.comprobanteId,
+      ...documento,
       pausadaEn: sql`now()`,
     })
     .onConflictDoUpdate({
@@ -61,7 +68,7 @@ export async function pausarColaEn(
       set: {
         pausada: true,
         motivo: entrada.motivo,
-        comprobanteId: entrada.comprobanteId,
+        ...documento,
         pausadaEn: sql`now()`,
         updatedAt: sql`now()`,
       },
@@ -76,7 +83,7 @@ export async function pausarColaEn(
     entidad: "cola_facturacion",
     entidadId: fila.id,
     antes: { pausada: false },
-    despues: { pausada: true, motivo: entrada.motivo, comprobanteId: entrada.comprobanteId },
+    despues: { pausada: true, motivo: entrada.motivo, ...documento },
   });
   return true;
 }
