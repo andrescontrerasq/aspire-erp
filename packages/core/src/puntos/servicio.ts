@@ -703,9 +703,11 @@ export async function vencerPuntos(
       clienteId: puntosCuenta.clienteId,
       inscritoEn: puntosCuenta.inscritoEn,
       avisoEn: puntosCuenta.avisoVencimientoEn,
+      // La condición va con `eq` y `ne`: en los campos de un `select` sin joins, Drizzle no pone la
+      // tabla a las columnas sueltas del `sql` y quedaría "cliente_id" = "cliente_id".
       ultimaCompra: sql<Date | null>`(
         select max(${venta.fecha}) from ${venta}
-        where ${venta.clienteId} = ${puntosCuenta.clienteId} and ${venta.estado} <> 'anulada')`.mapWith(
+        where ${and(eq(venta.clienteId, puntosCuenta.clienteId), ne(venta.estado, "anulada"))})`.mapWith(
         (v: string | Date | null) => (v === null ? null : new Date(v)),
       ),
     })
