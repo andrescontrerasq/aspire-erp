@@ -436,22 +436,25 @@ describe("parámetros (regla 26; PT-35 y PP-5)", () => {
 describe("vencer y avisar (reglas 23 a 25; PT-31, PT-33 y PT-34)", () => {
   it("a los 335 días avisa una vez; pasado el día 365 vence todo con la fecha que tocaba", async () => {
     const c = await clienteConPuntos(800);
+    const testigo = await clienteConPuntos(500);
     const [cuenta] = await db().select().from(puntosCuenta).where(eq(puntosCuenta.clienteId, c.id));
     if (!cuenta) throw new Error("Sin cuenta.");
     const desde = cuenta.inscritoEn.getTime();
+    // Con fecha futura la tarea vencería también las cuentas de los archivos que corren a la vez.
+    const vencer = (ahora: Date) => vencerPuntos(ahora, { soloCuentas: [cuenta.id] });
 
-    await vencerPuntos(new Date(desde + 335 * DIA_MS + 3 * 60 * 60 * 1000));
+    await vencer(new Date(desde + 335 * DIA_MS + 3 * 60 * 60 * 1000));
     const avisos = () =>
       db()
         .select({ id: correo.id })
         .from(correo)
         .where(and(eq(correo.entidadId, cuenta.id), eq(correo.tipo, "aviso_vencimiento_puntos")));
     expect(await avisos()).toHaveLength(1);
-    await vencerPuntos(new Date(desde + 336 * DIA_MS + 3 * 60 * 60 * 1000));
+    await vencer(new Date(desde + 336 * DIA_MS + 3 * 60 * 60 * 1000));
     expect(await avisos()).toHaveLength(1);
 
     // La tarea no corrió el día que tocaba y corre al siguiente (PT-34).
-    await vencerPuntos(new Date(desde + 368 * DIA_MS));
+    await vencer(new Date(desde + 368 * DIA_MS));
     const [vence] = await db()
       .select()
       .from(puntosMovimiento)
@@ -460,11 +463,13 @@ describe("vencer y avisar (reglas 23 a 25; PT-31, PT-33 y PT-34)", () => {
     expect(vence?.createdAt.getTime()).toBeLessThan(desde + 368 * DIA_MS);
     expect(vence?.createdAt.getTime()).toBeGreaterThan(desde + 365 * DIA_MS);
     // Correr otra vez no vence de nuevo.
-    await vencerPuntos(new Date(desde + 369 * DIA_MS));
+    await vencer(new Date(desde + 369 * DIA_MS));
     const todos = await db()
       .select()
       .from(puntosMovimiento)
       .where(and(eq(puntosMovimiento.cuentaId, cuenta.id), eq(puntosMovimiento.tipo, "vence")));
     expect(todos).toHaveLength(1);
+    // El testigo, inscrito el mismo día, hace de cuenta de otro archivo: nadie la tocó.
+    expect((await leerPuntosCliente(vendedora, testigo.id, enTienda())).saldo.saldo).toBe(500);
   });
 });
