@@ -1,6 +1,6 @@
 # Módulo: Facturación electrónica (SUNAT vía Nubefact)
 
-**Estado:** APROBADA (Andrés, 2026-11-27). Las preguntas del contador (sección 11) bloquean la salida a producción, no la construcción. **La sección 13 (guía de remisión) está pendiente de aprobación.**
+**Estado:** APROBADA (Andrés, 2026-11-27). Las preguntas del contador (sección 11) bloquean la salida a producción, no la construcción. **La sección 13 (guía de remisión) se aprobó el 2026-12-25.**
 **Roadmap:** V1, paso 8. **Proveedor:** Nubefact como PSE (decisión de Andrés, 2026-11-27), primero en su cuenta demo.
 **Documentación del proveedor:** `docs/Proveedor PSE/` (API JSON V1 y guía de remisión; retención y percepción no se usan en la V1).
 **Tablas:** `docs/modelo-datos.md`, sección 10 (`comprobante`, `comprobante_linea`, `envio_sunat`).
@@ -11,7 +11,7 @@
 
 ## 2. Alcance de este módulo
 **Entra:** emitir boleta (`03`), factura (`01`) y nota de crédito (`07`) de lo que ya crea el POS; consultar su estado; dar de baja; cola de reintento; pantallas de estado y pendientes; el ticket con QR y hash cuando el comprobante se acepta.
-**No entra (entregas aparte):** guía de remisión de las transferencias (motivo 04), en la [sección 13](#13-guía-de-remisión-electrónica-de-las-transferencias-motivo-04) (pendiente de aprobación); notas de débito; ventas a crédito, detracción, percepción, retención, anticipos, exportación y dólares (la V1 vende en soles, al contado, operación gravada).
+**No entra (entregas aparte):** guía de remisión de las transferencias (motivo 04), en la [sección 13](#13-guía-de-remisión-electrónica-de-las-transferencias-motivo-04) (aprobada el 2026-12-25); notas de débito; ventas a crédito, detracción, percepción, retención, anticipos, exportación y dólares (la V1 vende en soles, al contado, operación gravada).
 
 ## 3. Lo que dice la documentación de Nubefact y cómo lo usamos
 | Tema | Nubefact | Nuestra decisión |
@@ -312,8 +312,10 @@ Con el arreglo, el reintento manual cerró la F001-4 como `de_baja` con su ticke
 
 **Hallazgo para decidir (2026-12-23):** un comprobante `enviado` se consulta con espera creciente hasta 20 veces (30 s que se duplican hasta 30 min: unas 7 h y media) y después queda detenido «intentos_agotados» con alerta. Una boleta que espere el resumen diario hasta el día siguiente agotaría las consultas antes de ser aceptada y necesitaría un reintento manual, y con ella su baja. Depende de a qué hora sale el resumen en producción (pregunta a Nubefact); si tarda más de unas horas, hay que aprobar una regla distinta para las boletas `enviado`. **Probadas en la demo:** factura aceptada con QR, nota de crédito de factura (06 y 01), venta por chat, timeout con `23` y consulta, baja de factura y su consulta.
 
+**Guía de remisión (sección 13), 2026-12-25:** Andrés aprueba la spec («apruebo la spec de la guía de remisión»): casos GR-01 a GR-52 y propuestas GR-P1 a GR-P12 tal como están. Quedan por responder, antes de activarla, los datos de GR-P2 (vehículo) y GR-P7 (clave SOL).
+
 ## 13. Guía de remisión electrónica de las transferencias (motivo 04)
-**Estado:** **PENDIENTE DE APROBACIÓN** (borrador del 2026-12-23). No se programa nada hasta que Andrés apruebe esta sección, los casos GR-01 a GR-52 (13.14) y responda GR-P1 a GR-P12 (13.15). Las preguntas al contador (13.16) no bloquean programar ni probar en la demo; sí bloquean usarla en producción.
+**Estado:** **APROBADA** (Andrés, 2026-12-25: «apruebo la spec de la guía de remisión»), con los casos GR-01 a GR-52 (13.14) y las propuestas GR-P1 a GR-P12 (13.15) tal como están escritas. **Faltan dos datos de Andrés, que no bloquean programar pero sí activarla:** en qué se traslada hoy la mercadería y a nombre de quién está el vehículo (GR-P2), y quién tendrá la clave SOL, incluidos los domingos (GR-P7). Las preguntas al contador (13.16) no bloquean programar ni probar en la demo; sí bloquean usarla en producción.
 **Roadmap:** `roadmap-maestro.md` §5, L9. La prueba real va después de cerrar la L1 (sección 12, entrega F).
 **Relacionadas:** `inventario.md` sección 8 (transferencias), `modelo-datos.md` sección 10 (borrador de tablas) y `docs/Proveedor PSE/API NUBEFACT - GUIA DE REMISIÓN.md`.
 
@@ -502,7 +504,7 @@ Cuatro acciones nuevas, verificadas en el servidor. **Revisión manual.**
 - El aviso al conductor y el plazo de conservación los confirma un abogado, junto con lo pendiente de `clientes.md` (CA-P2).
 
 ### 13.13 Tablas, pantallas y entregas
-**Tablas previstas** (borrador; actualiza la sección 10 de `modelo-datos.md`). La migración es la **siguiente libre**: la 0059 está prevista para contabilidad, así que **el número lo confirma la coordinadora** antes de generarla, y no va en paralelo con otra.
+**Tablas previstas** (borrador; actualiza la sección 10 de `modelo-datos.md`). La migración es la **siguiente libre**: le toca la **0059** (2026-12-25; contabilidad, que no ha empezado, pasa a la 0060). La coordinadora lo confirma al abrir la G3, y no va en paralelo con otra.
 
 - **`guia_remision`:** `transferencia_id`, `origen` (`erp` | `sol`), `serie_id` (nulo si es `sol`), `serie`, `correlativo`, `fecha_emision`, `fecha_traslado`, `motivo_traslado` (`04`), `modalidad` (`privado` | `publico`), `vehiculo_m1_l`, `peso_bruto_kg` `numeric(12,3)`, `bultos`, copia de partida y llegada (local, dirección, ubigeo, establecimiento), copia del destinatario, `placa`, datos del conductor, datos del transportista, `estado_sunat` (13.8), respuesta, `qr_cadena`, enlaces, `aceptada_en`, datos de la baja (fecha, motivo, quién), nota de evento, `viajo_con_sobrante`, `created_at`, `updated_at`, `created_by`.
   - Único (`serie`, `correlativo`). Índice único parcial: **una guía viva por transferencia**.
@@ -627,6 +629,8 @@ La demo de Nubefact valida solo una parte (su documento lo advierte): una guía 
 **Además:** adaptador contra un servidor HTTP falso con las respuestas de la documentación; integración con PostgreSQL (inmutabilidad, una guía viva, `envio_sunat` con exactamente un documento); y una e2e con el proveedor falso: emitir, aceptar, imprimir, enviar y recibir con faltante. Ninguna prueba automática llama a Nubefact.
 
 ### 13.15 Preguntas para Andrés
+**Aprobadas las propuestas el 2026-12-25.** Quedan abiertos los datos de GR-P2 y GR-P7 (ver el estado de la sección).
+
 **GR-P1. ¿La mercadería espera a que SUNAT acepte?** Ejemplo: son las 9:00, la camioneta está cargada y SUNAT tarda 4 minutos. **Propuesta:** sí, espera; «Enviar» se habilita al aceptarse. Es lo que manda la norma: salir con la guía «en proceso» equivale a salir sin guía. Para no perder tiempo, la guía se puede emitir desde el día anterior.
 
 **GR-P2. ¿En qué se traslada hoy y a nombre de quién está el vehículo?** Ejemplo: la camioneta la maneja alguien de la familia, pero está a su nombre y no al de la empresa. **Propuesta:** el sistema admite las tres formas (vehículo de la empresa, empresa de transporte, taxi o moto), y tú nos dices cuál usan. Si el vehículo es de una persona de la familia, el contador decide cómo declararlo: para SUNAT, «privado» es con unidades propias o en arrendamiento financiero.
