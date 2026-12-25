@@ -1,0 +1,12 @@
+# Cada noche a las 23:30 de Lima, con las tiendas cerradas. Para perder menos en el peor caso, se
+# agrega otra línea OnCalendar (por ejemplo, 15:00).
+[Unit]
+Description=Respaldo diario del ERP
+
+[Timer]
+OnCalendar=*-*-* 23:30:00 America/Lima
+# Si el servidor estaba apagado a esa hora, corre al encender.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

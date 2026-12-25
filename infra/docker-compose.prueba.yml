@@ -13,6 +13,37 @@ services:
   api:
     # La API no arranca con PASARELA=ninguna (la del worker en el piloto).
     environment: { ASPIRE_PERMITIR_FALSO: "1", PASARELA: simulador }
+  # Respaldo: un S3 local con la llave de la prueba (`s3`) detrás del simulador del bloqueo (`r2`).
+  s3:
+    image: aspire/respaldo:prueba
+    profiles: [respaldo]
+    user: root
+    environment: { LLAVE: "${RESPALDO_LLAVE_ID},${RESPALDO_LLAVE_SECRETA}" }
+    command:
+      - sh
+      - -c
+      - mkdir -p /almacen/aspire-respaldos && exec rclone serve s3 /almacen --addr :9000 --auth-key "$$LLAVE"
+    volumes: [almacen-prueba:/almacen]
+    networks: [salida]
+  r2:
+    image: aspire/worker:prueba
+    profiles: [respaldo]
+    command: [node, /simulador-r2.mjs]
+    volumes:
+      - ./respaldo/simulador-r2.mjs:/simulador-r2.mjs:ro
+      - almacen-prueba:/almacen:ro
+    networks: [salida]
+    depends_on: [s3]
+  # Hace de máquina nueva: otro PostgreSQL, sin nada.
+  postgres-limpio:
+    extends: { file: docker-compose.prod.yml, service: postgres }
+    profiles: [respaldo]
+    volumes: !override [limpio-prueba:/var/lib/postgresql]
+
+volumes:
+  almacen-prueba:
+  limpio-prueba:
+
 networks:
   # Rango fijo: probar-despliegue.sh visita desde IP permitidas y no permitidas. Lo dinámico (erp)
   # sale de la mitad alta. La puerta de enlace (.1, desde donde llega el navegador de este equipo)

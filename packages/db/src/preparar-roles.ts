@@ -1,7 +1,7 @@
 // Prepara los roles de una base de datos (ADR 0017), con un administrador. Lo usan `pnpm db:roles`
 // y `pnpm worktree:preparar`. Crea (o actualiza la clave de) aspire_migrator, aspire_app,
 // aspire_analytics y aspire_api, deja al migrador como dueño de los esquemas del ERP y crea los esquemas
-// pgboss, analytics y ml. Es idempotente. Los permisos de las tablas los da la migración 0015.
+// pgboss, analytics y ml. Con `claves.respaldo` crea además aspire_respaldo. Es idempotente. Los permisos de las tablas los da la migración 0015.
 import postgres from "postgres";
 import {
   ESQUEMAS_DEL_MIGRADOR,
@@ -9,6 +9,7 @@ import {
   ROL_API,
   ROL_APP,
   ROL_MIGRADOR,
+  ROL_RESPALDO,
   type ConfigRoles,
 } from "./roles";
 
@@ -81,9 +82,9 @@ async function prepararConConexion(sql: postgres.Sql, config: ConfigRoles): Prom
       "ADMIN_DATABASE_URL debe ser de un superusuario (en desarrollo, el usuario del compose).",
     );
   }
-  if ([ROL_MIGRADOR, ROL_APP, ROL_ANALYTICS, ROL_API].includes(admin)) {
+  if ([ROL_MIGRADOR, ROL_APP, ROL_ANALYTICS, ROL_API, ROL_RESPALDO].includes(admin)) {
     throw new Error(
-      "ADMIN_DATABASE_URL debe ser de un administrador, no de uno de los cuatro roles.",
+      "ADMIN_DATABASE_URL debe ser de un administrador, no de uno de los roles del ERP.",
     );
   }
 
@@ -91,6 +92,8 @@ async function prepararConConexion(sql: postgres.Sql, config: ConfigRoles): Prom
   await asegurarRol(sql, ROL_APP, config.claves.app);
   await asegurarRol(sql, ROL_ANALYTICS, config.claves.analytics);
   await asegurarRol(sql, ROL_API, config.claves.api);
+
+  if (config.claves.respaldo) await asegurarRol(sql, ROL_RESPALDO, config.claves.respaldo);
 
   await sql.begin(async (tx) => {
     const q = (texto: string) => tx.unsafe(texto);
@@ -103,6 +106,14 @@ async function prepararConConexion(sql: postgres.Sql, config: ConfigRoles): Prom
     // no ahogue la base del ERP.
     await q(`alter role ${ROL_API} connection limit 10`);
     await q(`alter role ${ROL_API} set statement_timeout = '5s'`);
+    // El respaldo lee todo (también los datos personales: por eso el archivo sale cifrado), con
+    // `pg_read_all_data`, así ninguna tabla nueva se queda fuera de la copia. No escribe nada.
+    if (config.claves.respaldo) {
+      await q(`grant connect on database "${base}" to ${ROL_RESPALDO}`);
+      await q(`grant pg_read_all_data to ${ROL_RESPALDO}`);
+      await q(`alter role ${ROL_RESPALDO} connection limit 2`);
+      await q(`alter role ${ROL_RESPALDO} set default_transaction_read_only = on`);
+    }
     await q(`grant create on database "${base}" to ${ROL_MIGRADOR}`);
     await q(`revoke create on schema public from public`);
 

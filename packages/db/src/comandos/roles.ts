@@ -1,14 +1,26 @@
 // Prepara los roles de la base de datos (ADR 0017). Corre con un administrador, una vez por base:
 //   pnpm db:roles
-// Lee ADMIN_DATABASE_URL y las cuatro claves del .env. No imprime URLs ni claves.
+// Lee ADMIN_DATABASE_URL y las claves de los roles del .env (la de respaldo es opcional). No imprime URLs ni claves.
 import { prepararRoles } from "../preparar-roles";
-import { ROL_ANALYTICS, ROL_API, ROL_APP, ROL_MIGRADOR, leerConfigRoles } from "../roles";
+import {
+  ROL_ANALYTICS,
+  ROL_API,
+  ROL_APP,
+  ROL_MIGRADOR,
+  ROL_RESPALDO,
+  leerConfigRoles,
+} from "../roles";
 
-prepararRoles(leerConfigRoles())
-  .then((base) => {
-    console.log(
-      `Roles listos en la base ${base}: ${ROL_MIGRADOR}, ${ROL_APP}, ${ROL_ANALYTICS}, ${ROL_API}.`,
-    );
+async function main(): Promise<{ base: string; roles: string[] }> {
+  const config = leerConfigRoles();
+  const roles = [ROL_MIGRADOR, ROL_APP, ROL_ANALYTICS, ROL_API];
+  if (config.claves.respaldo) roles.push(ROL_RESPALDO);
+  return { base: await prepararRoles(config), roles };
+}
+
+main()
+  .then(({ base, roles }) => {
+    console.log(`Roles listos en la base ${base}: ${roles.join(", ")}.`);
     console.log("Siguiente: pnpm db:migrate (aplica los permisos de las migraciones 0015 y 0027).");
   })
   .catch((error: unknown) => {

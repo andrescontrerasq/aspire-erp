@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leerConfigRoles, ROL_API } from "./roles";
+import { leerConfigRoles, ROL_API, ROL_RESPALDO } from "./roles";
 
 const base = {
   ADMIN_DATABASE_URL: "postgres://aspire:admin_local@localhost:5432/aspire_dev",
@@ -52,6 +52,23 @@ describe("leerConfigRoles", () => {
         /propia contraseña/,
       );
     }
+  });
+
+  it("sin DB_RESPALDO_PASSWORD (o vacía) no pide el rol de respaldo: en desarrollo no hace falta", () => {
+    expect(leerConfigRoles(base).claves.respaldo).toBeUndefined();
+    expect(leerConfigRoles({ ...base, DB_RESPALDO_PASSWORD: "" }).claves.respaldo).toBeUndefined();
+  });
+
+  it("con DB_RESPALDO_PASSWORD prepara aspire_respaldo, con clave propia de 16 caracteres o más", () => {
+    expect(ROL_RESPALDO).toBe("aspire_respaldo");
+    const clave = "respaldo-clave-de-prueba";
+    expect(leerConfigRoles({ ...base, DB_RESPALDO_PASSWORD: clave }).claves.respaldo).toBe(clave);
+    expect(() => leerConfigRoles({ ...base, DB_RESPALDO_PASSWORD: "corta" })).toThrow(
+      /DB_RESPALDO_PASSWORD/,
+    );
+    expect(() =>
+      leerConfigRoles({ ...base, DB_RESPALDO_PASSWORD: base.DB_MIGRATOR_PASSWORD }),
+    ).toThrow(/propia contraseña/);
   });
 
   it("falla si falta una clave y nombra la variable, no el valor", () => {

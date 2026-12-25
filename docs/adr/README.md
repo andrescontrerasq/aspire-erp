@@ -24,8 +24,9 @@ Una ADR por decisión técnica que no se deduce del código y que costaría reha
 | [0014](0014-e2e-contra-el-build.md) | Las e2e corren contra el build de producción, en el puerto `PORT` + 100 y sin reutilizar servidores | Aceptada |
 | [0015](0015-e2e-sesion-por-rol-y-datos-con-core.md) | Las e2e reutilizan la sesión de cada rol (en memoria, por worker) y preparan sus datos con `core` | Aceptada |
 | [0016](0016-roles-por-area.md) | Roles por área de la empresa; `comercial` y `producto` después de V1 | Aceptada |
-| [0017](0017-roles-de-base-de-datos.md) | Roles de base de datos con mínimo privilegio: migrador, app y analytics | Aceptada |
+| [0017](0017-roles-de-base-de-datos.md) | Roles de base de datos con mínimo privilegio: migrador, app, analytics, API y respaldo | Aceptada |
 | [0018](0018-menu-por-modulos-y-erp-para-decidir.md) | Menú por módulos y un ERP que sirve para operar y para decidir con datos | Aceptada |
 | [0019](0019-tienda-virtual-independiente.md) | Tienda virtual independiente: repo y base propios, conectada al ERP por API y eventos | Aceptada |
 | [0020](0020-orquestacion-de-agentes-y-ci-con-postgresql.md) | Orquestación de agentes por modelo (Opus coordina, Sonnet y Haiku por dificultad), aprobación una vez por módulo, una corrida de e2e por PR y CI con PostgreSQL | Aceptada |
 | [0021](0021-venta-web-sin-usuario.md) | La venta web y la cancelación automática del recojo se registran sin usuario: nulos acotados por `CHECK` y triggers en venta, pago, devolución, comprobante y kardex | Aceptada (Andrés, 2026-12-12) |
+| [0022](0022-despliegue-y-respaldos.md) | Despliegue en un VPS con Docker Compose y Caddy, y respaldos cifrados en R2 con bloqueo de borrado | Aceptada (Andrés, 2026-12-24) |
