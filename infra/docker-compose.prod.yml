@@ -18,6 +18,8 @@ x-facturacion: &facturacion
   NUBEFACT_RUTA: ${NUBEFACT_RUTA:-}
   NUBEFACT_TOKEN: ${NUBEFACT_TOKEN:-}
   FACTURACION_DESDE: ${FACTURACION_DESDE:?}
+  # Vacía: las transferencias se envían sin guía de remisión (facturacion.md, 13.4).
+  GUIA_REMISION_DESDE: ${GUIA_REMISION_DESDE:-}
 
 x-fotos: &fotos
   FOTOS_ALMACEN: ${FOTOS_ALMACEN:?}

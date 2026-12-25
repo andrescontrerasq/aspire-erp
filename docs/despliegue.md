@@ -25,7 +25,7 @@ Roles, migraciones, respaldo y restauración son **tareas**: se lanzan a mano (e
 | IP de las tiendas | IP fija de cada una, pedida al proveedor de internet. Si no la dan, hay que montar una VPN antes del piloto |
 | Bucket de fotos | R2, privado, con su propia llave (`catalogo.md` 13.4) |
 | Bucket de respaldos | R2, sección 3 |
-| Nubefact | Ruta y token. `NUBEFACT_MODO=demo` hasta terminar las pruebas |
+| Nubefact | Ruta y token. `NUBEFACT_MODO=demo` hasta terminar las pruebas. `GUIA_REMISION_DESDE` (AAAA-MM-DD) queda **vacía** hasta activar las guías (`facturacion.md`, 13.4): desde ese día ninguna transferencia entre locales sale sin guía aceptada. Al cambiarla se reinician el ERP y el worker |
 
 **Cortafuegos del proveedor** (no `ufw`: Docker abre sus puertos sin pasar por él):
 - 22, solo desde la IP de quien administra.
