@@ -14,6 +14,7 @@ import {
 import { sku } from "./catalogo";
 import { recepcionLinea } from "./compras";
 import { garantiaCaso, garantiaUnidad } from "./garantias";
+import { guiaRemision } from "./guias";
 import { importacionAjuste } from "./importaciones";
 import { costo, enLista, erp, idPrimario, marcaTiempo, numeroLegible, tiempos } from "./comunes";
 import { almacen } from "./organizacion";
@@ -243,8 +244,8 @@ export const transferencia = erp.table(
     recibidaEn: marcaTiempo("recibida_en"),
     recibidaPor: refUsuario("recibida_por"),
     observacion: text("observacion"),
-    /** Guía de remisión electrónica: la llave foránea llega con su tabla (paso 8). */
-    guiaRemisionId: uuid("guia_remision_id"),
+    /** La guía de remisión con la que salió: se fija al enviar (migración 0059). */
+    guiaRemisionId: uuid("guia_remision_id").references((): AnyPgColumn => guiaRemision.id),
     ...tiempos(),
     createdBy: creadoPor(),
   },
@@ -268,6 +269,7 @@ export const transferencia = erp.table(
     index("transferencia_estado").on(t.estado),
     index("transferencia_almacen_origen_idx").on(t.almacenOrigenId),
     index("transferencia_almacen_destino_idx").on(t.almacenDestinoId),
+    index("transferencia_guia_remision_idx").on(t.guiaRemisionId),
   ],
 );
 
