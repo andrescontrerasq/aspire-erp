@@ -18,7 +18,10 @@ import { esUnicoDuplicado } from "../errores/bd";
 import { validarConductor, validarPlaca, type ConductorGuia } from "./guia";
 import { conductorParaVer } from "./guia-conductor";
 
-const administra = (actor: Actor) => localesPermitidos(actor, "guias.emitir") === "todos";
+/** Quién administra la lista de vehículos y conductores: emite en todos los locales. */
+export const administraTraslados = (actor: Actor) =>
+  localesPermitidos(actor, "guias.emitir") === "todos";
+const administra = administraTraslados;
 
 function autorizarAdministrar(actor: Actor): void {
   if (administra(actor)) return;

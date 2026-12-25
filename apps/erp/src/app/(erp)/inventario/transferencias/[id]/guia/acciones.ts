@@ -28,6 +28,12 @@ const entero = (valor: string | null) => (/^\d{1,9}$/.test(valor ?? "") ? Number
 
 const ruta = (transferenciaId: string) => `/inventario/transferencias/${transferenciaId}`;
 
+/** La guía se ve en su transferencia y en Inventario → Guías de remisión. */
+function refrescar(transferenciaId: string) {
+  revalidatePath(ruta(transferenciaId));
+  revalidatePath("/inventario/guias", "layout");
+}
+
 /** Lo que escribió la persona, con la forma que valida `core`. */
 function leerTraslado(f: FormData): Pick<DatosEmitirGuia, "traslado" | "conductorId"> {
   const forma = z
@@ -82,7 +88,7 @@ export async function accionEmitirGuia(
     ),
   );
   if (resultado.error) return resultado;
-  revalidatePath(ruta(id));
+  refrescar(id);
   redirect(ruta(id));
 }
 
@@ -113,7 +119,7 @@ export async function accionRegistrarGuiaDeSunat(
     faltan = r.faltantes.length > 0;
   });
   if (resultado.error) return resultado;
-  revalidatePath(ruta(id));
+  refrescar(id);
   // El contador registra guías, pero no abre transferencias.
   if (!puedeEnAlgunLocal(actor, "transferencias.gestionar")) {
     return {
@@ -148,7 +154,7 @@ export async function accionConsultarGuia(
     });
     ok = mensajeDeConsulta(r);
   });
-  revalidatePath(ruta(esquemaId.parse(transferenciaId)));
+  refrescar(esquemaId.parse(transferenciaId));
   return resultado.error ? resultado : { ok };
 }
 
@@ -167,7 +173,7 @@ export async function accionDescartarGuia(
       }),
     "Guía descartada.",
   );
-  revalidatePath(ruta(esquemaId.parse(transferenciaId)));
+  refrescar(esquemaId.parse(transferenciaId));
   return resultado;
 }
 
@@ -192,7 +198,7 @@ export async function accionRegistrarBajaGuia(
       ),
     "Baja registrada: las unidades volvieron a estar disponibles.",
   );
-  revalidatePath(ruta(esquemaId.parse(transferenciaId)));
+  refrescar(esquemaId.parse(transferenciaId));
   return resultado;
 }
 
@@ -217,6 +223,6 @@ export async function accionRegistrarEventoGuia(
       ),
     "Guía por evento anotada.",
   );
-  revalidatePath(ruta(esquemaId.parse(transferenciaId)));
+  refrescar(esquemaId.parse(transferenciaId));
   return resultado;
 }

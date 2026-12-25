@@ -6,7 +6,7 @@ import {
   obtenerProducto,
 } from "@aspire/core";
 import { expect, test } from "@playwright/test";
-import { actorDe, crearProductoConCore, ingresarComo, sufijo } from "./ayudas";
+import { actorDe, crearProductoConCore, ingresarComo, menu, sufijo } from "./ayudas";
 import { emitirGuiaPorPantalla, llenarTraslado } from "./guias-ayudas";
 import { USUARIOS_E2E } from "./preparar";
 
@@ -125,6 +125,89 @@ test("cada rol hace solo lo suyo, también por URL", async ({ page }) => {
     await page.goto(ruta);
     await expect(sinPermiso).toBeVisible();
   }
+});
+
+test("el contador registra la baja desde la lista de guías, sin abrir la transferencia", async ({
+  page,
+}) => {
+  test.slow();
+  const id = await transferenciaEnBorrador();
+  await ingresarComo(page, "operaciones");
+  await page.goto(`/inventario/transferencias/${id}`);
+  await emitirGuiaPorPantalla(page);
+  const constancia = await page
+    .getByRole("link", { name: "Imprimir constancia" })
+    .getAttribute("href");
+  const guiaId = constancia?.split("/").at(-1) ?? "";
+
+  await ingresarComo(page, "contador");
+  await (await menu(page)).getByRole("link", { name: "Guías de remisión" }).click();
+  await page.getByLabel("Estado").selectOption({ label: "Aceptadas" });
+  await page.getByRole("button", { name: "Ver", exact: true }).click();
+  await page.locator(`a[href="/inventario/guias/${guiaId}"]`).click();
+  await expect(page.getByTestId("transferencia-de-guia")).toContainText("Borrador");
+  await expect(page.getByTestId("transferencia-de-guia").getByRole("link")).toHaveCount(0);
+  await expect(page.getByTestId("intento-guia")).toHaveCount(2);
+  await page.getByText("Registrar baja").first().click();
+  await page.getByLabel("Fecha de la baja en SUNAT").fill(hoyEnLima());
+  await page.getByLabel("Motivo").fill("No se viajó");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Registrar baja" }).click();
+  await expect(page.getByTestId("estado-guia")).toHaveAttribute("data-estado", "de_baja");
+
+  await ingresarComo(page, "vendedora");
+  await page.goto("/inventario/guias");
+  await expect(page.getByTestId("sin-permiso")).toBeVisible();
+});
+
+test("vehículos y conductores: agregar, elegir al emitir y desactivar", async ({ page }) => {
+  test.slow();
+  const placa = `E${sufijo(5)}`;
+  const apellido = `Prueba ${sufijo(6)}`;
+  // Ocho cifras al azar: el documento es único en la lista.
+  const documento = String(10_000_000 + Math.floor(Math.random() * 89_999_999));
+  const id = await transferenciaEnBorrador();
+  await ingresarComo(page, "operaciones");
+  await page.goto("/maestros/traslados");
+  await page.getByText("Agregar vehículo").first().click();
+  await page.locator("#placa-nuevo").fill(placa);
+  await page.getByRole("button", { name: "Agregar vehículo" }).click();
+  await expect(page.getByTestId(`vehiculo-${placa}`)).toBeVisible();
+  await page.getByText("Agregar conductor").first().click();
+  await page.locator("#numeroDocumento-nuevo").fill(documento);
+  await page.locator("#nombres-nuevo").fill("Ana");
+  await page.locator("#apellidos-nuevo").fill(apellido);
+  await page.locator("#licencia-nuevo").fill(`Q${documento}`);
+  await page.getByRole("button", { name: "Agregar conductor" }).click();
+  const conductor = page.getByTestId("conductor").filter({ hasText: apellido });
+  await expect(conductor).toContainText(documento);
+
+  await page.goto(`/inventario/transferencias/${id}/guia/nueva`);
+  await page.getByRole("radio", { name: /Vehículo de la empresa/ }).check();
+  await page.getByLabel("Vehículo de la lista").selectOption({ label: placa });
+  await expect(page.getByLabel("Placa", { exact: true })).toHaveValue(placa);
+  await page
+    .getByLabel("Conductor", { exact: true })
+    .selectOption({ label: `Ana ${apellido} · ${documento}` });
+  await expect(page.getByLabel("Licencia de conducir")).toHaveCount(0);
+  await page.getByLabel("Peso total (kg)").fill("3");
+  await page.getByLabel("Bultos").fill("1");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Emitir guía" }).click();
+  await expect(page.getByTestId("bloque-guia")).toContainText(`Ana ${apellido}`);
+
+  // Al desactivarlo se borra su documento de la lista.
+  await page.goto("/maestros/traslados");
+  await conductor.locator("summary").click();
+  page.once("dialog", (d) => void d.accept());
+  await conductor.getByRole("button", { name: "Desactivar" }).click();
+  await expect(conductor).toContainText("Desactivado");
+  await expect(conductor).not.toContainText(documento);
+
+  // La encargada los elige, pero no los administra.
+  await ingresarComo(page, "encargada");
+  await page.goto("/maestros/traslados");
+  await expect(page.getByTestId("sin-permiso")).toBeVisible();
 });
 
 function hoyEnLima(): string {
