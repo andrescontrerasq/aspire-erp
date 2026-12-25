@@ -34,7 +34,7 @@ import {
   ventaPago,
 } from "@aspire/db/schema";
 import { crearSimulador, type OpcionesAviso } from "@aspire/pasarela/simulador";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ErrorNoAutorizado } from "../acceso/permisos";
