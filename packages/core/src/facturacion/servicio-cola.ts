@@ -9,11 +9,12 @@
 //   **Revisión manual.**
 // - Avisos: quien ve la lista de comprobantes (admin, contador y la encargada, en su tienda).
 import { obtenerDb } from "@aspire/db";
-import { colaFacturacion, comprobante } from "@aspire/db/schema";
+import { colaFacturacion, comprobante, guiaRemision } from "@aspire/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { autorizar, localesPermitidos, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { contarPorRevisar, puedeVerListaComprobantes } from "./servicio-comprobantes";
+import { pausarColaEn, type CausaPausa } from "./detencion";
 import type { MotivoDetencion } from "./servicio-envio";
 
 export interface EstadoCola {
@@ -21,6 +22,8 @@ export interface EstadoCola {
   /** Por qué se pausó la última vez (se conserva al reanudar). */
   motivo: MotivoDetencion | null;
   comprobanteId: string | null;
+  /** O la guía de remisión que la pausó (13.8). */
+  guiaRemisionId: string | null;
   pausadaEn: Date | null;
   reanudadaEn: Date | null;
   reanudadaPor: string | null;
@@ -30,6 +33,7 @@ const SIN_PAUSA: EstadoCola = {
   pausada: false,
   motivo: null,
   comprobanteId: null,
+  guiaRemisionId: null,
   pausadaEn: null,
   reanudadaEn: null,
   reanudadaPor: null,
@@ -42,6 +46,7 @@ export async function leerEstadoCola(): Promise<EstadoCola> {
       pausada: colaFacturacion.pausada,
       motivo: colaFacturacion.motivo,
       comprobanteId: colaFacturacion.comprobanteId,
+      guiaRemisionId: colaFacturacion.guiaRemisionId,
       pausadaEn: colaFacturacion.pausadaEn,
       reanudadaEn: colaFacturacion.reanudadaEn,
       reanudadaPor: colaFacturacion.reanudadaPor,
@@ -51,46 +56,11 @@ export async function leerEstadoCola(): Promise<EstadoCola> {
 }
 
 /**
- * La pausa el worker. Si ya estaba pausada no cambia nada: el primer motivo y la primera hora son
+ * La pausan el worker, la caja y el reintento manual (revisión 2026-12-23). Si ya estaba pausada no cambia nada: el primer motivo y la primera hora son
  * los que sirven para revisar. Devuelve si la pausó ahora.
  */
-export async function pausarCola(entrada: {
-  comprobanteId: string;
-  motivo: MotivoDetencion;
-}): Promise<boolean> {
-  return obtenerDb().transaction(async (tx) => {
-    const filas = await tx
-      .insert(colaFacturacion)
-      .values({
-        pausada: true,
-        motivo: entrada.motivo,
-        comprobanteId: entrada.comprobanteId,
-        pausadaEn: sql`now()`,
-      })
-      .onConflictDoUpdate({
-        target: colaFacturacion.unica,
-        set: {
-          pausada: true,
-          motivo: entrada.motivo,
-          comprobanteId: entrada.comprobanteId,
-          pausadaEn: sql`now()`,
-          updatedAt: sql`now()`,
-        },
-        setWhere: sql`not ${colaFacturacion.pausada}`,
-      })
-      .returning({ id: colaFacturacion.id });
-    const fila = filas[0];
-    if (!fila) return false;
-    await registrarAuditoria(tx, {
-      usuarioId: null,
-      accion: "modificar",
-      entidad: "cola_facturacion",
-      entidadId: fila.id,
-      antes: { pausada: false },
-      despues: { pausada: true, motivo: entrada.motivo, comprobanteId: entrada.comprobanteId },
-    });
-    return true;
-  });
+export async function pausarCola(entrada: CausaPausa): Promise<boolean> {
+  return obtenerDb().transaction((tx) => pausarColaEn(tx, entrada));
 }
 
 /**
@@ -126,7 +96,12 @@ export async function reanudarCola(
 export interface AvisosFacturacion {
   porRevisar: number;
   /** La cola pausada, o `null` si envía con normalidad. */
-  colaPausada: { motivo: MotivoDetencion; desde: Date; comprobante: string | null } | null;
+  colaPausada: {
+    motivo: MotivoDetencion;
+    desde: Date;
+    /** Número del documento que la pausó: un comprobante o una guía de remisión. */
+    comprobante: string | null;
+  } | null;
   puedeReanudar: boolean;
 }
 
@@ -143,11 +118,19 @@ export async function avisosFacturacion(
   let colaPausada: AvisosFacturacion["colaPausada"] = null;
   if (estado.pausada && estado.motivo && estado.pausadaEn) {
     let numero: string | null = null;
-    if (estado.comprobanteId) {
-      const [c] = await obtenerDb()
-        .select({ serie: comprobante.serie, correlativo: comprobante.correlativo })
-        .from(comprobante)
-        .where(eq(comprobante.id, estado.comprobanteId));
+    const { comprobanteId, guiaRemisionId } = estado;
+    if (comprobanteId !== null || guiaRemisionId !== null) {
+      const db = obtenerDb();
+      const [c] =
+        comprobanteId !== null
+          ? await db
+              .select({ serie: comprobante.serie, correlativo: comprobante.correlativo })
+              .from(comprobante)
+              .where(eq(comprobante.id, comprobanteId))
+          : await db
+              .select({ serie: guiaRemision.serie, correlativo: guiaRemision.correlativo })
+              .from(guiaRemision)
+              .where(eq(guiaRemision.id, guiaRemisionId ?? ""));
       if (c) numero = `${c.serie}-${String(c.correlativo)}`;
     }
     colaPausada = { motivo: estado.motivo, desde: estado.pausadaEn, comprobante: numero };

@@ -33,7 +33,7 @@ test("admin: stock por almacén, kardex con costos y valorización", async ({ pa
   await ingresarComo(page, "admin");
   const codigoSku = await productoConStock(page);
 
-  await menu(page).getByRole("link", { name: "Stock", exact: true }).click();
+  await (await menu(page)).getByRole("link", { name: "Stock", exact: true }).click();
   await page.getByLabel("Buscar").fill(codigoSku);
   await page.getByRole("button", { name: "Buscar" }).click();
   const fila = page.getByTestId(`stock-${codigoSku}`);
@@ -50,7 +50,7 @@ test("admin: stock por almacén, kardex con costos y valorización", async ({ pa
   await expect(movimiento).toContainText("S/ 20.00");
   await expect(movimiento).toContainText("S/ 160.00");
 
-  await menu(page).getByRole("link", { name: "Valorización" }).click();
+  await (await menu(page)).getByRole("link", { name: "Valorización" }).click();
   await page.getByRole("link", { name: "Ver detalle de CEN · Principal" }).click();
   const detalle = page.getByTestId(`detalle-${codigoSku}`);
   await expect(detalle).toContainText("8");
@@ -65,7 +65,7 @@ test("vendedora: ve el stock de todas las tiendas, sin costos ni valorización",
   await page.context().clearCookies();
 
   await ingresarComo(page, "vendedora");
-  await expect(menu(page).getByRole("link", { name: "Valorización" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Valorización" })).toHaveCount(0);
   await page.goto(`/inventario/stock?texto=${codigoSku}`);
   await expect(page.getByTestId(`stock-${codigoSku}-CEN`)).toHaveText("8");
 
@@ -82,7 +82,7 @@ test("vendedora: ve el stock de todas las tiendas, sin costos ni valorización",
 
 test("contador: no ve stock ni kardex", async ({ page }) => {
   await ingresarComo(page, "contador");
-  await expect(menu(page).getByRole("link", { name: "Stock", exact: true })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Stock", exact: true })).toHaveCount(0);
   await page.goto("/inventario/stock");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
   await page.goto("/inventario/kardex");

@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { ingresarComo, menu } from "./ayudas";
+import { ingresarComo, menu, miEspacio } from "./ayudas";
 import { USUARIOS_E2E, claveDe } from "./preparar";
 
 test("una vendedora no ve Usuarios en el menú ni entra escribiendo la URL", async ({ page }) => {
   await ingresarComo(page, "vendedora");
-  await expect(menu(page).getByRole("link", { name: "Usuarios" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Usuarios" })).toHaveCount(0);
 
   await page.goto("/usuarios");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
@@ -14,7 +14,7 @@ test("una vendedora no ve Usuarios en el menú ni entra escribiendo la URL", asy
 
 test("la encargada ve solo a la gente de su tienda y no puede crear usuarios", async ({ page }) => {
   await ingresarComo(page, "encargada");
-  await menu(page).getByRole("link", { name: "Usuarios" }).click();
+  await (await menu(page)).getByRole("link", { name: "Usuarios" }).click();
 
   await expect(page.getByTestId(`fila-${USUARIOS_E2E.vendedora.usuario}`)).toBeVisible();
   await expect(page.getByTestId(`fila-${USUARIOS_E2E.admin.usuario}`)).toHaveCount(0);
@@ -92,7 +92,7 @@ test("el admin no puede desactivarse a sí mismo", async ({ page }) => {
 
 test("la encargada define su PIN en Mi cuenta, confirmando con su contraseña", async ({ page }) => {
   await ingresarComo(page, "encargada");
-  await page.getByTestId("usuario-actual").click();
+  await (await miEspacio(page)).getByRole("link", { name: "Mi cuenta" }).click();
 
   await page.getByLabel("PIN", { exact: true }).fill("123456");
   await page.getByLabel("Repite el PIN").fill("123456");

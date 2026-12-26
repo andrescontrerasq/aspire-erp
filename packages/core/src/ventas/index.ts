@@ -4,6 +4,7 @@ export {
   calcularLineaVenta,
   techoADecimos,
   totalesVenta,
+  esLineaDeIngreso,
   type AfectacionIgvVenta,
   type DescuentoPedido,
   type LineaVentaCalculada,

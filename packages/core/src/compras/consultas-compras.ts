@@ -459,7 +459,7 @@ export interface RecepcionDetalle extends RecepcionResumen {
         total: string;
         /** El costo que entró al kardex. */
         costoUnitario: string;
-        costoOrigen: "orden" | "manual";
+        costoOrigen: "orden" | "manual" | "importacion";
       }[]
     | null;
   liberaciones: LiberacionVista[];
@@ -844,7 +844,8 @@ export async function listarUltimosCostosCompra(
 
 export interface HojaOrden {
   orden: OrdenDetalle;
-  proveedor: { ruc: string; razonSocial: string; direccion: string | null };
+  /** `ruc` nulo: proveedor del exterior. */
+  proveedor: { ruc: string | null; razonSocial: string; direccion: string | null };
   empresa: {
     ruc: string;
     razonSocial: string;

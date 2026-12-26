@@ -474,7 +474,11 @@ describe("pedido por mensaje con cupón (CU-03, CU-11, CU-14, CU-68)", () => {
 
     const vencido = await crearPedido(ctx.online, pedidoConCupon([[skuId, 1]], codigo), null);
     await enviarAPago(ctx.online, vencido, null);
-    await vencerReservas({ ahora: new Date(Date.now() + 4 * HORA) });
+    // Con hora futura la tarea vencería también los pedidos de los archivos que corren a la vez.
+    const despues = new Date(Date.now() + 4 * HORA);
+    expect(await vencerReservas({ ahora: despues, soloPedidos: [vencido] })).toEqual({
+      pedidos: 1,
+    });
 
     const usos = await usosDe(codigo);
     expect(usos.find((u) => u.pedidoMensajeId === cancelado)?.estado).toBe("liberado");

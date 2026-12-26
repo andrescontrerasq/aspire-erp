@@ -19,15 +19,19 @@ export {
 } from "./ajustes";
 export { StockInsuficiente, type Faltante } from "./errores";
 export {
+  aplicarAjusteCosto,
   aplicarMovimiento,
   existenciaVacia,
   ordenDeBloqueo,
   resolverCostoIngreso,
   type CostosDeReferencia,
   type Existencia,
+  type MovimientoAjusteCosto,
   type MovimientoAplicado,
   type MovimientoPedido,
+  type ResultadoAjusteCosto,
   type ResultadoMovimiento,
+  type TipoAjusteCosto,
   type TipoIngreso,
   type TipoMovimiento,
   type TipoSalida,

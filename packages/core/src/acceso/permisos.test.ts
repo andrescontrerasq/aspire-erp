@@ -99,11 +99,45 @@ const MATRIZ: Record<Accion, Fila> = {
   "comprobantes.ver": ["todos", "no", "local", "local", "todos", "no", "no", "no"],
   "comprobantes.reintentar": ["todos", "no", "no", "no", "todos", "no", "no", "no"],
   "comprobantes.reanudar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Guías de remisión (facturacion.md, 13.11)
+  "guias.ver": ["todos", "todos", "local", "no", "todos", "no", "no", "no"],
+  "guias.emitir": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "guias.registrar_sunat": ["todos", "todos", "no", "no", "todos", "no", "no", "no"],
+  "guias.ver_conductor": ["todos", "todos", "local", "no", "todos", "no", "no", "no"],
   // Tienda virtual
   "tienda.eventos": ["todos", "todos", "no", "no", "no", "no", "no", "no"],
   // Cupones (cupones.md, sección 5)
   "cupones.gestionar": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
   "envios.gestionar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Personalización con adelanto (personalizacion.md, sección 9; aprobada el 2026-12-17).
+  "personalizacion.registrar": ["todos", "no", "local", "local", "no", "no", "no", "no"],
+  "personalizacion.gestionar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "personalizacion.cancelar": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "personalizacion.tarifas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Personal y asistencia (trabajador.md, sección 9; aprobada el 2026-12-17).
+  "personal.fichas": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "personal.datos_personales": ["todos", "no", "no", "no", "todos", "no", "no", "no"],
+  "personal.horarios": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "personal.corregir": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "personal.asistencia": ["todos", "no", "local", "no", "todos", "no", "todos", "no"],
+  "personal.analisis": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  "comisiones.esquema": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "comisiones.metas": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "comisiones.ver": ["todos", "no", "local", "no", "todos", "no", "todos", "no"],
+  "comisiones.cerrar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  // Importaciones (importaciones.md, sección 11; aprobada el 2026-12-19)
+  "importaciones.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no", "no"],
+  "importaciones.liquidar": ["todos", "no", "no", "no", "no", "no", "todos", "no"],
+  // Número de serie y garantía (garantias.md, sección 11; aprobada el 2026-12-19)
+  "series.consultar": ["todos", "todos", "todos", "todos", "no", "no", "no", "todos"],
+  "series.activar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "garantias.ver": ["todos", "todos", "local", "local", "no", "todos", "no", "todos"],
+  "garantias.recibir": ["todos", "no", "local", "local", "no", "no", "no", "todos"],
+  "garantias.gestionar": ["todos", "todos", "local", "no", "no", "no", "no", "no"],
+  "garantias.resolver": ["todos", "no", "local", "no", "no", "no", "no", "no"],
+  "garantias.excepcion": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "garantias.plazos": ["todos", "no", "no", "no", "no", "no", "no", "no"],
+  "garantias.analisis": ["todos", "todos", "no", "no", "no", "no", "todos", "no"],
   // Pedidos por mensaje
   "pedidos.crear": ["todos", "todos", "local", "no", "no", "no", "no", "todos"],
   "pedidos.ver": ["todos", "todos", "local", "local", "no", "no", "todos", "todos"],
@@ -256,6 +290,7 @@ describe("separación de funciones", () => {
     "transferencias.recibir",
     "compras.liberar",
     "pedidos.confirmar_pago",
+    "importaciones.liquidar",
   ];
 
   for (const accion of ACCIONES_CON_SEPARACION) {
@@ -478,6 +513,71 @@ describe("pedidos por mensaje: quién confirma el pago", () => {
     expect(permitido(a, "pedidos.entregar_recojo", { localId: TIENDA_1, ahora: AHORA })).toBe(true);
     expect(motivo(a, "pedidos.entregar_recojo", { localId: TIENDA_2, ahora: AHORA })).toBe("local");
     expect(motivo(a, "pedidos.crear", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
+  });
+});
+
+describe("importaciones (importaciones.md, sección 11)", () => {
+  it("liquidan admin y gerente, nunca el expediente que crearon (IM-36, IM-P12)", () => {
+    for (const rol of ["admin", "gerente"] as const) {
+      const a = actor(rol);
+      expect(permitido(a, "importaciones.liquidar", { ahora: AHORA, ...creadoPorOtro }), rol).toBe(
+        true,
+      );
+      expect(motivo(a, "importaciones.liquidar", { ahora: AHORA, creadoPor: a.id }), rol).toBe(
+        "separacion_funciones",
+      );
+    }
+  });
+
+  it("IM-38: el contador ve la DUA y los gastos, no el costo por SKU ni la liquidación", () => {
+    const a = actor("contador");
+    expect(permitido(a, "compras.ver_documentos", { ahora: AHORA })).toBe(true);
+    expect(motivo(a, "costos.ver", { ahora: AHORA })).toBe("rol");
+    expect(motivo(a, "importaciones.liquidar", { ahora: AHORA, ...creadoPorOtro })).toBe("rol");
+    expect(motivo(a, "importaciones.gestionar", { ahora: AHORA })).toBe("rol");
+  });
+
+  it("IM-39: la encargada recibe en su local, sin ver costos ni gestionar el expediente", () => {
+    const a = actor("encargada");
+    expect(permitido(a, "compras.recibir", { localId: TIENDA_1, ahora: AHORA })).toBe(true);
+    expect(motivo(a, "compras.recibir", { localId: TIENDA_2, ahora: AHORA })).toBe("local");
+    expect(motivo(a, "costos.ver", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
+    expect(motivo(a, "compras.ver_documentos", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
+    expect(motivo(a, "importaciones.gestionar", { localId: TIENDA_1, ahora: AHORA })).toBe("rol");
+  });
+});
+
+describe("garantías (garantias.md, sección 11)", () => {
+  it("GS-40: la vendedora recibe el caso pero no lo resuelve; operaciones no recibe", () => {
+    const vendedora = actor("vendedora");
+    expect(permitido(vendedora, "garantias.recibir", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      true,
+    );
+    expect(motivo(vendedora, "garantias.resolver", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      "rol",
+    );
+    const operaciones = actor("operaciones");
+    expect(permitido(operaciones, "garantias.gestionar", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      true,
+    );
+    expect(motivo(operaciones, "garantias.recibir", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      "rol",
+    );
+  });
+
+  it("la encargada resuelve solo en su tienda; la excepción y los plazos son del admin", () => {
+    const encargada = actor("encargada");
+    expect(permitido(encargada, "garantias.resolver", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      true,
+    );
+    expect(motivo(encargada, "garantias.resolver", { localId: TIENDA_2, ahora: AHORA })).toBe(
+      "local",
+    );
+    expect(motivo(encargada, "garantias.excepcion", { localId: TIENDA_1, ahora: AHORA })).toBe(
+      "rol",
+    );
+    expect(permitido(actor("admin"), "garantias.excepcion", { ahora: AHORA })).toBe(true);
+    expect(motivo(actor("contador"), "garantias.ver", { ahora: AHORA })).toBe("rol");
   });
 });
 

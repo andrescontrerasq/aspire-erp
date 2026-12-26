@@ -1,0 +1,50 @@
+# Entrada HTTPS del VPS. Los nombres y las IP permitidas llegan del entorno (produccion.env).
+#
+# `x-forwarded-for`: sin `trusted_proxies`, Caddy descarta el que mande el cliente y pone la IP de
+# la conexión. El ERP lee el primer valor (auditoría y límite de intentos) y la API el último:
+# aquí son el mismo. Por eso el DNS de `erp.` y `api.` va en Cloudflare SIN proxy («DNS only»):
+# con proxy, todas las visitas tendrían la IP de Cloudflare y la lista de IP no serviría.
+{
+	email {$ACME_EMAIL}
+}
+
+(comun) {
+	header {
+		# Un año, solo para este nombre. Sin `includeSubDomains` ni `preload`: no obliga a la raíz.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-Via
+	}
+	# Solo se registran los rechazos por IP, sin la ruta ni las cabeceras: una búsqueda puede llevar
+	# el nombre o el DNI de un cliente.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+				resp_headers delete
+			}
+		}
+	}
+}
+
+{$ERP_HOST} {
+	import comun
+	@permitida remote_ip {$ERP_IPS}
+	handle @permitida {
+		log_skip
+		# Un poco más que el tope de las Server Actions (6 MB, next.config.ts).
+		request_body {
+			max_size 7MB
+		}
+		reverse_proxy erp:3000
+	}
+	handle {
+		respond "Acceso restringido." 403
+	}
+}
+
+# La API de la tienda solo existe con SITIO_TIENDA=tienda (y `--profile tienda` en Compose).
+import sitios/{$SITIO_TIENDA:apagada}.caddy

@@ -1,13 +1,17 @@
 import type {
+  ConceptoGasto,
   EstadoAjuste,
+  EstadoImportacion,
   MedioPago,
   EstadoOrden,
+  EstadoPersonalizacion,
   EstadoRecepcion,
   EstadoToma,
   EstadoTransferencia,
   MotivoAjuste,
   MotivoDescuento,
   Rol,
+  TipoAjusteCosto,
   TipoComprobanteVenta,
   TipoDocumentoIdentidad,
   TipoMovimiento,
@@ -42,7 +46,7 @@ export function formatoFechaHora(fecha: Date): string {
   return fechaHoraLima.format(fecha);
 }
 
-export const NOMBRE_MOVIMIENTO: Record<TipoMovimiento, string> = {
+export const NOMBRE_MOVIMIENTO: Record<TipoMovimiento | TipoAjusteCosto, string> = {
   inventario_inicial: "Inventario inicial",
   ingreso_compra: "Compra",
   salida_venta: "Venta",
@@ -51,6 +55,11 @@ export const NOMBRE_MOVIMIENTO: Record<TipoMovimiento, string> = {
   ingreso_transferencia: "Transferencia (ingreso)",
   ajuste_ingreso: "Ajuste (ingreso)",
   ajuste_salida: "Ajuste (salida)",
+  ingreso_garantia: "Garantía (ingreso)",
+  salida_garantia: "Garantía (cambio al cliente)",
+  salida_garantia_proveedor: "Garantía (al proveedor)",
+  ingreso_garantia_proveedor: "Garantía (repuesta por el proveedor)",
+  ajuste_costo: "Ajuste de costo (importación)",
 };
 
 const fechaCalendarioLima = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" });
@@ -262,4 +271,100 @@ export const NOMBRE_ROL_TAREA = {
   encargada: "Encargada",
   vendedora: "Vendedora",
   ventas_online: "Ventas online",
+} as const;
+
+export const NOMBRE_ESTADO_PERSONALIZACION: Record<EstadoPersonalizacion, string> = {
+  registrado: "Registrado",
+  en_taller: "En el taller",
+  listo: "Listo para recoger",
+  entregado: "Entregado",
+  cancelado: "Cancelado",
+  abandonado: "No recogido",
+};
+
+export const NOMBRE_ACCION_PERSONALIZACION: Record<string, string> = {
+  registrar: "Registrado con el adelanto",
+  enviar: "Enviado al taller",
+  recibir: "Recibido del taller",
+  rehacer: "Devuelto al taller para rehacer",
+  corregir_costo: "Costo del taller corregido",
+  corregir_detalle: "Detalle corregido",
+  entregar: "Entregado a la clienta",
+  cancelar: "Cancelado con devolución del adelanto",
+  abandonar: "Dado por no recogido",
+};
+
+/** Estados del expediente de importación (importaciones.md, sección 4). */
+export const NOMBRE_ESTADO_IMPORTACION: Record<EstadoImportacion, string> = {
+  borrador: "Borrador",
+  por_liberar: "Por liberar",
+  emitida: "Emitida",
+  recibida_parcial: "Recibida en parte",
+  recibida: "Recibida",
+  liquidada: "Liquidada",
+  rechazada: "Rechazada",
+  anulada: "Anulada",
+};
+
+/** Conceptos de gasto del expediente; el concepto decide si entra al costo (sección 6). */
+export const NOMBRE_CONCEPTO_GASTO: Record<ConceptoGasto, string> = {
+  flete: "Flete internacional",
+  seguro: "Seguro",
+  derechos_antidumping: "Derechos antidumping o compensatorios",
+  agente_aduanas: "Agente de aduanas",
+  almacen: "Almacén o terminal",
+  estiba: "Estiba",
+  transporte_local: "Transporte local",
+  comision_bancaria: "Comisión bancaria",
+  intereses: "Intereses",
+  itf: "ITF",
+  multa: "Multa o recargo de aduana",
+};
+
+export const NOMBRE_COMPROBANTE_GASTO = {
+  factura: "Factura",
+  boleta: "Boleta",
+  ninguno: "Sin comprobante",
+} as const;
+
+// ─── Garantías (docs/modulos/garantias.md) ───────────────────────────────────
+
+export const NOMBRE_ESTADO_CASO = {
+  recibido: "Recibido en tienda",
+  en_proveedor: "Con el proveedor",
+  respondido: "Respondido",
+  cerrado: "Cerrado",
+  anulado: "Anulado",
+} as const;
+
+export const NOMBRE_RESPUESTA_PROVEEDOR = {
+  reparado: "Reparado",
+  reponer: "El proveedor repone la unidad",
+  no_procede: "No procede",
+  nota_credito_proveedor: "Nota de crédito del proveedor",
+} as const;
+
+export const NOMBRE_RESOLUCION_CASO = {
+  reparado: "Reparado: vuelve al cliente",
+  cambio_misma_unidad: "Cambio por otra unidad igual",
+  cambio_otro_producto: "Cambio por otro producto (nota de crédito)",
+  nota_credito: "Nota de crédito",
+  no_procede: "No procede: se devuelve al cliente",
+} as const;
+
+export const NOMBRE_DESTINO_UNIDAD = {
+  en_garantia: "En el almacén de garantía",
+  repuesta: "El proveedor la repuso",
+  nota_credito_proveedor: "Nota de crédito del proveedor",
+  danado: "El proveedor no la cubre (dañado)",
+} as const;
+
+export const NOMBRE_ACCION_CASO = {
+  recibir: "Recibido en tienda",
+  enviar: "Enviado al proveedor",
+  responder: "Respuesta del proveedor",
+  cerrar: "Cerrado con el cliente",
+  anular: "Anulado",
+  liquidar_unidad: "Unidad liquidada con el proveedor",
+  costo: "Costo anotado",
 } as const;

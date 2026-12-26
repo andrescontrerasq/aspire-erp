@@ -63,7 +63,7 @@ test("compra sin orden con factura registrada: el contador la ve sin costos por 
   const facturaUrl = page.url().split("?")[0] ?? "";
 
   // El kardex no cambia: el último costo sigue siendo el de la recepción.
-  await menu(page).getByRole("link", { name: "Diferencias de costo" }).click();
+  await (await menu(page)).getByRole("link", { name: "Diferencias de costo" }).click();
   await expect(page.getByTestId(`diferencia-${codigoSku}`)).toContainText("S/ 68.8136");
   await page.goto(`/compras/ultimo-costo?buscar=${codigoSku}`);
   await expect(page.getByTestId(`ultimo-costo-${codigoSku}`)).toContainText("S/ 67.7966");
@@ -73,9 +73,11 @@ test("compra sin orden con factura registrada: el contador la ve sin costos por 
 
   // El contador: el documento y sus totales, sin líneas por SKU, diferencias ni último costo.
   await ingresarComo(page, "contador");
-  await menu(page).getByRole("link", { name: "Facturas de proveedor" }).click();
-  await expect(menu(page).getByRole("link", { name: "Diferencias de costo" })).toHaveCount(0);
-  await expect(menu(page).getByRole("link", { name: "Último costo" })).toHaveCount(0);
+  await (await menu(page)).getByRole("link", { name: "Facturas de proveedor" }).click();
+  await expect((await menu(page)).getByRole("link", { name: "Diferencias de costo" })).toHaveCount(
+    0,
+  );
+  await expect((await menu(page)).getByRole("link", { name: "Último costo" })).toHaveCount(0);
   const fila = page.getByTestId("factura-F001-4521").filter({ hasText: proveedor.split(" · ")[0] });
   await expect(fila).toContainText("S/ 832.00");
   await fila.getByRole("link", { name: "Factura F001-4521" }).click();
@@ -111,7 +113,7 @@ test("la encargada no ve facturas de proveedor ni consultas de costo, ni por URL
 }) => {
   await ingresarComo(page, "encargada");
   for (const enlace of ["Facturas de proveedor", "Diferencias de costo", "Último costo"]) {
-    await expect(menu(page).getByRole("link", { name: enlace })).toHaveCount(0);
+    await expect((await menu(page)).getByRole("link", { name: enlace })).toHaveCount(0);
   }
   for (const ruta of [
     "/compras/facturas",

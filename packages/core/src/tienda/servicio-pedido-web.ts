@@ -533,14 +533,24 @@ export async function cancelarPedidoWeb(
  * Idempotente; el stock ya estaba libre desde `vence_en` (se evalúa por la hora).
  */
 export async function vencerPedidosWeb(
-  opciones: { ahora?: Date } = {},
+  opciones: {
+    ahora?: Date;
+    /** Limita la tarea a estos pedidos (pruebas). */
+    soloPedidos?: readonly string[];
+  } = {},
 ): Promise<{ pedidos: number }> {
   const ahora = opciones.ahora ?? new Date();
   return obtenerDb().transaction(async (tx) => {
     const vencidos = await tx
       .select({ id: pedidoWeb.id })
       .from(pedidoWeb)
-      .where(and(eq(pedidoWeb.estado, "esperando_pago"), lte(pedidoWeb.venceEn, ahora)))
+      .where(
+        and(
+          eq(pedidoWeb.estado, "esperando_pago"),
+          lte(pedidoWeb.venceEn, ahora),
+          opciones.soloPedidos ? inArray(pedidoWeb.id, [...opciones.soloPedidos]) : undefined,
+        ),
+      )
       .for("update", { skipLocked: true });
     const ids = vencidos.map((v) => v.id);
     if (ids.length === 0) return { pedidos: 0 };

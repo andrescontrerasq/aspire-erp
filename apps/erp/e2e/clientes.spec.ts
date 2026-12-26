@@ -24,7 +24,7 @@ test("admin: registra un cliente, avisa del teléfono repetido, edita con histor
   const nombreRosa = `Rosa E2E ${sufijo(5)}`;
   const nombreLuis = `Luis E2E ${sufijo(5)}`;
 
-  await menu(page).getByRole("link", { name: "Clientes", exact: true }).click();
+  await (await menu(page)).getByRole("link", { name: "Clientes", exact: true }).click();
   await page.getByRole("link", { name: "Nuevo cliente" }).click();
   await page.getByLabel("Número").fill(dni);
   await page.getByLabel("Nombre o razón social").fill(nombreRosa);
@@ -87,7 +87,9 @@ test("la búsqueda corta avisa y no rompe la página", async ({ page }) => {
 
 test("vendedora: no ve Clientes en el menú ni entra por la dirección", async ({ page }) => {
   await ingresarComo(page, "vendedora");
-  await expect(menu(page).getByRole("link", { name: "Clientes", exact: true })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Clientes", exact: true })).toHaveCount(
+    0,
+  );
   for (const ruta of ["/clientes", "/clientes/nuevo"]) {
     await page.goto(ruta);
     await expect(page.getByTestId("sin-permiso")).toBeVisible();
@@ -96,7 +98,9 @@ test("vendedora: no ve Clientes en el menú ni entra por la dirección", async (
 
 test("gerente: ve la lista y la ficha sin contacto, y no crea ni edita", async ({ page }) => {
   await ingresarComo(page, "gerente");
-  await expect(menu(page).getByRole("link", { name: "Clientes", exact: true })).toBeVisible();
+  await expect(
+    (await menu(page)).getByRole("link", { name: "Clientes", exact: true }),
+  ).toBeVisible();
   await page.goto("/clientes");
   await expect(page.getByRole("link", { name: "Nuevo cliente" })).toHaveCount(0);
   await expect(page.getByLabel("Teléfono")).toHaveCount(0);

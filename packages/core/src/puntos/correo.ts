@@ -2,13 +2,13 @@
 // porque el cuerpo no se guarda (correo.md, regla 5). El código del canje viaja cifrado en la
 // fila del correo y se borra al enviarlo o al darlo por fallido.
 import { armarCorreo, type CorreoArmado } from "@aspire/correo";
-import { cliente, puntosCanje, puntosCuenta, venta } from "@aspire/db/schema";
-import { and, eq, max, ne } from "drizzle-orm";
+import { cliente, puntosCanje, puntosCuenta } from "@aspire/db/schema";
+import { eq } from "drizzle-orm";
 import type { Ejecutor } from "../auditoria";
 import { aTexto } from "../dinero";
 import { descifrarCodigo, type ClavesCodigos } from "../tienda/mis-compras";
 import { fechaVencimientoPuntos, MINUTOS_CODIGO_PUNTOS, montoDePuntos } from "./reglas";
-import { parametrosPuntosEn, saldoDeCuenta } from "./servicio";
+import { parametrosPuntosEn, plazoDeCuenta, saldoDeCuenta } from "./servicio";
 import { TERMINOS_PUNTOS } from "./terminos";
 
 export type TipoCorreoPuntos = "codigo_puntos" | "terminos_puntos" | "aviso_vencimiento_puntos";
@@ -94,12 +94,7 @@ export async function armarCorreoPuntos(
   const p = await parametrosPuntosEn(db, ahora);
   const { saldo } = await saldoDeCuenta(db, cuenta.id, ahora);
   if (saldo <= 0) return { fallo: "La cuenta ya no tiene puntos por vencer." };
-  const [r] = await db
-    .select({ ultima: max(venta.fecha) })
-    .from(venta)
-    .where(and(eq(venta.clienteId, cuenta.clienteId), ne(venta.estado, "anulada")));
-  const ultima =
-    r?.ultima && r.ultima.getTime() > cuenta.inscritoEn.getTime() ? r.ultima : cuenta.inscritoEn;
+  const plazo = await plazoDeCuenta(db, cuenta);
   return {
     armado: armarCorreo({
       tipo: "aviso_vencimiento_puntos",
@@ -107,7 +102,7 @@ export async function armarCorreoPuntos(
         nombre,
         puntos: saldo,
         valor: aTexto(montoDePuntos(saldo, p)),
-        vencen: fechaCorta.format(fechaVencimientoPuntos(ultima, p)),
+        vencen: fechaCorta.format(fechaVencimientoPuntos(plazo, p)),
       },
     }),
   };

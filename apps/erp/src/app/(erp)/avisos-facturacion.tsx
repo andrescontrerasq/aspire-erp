@@ -1,7 +1,7 @@
 // Avisos de facturación en el encabezado (docs/modulos/facturacion.md, sección 8, puntos 4 y 5;
 // E2b): «N comprobantes por revisar» y, si el worker pausó la cola, el aviso en rojo con
 // «Reanudar» para el admin. Los ve quien ve la lista de comprobantes; lo decide `core`.
-import { textoPorRevisar, type AvisosFacturacion } from "@aspire/core";
+import { textoGuiasPorRevisar, textoPorRevisar, type AvisosFacturacion } from "@aspire/core";
 import Link from "next/link";
 import { formatoFechaHora } from "@/componentes/nombres";
 import { ReanudarCola } from "./reanudar-cola";
@@ -15,6 +15,21 @@ export function EnlacePorRevisar({ avisos }: { avisos: AvisosFacturacion | null 
       href="/ventas/comprobantes?estado=por_revisar"
       className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
       data-testid="aviso-por-revisar"
+    >
+      {texto}
+    </Link>
+  );
+}
+
+/** «N guías por revisar» (13.13, pantalla 6), para quien puede hacer algo con ellas. */
+export function EnlaceGuiasPorRevisar({ cantidad }: { cantidad: number }) {
+  const texto = textoGuiasPorRevisar(cantidad);
+  if (!texto) return null;
+  return (
+    <Link
+      href="/inventario/guias?estado=por_revisar"
+      className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+      data-testid="aviso-guias-por-revisar"
     >
       {texto}
     </Link>

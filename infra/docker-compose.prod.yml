@@ -1,0 +1,267 @@
+# Producción (VPS). Guía: docs/despliegue.md.
+#   docker compose -f infra/docker-compose.prod.yml --env-file /etc/aspire/produccion.env up -d
+# Cada servicio recibe solo las variables que usa. PostgreSQL no publica ningún puerto.
+name: aspire
+
+x-seguro: &seguro
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &registro
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+x-facturacion: &facturacion
+  NUBEFACT_MODO: ${NUBEFACT_MODO:?}
+  NUBEFACT_RUTA: ${NUBEFACT_RUTA:-}
+  NUBEFACT_TOKEN: ${NUBEFACT_TOKEN:-}
+  FACTURACION_DESDE: ${FACTURACION_DESDE:?}
+  # Vacía: las transferencias se envían sin guía de remisión (facturacion.md, 13.4).
+  GUIA_REMISION_DESDE: ${GUIA_REMISION_DESDE:-}
+
+x-fotos: &fotos
+  FOTOS_ALMACEN: ${FOTOS_ALMACEN:?}
+  FOTOS_CARPETA: /datos/fotos
+  R2_CUENTA_ID: ${R2_CUENTA_ID:-}
+  R2_FOTOS_BUCKET: ${R2_FOTOS_BUCKET:-aspire-fotos}
+  R2_FOTOS_LLAVE_ID: ${R2_FOTOS_LLAVE_ID:-}
+  R2_FOTOS_LLAVE_SECRETA: ${R2_FOTOS_LLAVE_SECRETA:-}
+
+x-pasarela: &pasarela
+  PASARELA: ${PASARELA:?}
+  IZIPAY_USUARIO: ${IZIPAY_USUARIO:-}
+  IZIPAY_CLAVE: ${IZIPAY_CLAVE:-}
+  IZIPAY_LLAVE_PUBLICA: ${IZIPAY_LLAVE_PUBLICA:-}
+  IZIPAY_CLAVE_HMAC: ${IZIPAY_CLAVE_HMAC:-}
+  IZIPAY_URL: ${IZIPAY_URL:-}
+
+x-respaldo: &respaldo
+  RESPALDO_S3_URL: ${RESPALDO_S3_URL:?}
+  RESPALDO_BUCKET: ${RESPALDO_BUCKET:?}
+  RESPALDO_LLAVE_ID: ${RESPALDO_LLAVE_ID:?}
+  RESPALDO_LLAVE_SECRETA: ${RESPALDO_LLAVE_SECRETA:?}
+
+x-tarea: &tarea
+  image: aspire/herramientas:${VERSION:?}
+  build: { context: .., dockerfile: infra/Dockerfile, target: herramientas }
+  profiles: [tareas]
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [datos]
+  depends_on:
+    postgres: { condition: service_healthy }
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aspire
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: aspire
+      TZ: UTC
+    volumes:
+      # PostgreSQL 18 guarda los datos bajo /var/lib/postgresql.
+      - postgres-datos:/var/lib/postgresql
+    networks: [datos]
+    shm_size: 256m
+    stop_grace_period: 1m
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    cpus: 1.5
+    logging: *registro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aspire -d aspire"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  erp:
+    <<: *seguro
+    image: aspire/erp:${VERSION:?}
+    build: { context: .., dockerfile: infra/Dockerfile, target: erp }
+    environment:
+      <<: [*facturacion, *fotos]
+      DATABASE_URL: postgres://aspire_app:${DB_APP_PASSWORD:?}@postgres:5432/aspire
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?}
+    volumes: [fotos:/datos/fotos]
+    tmpfs: ["/tmp", "/app/apps/erp/.next/cache:uid=1000,gid=1000"]
+    networks: [datos, borde]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 1g
+    cpus: 1.5
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/ingresar').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+      start_interval: 3s
+
+  worker:
+    <<: *seguro
+    image: aspire/worker:${VERSION:?}
+    build: { context: .., dockerfile: infra/Dockerfile, target: worker }
+    environment:
+      <<: [*facturacion, *fotos, *pasarela]
+      DATABASE_URL: postgres://aspire_app:${DB_APP_PASSWORD:?}@postgres:5432/aspire
+      TIENDA_EVENTOS_URL: ${TIENDA_EVENTOS_URL:-}
+      TIENDA_SECRETO_FIRMA: ${TIENDA_SECRETO_FIRMA:-}
+      TIENDA_INTERVALO_SEGUNDOS: ${TIENDA_INTERVALO_SEGUNDOS:-}
+      TIENDA_TIMEOUT_SEGUNDOS: ${TIENDA_TIMEOUT_SEGUNDOS:-}
+      CORREO: ${CORREO:?}
+      CORREO_CARPETA: /datos/correos
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      CORREO_REMITENTE: ${CORREO_REMITENTE:-}
+      CORREO_RESPONDER_A: ${CORREO_RESPONDER_A:-}
+      CODIGOS_WEB_CLAVE: ${CODIGOS_WEB_CLAVE:?}
+    volumes: [fotos:/datos/fotos, correos:/datos/correos]
+    tmpfs: [/tmp]
+    networks: [datos, salida]
+    depends_on:
+      postgres: { condition: service_healthy }
+    # pg-boss espera a que terminen los trabajos en curso (un envío a SUNAT) antes de salir.
+    stop_grace_period: 45s
+    mem_limit: 512m
+    cpus: 0.75
+
+  caddy:
+    <<: *seguro
+    image: caddy:2.11-alpine
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?}
+      ERP_HOST: ${ERP_HOST:?}
+      ERP_IPS: ${ERP_IPS:?}
+      SITIO_TIENDA: ${SITIO_TIENDA:-apagada}
+      API_HOST: ${API_HOST:-}
+      TIENDA_IPS: ${TIENDA_IPS:-}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      # Certificados: si se pierde, se vuelven a pedir (Let's Encrypt limita cuántos por semana).
+      - caddy-datos:/data
+      - caddy-config:/config
+    # Solo IPv4: por IPv6 Docker le mostraría a Caddy su propia IP y no la del cliente.
+    ports: ["0.0.0.0:80:80", "0.0.0.0:443:443"]
+    networks: [borde, borde_tienda]
+    depends_on: [erp]
+    mem_limit: 128m
+    cpus: 0.5
+
+  # Solo cuando salga la tienda web: `--profile tienda`. En el piloto queda apagada.
+  api:
+    <<: *seguro
+    image: aspire/api:${VERSION:?}
+    build: { context: .., dockerfile: infra/Dockerfile, target: api }
+    profiles: [tienda]
+    environment:
+      <<: [*fotos, *pasarela]
+      # Nunca DATABASE_URL: la API solo conoce su rol de lectura (ADR 0017).
+      API_DATABASE_URL: postgres://aspire_api:${DB_API_PASSWORD:?}@postgres:5432/aspire
+      CODIGOS_WEB_CLAVE: ${CODIGOS_WEB_CLAVE:?}
+    volumes: ["fotos:/datos/fotos:ro"]
+    tmpfs: [/tmp]
+    networks: [datos, borde_tienda]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 384m
+    cpus: 0.5
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3200/salud').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 3s
+
+  # ── Tareas a mano: `docker compose … run --rm <tarea>`. Nada migra solo al arrancar. ──
+  roles:
+    <<: *tarea
+    command: [pnpm, --filter, "@aspire/db", roles]
+    environment:
+      ADMIN_DATABASE_URL: postgres://aspire:${POSTGRES_PASSWORD:?}@postgres:5432/aspire
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:?}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
+      DB_ANALYTICS_PASSWORD: ${DB_ANALYTICS_PASSWORD:?}
+      DB_API_PASSWORD: ${DB_API_PASSWORD:?}
+      DB_RESPALDO_PASSWORD: ${DB_RESPALDO_PASSWORD:?}
+
+  migrar:
+    <<: *tarea
+    command: [pnpm, --filter, "@aspire/db", migrate]
+    environment:
+      MIGRATION_DATABASE_URL: postgres://aspire_migrator:${DB_MIGRATOR_PASSWORD:?}@postgres:5432/aspire
+
+  # Datos base, primer admin y tokens: `run --rm app-tarea pnpm --filter @aspire/db seed`.
+  app-tarea:
+    <<: *tarea
+    environment:
+      NODE_ENV: ${ENTORNO_TAREAS:-production}
+      DATABASE_URL: postgres://aspire_app:${DB_APP_PASSWORD:?}@postgres:5432/aspire
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?}
+
+  # Respaldo cifrado: lo lanza cada noche infra/systemd/aspire-respaldo.timer.
+  respaldo:
+    <<: *tarea
+    image: aspire/respaldo:${VERSION:?}
+    build: { context: ./respaldo }
+    read_only: true
+    environment:
+      <<: *respaldo
+      PGHOST: postgres
+      PGDATABASE: aspire
+      PGUSER: aspire_respaldo
+      PGPASSWORD: ${DB_RESPALDO_PASSWORD:?}
+      # Solo cifra. La llave privada se guarda fuera del servidor.
+      RESPALDO_LLAVE_PUBLICA: ${RESPALDO_LLAVE_PUBLICA:?}
+    volumes: [respaldo:/respaldo]
+    tmpfs: [/tmp]
+    networks: [datos, salida]
+    mem_limit: 512m
+    cpus: 0.75
+
+  # A mano, sobre una base vacía: `run --rm -T restaurar restaurar ultimo < llave-privada.txt`.
+  restaurar:
+    <<: *tarea
+    image: aspire/respaldo:${VERSION:?}
+    build: { context: ./respaldo }
+    read_only: true
+    command: [restaurar, lista]
+    environment:
+      <<: *respaldo
+      PGHOST: postgres
+      PGDATABASE: aspire
+      PGUSER: aspire
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    tmpfs: [/tmp]
+    networks: [datos, salida]
+
+networks:
+  # Sin salida a internet: PostgreSQL y las tareas.
+  datos: { internal: true }
+  borde: {}
+  borde_tienda: {}
+  salida: {}
+
+volumes:
+  postgres-datos:
+  fotos:
+  correos:
+  caddy-datos:
+  caddy-config:
+  # Solo el archivo cifrado mientras se sube.
+  respaldo:

@@ -43,6 +43,18 @@ export interface ReferenciaNota {
   correlativo: number;
 }
 
+/**
+ * El comprobante de anticipo que regulariza un comprobante final (personalizacion.md, 6.3): sus
+ * montos ya están descontados de la cabecera del final; las líneas del final van completas.
+ */
+export interface AnticipoRegularizado {
+  serie: string;
+  correlativo: number;
+  baseImponible: string;
+  igv: string;
+  total: string;
+}
+
 /** Un `comprobante` ya guardado, con sus líneas. */
 export interface ComprobanteParaEmitir {
   tipoDocumento: TipoComprobanteElectronico;
@@ -62,6 +74,10 @@ export interface ComprobanteParaEmitir {
   correoCliente: string | null;
   /** El canje de puntos de la venta (puntos.md, regla 11): va en las observaciones. */
   canjePuntos?: { puntos: number; monto: string } | null;
+  /** Comprobante del adelanto de un pedido de personalización: venta interna – anticipos. */
+  esAnticipo?: boolean;
+  /** El anticipo que este comprobante final descuenta (regulariza). */
+  regularizaAnticipo?: AnticipoRegularizado | null;
   lineas: readonly LineaParaEmitir[];
 }
 
@@ -78,7 +94,10 @@ export interface ItemNubefact {
   tipo_de_igv: 1 | 8 | 9;
   igv: string;
   total: string;
-  anticipo_regularizacion: false;
+  anticipo_regularizacion: boolean;
+  /** Solo en la línea que regulariza un anticipo. */
+  anticipo_documento_serie?: string;
+  anticipo_documento_numero?: number;
 }
 
 /** Cuerpo de `generar_comprobante`. Un `""` es un campo condicional que no aplica. */
@@ -87,7 +106,8 @@ export interface DocumentoNubefact {
   tipo_de_comprobante: 1 | 2 | 3;
   serie: string;
   numero: number;
-  sunat_transaction: 1;
+  /** 1 venta interna; 4 venta interna – anticipos (el comprobante del adelanto). */
+  sunat_transaction: 1 | 4;
   cliente_tipo_de_documento: "-" | "1" | "4" | "6" | "7";
   cliente_numero_de_documento: string;
   cliente_denominacion: string;
@@ -101,6 +121,8 @@ export interface DocumentoNubefact {
   total_inafecta: string;
   total_igv: string;
   total_descuento: string;
+  /** Solo en el comprobante que regulariza un anticipo: el total del anticipo. */
+  total_anticipo?: string;
   total: string;
   documento_que_se_modifica_tipo: 1 | 2 | "";
   documento_que_se_modifica_serie: string;
@@ -140,12 +162,12 @@ function letraSerie(c: ComprobanteParaEmitir): "F" | "B" {
   return c.referencia.tipoDocumento === "01" ? "F" : "B";
 }
 
-function esCorrelativoValido(n: number): boolean {
+export function esCorrelativoValido(n: number): boolean {
   return Number.isInteger(n) && n >= 1 && n <= 99_999_999;
 }
 
 /** `AAAA-MM-DD` de un día que existe (2026-02-30 no). */
-function esFechaValida(fecha: string): boolean {
+export function esFechaValida(fecha: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha);
   if (!m) return false;
   const [anio, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -194,6 +216,56 @@ function validarCabecera(c: ComprobanteParaEmitir): void {
     return;
   }
   validarClienteComprobante({ tipo: c.tipoDocumento, total: c.total, cliente: c.cliente });
+}
+
+function validarAnticipo(c: ComprobanteParaEmitir): void {
+  const a = c.regularizaAnticipo ?? null;
+  if (c.esAnticipo === true && (c.tipoDocumento === "07" || a !== null)) {
+    inconsistente(
+      "Solo una boleta o factura que no regulariza otro anticipo puede ser de anticipo.",
+    );
+  }
+  if (a === null) return;
+  if (c.tipoDocumento === "07") {
+    inconsistente("Una nota de crédito no regulariza un anticipo.");
+  }
+  const letra = c.tipoDocumento === "01" ? "F" : "B";
+  const base = monto(a.baseImponible);
+  const igv = monto(a.igv);
+  const total = monto(a.total);
+  if (
+    !/^[FB][A-Z0-9]{3}$/.test(a.serie) ||
+    !a.serie.startsWith(letra) ||
+    !esCorrelativoValido(a.correlativo) ||
+    comparar(base, CERO) <= 0 ||
+    comparar(igv, CERO) < 0 ||
+    comparar(sumar(base, igv), total) !== 0
+  ) {
+    inconsistente(
+      `El anticipo que regulariza ${c.serie}-${String(c.correlativo)} no es válido: ${a.serie}-${String(a.correlativo)}, total ${a.total}.`,
+    );
+  }
+}
+
+/** Línea que regulariza el anticipo: sus montos positivos; la cabecera ya viene descontada. */
+function itemDeAnticipo(a: AnticipoRegularizado): ItemNubefact {
+  return {
+    unidad_de_medida: "ZZ",
+    codigo: "",
+    codigo_producto_sunat: "",
+    descripcion: `Anticipo ${a.serie}-${String(a.correlativo)}`,
+    cantidad: "1",
+    valor_unitario: aTexto(monto(a.baseImponible), 10),
+    precio_unitario: aTexto(monto(a.total)),
+    descuento: "",
+    subtotal: aTexto(monto(a.baseImponible)),
+    tipo_de_igv: 1,
+    igv: aTexto(monto(a.igv)),
+    total: aTexto(monto(a.total)),
+    anticipo_regularizacion: true,
+    anticipo_documento_serie: a.serie,
+    anticipo_documento_numero: a.correlativo,
+  };
 }
 
 interface ItemCalculado {
@@ -287,6 +359,8 @@ function correo(c: ComprobanteParaEmitir): string {
  */
 export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubefact {
   validarCabecera(c);
+  validarAnticipo(c);
+  const anticipo = c.regularizaAnticipo ?? null;
   const calculados = c.lineas.map(armarItem);
 
   const sumaDe = (filtro: (i: number) => boolean, campo: "base" | "igv" | "total" | "descuento") =>
@@ -295,9 +369,15 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
   const con = (afectacion: LineaParaEmitir["afectacionIgv"]) => (i: number) =>
     c.lineas[i]?.afectacionIgv === afectacion;
 
-  const base = sumaDe(todas, "base");
-  const igv = sumaDe(todas, "igv");
-  const total = sumaDe(todas, "total");
+  // Con anticipo: las líneas van completas y la cabecera ya lo descuenta (gravado).
+  const menos = (m: Monto, campo: "baseImponible" | "igv" | "total") =>
+    anticipo ? restar(m, monto(anticipo[campo])) : m;
+  const base = menos(sumaDe(todas, "base"), "baseImponible");
+  const igv = menos(sumaDe(todas, "igv"), "igv");
+  const total = menos(sumaDe(todas, "total"), "total");
+  if (comparar(total, CERO) < 0) {
+    inconsistente("El anticipo es mayor que el total de las líneas.");
+  }
   if (
     comparar(base, monto(c.baseImponible)) !== 0 ||
     comparar(igv, monto(c.igv)) !== 0 ||
@@ -318,7 +398,7 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
     tipo_de_comprobante: tipoComprobanteNubefact(c.tipoDocumento),
     serie: c.serie,
     numero: c.correlativo,
-    sunat_transaction: 1,
+    sunat_transaction: c.esAnticipo === true ? 4 : 1,
     cliente_tipo_de_documento: c.cliente.tipoDocumento === "0" ? "-" : c.cliente.tipoDocumento,
     cliente_numero_de_documento: c.cliente.numeroDocumento.trim(),
     cliente_denominacion: limpiarTexto(c.cliente.nombre, 100),
@@ -327,11 +407,12 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
     fecha_de_emision: c.fechaEmision.split("-").reverse().join("-"),
     moneda: 1,
     porcentaje_de_igv: "18.00",
-    total_gravada: opcional(sumaDe(con("10"), "base")),
+    total_gravada: opcional(menos(sumaDe(con("10"), "base"), "baseImponible")),
     total_exonerada: opcional(sumaDe(con("20"), "base")),
     total_inafecta: opcional(sumaDe(con("30"), "base")),
     total_igv: aTexto(igv),
     total_descuento: opcional(sumaDe(todas, "descuento")),
+    ...(anticipo ? { total_anticipo: aTexto(monto(anticipo.total)) } : {}),
     total: aTexto(total),
     documento_que_se_modifica_tipo: ref ? (ref.tipoDocumento === "01" ? 1 : 2) : "",
     documento_que_se_modifica_serie: ref ? ref.serie : "",
@@ -349,6 +430,6 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
     observaciones: c.canjePuntos
       ? `Canje de puntos: S/ ${c.canjePuntos.monto} (${String(c.canjePuntos.puntos)} puntos), incluido en los descuentos.`
       : "",
-    items: calculados.map((x) => x.item),
+    items: [...calculados.map((x) => x.item), ...(anticipo ? [itemDeAnticipo(anticipo)] : [])],
   };
 }

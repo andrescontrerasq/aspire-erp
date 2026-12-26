@@ -86,6 +86,22 @@ export function interpretarRespuestaEmision(r: RespuestaNubefact): ResultadoEmis
   };
 }
 
+/** Rechazos de SUNAT por el estado del emisor, no por el documento (revisión 2026-12-23). */
+const RECHAZOS_DE_LA_CUENTA: readonly number[] = [
+  2010, // El contribuyente no está activo.
+  2011, // El contribuyente no está habido.
+];
+
+/**
+ * Un comprobante rechazado por el estado del emisor (2010 o 2011) queda rechazado, como todo
+ * rechazo, pero además pausa la cola: el siguiente se rechazaría igual y gastaría su correlativo.
+ * Cualquier otro rechazo, o un estado que no sea `rechazado`, no pausa.
+ */
+export function rechazoPorLaCuenta(estado: EstadoEmision, codigoRespuesta: string | null): boolean {
+  const codigo = codigoNumerico(codigoRespuesta);
+  return estado === "rechazado" && codigo !== null && RECHAZOS_DE_LA_CUENTA.includes(codigo);
+}
+
 /** Lo que pasó al llamar a Nubefact cuando no hubo una respuesta válida. */
 export type FalloNubefact =
   | { tipo: "red" }
@@ -93,7 +109,36 @@ export type FalloNubefact =
   /** La respuesta no es JSON o no tiene la forma esperada (o es de otro documento). */
   | { tipo: "respuesta_invalida" }
   | { tipo: "http"; estado: number }
-  | { tipo: "nubefact"; codigo: number };
+  /** `detalle`: el texto de error de Nubefact, si vino (decide si un 21 es de la cuenta). */
+  | { tipo: "nubefact"; codigo: number; detalle?: string };
+
+/**
+ * Un 21 que habla del estado del emisor («Su estado y condición en la SUNAT son 'BAJA DE
+ * OFICIO'») es un problema de la cuenta, no del documento: pausa la cola (revisión 2026-12-22).
+ * Se compara sin tildes ni mayúsculas. Un 21 sobre el cliente o sin texto sigue en «corregir».
+ */
+function esEstadoDelEmisor(detalle: string | undefined): boolean {
+  if (detalle === undefined) return false;
+  const normal = detalle
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return normal.includes("su estado y condicion");
+}
+
+/**
+ * Al dar de baja, un 21 «Este documento ya fue anulado» dice que Nubefact ya registró la baja
+ * (por ejemplo, tras una respuesta que no se pudo leer): no es un defecto, se consulta la baja
+ * para cerrarla (revisión 2026-12-23, casos 4 y 5). Cualquier otro 21 sigue en «corregir».
+ */
+export function bajaYaRegistrada(fallo: FalloNubefact): boolean {
+  if (fallo.tipo !== "nubefact" || fallo.codigo !== 21 || fallo.detalle === undefined) return false;
+  return fallo.detalle
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .includes("ya fue anulado");
+}
 
 /**
  * Qué hace el worker ante un fallo (sección 6):
@@ -101,6 +146,7 @@ export type FalloNubefact =
  * - `consultar`: 23 ya existe (se comprueba con `esMismoDocumento`).
  * - `emitir`: 24 no existe (al consultar): nunca llegó, se envía de nuevo.
  * - `corregir`: 20 o 21, u otro HTTP 4xx: defecto del documento, no se reintenta solo.
+ *   Salvo un 21 por el estado del emisor, que pausa la cola (`esEstadoDelEmisor`).
  * - `fuera_de_plazo`: 22; deciden admin y contador.
  * - `pausar_cola`: 10, 11, 12, 50, 51, HTTP 401, 403, 404 o 415: configuración o cuenta.
  */
@@ -127,8 +173,9 @@ export function clasificarErrorNubefact(fallo: FalloNubefact): AccionAnteFallo {
           return "consultar";
         case 24:
           return "emitir";
-        case 20:
         case 21:
+          return esEstadoDelEmisor(fallo.detalle) ? "pausar_cola" : "corregir";
+        case 20:
           return "corregir";
         case 22:
           return "fuera_de_plazo";

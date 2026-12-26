@@ -410,7 +410,7 @@ describe("venta por mensaje (pedidos-mensaje.md, secciones 9 y 11)", () => {
     costoTotal: "0.00",
   });
 
-  it("la línea de servicio (el envío) va sin SKU y sin costo; la de producto exige SKU", async () => {
+  it("la línea de servicio va sin SKU; la de producto exige SKU; el anticipo, sin costo", async () => {
     const [v] = await ventaPorChat("whatsapp", false);
     if (!v) throw new Error("No se creó la venta.");
     const db = obtenerDb();
@@ -418,11 +418,28 @@ describe("venta por mensaje (pedidos-mensaje.md, secciones 9 y 11)", () => {
     expect(await rechazo(db.insert(ventaLinea).values({ ...servicio(v.id), skuId }))).toBe(
       "venta_linea_servicio_sin_sku",
     );
+    // Desde la 0054 un servicio puede llevar costo: el sublimado (personalizacion.md, §6.4). El
+    // envío sigue sin costo porque core lo arma así.
     expect(
       await rechazo(
         db
           .insert(ventaLinea)
           .values({ ...servicio(v.id), costoUnitario: "1.000000", costoTotal: "1.00" }),
+      ),
+    ).toBeUndefined();
+    expect(
+      await rechazo(
+        db.insert(ventaLinea).values({
+          ...servicio(v.id),
+          tipo: "anticipo",
+          costoUnitario: "1.000000",
+          costoTotal: "1.00",
+        }),
+      ),
+    ).toBe("venta_linea_servicio_sin_sku");
+    expect(
+      await rechazo(
+        db.insert(ventaLinea).values({ ...servicio(v.id), tipo: "anticipo", cantidad: 2 }),
       ),
     ).toBe("venta_linea_servicio_sin_sku");
     expect(

@@ -16,7 +16,7 @@ export default async function PaginaNuevoPedido() {
   const { origenes, tiendas } = await almacenesParaPedido(actor);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <div>
         <p className="text-sm text-muted-foreground">
           <Link href="/ventas/pedidos" className="hover:underline">

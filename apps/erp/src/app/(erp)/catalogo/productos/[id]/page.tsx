@@ -8,6 +8,7 @@ import {
   listarMarcas,
   obtenerProducto,
   permisosCatalogo,
+  plazosGarantiaProducto,
   puedeEnAlgunLocal,
 } from "@aspire/core";
 import { variantesBoton } from "@aspire/ui/button";
@@ -21,6 +22,7 @@ import { Campo, Selector, Tarjeta } from "@/componentes/campos";
 import { FormularioAccion } from "@/componentes/formulario-accion";
 import { Mensaje } from "@/componentes/mensaje";
 import { SinPermiso } from "@/componentes/sin-permiso";
+import { accionPlazosProducto } from "../../../garantias/acciones";
 import { requerirSesion } from "@/servidor/sesion";
 import {
   accionAgregarCodigo,
@@ -60,14 +62,16 @@ export default async function PaginaProducto({
     if (esErrorDeNegocio(error) && error.codigo === "PRODUCTO_NO_EXISTE") notFound();
     throw error;
   });
-  const [categorias, marcas, deportes, grupos, colores, fotos] = await Promise.all([
+  const [categorias, marcas, deportes, grupos, colores, fotos, plazos] = await Promise.all([
     listarCategorias(actor),
     listarMarcas(actor),
     listarDeportes(actor),
     listarGruposTalla(actor),
     listarColores(actor),
     fotosDeProducto(actor, producto.id),
+    plazosGarantiaProducto(actor, producto.id),
   ]);
+  const editaPlazos = puedeEnAlgunLocal(actor, "garantias.plazos");
   const creado = (await searchParams).creado === "1";
   const sinPrecio = producto.skus.filter((s) => s.activo && s.precioBase === null).length;
 
@@ -235,6 +239,53 @@ export default async function PaginaProducto({
             {producto.publicadoWeb ? "Retirar de la web" : "Publicar en la web"}
           </BotonAccion>
         )}
+      </Tarjeta>
+
+      <Tarjeta titulo="Garantía">
+        <p className="mb-3 max-w-2xl text-sm text-muted-foreground" data-testid="garantia-vigente">
+          {plazos.garantiaMeses !== null
+            ? `Este producto tiene ${String(plazos.garantiaMeses)} meses de garantía (el suyo manda sobre el de la marca).`
+            : plazos.marcaMeses !== null
+              ? `Hereda ${String(plazos.marcaMeses)} meses de la marca ${plazos.marcaNombre ?? ""}.`
+              : "Sin garantía comercial: ni el producto ni su marca tienen plazo."}
+        </p>
+        {editaPlazos ? (
+          <FormularioAccion
+            accion={accionPlazosProducto.bind(null, producto.id)}
+            boton="Guardar plazos"
+            variante="outline"
+            className="grid max-w-xl gap-4 sm:grid-cols-2"
+          >
+            <Campo
+              id="gar-meses"
+              etiqueta="Garantía del producto (meses)"
+              ayuda="Vacío: usa el de la marca."
+            >
+              <Input
+                id="gar-meses"
+                name="meses"
+                inputMode="numeric"
+                defaultValue={plazos.garantiaMeses ?? ""}
+              />
+            </Campo>
+            <Campo
+              id="gar-prov"
+              etiqueta="Garantía del proveedor (meses)"
+              ayuda="Solo informa: avisa si el caso llega fuera de lo que cubre el proveedor."
+            >
+              <Input
+                id="gar-prov"
+                name="mesesProveedor"
+                inputMode="numeric"
+                defaultValue={plazos.garantiaProveedorMeses ?? ""}
+              />
+            </Campo>
+          </FormularioAccion>
+        ) : plazos.garantiaProveedorMeses !== null ? (
+          <p className="text-sm">
+            El proveedor cubre {String(plazos.garantiaProveedorMeses)} meses.
+          </p>
+        ) : null}
       </Tarjeta>
 
       <Tarjeta titulo="Liquidación">

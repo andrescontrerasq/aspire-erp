@@ -21,7 +21,7 @@ export const VIGENCIA_SALDO_DIAS = 15;
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 /** `falla` es la garantía legal: no aplican las exclusiones y es el único con reembolso. */
-export type MotivoDevolucion = "cambio" | "falla" | "cancelacion" | "recojo_vencido";
+export type MotivoDevolucion = "cambio" | "falla" | "cancelacion" | "recojo_vencido" | "anticipo";
 
 /** Catálogo SUNAT 09: `06` devolución total; `07` devolución por ítem. */
 export type MotivoNotaCredito = "01" | "06" | "07";
@@ -133,12 +133,20 @@ export function calcularDevolucion(datos: {
   motivo: MotivoDevolucion;
   condicionesConfirmadas: boolean;
   ahora: Date;
+  /**
+   * La nota de crédito de un caso de garantía (garantias.md 6.1): el caso reemplaza los 15 días
+   * por el plazo de la garantía, que se validó al abrirlo (o por excepción del admin, GS-P10).
+   */
+  porGarantia?: boolean;
 }): DevolucionCalculada {
   if (datos.pedido.length === 0) {
     throw new ErrorDeNegocio("SIN_LINEAS", "Marca lo que el cliente devuelve.");
   }
+  if (datos.porGarantia && datos.motivo !== "falla") {
+    throw new ErrorDeNegocio("MOTIVO_INVALIDO", "Una garantía se devuelve por falla.");
+  }
   const hoy = diaEnLima(datos.ahora);
-  if (diasEntre(diaEnLima(datos.fechaVenta), hoy) > PLAZO_DEVOLUCION_DIAS) {
+  if (!datos.porGarantia && diasEntre(diaEnLima(datos.fechaVenta), hoy) > PLAZO_DEVOLUCION_DIAS) {
     throw new ErrorDeNegocio(
       "PLAZO_VENCIDO",
       `Pasaron más de ${String(PLAZO_DEVOLUCION_DIAS)} días desde la venta: ya no se puede devolver.`,

@@ -5,6 +5,7 @@ import {
   reporteMargen,
   variacionPorcentual,
 } from "@aspire/core";
+import { comparar, monto } from "@aspire/core/cliente";
 import { Input } from "@aspire/ui/input";
 import { cn } from "@aspire/ui/utils";
 import type { Metadata } from "next";
@@ -25,6 +26,9 @@ import {
 } from "../comunes";
 
 export const metadata: Metadata = { title: "Margen real" };
+
+/** Hay ajuste por costeo de importación en la fila (IM-32). */
+const hayAjuste = (v: string) => comparar(monto(v), monto("0")) !== 0;
 
 const NOMBRE_AGRUPACION = {
   categoria: "Categoría",
@@ -152,7 +156,18 @@ export default async function PaginaMargen({
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">{f.unidades}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{formatoSoles(f.ventaNeta)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatoSoles(f.costo)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  {formatoSoles(f.costo)}
+                  {hayAjuste(f.ajusteImportacion) && (
+                    <span
+                      className="block text-xs font-normal text-muted-foreground"
+                      data-testid="ajuste-importacion"
+                    >
+                      incluye {formatoSoles(f.ajusteImportacion)} de ajuste por costeo de
+                      importación
+                    </span>
+                  )}
+                </td>
                 <td
                   className={cn(
                     "px-3 py-2 text-right font-semibold tabular-nums",
@@ -179,7 +194,15 @@ export default async function PaginaMargen({
                 <td className="px-3 py-2 text-right tabular-nums">
                   {formatoSoles(r.total.ventaNeta)}
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatoSoles(r.total.costo)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  {formatoSoles(r.total.costo)}
+                  {hayAjuste(r.total.ajusteImportacion) && (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      incluye {formatoSoles(r.total.ajusteImportacion)} de ajuste por costeo de
+                      importación
+                    </span>
+                  )}
+                </td>
                 <td className="px-3 py-2 text-right tabular-nums">
                   {formatoSoles(r.total.margen)}
                 </td>

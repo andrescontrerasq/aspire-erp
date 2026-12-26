@@ -75,7 +75,7 @@ test("la vendedora online envía a pago, copia el mensaje y cancela el pedido", 
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
   await ingresarComo(page, "ventas_online");
 
-  await menu(page).getByRole("link", { name: "Pedidos", exact: true }).click();
+  await (await menu(page)).getByRole("link", { name: "Pedidos", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pedidos", exact: true })).toBeVisible();
   await expect(page.getByTestId("columna-nuevo").getByTestId(`pedido-${numero}`)).toBeVisible();
 
@@ -178,7 +178,9 @@ test("la encargada y la vendedora solo ven los pedidos de su tienda (PW10)", asy
 
   // La vendedora ve los de su tienda, como la encargada (pedido-web.md, PW10).
   await ingresarComo(page, "vendedora");
-  await expect(menu(page).getByRole("link", { name: "Pedidos", exact: true })).toBeVisible();
+  await expect(
+    (await menu(page)).getByRole("link", { name: "Pedidos", exact: true }),
+  ).toBeVisible();
   await page.goto("/ventas/pedidos");
   await expect(page.getByTestId(`pedido-${deTienda.numero}`)).toBeVisible();
   await expect(page.getByTestId(`pedido-${deCentral.numero}`)).toHaveCount(0);

@@ -136,6 +136,15 @@ const PERMISOS = {
   "comprobantes.reintentar": { admin: T, contador: T },
   /** Reanudar la cola de envío a SUNAT pausada por la cuenta de Nubefact (facturacion.md, E2b). */
   "comprobantes.reanudar": { admin: T },
+  // Guías de remisión de las transferencias (docs/modulos/facturacion.md, 13.11)
+  /** Una encargada, las que salen de su tienda o llegan a ella (hasta recibir, solo lo justo). */
+  "guias.ver": { admin: T, operaciones: T, encargada: L, contador: T },
+  /** Emitir, descartar, consultar y reintentar: por el local de partida. */
+  "guias.emitir": { admin: T, operaciones: T, encargada: L },
+  /** Registrar una guía hecha en SUNAT, una baja o un evento. */
+  "guias.registrar_sunat": { admin: T, operaciones: T, contador: T },
+  /** Documento y licencia del conductor, y el PDF: por el local de partida. */
+  "guias.ver_conductor": { admin: T, operaciones: T, encargada: L, contador: T },
   // Tienda virtual (docs/modulos/tienda.md, sección 8, punto 29)
   /** Ver el aviso de eventos a la tienda que fallaron y volver a enviarlos. */
   "tienda.eventos": { admin: T, operaciones: T },
@@ -144,6 +153,72 @@ const PERMISOS = {
   "cupones.gestionar": { admin: T, gerente: T },
   /** Zonas, destinos, tarifas y plazos de envío (envios.md, sección 5). Ver el tarifario no la pide. */
   "envios.gestionar": { admin: T },
+  // Personalización con adelanto (personalizacion.md, sección 9; aprobada el 2026-12-17)
+  /** Armar el pedido, cobrar el adelanto y el saldo en la caja, y entregarlo. */
+  "personalizacion.registrar": { admin: T, encargada: L, vendedora: L },
+  /** Enviar al taller, recibir con el costo del sublimado, rehacer y corregir el detalle. */
+  "personalizacion.gestionar": { admin: T, operaciones: T, encargada: L },
+  /** Cancelar con devolución del adelanto y marcar abandonado. */
+  "personalizacion.cancelar": { admin: T, encargada: L },
+  "personalizacion.tarifas": { admin: T },
+  // Personal y asistencia (trabajador.md, sección 9; aprobada el 2026-12-17)
+  /** Crear y editar fichas, cese, PIN de asistencia y feriados. */
+  "personal.fichas": { admin: T },
+  /** Ver documento, teléfono y contacto de emergencia del trabajador. */
+  "personal.datos_personales": { admin: T, contador: T },
+  /** Horarios y cambios de un día. */
+  "personal.horarios": { admin: T, encargada: L },
+  /** Corregir y anular marcas, autorizar horas extra (nunca las propias: lo verifica core). */
+  "personal.corregir": { admin: T, encargada: L },
+  /** Ver asistencia y resúmenes y bajar el Excel. */
+  "personal.asistencia": { admin: T, encargada: L, contador: T, gerente: T },
+  /** Análisis → Personal (ventas por hora-persona). */
+  "personal.analisis": { admin: T, gerente: T },
+  // Comisiones (comisiones.md, sección 9; aprobada el 2026-12-18)
+  /** Esquema y tasas. */
+  "comisiones.esquema": { admin: T },
+  /** Metas del mes (la encargada, de su tienda y hasta fin del mes anterior: lo verifica core). */
+  "comisiones.metas": { admin: T, encargada: L },
+  /** Comisiones de otras, su detalle y el Excel. */
+  "comisiones.ver": { admin: T, encargada: L, contador: T, gerente: T },
+  /** Cerrar el mes y ajustes. */
+  "comisiones.cerrar": { admin: T },
+  // Importaciones (importaciones.md, sección 11; aprobada el 2026-12-19). Liberar y recibir usan
+  // `compras.liberar` y `compras.recibir`; los montos, `compras.ver_documentos` y `costos.ver`.
+  /** Expediente, factura comercial, DUA y gastos. */
+  "importaciones.gestionar": { admin: T, operaciones: T, compras: T },
+  /** Liquidar (IM-P12): distinto de quien creó el expediente (separación de funciones). */
+  "importaciones.liquidar": { admin: T, gerente: T },
+  // Número de serie y garantía (garantias.md, sección 11; aprobada el 2026-12-19). Capturar series
+  // no tiene permiso aparte: lo hace quien ya puede recibir, transferir, contar, vender o despachar.
+  /**
+   * Consulta de garantía por serie o comprobante. La serie y el plazo, en todas las tiendas; la
+   * venta con su cliente, solo la de su tienda (lo filtra core).
+   */
+  "series.consultar": { admin: T, operaciones: T, encargada: T, vendedora: T, ventas_online: T },
+  /** `controla_serie`, registro de series existentes y desactivación (GS-P4). */
+  "series.activar": { admin: T },
+  /** Ver casos: compras, en lectura y sin datos del cliente (11.1 y 11.3). */
+  "garantias.ver": {
+    admin: T,
+    operaciones: T,
+    encargada: L,
+    vendedora: L,
+    compras: T,
+    ventas_online: T,
+  },
+  /** Abrir el caso y la constancia (ventas_online, el de un pedido por chat). */
+  "garantias.recibir": { admin: T, encargada: L, vendedora: L, ventas_online: T },
+  /** Enviar al proveedor, anotar la respuesta, costos y la unidad en el almacén de garantía. */
+  "garantias.gestionar": { admin: T, operaciones: T, encargada: L },
+  /** Resolver y cerrar con el cliente; la nota de crédito pide además `ventas.devolver`. */
+  "garantias.resolver": { admin: T, encargada: L },
+  /** Abrir un caso vencido o sin garantía (GS-P10). */
+  "garantias.excepcion": { admin: T },
+  /** Plazos de garantía en marca y producto. */
+  "garantias.plazos": { admin: T },
+  /** Análisis → Garantías (operaciones, sin montos de venta: lo filtra core). */
+  "garantias.analisis": { admin: T, operaciones: T, gerente: T },
   // Pedidos por mensaje (docs/modulos/pedidos-mensaje.md, sección 10)
   "pedidos.crear": { admin: T, operaciones: T, encargada: L, ventas_online: T },
   /** La vendedora, los de su tienda (pedido-web.md, PW10; tienda.md 11b). */
@@ -185,6 +260,7 @@ const CON_SEPARACION_DE_FUNCIONES: ReadonlySet<Accion> = new Set<Accion>([
   "transferencias.recibir",
   "compras.liberar",
   "pedidos.confirmar_pago",
+  "importaciones.liquidar",
 ]);
 
 /** Quién actúa. Se arma en el servidor a partir de la sesión, nunca con datos del cliente. */

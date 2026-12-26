@@ -13,6 +13,7 @@ import { Selector } from "@/componentes/campos";
 import { formatoFechaHora } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Auditoría" };
 
@@ -74,10 +75,31 @@ const NOMBRE_ENTIDAD: Record<(typeof ENTIDADES_AUDITADAS)[number], string> = {
   devolucion: "Devolución",
   comprobante: "Comprobante",
   cola_facturacion: "Envío a SUNAT (cola)",
+  guia_remision: "Guía de remisión",
+  vehiculo_traslado: "Vehículo de traslado",
+  conductor_traslado: "Conductor de traslado",
   outbox: "Eventos a la tienda web",
   reconciliacion_web: "Reconciliación de la web",
   puntos_cuenta: "Cuenta de puntos",
   puntos_parametro: "Parámetros de puntos",
+  pedido_personalizacion: "Pedido de personalización",
+  personalizacion_tarifa: "Tarifa de personalización",
+  trabajador: "Ficha de trabajador",
+  horario: "Horario",
+  asistencia_excepcion: "Cambio de día de asistencia",
+  feriado: "Feriado",
+  marca_asistencia: "Marca de asistencia",
+  asistencia_extra: "Horas extra",
+  comision_esquema: "Esquema de comisión",
+  comision_meta: "Meta de comisión",
+  comision_ajuste: "Ajuste de comisión",
+  comision_cierre: "Cierre de comisiones",
+  importacion: "Expediente de importación",
+  importacion_dua: "DUA de importación",
+  importacion_gasto: "Gasto de importación",
+  garantia_caso: "Caso de garantía",
+  garantia_unidad: "Unidad en garantía (devolución)",
+  numero_serie: "Número de serie",
 };
 
 function primero(valor: string | string[] | undefined): string | null {
@@ -134,7 +156,7 @@ export default async function PaginaAuditoria({
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-aspire-azul">Auditoría</h1>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Desde</span>
           <Input type="date" name="desde" defaultValue={filtros.desde ?? ""} className="w-40" />
@@ -168,7 +190,7 @@ export default async function PaginaAuditoria({
         <Button type="submit" variant="outline">
           Filtrar
         </Button>
-      </form>
+      </Filtros>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm">

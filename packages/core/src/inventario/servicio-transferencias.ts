@@ -4,12 +4,25 @@
 // borrador y el sobrante va a un ajuste aparte en el destino.
 import { reservasActivasPorAlmacenSku } from "../pedidos/reservas";
 import { obtenerDb } from "@aspire/db";
-import { almacen, transferencia, transferenciaLinea } from "@aspire/db/schema";
-import { and, asc, eq } from "drizzle-orm";
+import {
+  almacen,
+  numeroSerie,
+  transferencia,
+  transferenciaLinea,
+  transferenciaLineaSerie,
+} from "@aspire/db/schema";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { normalizarSerie, recibirSeriesDeTransferencia } from "../series/reglas";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio, exigir } from "../errores";
+import { validarSinGuiaViva } from "../facturacion/guia-envio";
+import {
+  guiaParaEnviar,
+  leerEstadosDeGuias,
+  marcarGuiaConSobrante,
+} from "../facturacion/guia-transferencia";
 import { crearAjusteEn } from "./servicio-ajustes";
 import {
   bloquearExistencias,
@@ -23,7 +36,7 @@ import { calcularRecepcion, validarAccionTransferencia, validarEnvio } from "./t
 
 const LIMITE_LINEAS = 500;
 
-async function leerAlmacen(tx: Tx, almacenId: string) {
+export async function leerAlmacen(tx: Tx, almacenId: string) {
   const [fila] = await tx
     .select({
       id: almacen.id,
@@ -126,7 +139,8 @@ export async function crearTransferencia(
   });
 }
 
-async function leerTransferencia(tx: Tx, transferenciaId: string) {
+/** Bloquea la transferencia hasta el fin de la transacción. También la usa la guía de remisión. */
+export async function leerTransferencia(tx: Tx, transferenciaId: string) {
   const [t] = await tx
     .select()
     .from(transferencia)
@@ -141,30 +155,48 @@ async function leerTransferencia(tx: Tx, transferenciaId: string) {
   return { t, lineas };
 }
 
-/** Envía: sale del origen a su costo promedio y entra a tránsito al mismo costo. */
+/**
+ * Envía: sale del origen a su costo promedio y entra a tránsito al mismo costo. Un SKU con serie
+ * lleva las series que salen (`seriesPorSku`), `en_stock` en el origen (garantias.md 4.3).
+ */
 export async function enviarTransferencia(
   actor: Actor,
   transferenciaId: string,
   ip: string | null,
   ahora: Date = new Date(),
+  seriesPorSku: Readonly<Record<string, readonly string[]>> = {},
 ): Promise<{ numero: string }> {
+  const series = z.record(z.uuid(), z.array(z.string().max(60)).max(9999)).parse(seriesPorSku);
   return obtenerDb().transaction(async (tx) => {
     const { t, lineas } = await leerTransferencia(tx, transferenciaId);
     const origen = await leerAlmacen(tx, t.almacenOrigenId);
     const destino = await leerAlmacen(tx, t.almacenDestinoId);
     autorizar(actor, "transferencias.gestionar", contextoLocal(origen.localId));
     validarAccionTransferencia(t.estado, "enviar");
+    // Entre locales no sale sin una guía aceptada por SUNAT, desde `GUIA_REMISION_DESDE` (13.4).
+    const guiaRemisionId = await guiaParaEnviar(
+      tx,
+      {
+        transferenciaId: t.id,
+        localOrigenId: origen.localId,
+        localDestinoId: destino.localId,
+        lineas: lineas.map((l) => ({ skuId: l.skuId, cantidad: l.cantidadEnviada })),
+      },
+      ahora,
+    );
     const transito = await almacenTransito(tx);
 
     const bloqueadas = await bloquearExistencias(tx, [
       ...lineas.map((l) => ({ almacenId: origen.id, skuId: l.skuId })),
       ...lineas.map((l) => ({ almacenId: transito, skuId: l.skuId })),
     ]);
-    // Lo reservado por un pedido por chat (sin vencer) no sale en una transferencia (E5b).
+    // Lo reservado por un pedido por chat (sin vencer, E5b) o apartado por la guía de otra
+    // transferencia (facturacion.md, 13.5) no sale en esta.
     const reservado = await reservasActivasPorAlmacenSku(
       tx,
       lineas.map((l) => l.skuId),
       ahora,
+      { exceptoTransferenciaId: t.id },
     );
     const existenciasOrigen = new Map<string, Existencia>();
     for (const l of lineas) {
@@ -191,8 +223,16 @@ export async function enviarTransferencia(
         skuId: l.skuId,
         pedido: { tipo: "salida_transferencia", cantidad: l.cantidadEnviada },
         origen: { transferenciaLineaId: l.id },
+        series: series[l.skuId],
       })),
     });
+    const enviadas = salidas.flatMap((s, i) =>
+      s.numeroSerieIds.map((numeroSerieId) => ({
+        transferenciaLineaId: exigir(lineas[i]?.id, "Falta la línea de una salida."),
+        numeroSerieId,
+      })),
+    );
+    if (enviadas.length > 0) await tx.insert(transferenciaLineaSerie).values(enviadas);
     await registrarMovimientos(tx, {
       actorId: actor.id,
       existencias: bloqueadas,
@@ -209,12 +249,13 @@ export async function enviarTransferencia(
           ),
         },
         origen: { transferenciaLineaId: l.id },
+        series: series[l.skuId],
       })),
     });
 
     await tx
       .update(transferencia)
-      .set({ estado: "enviada", enviadaEn: ahora, enviadaPor: actor.id })
+      .set({ estado: "enviada", enviadaEn: ahora, enviadaPor: actor.id, guiaRemisionId })
       .where(eq(transferencia.id, t.id));
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
@@ -222,7 +263,11 @@ export async function enviarTransferencia(
       entidad: "transferencia",
       entidadId: t.id,
       antes: { estado: "borrador" },
-      despues: { estado: "enviada", numero: t.numero },
+      despues: {
+        estado: "enviada",
+        numero: t.numero,
+        ...(guiaRemisionId ? { guiaRemisionId } : {}),
+      },
       ip,
     });
     return { numero: t.numero };
@@ -240,6 +285,7 @@ export async function anularTransferencia(
     const origen = await leerAlmacen(tx, t.almacenOrigenId);
     autorizar(actor, "transferencias.gestionar", contextoLocal(origen.localId));
     validarAccionTransferencia(t.estado, "anular");
+    validarSinGuiaViva(await leerEstadosDeGuias(tx, t.id));
     await tx.update(transferencia).set({ estado: "anulada" }).where(eq(transferencia.id, t.id));
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
@@ -259,6 +305,14 @@ export const esquemaRecepcion = z.object({
   lecturas: z
     .array(z.object({ skuId: z.uuid(), cantidad: z.number().int() }))
     .max(LIMITE_LINEAS * 10),
+  /**
+   * Las series escaneadas (garantias.md 4.3): en un SKU con serie cuentan ellas, no la cantidad.
+   * Lo que no venía no entra; lo que venía y no llegó sigue en tránsito (GS-06 y GS-07).
+   */
+  series: z
+    .array(z.string().max(60))
+    .max(LIMITE_LINEAS * 10)
+    .optional(),
 });
 export type DatosRecepcion = z.infer<typeof esquemaRecepcion>;
 
@@ -269,6 +323,8 @@ export interface ResultadoRecepcionGuardada {
   sobrantes: number;
   ajusteFaltanteId: string | null;
   ajusteSobranteId: string | null;
+  /** Series escaneadas que no venían en la transferencia: no entran (GS-07). */
+  seriesQueNoVenian: string[];
 }
 
 /**
@@ -293,9 +349,42 @@ export async function recibirTransferencia(
     validarAccionTransferencia(t.estado, "recibir");
     const transito = await almacenTransito(tx);
 
+    // Con serie, lo recibido son las series que venían y llegaron (garantias.md 4.3).
+    const enviadasConSerie = await tx
+      .select({
+        transferenciaLineaId: transferenciaLineaSerie.transferenciaLineaId,
+        serie: numeroSerie.serie,
+      })
+      .from(transferenciaLineaSerie)
+      .innerJoin(numeroSerie, eq(numeroSerie.id, transferenciaLineaSerie.numeroSerieId))
+      .where(
+        inArray(
+          transferenciaLineaSerie.transferenciaLineaId,
+          lineas.map((l) => l.id),
+        ),
+      );
+    const escaneadas = (datos.series ?? []).map(normalizarSerie);
+    const seriesPorLinea = new Map<string, { reciben: string[]; faltantes: string[] }>();
+    const venian = new Set<string>();
+    for (const l of lineas) {
+      const deLaLinea = enviadasConSerie
+        .filter((e) => e.transferenciaLineaId === l.id)
+        .map((e) => e.serie);
+      if (deLaLinea.length === 0) continue;
+      deLaLinea.forEach((s) => venian.add(s));
+      const r = recibirSeriesDeTransferencia(deLaLinea, escaneadas);
+      seriesPorLinea.set(l.skuId, { reciben: r.reciben, faltantes: r.faltantes });
+    }
+    const lecturas = [
+      ...datos.lecturas.filter((x) => !seriesPorLinea.has(x.skuId)),
+      ...[...seriesPorLinea]
+        .filter(([, s]) => s.reciben.length > 0)
+        .map(([skuId, s]) => ({ skuId, cantidad: s.reciben.length })),
+    ];
+    const seriesQueNoVenian = [...new Set(escaneadas)].filter((s) => !venian.has(s));
     const resultado = calcularRecepcion({
       enviadas: lineas.map((l) => ({ skuId: l.skuId, cantidadEnviada: l.cantidadEnviada })),
-      lecturas: datos.lecturas,
+      lecturas,
     });
     const lineaPorSku = new Map(lineas.map((l) => [l.skuId, l]));
     const recibidas = resultado.lineas.filter((l) => l.cantidadRecibida > 0);
@@ -312,6 +401,7 @@ export async function recibirTransferencia(
         almacenId: transito,
         skuId: l.skuId,
         pedido: { tipo: "salida_transferencia", cantidad: l.cantidadRecibida },
+        series: seriesPorLinea.get(l.skuId)?.reciben,
         origen: {
           transferenciaLineaId: exigir(
             lineaPorSku.get(l.skuId)?.id,
@@ -335,6 +425,7 @@ export async function recibirTransferencia(
             "Falta el costo de la salida de esa línea.",
           ),
         },
+        series: seriesPorLinea.get(l.skuId)?.reciben,
         origen: {
           transferenciaLineaId: exigir(
             lineaPorSku.get(l.skuId)?.id,
@@ -362,7 +453,14 @@ export async function recibirTransferencia(
           motivo: "diferencia_transferencia",
           observacion: `Faltante de ${t.numero}`,
           transferenciaId: t.id,
-          lineas: resultado.faltantes.map((f) => ({ skuId: f.skuId, diferencia: -f.cantidad })),
+          lineas: resultado.faltantes.map((f) => ({
+            skuId: f.skuId,
+            diferencia: -f.cantidad,
+            series: (seriesPorLinea.get(f.skuId)?.faltantes ?? []).map((serie) => ({
+              serie,
+              sentido: "sale" as const,
+            })),
+          })),
           ip,
         })
       ).id;
@@ -380,6 +478,7 @@ export async function recibirTransferencia(
           ip,
         })
       ).id;
+      if (t.guiaRemisionId !== null) await marcarGuiaConSobrante(tx, t.guiaRemisionId, ahora);
     }
 
     await tx
@@ -407,6 +506,7 @@ export async function recibirTransferencia(
       sobrantes: resultado.sobrantes.reduce((n, s) => n + s.cantidad, 0),
       ajusteFaltanteId,
       ajusteSobranteId,
+      seriesQueNoVenian,
     };
   });
 }

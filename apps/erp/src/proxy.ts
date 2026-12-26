@@ -5,7 +5,8 @@ import { NextResponse, type NextRequest } from "next/server";
 // /ingresar cuando no hay cookie de sesión. La verificación real de la sesión, el rol y el
 // local se hace en el servidor (requerirSesion y autorizar); esto solo evita un viaje.
 
-const RUTAS_PUBLICAS = ["/ingresar"];
+// /marcar: la asistencia se marca sin sesión, solo en un equipo de caja vinculado (trabajador.md, 5.2).
+const RUTAS_PUBLICAS = ["/ingresar", "/marcar"];
 
 function politicaSeguridad(nonce: string): string {
   const desarrollo = process.env.NODE_ENV === "development";

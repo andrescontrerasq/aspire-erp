@@ -4,6 +4,7 @@
 import type { obtenerDb } from "@aspire/db";
 import { existencia, movimientoKardex } from "@aspire/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { aplicarSeriesDeKardex, seriesDeRecepcion } from "../series/servicio";
 import { actualizarDisponibilidadWeb } from "./disponibilidad-web";
 import {
   aplicarMovimiento,
@@ -78,15 +79,34 @@ export type OrigenMovimiento =
   | { transferenciaLineaId: string }
   | { recepcionLineaId: string }
   | { ventaLineaId: string }
-  | { devolucionLineaId: string };
+  | { devolucionLineaId: string }
+  /** La prenda de un pedido de personalización (migración 0054). */
+  | { personalizacionLineaId: string }
+  /** El cambio por la misma unidad y la respuesta del proveedor de un caso (migración 0058). */
+  | { garantiaCasoId: string }
+  /** GS-42: la unidad de una devolución por falla del POS que se liquida con el proveedor. */
+  | { garantiaUnidadId: string };
 
 export interface MovimientoARegistrar extends ParAlmacenSku {
   pedido: MovimientoPedido;
   origen: OrigenMovimiento;
+  /**
+   * Las series que mueve, si el SKU controla serie: tantas como unidades (garantias.md 4.2). Un
+   * SKU sin serie no lleva (`SERIE_NO_APLICA`).
+   */
+  series?: readonly string[] | undefined;
+  /** Salida de un pedido por chat o web, o su cancelación antes del despacho: serie por asignar (4.4). */
+  seriesPorAsignar?: boolean | undefined;
+  /** La línea de venta a la que queda ligada la serie vendida, si no es la del origen. */
+  ventaLineaSerie?: string | undefined;
 }
 
 export interface MovimientoRegistrado extends ParAlmacenSku {
   movimiento: MovimientoAplicado;
+  /** El id del movimiento guardado en el kardex. */
+  movimientoId: string;
+  /** Las series que movió (vacío si el SKU no controla serie). */
+  numeroSerieIds: string[];
 }
 
 /**
@@ -117,12 +137,19 @@ export async function registrarMovimientos(
     const { movimiento, existencia: nueva } = aplicarMovimiento(actual, m.pedido);
     entrada.existencias.set(c, nueva);
     tocadas.add(c);
-    registrados.push({ almacenId: m.almacenId, skuId: m.skuId, movimiento });
+    registrados.push({
+      almacenId: m.almacenId,
+      skuId: m.skuId,
+      movimiento,
+      movimientoId: "",
+      numeroSerieIds: [],
+    });
   }
   if (registrados.length === 0) return registrados;
 
-  await tx.insert(movimientoKardex).values(
-    registrados.map((r, i) => {
+  // Uno por uno: cada id vuelve con su movimiento (las series se amarran a él).
+  for (const [i, valores] of registrados
+    .map((r, i) => {
       const origen = entrada.movimientos[i]?.origen;
       return {
         almacenId: r.almacenId,
@@ -141,10 +168,45 @@ export async function registrarMovimientos(
         ventaLineaId: origen && "ventaLineaId" in origen ? origen.ventaLineaId : null,
         devolucionLineaId:
           origen && "devolucionLineaId" in origen ? origen.devolucionLineaId : null,
+        personalizacionLineaId:
+          origen && "personalizacionLineaId" in origen ? origen.personalizacionLineaId : null,
+        garantiaCasoId: origen && "garantiaCasoId" in origen ? origen.garantiaCasoId : null,
+        garantiaUnidadId: origen && "garantiaUnidadId" in origen ? origen.garantiaUnidadId : null,
         createdBy: entrada.actorId,
       };
+    })
+    .entries()) {
+    const [guardado] = await tx
+      .insert(movimientoKardex)
+      .values(valores)
+      .returning({ id: movimientoKardex.id });
+    const r = registrados[i];
+    if (!guardado || !r) throw new Error("No se guardó un movimiento del kardex.");
+    r.movimientoId = guardado.id;
+  }
+
+  // Las series se bloquean después de las existencias, en la misma transacción (garantias.md 4.7).
+  const series = await aplicarSeriesDeKardex(tx, {
+    actorId: entrada.actorId,
+    fecha,
+    movimientos: registrados.map((r, i) => {
+      const m = entrada.movimientos[i];
+      const origen = m?.origen;
+      return {
+        movimientoId: r.movimientoId,
+        almacenId: r.almacenId,
+        skuId: r.skuId,
+        tipo: r.movimiento.tipo,
+        cantidad: r.movimiento.cantidad,
+        series: m?.series,
+        seriesPorAsignar: m?.seriesPorAsignar,
+        ventaLineaId:
+          m?.ventaLineaSerie ?? (origen && "ventaLineaId" in origen ? origen.ventaLineaId : null),
+      };
     }),
-  );
+  });
+  const seriesPorMovimiento = new Map(series.map((s) => [s.movimientoId, s.numeroSerieIds]));
+  for (const r of registrados) r.numeroSerieIds = seriesPorMovimiento.get(r.movimientoId) ?? [];
 
   for (const c of tocadas) {
     const e = entrada.existencias.get(c);
@@ -197,6 +259,11 @@ export async function ingresarCompraEn(
     tx,
     entrada.lineas.map((l) => ({ almacenId: entrada.almacenId, skuId: l.skuId })),
   );
+  // Las series escaneadas en la recepción entran aquí (garantias.md 4.3).
+  const series = await seriesDeRecepcion(
+    tx,
+    entrada.lineas.map((l) => l.recepcionLineaId),
+  );
   await registrarMovimientos(tx, {
     actorId: entrada.actorId,
     existencias,
@@ -206,6 +273,7 @@ export async function ingresarCompraEn(
       skuId: l.skuId,
       pedido: { tipo: "ingreso_compra", cantidad: l.cantidad, costoUnitario: l.costoUnitario },
       origen: { recepcionLineaId: l.recepcionLineaId },
+      series: series.get(l.recepcionLineaId),
     })),
   });
 }

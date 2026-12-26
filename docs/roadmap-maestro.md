@@ -73,7 +73,7 @@ Cada ola: hasta 3 agentes en paralelo, una migración a la vez. Una ola termina 
 | **6 · Reposición y seguridad** | 0042 stock mínimo · 0043 2FA · 0044 «Mis compras» (2026-12-13) · 0045 bloqueo del PIN por caja (2026-12-13) | Compras del cliente por la API · e2e en la CI · deuda técnica | «Mis compras» (W8) | La operación ve qué reponer; `admin` y `contador` entran con 2FA |
 | **7 · Puntos y CRM** | 0046 CRM (contactos y parámetros) · 0047 puntos (2026-12-15) · 0048 canje en el pedido por chat (2026-12-16) · 0049 puntos por la web (2026-12-16) | Puntos por la API · CRM: ficha con historial, segmentos y lista para contactar | Puntos (W9) | Una venta suma puntos y la nota de crédito los revierte; se lista a los dormidos de una tienda |
 | **8 · Clientes a fondo** | 0050 fusión de duplicados · 0051 retirar `aprobacion_id` · 0052 seguimiento del CRM | Derecho de cancelación (Ley 29733) | — | Dos fichas duplicadas se fusionan sin perder historial |
-| **9 · Contabilidad** | 0053+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
+| **9 · Contabilidad** | 0060+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
 | **10 · Operación ampliada** | una por módulo | — | — | Cada módulo con su spec aprobada y en uso |
 
 Los números de migración son **tentativos**: el coordinador confirma el número al abrir la entrega.
@@ -105,7 +105,9 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0051 | Retirar `pedido_mensaje_linea.aprobacion_id` y `usuario.pin_intentos_fallidos` y `pin_bloqueado_hasta` (plan en `pedidos-mensaje.md` §15.6, aprobado por Andrés el 2026-12-16) | 8 |
 | 0052 | Seguimiento del CRM: tareas, recordatorios, campañas y puntos de regalo (`crm.md` §13) | 8 |
 | 0053 | Derecho de cancelación: solicitudes y anonimizar (`clientes.md` §14, CA-P6, aprobada por Andrés el 2026-12-16; corre la fila una posición) | 8 |
-| 0054+ | Contabilidad (una por entrega) | 9 |
+| 0054 a 0058 | Operación ampliada: personalización, trabajador, comisiones, importaciones y garantías | 10 |
+| 0059 | Guía de remisión electrónica de las transferencias (`facturacion.md` §13, aprobada por Andrés el 2026-12-25; se confirma al abrir la G3) | L9 |
+| 0060+ | Contabilidad (una por entrega) | 9 |
 | — | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13). Va en la 0051 (aprobado 2026-12-16) | 8 |
 
 ---
@@ -349,6 +351,18 @@ Opus para todo lo de `core`; Sonnet para pantallas y exportaciones. Cada entrega
 ### 6.10 Ola 10 · Operación ampliada (cada una con su spec primero)
 
 Pedidos de personalización con adelanto (sublimado) · ficha de trabajador y asistencia por turno · comisiones de vendedoras · importaciones con costeo · número de serie y garantía.
+
+- **10.1 Personalización con adelanto** (2026-12-17): spec `personalizacion.md` (aprobada 2026-12-17, casos PZ-01 a PZ-38 y decisiones PZ-P1 a PZ-P12). Entregas: 10.1b reglas puras (Opus), 10.1c migración **0054** y servicios con anticipo y regularización en Nubefact (Opus), 10.1d pantallas (Sonnet). PZ-P1, PZ-P6 y PZ-P11 se confirman con el contador (L2) antes de emitir comprobantes reales. Revisión manual: sí.
+- **10.2 Ficha de trabajador y asistencia** (2026-12-17): spec `trabajador.md` (aprobada 2026-12-17, casos AS-01 a AS-30 y decisiones AS-P1 a AS-P12). Entregas: 10.2b reglas puras (Opus), 10.2c migración **0055** y servicios (Opus), 10.2d pantallas con «Marcar asistencia» en el equipo de caja (Sonnet), 10.2e Análisis → Personal (Sonnet). AS-P1 y AS-P9 se confirman con el contador. Revisión manual: sí (datos personales de trabajadores y permisos).
+- **10.3 Comisiones de vendedoras** (2026-12-17): spec `comisiones.md` (aprobada 2026-12-18, casos CM-01 a CM-26 y decisiones CM-P1 a CM-P12). Entregas: 10.3b reglas puras (Opus), 10.3c migración **0056** y servicios (Opus), 10.3d pantallas (Sonnet). CM-P10 se confirma con el contador. Revisión manual: sí (dinero y permisos).
+- **10.4 Importaciones con costeo** (2026-12-19): spec `importaciones.md` (aprobada 2026-12-19, casos IM-01 a IM-44 y decisiones IM-P1 a IM-P14; IM-P6 con la alternativa: sobre S/ 5,000 liberan admin y gerente, y si lo creó el admin, solo el gerente). Entregas: 10.4b reglas puras y ajuste de costo del kardex (Opus), 10.4c migración **0057** y servicios (Opus), 10.4d pantallas y Análisis → Importaciones (Sonnet). IM-P1, IM-P5 e IM-P10 se confirman con el contador (L2) antes de liquidar una importación real. Revisión manual: sí (dinero, costo y kardex).
+- **10.5 Número de serie y garantía** (2026-12-19): spec `garantias.md` (aprobada 2026-12-19, casos GS-01 a GS-40 y decisiones GS-P1 a GS-P14). Entregas: 10.5b reglas puras (Opus), 10.5c migración **0058** y servicios (Opus), 10.5d pantallas de garantías y Análisis → Garantías (Sonnet), 10.5e escaneo de series en las pantallas existentes (Sonnet), **en espera del primer producto tecnológico** (GS-P1). GS-P2, GS-P6 y GS-P12 se confirman con el contador o el asesor legal. Revisión manual: sí (stock, notas de crédito y datos personales).
+
+### 6.11 Diseño intuitivo (agregado 2026-12-18, fuera de las olas)
+Revisión de diseño del 2026-12-18 (informe en Claude Docs, capturas en la carpeta del proyecto `revision-diseno/`). Solo pantallas, sin migraciones. Andrés eligió empezar por D1 y D3.
+- **D1 · Navegación:** menú por rol y plegado, pendientes en el menú, «Mi espacio», encabezado de una fila y panel lateral en celular, barra inferior para vendedora y ventas online (ADR 0018 actualizada).
+- **D3 · Stock por producto:** agrupado por producto, con grilla talla × color de la tienda propia en celular.
+- **Pendientes, sin aprobar aún:** D2 inicio (pendientes con algo arriba, acción principal del rol), D4 caja (directo a vender, búsqueda agrupada por producto; la versión para celular depende de si la caja se usará en celular o tablet), D5 formularios (nuevo pedido con productos antes y resumen fijo, filtros plegables en celular, buscador general).
 
 ### Fase 3 (solo lista)
 

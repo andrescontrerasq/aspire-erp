@@ -95,8 +95,12 @@ jobs:
             echo "DB_${rol}_PASSWORD=$clave" >> "$GITHUB_ENV"
             declare "CLAVE_${rol}=$clave"
           done
+          # La API pide los códigos de puntos y de Mis compras con la clave del entorno (sin ella, 500).
+          codigos="$(openssl rand -hex 32)"
+          echo "::add-mask::$codigos"
           base="@localhost:5432/aspire_ci"
           {
+            echo "CODIGOS_WEB_CLAVE=$codigos"
             echo "MIGRATION_DATABASE_URL=postgres://aspire_migrator:${CLAVE_MIGRATOR}${base}"
             echo "DATABASE_URL=postgres://aspire_app:${CLAVE_APP}${base}"
             echo "API_DATABASE_URL=postgres://aspire_api:${CLAVE_API}${base}"
@@ -207,3 +211,15 @@ jobs:
           name: playwright-report
           path: apps/erp/playwright-report/
           retention-days: 7
+
+  despliegue:
+    # Las imágenes de producción construyen y el Compose del VPS levanta con claves al azar y datos
+    # demo (infra/probar-despliegue.sh). No publica imágenes ni despliega nada.
+    name: Imágenes, despliegue y restauración de prueba
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Construir, levantar y comprobar
+        run: bash infra/probar-despliegue.sh

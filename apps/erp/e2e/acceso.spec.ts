@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { escribirCodigoSiLoPide } from "./ayudas";
+import { escribirCodigoSiLoPide, cerrarSesion } from "./ayudas";
 import { USUARIOS_E2E, claveDe } from "./preparar";
 
 async function ingresar(page: Page, identificador: string, clave: string, desde?: string) {
@@ -37,7 +37,7 @@ test("un desde externo se ignora y termina en el inicio", async ({ page }) => {
     await escribirCodigoSiLoPide(page, "admin");
     await expect(page.getByTestId("usuario-actual")).toBeVisible();
     expect(new URL(page.url()).pathname).toBe("/");
-    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await cerrarSesion(page);
     await expect(page).toHaveURL(/\/ingresar/);
   }
 });
@@ -68,7 +68,7 @@ test("ingresa con usuario, ve su nombre y cierra sesión", async ({ page }) => {
   await expect(page.getByTestId("usuario-actual")).toContainText("E2E admin");
   await expect(page.getByTestId("estado-base-datos")).toHaveText("Conectada");
 
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await cerrarSesion(page);
   await expect(page).toHaveURL(/\/ingresar/);
   await page.goto("/");
   await expect(page).toHaveURL(/\/ingresar/);

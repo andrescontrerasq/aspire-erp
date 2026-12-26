@@ -122,8 +122,12 @@ export interface LineaMargen {
   /** Categoría, marca, producto o tienda: lo que elija el reporte. */
   grupo: string;
   tipo: "producto" | "servicio";
-  /** Una línea de nota de crédito resta en su periodo, al costo original de la venta. */
-  documento: "venta" | "nota";
+  /**
+   * Una línea de nota de crédito resta en su periodo, al costo original de la venta. El ajuste
+   * por costeo de importación (importaciones.md, sección 9, IM-32) suma solo costo, en el mes de
+   * la liquidación: la parte de la diferencia que no quedó en el stock.
+   */
+  documento: "venta" | "nota" | "ajuste_importacion";
   cantidad: number;
   /** Con IGV, por unidad. */
   precioLista: string;
@@ -151,6 +155,8 @@ export interface MargenDeGrupo {
   ingresoEnvio: string;
   /** Líneas de producto con costo 0: fuera del margen, aparte (costo no confiable). */
   sinCosto: { unidades: number; ventaNeta: string };
+  /** «Ajuste por costeo de importación»: ya incluido en `costo` (IM-32). */
+  ajusteImportacion: string;
 }
 
 interface Acumulado {
@@ -163,6 +169,19 @@ interface Acumulado {
   envio: Monto;
   sinCostoUnidades: number;
   sinCostoVenta: Monto;
+  ajusteImportacion: Monto;
+}
+
+/**
+ * Tipo de la línea para el margen. El servicio de una venta que regulariza un adelanto (el
+ * sublimado de personalización) lleva su costo y es parte del margen real, no un envío
+ * (personalizacion.md, 8.3 y PZ-18): cuenta como producto.
+ */
+export function tipoParaMargen(
+  tipo: "producto" | "servicio",
+  regularizaAnticipo: boolean,
+): "producto" | "servicio" {
+  return tipo === "servicio" && regularizaAnticipo ? "producto" : tipo;
 }
 
 export function margenPorGrupo(lineas: readonly LineaMargen[]): Map<string, MargenDeGrupo> {
@@ -178,7 +197,15 @@ export function margenPorGrupo(lineas: readonly LineaMargen[]): Map<string, Marg
       envio: CERO,
       sinCostoUnidades: 0,
       sinCostoVenta: CERO,
+      ajusteImportacion: CERO,
     };
+    if (l.documento === "ajuste_importacion") {
+      const ajuste = monto(l.costo);
+      a.costo = sumar(a.costo, ajuste);
+      a.ajusteImportacion = sumar(a.ajusteImportacion, ajuste);
+      acumulados.set(l.grupo, a);
+      continue;
+    }
     const signo = l.documento === "nota" ? -1 : 1;
     const conSigno = (m: Monto) => (signo === 1 ? m : m.negated());
     const base = conSigno(monto(l.base));
@@ -214,6 +241,7 @@ export function margenPorGrupo(lineas: readonly LineaMargen[]): Map<string, Marg
       descuentoPct: porcentaje(a.descuento, a.lista),
       ingresoEnvio: aTexto(a.envio),
       sinCosto: { unidades: a.sinCostoUnidades, ventaNeta: aTexto(a.sinCostoVenta) },
+      ajusteImportacion: aTexto(a.ajusteImportacion),
     });
   }
   return resultado;

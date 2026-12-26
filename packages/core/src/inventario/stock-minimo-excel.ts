@@ -30,7 +30,7 @@ export interface ReferenciasStockMinimo {
     /** Código del local (CEN, TDA1…); `null` en el de tránsito. */
     codigo: string | null;
     nombre: string;
-    tipo: "normal" | "transito";
+    tipo: "normal" | "transito" | "personalizacion" | "garantia";
   }[];
 }
 
@@ -164,7 +164,11 @@ export function leerStockMinimoExcel(
       error(`El SKU ${codigoSku} no existe.`);
       continue;
     }
-    const candidatos = almacenesPorClave.get(normalizar(codigoAlmacen)) ?? [];
+    const todos = almacenesPorClave.get(normalizar(codigoAlmacen)) ?? [];
+    // El código del local también nombra su almacén de personalización (se crea solo con el
+    // primer pedido; PZ-P4), que no lleva mínimo: si hay alguno normal, cuentan solo los normales.
+    const normales = todos.filter((a) => a.tipo === "normal");
+    const candidatos = normales.length > 0 ? normales : todos;
     const [almacen] = candidatos;
     if (!almacen) {
       error(`El almacén ${codigoAlmacen} no existe.`);

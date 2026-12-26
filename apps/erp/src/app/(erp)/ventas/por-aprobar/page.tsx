@@ -8,7 +8,7 @@ import type { Metadata } from "next";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { alcanceCupon, valorCupon } from "../cupones/formato";
-import { Refrescar } from "./refrescar";
+import { Refrescar } from "@/componentes/refrescar";
 import { TarjetaSolicitud } from "./tarjeta";
 import { TarjetaCupon } from "./tarjeta-cupon";
 import { TarjetaSolicitudPedido } from "./tarjeta-pedido";

@@ -52,7 +52,7 @@ test("compra sin orden de S/ 800: no hay stock hasta que operaciones la libera",
   await page.context().clearCookies();
 
   await ingresarComo(page, "operaciones");
-  await menu(page).getByRole("link", { name: "Por liberar" }).click();
+  await (await menu(page)).getByRole("link", { name: "Por liberar" }).click();
   const fila = page.getByTestId(`por-liberar-${numero}`);
   await expect(fila).toContainText("Compra sin orden");
   await fila.getByRole("link", { name: numero }).click();
@@ -111,7 +111,7 @@ test("la encargada no ve recepciones ni registra compras sin orden, ni por URL",
   page,
 }) => {
   await ingresarComo(page, "encargada");
-  await expect(menu(page).getByRole("link", { name: "Recepciones" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Recepciones" })).toHaveCount(0);
   for (const ruta of ["/compras/recepciones", "/compras/recepciones/nueva"]) {
     await page.goto(ruta);
     await expect(page.getByTestId("sin-permiso")).toBeVisible();

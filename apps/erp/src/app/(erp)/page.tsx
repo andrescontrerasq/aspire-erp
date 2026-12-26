@@ -32,10 +32,12 @@ export default async function Inicio() {
   const { actor } = await requerirSesion();
   const { activa } = await tiendaActiva(actor);
   const inicio = await resumenInicio(actor, { localActivo: activa?.id ?? null });
-  const pendientes = [...inicio.pendientes].sort(
-    (a, b) => Number((b.cantidad ?? 1) > 0) - Number((a.cantidad ?? 1) > 0),
-  );
+  // Revisión de diseño 2026-12-18 (D2): arriba, en tarjetas, solo lo que pide algo (o no se pudo
+  // leer); lo que está en cero sigue a la vista, en una línea «Al día» (inicio.md, sección 8).
+  const conAlgo = inicio.pendientes.filter((p) => p.cantidad === null || p.cantidad > 0);
+  const alDia = inicio.pendientes.filter((p) => p.cantidad === 0);
 
+  // El primer acceso que el rol tiene es su acción principal (Vender, Nuevo pedido…).
   const accesos = ACCESOS.filter((a) => puedeEnAlgunLocal(actor, a.accion));
 
   return (
@@ -56,18 +58,51 @@ export default async function Inicio() {
         </form>
       </header>
 
-      {pendientes.length > 0 && (
+      {accesos.length > 0 && (
+        <nav aria-label="Accesos rápidos" className="flex flex-wrap gap-2">
+          {accesos.map((a, i) => (
+            <Link
+              key={a.href}
+              href={a.href}
+              className={variantesBoton({ variant: i === 0 ? "default" : "outline" })}
+            >
+              {a.texto}
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      {inicio.pendientes.length > 0 && (
         <section aria-labelledby="titulo-pendientes" className="space-y-3">
           <h2 id="titulo-pendientes" className="font-display text-lg font-semibold">
             Pendientes
           </h2>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {pendientes.map((p) => (
-              <li key={p.clave}>
-                <Pendiente tarjeta={p} />
-              </li>
-            ))}
-          </ul>
+          {conAlgo.length > 0 ? (
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {conAlgo.map((p) => (
+                <li key={p.clave}>
+                  <Pendiente tarjeta={p} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p
+              className="rounded-xl border bg-card p-4 text-sm font-semibold text-success-foreground"
+              data-testid="todo-al-dia"
+            >
+              ✓ Todo al día: no tienes nada pendiente.
+            </p>
+          )}
+          {alDia.length > 0 && conAlgo.length > 0 && (
+            <p className="text-sm text-muted-foreground" data-testid="pendientes-al-dia">
+              <span className="font-semibold">✓ Al día:</span> <EnlacesAlDia tarjetas={alDia} />
+            </p>
+          )}
+          {alDia.length > 0 && conAlgo.length === 0 && (
+            <p className="text-sm text-muted-foreground" data-testid="pendientes-al-dia">
+              Revisado: <EnlacesAlDia tarjetas={alDia} />
+            </p>
+          )}
         </section>
       )}
 
@@ -98,22 +133,28 @@ export default async function Inicio() {
         </section>
       )}
 
-      {accesos.length > 0 && (
-        <nav aria-label="Accesos rápidos" className="flex flex-wrap gap-2">
-          {accesos.map((a) => (
-            <Link
-              key={a.href}
-              href={a.href}
-              className={variantesBoton({ variant: "outline", size: "sm" })}
-            >
-              {a.texto}
-            </Link>
-          ))}
-        </nav>
-      )}
-
       {actor.rol === "admin" && <EstadoBase />}
     </div>
+  );
+}
+
+/** Lo que está en cero, en una línea: cada uno sigue siendo un enlace a su pantalla. */
+function EnlacesAlDia({ tarjetas }: { tarjetas: TarjetaPendiente[] }) {
+  return (
+    <>
+      {tarjetas.map((t, i) => (
+        <span key={t.clave}>
+          {i > 0 && " · "}
+          <Link
+            href={t.href}
+            data-testid={`pendiente-${t.clave}`}
+            className="underline-offset-2 hover:text-foreground hover:underline"
+          >
+            {t.titulo}
+          </Link>
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -126,6 +167,7 @@ function Pendiente({ tarjeta }: { tarjeta: TarjetaPendiente }) {
       data-testid={`pendiente-${tarjeta.clave}`}
       className={cn(
         "flex h-full flex-col gap-1 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:bg-muted/50",
+        hay && "border-l-4 border-l-aspire-azul",
         !hay && "text-muted-foreground shadow-none",
       )}
     >
@@ -150,8 +192,11 @@ function Pendiente({ tarjeta }: { tarjeta: TarjetaPendiente }) {
 function Variacion({ valor }: { valor: string }) {
   const negativo = valor.startsWith("-");
   return (
-    <span className={cn("font-semibold", negativo ? "text-destructive" : "text-success")}>
-      {negativo ? "" : "+"}
+    // Verde oscuro, no el verde de marca: sobre blanco no se lee (docs/marca/marca.md).
+    <span
+      className={cn("font-semibold", negativo ? "text-destructive" : "text-success-foreground")}
+    >
+      {negativo ? "▼ " : "▲ +"}
       {valor} %
     </span>
   );

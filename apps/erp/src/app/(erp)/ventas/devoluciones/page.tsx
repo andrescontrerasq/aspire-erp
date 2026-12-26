@@ -14,6 +14,7 @@ import { formatoFechaHora, hoyLima } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { tiendaActiva } from "@/servidor/caja";
 import { requerirSesion } from "@/servidor/sesion";
+import { Filtros } from "@/componentes/filtros";
 
 export const metadata: Metadata = { title: "Devoluciones" };
 
@@ -30,6 +31,7 @@ const NOMBRE_MOTIVO_DEVOLUCION = {
   falla: "Falla",
   cancelacion: "Cancelación",
   recojo_vencido: "Recojo no retirado",
+  anticipo: "Adelanto devuelto",
 } as const;
 
 const prendas = (n: number) => `${String(n)} ${n === 1 ? "prenda" : "prendas"}`;
@@ -91,7 +93,7 @@ export default async function PaginaDevoluciones({
         </p>
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <Filtros>
         {tiendas.length > 1 && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">Tienda</span>
@@ -132,6 +134,7 @@ export default async function PaginaDevoluciones({
             <option value="falla">Falla</option>
             <option value="cancelacion">Cancelación</option>
             <option value="recojo_vencido">Recojo no retirado</option>
+            <option value="anticipo">Adelanto devuelto</option>
           </Selector>
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -141,7 +144,7 @@ export default async function PaginaDevoluciones({
         <Button type="submit" variant="outline">
           Buscar
         </Button>
-      </form>
+      </Filtros>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Cifra

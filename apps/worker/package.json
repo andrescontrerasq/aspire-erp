@@ -18,12 +18,12 @@
     "@aspire/pasarela": "workspace:*",
     "@aspire/sunat": "workspace:*",
     "pg-boss": "catalog:",
+    "tsx": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "drizzle-orm": "catalog:",
-    "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

@@ -12,4 +12,8 @@ export {
   URL_IZIPAY_POR_DEFECTO,
   type ConfigIzipay,
 } from "./izipay";
-export { configIzipayDesdeEntorno, pasarelaDesdeEntorno } from "./entorno";
+export {
+  configIzipayDesdeEntorno,
+  pasarelaDelWorkerDesdeEntorno,
+  pasarelaDesdeEntorno,
+} from "./entorno";

@@ -10,15 +10,18 @@ import {
   procesarAvisosPendientes,
   recordarRecojosWeb,
   errorSeguro,
+  guiaActiva,
   instalarConsolaSegura,
   limpiarClavesIdempotencia,
   leerEstadoCola,
   limpiarFotosReemplazadas,
   obtenerAlmacenFotos,
+  listarGuiasPorProcesar,
   listarPorConciliar,
   marcarEnviado,
   pausarCola,
   procesarComprobante,
+  procesarGuia,
   registrarFalloDeEnvio,
   tomarLote,
   vencerPedidosWeb,
@@ -28,8 +31,12 @@ import {
 } from "@aspire/core";
 import { proveedorCorreoDesdeEntorno } from "@aspire/correo";
 import { leerUrlBaseDatos } from "@aspire/db";
-import { pasarelaDesdeEntorno } from "@aspire/pasarela";
-import { leerFacturacionDesde, proveedorDesdeEntorno } from "@aspire/sunat";
+import { pasarelaDelWorkerDesdeEntorno } from "@aspire/pasarela";
+import {
+  leerFacturacionDesde,
+  proveedorDesdeEntorno,
+  proveedorGuiasDesdeEntorno,
+} from "@aspire/sunat";
 import { PgBoss, type Job } from "pg-boss";
 import {
   COLAS_FACTURACION,
@@ -39,6 +46,14 @@ import {
   type DependenciasFacturacion,
 } from "./facturacion";
 import { COLAS_FOTOS, manejarLimpiarFotos } from "./fotos";
+import {
+  COLAS_GUIAS,
+  encolarGuias,
+  INTERVALO_GUIAS_MS,
+  manejarGuia,
+  type DatosGuia,
+  type DependenciasGuias,
+} from "./guias";
 import { COLAS_CRM, manejarCrmDiario } from "./crm";
 import { COLAS_PUNTOS, manejarVencerPuntos } from "./puntos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
@@ -85,17 +100,18 @@ boss.on("error", (error) => {
 // sin procesar en silencio. El mensaje nombra la variable, nunca su valor.
 const { proveedor, modo } = proveedorDesdeEntorno(process.env);
 const creadosDesde = leerFacturacionDesde(process.env);
+const { proveedor: proveedorGuias } = proveedorGuiasDesdeEntorno(process.env);
+// Guías de remisión: `GUIA_REMISION_DESDE` vacía las deja apagadas; mal escrita, no arranca.
+const guiasActivas = guiaActiva(new Date());
 
 // La tienda virtual (W1b3b): sin `TIENDA_EVENTOS_URL` no se conecta y los eventos quedan pendientes
 // en el `outbox`. Con URL pero sin un secreto válido, falla al arrancar (nunca envía sin firmar).
 const configTienda = leerConfigTienda(process.env);
 
 // Pago web y correo (5.1b): falla al arrancar si la configuración no sirve. Sin `PASARELA`, el
-// simulador (que `pasarelaDesdeEntorno` niega en producción); sin `CORREO`, la carpeta local.
-const { pasarela, proveedor: proveedorPasarela } = pasarelaDesdeEntorno({
-  ...process.env,
-  PASARELA: process.env.PASARELA?.trim() || "simulador",
-});
+// simulador (prohibido en producción); con `ninguna`, sin pagos web (el piloto). Sin `CORREO`, la
+// carpeta local.
+const { pasarela, proveedor: proveedorPasarela } = pasarelaDelWorkerDesdeEntorno(process.env);
 const { proveedor: proveedorCorreo, modo: modoCorreo } = proveedorCorreoDesdeEntorno(process.env);
 
 // Fotos de producto: falla al arrancar si falta su almacenamiento (en producción, R2).
@@ -108,6 +124,7 @@ async function asegurarCola(name: string, options: object): Promise<void> {
 }
 await asegurarCola(COLAS_FACTURACION.emitir.name, COLAS_FACTURACION.emitir.options);
 await asegurarCola(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.conciliar.options);
+await asegurarCola(COLAS_GUIAS.emitir.name, COLAS_GUIAS.emitir.options);
 await asegurarCola(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.vencer.options);
 await asegurarCola(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.limpiar.options);
 await asegurarCola(COLAS_PUNTOS.vencer.name, COLAS_PUNTOS.vencer.options);
@@ -159,6 +176,35 @@ await boss.work(
 );
 await boss.schedule(COLAS_FACTURACION.conciliar.name, COLAS_FACTURACION.cron);
 
+// Guías de remisión: cada 5 s encola las que llegaron a su hora. Un trabajo no retiene una conexión
+// durante la llamada a Nubefact.
+const depsGuias: DependenciasGuias = {
+  cola: boss,
+  procesar: (guiaId) => procesarGuia(guiaId, { proveedor: proveedorGuias, origen: "worker" }),
+  listar: listarGuiasPorProcesar,
+  alertar: (guiaId, motivo) => {
+    console.error(
+      `[alerta] guía de remisión ${guiaId} por revisar (${motivo}): mírala en su transferencia.`,
+    );
+  },
+  colaPausada: deps.colaPausada,
+  activa: guiaActiva,
+};
+await boss.work<DatosGuia>(
+  COLAS_GUIAS.emitir.name,
+  { pollingIntervalSeconds: 1, localConcurrency: 2 },
+  seguro(async (jobs: Job<DatosGuia>[]) => {
+    for (const job of jobs) await manejarGuia(depsGuias, job.data);
+  }),
+);
+const guias = repetirCada(
+  () => encolarGuias(depsGuias),
+  INTERVALO_GUIAS_MS,
+  (error) => {
+    console.error("[worker] error al encolar guías de remisión:", errorSeguro(error));
+  },
+);
+
 // Pedidos por mensaje: cada minuto vence las reservas que llegaron a su hora.
 await boss.work(
   COLAS_PEDIDOS.vencer.name,
@@ -206,18 +252,23 @@ await boss.schedule(
 const registroInfo = (linea: string) => {
   console.info(linea);
 };
-await boss.work(
-  COLAS_PAGOS_WEB.devoluciones.name,
-  seguro(async () => {
-    const r = await mandarDevolucionesPendientes(pasarela, { registro: registroInfo });
-    if (r.fallidas > 0) {
-      console.error(
-        `[alerta] ${String(r.fallidas)} devolución(es) web fallida(s): el admin las hace a mano.`,
-      );
-    }
-  }),
-);
-await boss.schedule(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.cronMinuto);
+// Sin pasarela se quita la programación: queda guardada en la base si antes hubo una.
+if (pasarela) {
+  await boss.work(
+    COLAS_PAGOS_WEB.devoluciones.name,
+    seguro(async () => {
+      const r = await mandarDevolucionesPendientes(pasarela, { registro: registroInfo });
+      if (r.fallidas > 0) {
+        console.error(
+          `[alerta] ${String(r.fallidas)} devolución(es) web fallida(s): el admin las hace a mano.`,
+        );
+      }
+    }),
+  );
+  await boss.schedule(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.cronMinuto);
+} else {
+  await boss.unschedule(COLAS_PAGOS_WEB.devoluciones.name);
+}
 
 // Recojos web: cada minuto cancela los vencidos (día 7, 22:00) y manda el recordatorio del día 5.
 await boss.work(
@@ -319,25 +370,32 @@ await boss.schedule(COLAS_CRM.recordatorios.name, COLAS_CRM.cron, undefined, {
 
 // Avisos de la pasarela: cada pocos segundos, fuera de pg-boss (como el publicador de la tienda),
 // para que el pago se confirme en segundos y no en la revisión del minuto.
-const avisos = repetirCada(
-  () =>
-    manejarAvisos({
-      procesar: () => procesarAvisosPendientes(),
-      registro: (linea) => {
-        if (linea.startsWith("[alerta]")) console.error(linea);
-        else console.info(linea);
+const avisos = pasarela
+  ? repetirCada(
+      () =>
+        manejarAvisos({
+          procesar: () => procesarAvisosPendientes(),
+          registro: (linea) => {
+            if (linea.startsWith("[alerta]")) console.error(linea);
+            else console.info(linea);
+          },
+        }),
+      INTERVALO_AVISOS_MS,
+      (error) => {
+        console.error("[worker] error al procesar avisos de pago:", errorSeguro(error));
       },
-    }),
-  INTERVALO_AVISOS_MS,
-  (error) => {
-    console.error("[worker] error al procesar avisos de pago:", errorSeguro(error));
-  },
-);
+    )
+  : null;
 
 console.info(
   `[worker] listo. Facturación con Nubefact (${modo}), comprobantes desde ${creadosDesde.toISOString()}.`,
 );
-console.info(`[worker] pago web con ${proveedorPasarela}; correo por ${modoCorreo}.`);
+console.info(`[worker] guías de remisión: ${guiasActivas ? "activas" : "apagadas por ahora"}.`);
+console.info(
+  pasarela
+    ? `[worker] pago web con ${proveedorPasarela}; correo por ${modoCorreo}.`
+    : `[worker] pago web apagado (PASARELA=ninguna); correo por ${modoCorreo}.`,
+);
 
 let deteniendo = false;
 
@@ -345,7 +403,8 @@ async function detener(senal: NodeJS.Signals): Promise<void> {
   if (deteniendo) return;
   deteniendo = true;
   console.info(`[worker] ${senal} recibido, terminando trabajos en curso…`);
-  await avisos.detener();
+  await guias.detener();
+  await avisos?.detener();
   await boss.stop({ graceful: true });
   process.exit(0);
 }

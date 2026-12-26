@@ -44,7 +44,7 @@ test("la encargada ve el turno con su diferencia y abre el reporte de cierre", a
   const { nombre, turnoId } = await turnoCerradoConDiferencia(page);
   await ingresarComo(page, "encargada");
   await page.goto("/");
-  await menu(page).getByRole("link", { name: "Turnos" }).click();
+  await (await menu(page)).getByRole("link", { name: "Turnos" }).click();
   await expect(page).toHaveURL(/\/ventas\/turnos/);
 
   const turno = page.locator(`[data-turno-id="${turnoId}"]`);
@@ -100,7 +100,7 @@ test("la vendedora no tiene «Turnos» ni entra por URL", async ({ page }) => {
   const { turnoId } = await turnoCerradoConDiferencia(page);
   await ingresarComo(page, "vendedora");
   await page.goto("/");
-  await expect(menu(page).getByRole("link", { name: "Turnos" })).toHaveCount(0);
+  await expect((await menu(page)).getByRole("link", { name: "Turnos" })).toHaveCount(0);
   await page.goto("/ventas/turnos");
   await expect(page.getByTestId("sin-permiso")).toBeVisible();
   await page.goto(`/hojas/cierre/${turnoId}?desde=turnos`);

@@ -2,7 +2,7 @@
 // usuario y aprobado por otro (el mismo camino que en la tienda). Se niega a correr en producción.
 import { obtenerDb } from "@aspire/db";
 import { almacen, local, sku, usuario } from "@aspire/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { obtenerActor } from "../acceso/servicio";
 import { esUnicoDuplicado } from "../errores/bd";
 import { aprobarAjuste, crearAjusteEn } from "./servicio-ajustes";
@@ -39,7 +39,8 @@ export async function cargarStockDePrueba(datos: {
     .select({ id: almacen.id })
     .from(almacen)
     .innerJoin(local, eq(local.id, almacen.localId))
-    .where(eq(local.codigo, datos.codigoLocal));
+    // El principal: una tienda puede tener también «Personalización» y «Garantía».
+    .where(and(eq(local.codigo, datos.codigoLocal), eq(almacen.tipo, "normal")));
   if (!filaSku || !filaAlmacen) throw new Error("SKU o local inexistente.");
 
   const creador = await idDe(datos.creadoPor);

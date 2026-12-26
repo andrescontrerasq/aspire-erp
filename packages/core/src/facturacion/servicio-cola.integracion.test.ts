@@ -8,13 +8,20 @@ import { registroAuditoria } from "@aspire/db/schema";
 import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
+import { AHORA, falloGuia, proveedorDeGuias, transferenciaA, trasladoHoy } from "../pruebas/guias";
 import { actorDemo, codigoDe } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
-import { crearProveedorDePrueba, falla } from "../pruebas/proveedor";
+import { crearProveedorDePrueba, falla, sunat } from "../pruebas/proveedor";
 import { registrarVenta } from "../ventas/servicio-venta";
-import { leerComprobante, listarComprobantes } from "./servicio-comprobantes";
+import {
+  leerComprobante,
+  listarComprobantes,
+  reintentarComprobante,
+} from "./servicio-comprobantes";
 import { avisosFacturacion, leerEstadoCola, pausarCola, reanudarCola } from "./servicio-cola";
-import { listarPorConciliar, procesarComprobante } from "./servicio-envio";
+import { emitirEnCaja, listarPorConciliar, procesarComprobante } from "./servicio-envio";
+import { procesarGuia } from "./servicio-envio-guia";
+import { emitirGuia } from "./servicio-guias";
 
 let admin: ActorConDatos;
 let encargada1: ActorConDatos;
@@ -124,6 +131,87 @@ describe("pausar y reanudar", () => {
   });
 });
 
+describe("la caja y el reintento manual también pausan (revisión 2026-12-23, casos 1 a 6)", () => {
+  const BAJA_DE_OFICIO = "Su estado y condición en la SUNAT son 'BAJA DE OFICIO'";
+
+  it("1: la caja cobra y Nubefact responde 21 del emisor: se detiene y la cola se pausa", async () => {
+    const p = crearProveedorDePrueba();
+    p.programar("emitir", falla({ tipo: "nubefact", codigo: 21, detalle: BAJA_DE_OFICIO }));
+    const v = await vender();
+    const r = await emitirEnCaja(v.comprobanteId, { proveedor: p.proveedor, timeoutMs: 5_000 });
+    expect(r.siguiente).toEqual({ tipo: "detenido", motivo: "pausar_cola" });
+    expect(await leerEstadoCola()).toMatchObject({
+      pausada: true,
+      motivo: "pausar_cola",
+      comprobanteId: v.comprobanteId,
+    });
+  });
+
+  it("2: la caja cobra y SUNAT rechaza con 2010: queda rechazado y la cola se pausa", async () => {
+    const p = crearProveedorDePrueba();
+    p.programar("emitir", sunat("rechazado_cuenta"));
+    const v = await vender();
+    const r = await emitirEnCaja(v.comprobanteId, { proveedor: p.proveedor });
+    expect(r).toMatchObject({
+      estado: "rechazado",
+      siguiente: { tipo: "detenido", motivo: "pausar_cola" },
+    });
+    expect(await leerEstadoCola()).toMatchObject({ pausada: true, comprobanteId: v.comprobanteId });
+  });
+
+  it("3: con la cola pausada la caja no llama; al reanudar, el worker lo envía", async () => {
+    const pausa = await detenidoPorLaCuenta();
+    await pausarCola({ comprobanteId: pausa.comprobanteId, motivo: "pausar_cola" });
+    const p = crearProveedorDePrueba();
+    const v = await vender();
+    const r = await emitirEnCaja(v.comprobanteId, { proveedor: p.proveedor });
+    expect(r).toMatchObject({ estado: "pendiente", siguiente: { tipo: "cola_pausada" } });
+    expect(p.llamadas).toHaveLength(0);
+
+    await reanudarCola(admin, {});
+    const despues = await procesarComprobante(v.comprobanteId, {
+      proveedor: p.proveedor,
+      origen: "worker",
+    });
+    expect(despues.estado).toBe("aceptado");
+  });
+
+  it("4: con la cola pausada el reintento manual sí llama, y la cola sigue pausada", async () => {
+    const pausa = await detenidoPorLaCuenta();
+    await pausarCola({ comprobanteId: pausa.comprobanteId, motivo: "pausar_cola" });
+    const p = crearProveedorDePrueba();
+    const r = await reintentarComprobante(admin, pausa.comprobanteId, { proveedor: p.proveedor });
+    expect(r.estado).toBe("aceptado");
+    expect(p.llamadas).toHaveLength(1);
+    expect((await leerEstadoCola()).pausada).toBe(true);
+  });
+
+  it("5: la caja cobra y el problema es del documento (20): se detiene y la cola sigue", async () => {
+    const p = crearProveedorDePrueba();
+    p.programar("emitir", falla({ tipo: "nubefact", codigo: 20 }));
+    const v = await vender();
+    const r = await emitirEnCaja(v.comprobanteId, { proveedor: p.proveedor });
+    expect(r.siguiente).toEqual({ tipo: "detenido", motivo: "corregir" });
+    expect((await leerEstadoCola()).pausada).toBe(false);
+  });
+
+  it("6: ya pausada, otro problema de la cuenta conserva el primer motivo, comprobante y hora", async () => {
+    const primero = await detenidoPorLaCuenta();
+    await pausarCola({ comprobanteId: primero.comprobanteId, motivo: "pausar_cola" });
+    const { pausadaEn } = await leerEstadoCola();
+    const segundo = await vender();
+    const p = crearProveedorDePrueba();
+    p.programar("emitir", falla({ tipo: "nubefact", codigo: 10 }));
+    const r = await reintentarComprobante(admin, segundo.comprobanteId, { proveedor: p.proveedor });
+    expect(r.siguiente).toEqual({ tipo: "detenido", motivo: "pausar_cola" });
+    expect(await leerEstadoCola()).toMatchObject({
+      pausada: true,
+      comprobanteId: primero.comprobanteId,
+      pausadaEn,
+    });
+  });
+});
+
 describe("al reanudar, los detenidos por la cuenta vuelven solos (Andrés, 2026-11-28)", () => {
   it("vuelven a la revisión del worker y salen de «Por revisar»; los demás detenidos no", async () => {
     const porLaCuenta = await detenidoPorLaCuenta();
@@ -204,6 +292,69 @@ describe("avisos del encabezado", () => {
       expect(avisos?.colaPausada).not.toBeNull();
       expect(avisos?.puedeReanudar).toBe(false);
     }
+  });
+});
+
+describe("la misma cola para las guías de remisión (13.8)", () => {
+  beforeAll(() => {
+    process.env.GUIA_REMISION_DESDE = "2026-01-01";
+  });
+  afterAll(() => {
+    delete process.env.GUIA_REMISION_DESDE;
+  });
+  const emitir = (transferenciaId: string, doble: ReturnType<typeof proveedorDeGuias>) =>
+    emitirGuia(
+      admin,
+      { transferenciaId, traslado: trasladoHoy() },
+      { proveedor: doble.proveedor, ip: null, ahora: AHORA },
+    );
+
+  it("GR-32: el problema de la cuenta en una guía pausa la cola y tampoco salen comprobantes", async () => {
+    const tr = await transferenciaA(admin);
+    const doble = proveedorDeGuias({
+      emitir: [falloGuia(21, "Su estado y condición en la SUNAT son 'BAJA DE OFICIO'")],
+    });
+    const r = await emitir(tr.id, doble);
+    expect(r.siguiente).toEqual({ tipo: "detenido", motivo: "pausar_cola" });
+    expect(await leerEstadoCola()).toMatchObject({
+      pausada: true,
+      motivo: "pausar_cola",
+      comprobanteId: null,
+      guiaRemisionId: r.guiaId,
+    });
+    expect((await avisosFacturacion(admin))?.colaPausada?.comprobante).toBe(r.numero);
+    const p = crearProveedorDePrueba();
+    const v = await vender();
+    expect((await emitirEnCaja(v.comprobanteId, { proveedor: p.proveedor })).siguiente).toEqual({
+      tipo: "cola_pausada",
+    });
+
+    // Al reanudar, la guía vuelve sola a la lista del worker, como los comprobantes.
+    await reanudarCola(admin, {});
+    const despues = await procesarGuia(r.guiaId, {
+      proveedor: doble.proveedor,
+      origen: "worker",
+      ahora: AHORA,
+    });
+    expect(despues.estado).toBe("enviado");
+  });
+
+  it("GR-32: el rechazo 2010 de SUNAT cierra la guía y también pausa", async () => {
+    const tr = await transferenciaA(admin);
+    const r = await emitir(tr.id, proveedorDeGuias({ emitir: [{ sunat_responsecode: "2010" }] }));
+    expect(r.estado).toBe("rechazado");
+    expect((await leerEstadoCola()).pausada).toBe(true);
+  });
+
+  it("GR-21: con la cola pausada no se gasta correlativo ni se llama a Nubefact", async () => {
+    const v = await detenidoPorLaCuenta();
+    await pausarCola({ comprobanteId: v.comprobanteId, motivo: "pausar_cola" });
+    const tr = await transferenciaA(admin);
+    const doble = proveedorDeGuias();
+    expect(await codigoDe(emitir(tr.id, doble))).toBe("COLA_PAUSADA");
+    expect(doble.llamadas).toEqual([]);
+    await reanudarCola(admin, {});
+    expect((await emitir(tr.id, doble)).numero).toBe(`${tr.origen.serie}-1`);
   });
 });
 

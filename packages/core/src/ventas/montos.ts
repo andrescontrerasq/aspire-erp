@@ -141,3 +141,14 @@ export function totalesVenta(lineas: readonly LineaVentaCalculada[]): MontosVent
     total: suma("total"),
   };
 }
+
+/**
+ * La línea cuenta como ingreso: la de anticipo no (personalizacion.md, PZ-P1), porque la venta
+ * final del pedido ya lleva las prendas y los servicios completos. Las consultas de Análisis y del
+ * CRM la filtran en SQL; esto además estrecha el tipo.
+ */
+export function esLineaDeIngreso<T extends { tipo: "producto" | "servicio" | "anticipo" }>(
+  linea: T,
+): linea is T & { tipo: "producto" | "servicio" } {
+  return linea.tipo !== "anticipo";
+}

@@ -23,9 +23,18 @@ export type TipoIngreso =
   | "ingreso_compra"
   | "ingreso_devolucion"
   | "ingreso_transferencia"
-  | "ajuste_ingreso";
+  | "ajuste_ingreso"
+  // Garantías (garantias.md 6.3 y 6.4): la fallada que entra y la buena que repone el proveedor.
+  | "ingreso_garantia"
+  | "ingreso_garantia_proveedor";
 
-export type TipoSalida = "salida_venta" | "salida_transferencia" | "ajuste_salida";
+export type TipoSalida =
+  | "salida_venta"
+  | "salida_transferencia"
+  | "ajuste_salida"
+  // Garantías: la unidad buena del cambio y la fallada que se lleva el proveedor.
+  | "salida_garantia"
+  | "salida_garantia_proveedor";
 
 export type TipoMovimiento = TipoIngreso | TipoSalida;
 
@@ -35,6 +44,8 @@ const TIPOS_INGRESO: ReadonlySet<TipoMovimiento> = new Set<TipoIngreso>([
   "ingreso_devolucion",
   "ingreso_transferencia",
   "ajuste_ingreso",
+  "ingreso_garantia",
+  "ingreso_garantia_proveedor",
 ]);
 
 export function esIngreso(tipo: TipoMovimiento): tipo is TipoIngreso {
@@ -183,4 +194,77 @@ export function resolverCostoIngreso(costos: CostosDeReferencia): string {
 /** Orden en que se bloquean las filas de `existencia`: sin repetidos y por `sku_id`. */
 export function ordenDeBloqueo(skuIds: readonly string[]): string[] {
   return [...new Set(skuIds)].sort(compararTexto);
+}
+
+/**
+ * Tipo del movimiento que corrige el valor del stock sin mover unidades (importaciones.md,
+ * sección 9). Va aparte de `TipoMovimiento` hasta que la migración 0057 lo agregue a la base.
+ */
+export type TipoAjusteCosto = "ajuste_costo";
+
+export interface MovimientoAjusteCosto {
+  tipo: TipoAjusteCosto;
+  /** Siempre 0: solo cambia el valor. */
+  cantidad: 0;
+  /** 2 decimales, con signo: lo que de verdad cambió el valor del stock. */
+  costoTotal: string;
+  saldoCantidad: number;
+  saldoCostoPromedio: string;
+}
+
+export interface ResultadoAjusteCosto {
+  movimiento: MovimientoAjusteCosto;
+  existencia: Existencia;
+  /**
+   * Lo que no cupo en el stock (2 decimales, con signo; "0.00" casi siempre): un ajuste a la baja
+   * mayor que el valor en stock deja el promedio en 0 y el resto va al costo de ventas (paso 6).
+   */
+  sobrante: string;
+}
+
+/**
+ * Aplica un ajuste de costo a la existencia: cantidad 0, mismo saldo y nuevo promedio
+ * `(saldo × promedio + monto) ÷ saldo`, con 6 decimales. No toca los tipos de movimiento previos.
+ */
+export function aplicarAjusteCosto(
+  existencia: Existencia,
+  montoAjuste: string,
+): ResultadoAjusteCosto {
+  const ajuste = redondear(monto(montoAjuste));
+  if (existencia.cantidad <= 0) {
+    throw new ErrorDeNegocio(
+      "AJUSTE_COSTO_SIN_SALDO",
+      `No hay unidades en el almacén para ajustar el costo (SKU ${existencia.skuId}).`,
+    );
+  }
+  if (esCero(ajuste)) {
+    throw new ErrorDeNegocio("AJUSTE_COSTO_EN_CERO", "Un ajuste de costo de 0.00 no se registra.");
+  }
+  if (existencia.costoPromedio === null) {
+    throw new Error(`Existencia con saldo y sin costo promedio (SKU ${existencia.skuId}).`);
+  }
+  const saldo = unidades(existencia.cantidad);
+  const valor = multiplicar(saldo, leerCosto(existencia.costoPromedio));
+  const nuevoValor = sumar(valor, ajuste);
+
+  let aplicado = ajuste;
+  let promedio: string;
+  if (comparar(nuevoValor, monto("0")) < 0) {
+    aplicado = redondear(valor).negated();
+    promedio = aTexto(monto("0"), DECIMALES_COSTO);
+  } else {
+    promedio = aTexto(dividir(nuevoValor, saldo), DECIMALES_COSTO);
+  }
+  const sobrante = ajuste.minus(aplicado);
+  return {
+    movimiento: {
+      tipo: "ajuste_costo",
+      cantidad: 0,
+      costoTotal: esCero(aplicado) ? "0.00" : aTexto(aplicado),
+      saldoCantidad: existencia.cantidad,
+      saldoCostoPromedio: promedio,
+    },
+    existencia: { ...existencia, costoPromedio: promedio },
+    sobrante: esCero(sobrante) ? "0.00" : aTexto(sobrante),
+  };
 }

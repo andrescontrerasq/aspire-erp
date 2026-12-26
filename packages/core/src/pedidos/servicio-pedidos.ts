@@ -157,7 +157,7 @@ async function leerAlmacenDeOrigen(tx: Tx, almacenId: string) {
     })
     .from(almacen)
     .where(eq(almacen.id, almacenId));
-  if (!fila || !fila.activo || fila.tipo === "transito" || !fila.localId) {
+  if (!fila || !fila.activo || fila.tipo !== "normal" || !fila.localId) {
     throw new ErrorDeNegocio("ALMACEN_INVALIDO", "El almacén de origen no existe o no sirve.");
   }
   return { id: fila.id, localId: fila.localId };
@@ -807,14 +807,24 @@ export async function cancelarPedido(
  * del vencimiento (se evalúa por la hora, no por esta tarea).
  */
 export async function vencerReservas(
-  opciones: { ahora?: Date } = {},
+  opciones: {
+    ahora?: Date;
+    /** Limita la tarea a estos pedidos (pruebas). */
+    soloPedidos?: readonly string[];
+  } = {},
 ): Promise<{ pedidos: number }> {
   const ahora = opciones.ahora ?? new Date();
   return obtenerDb().transaction(async (tx) => {
     const vencidos = await tx
       .select({ id: pedidoMensaje.id })
       .from(pedidoMensaje)
-      .where(and(eq(pedidoMensaje.estado, "esperando_pago"), lte(pedidoMensaje.venceEn, ahora)))
+      .where(
+        and(
+          eq(pedidoMensaje.estado, "esperando_pago"),
+          lte(pedidoMensaje.venceEn, ahora),
+          opciones.soloPedidos ? inArray(pedidoMensaje.id, [...opciones.soloPedidos]) : undefined,
+        ),
+      )
       .for("update", { skipLocked: true });
     const ids = vencidos.map((v) => v.id);
     if (ids.length === 0) return { pedidos: 0 };
