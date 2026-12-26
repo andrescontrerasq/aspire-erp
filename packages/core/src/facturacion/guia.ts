@@ -339,7 +339,9 @@ export function armarGuiaNubefact(g: GuiaParaEmitir): GuiaNubefact {
         }
       : {}),
     ...(t.placa === null ? {} : { transportista_placa_numero: t.placa }),
-    ...(t.conductor
+    // Nubefact rechaza los datos del conductor junto con el indicador M1/L (GR-02): en auto propio
+    // solo quedan guardados en el ERP.
+    ...(t.conductor && !t.vehiculoM1L
       ? {
           conductor_documento_tipo: t.conductor.tipoDocumento,
           conductor_documento_numero: t.conductor.numeroDocumento,

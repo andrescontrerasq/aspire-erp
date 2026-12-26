@@ -72,12 +72,21 @@ describe("armarGuiaNubefact", () => {
     });
   });
 
-  it("GR-02: en auto propio (M1) lleva el indicador 06 y además placa y conductor", () => {
-    const base = armarGuiaNubefact(guia());
-    expect(armarGuiaNubefact(guia({ traslado: traslado({ vehiculoM1L: true }) }))).toEqual({
-      ...base,
+  it("GR-02: en auto propio (M1) lleva el indicador 06 y la placa, sin datos del conductor", () => {
+    const base = Object.entries(armarGuiaNubefact(guia()));
+    const d = armarGuiaNubefact(guia({ traslado: traslado({ vehiculoM1L: true }) }));
+    expect(d).toEqual({
+      ...Object.fromEntries(base.filter(([k]) => !k.startsWith("conductor_"))),
       sunat_envio_indicador: "06",
     });
+    expect(d.transportista_placa_numero).toBe("ABC123");
+  });
+
+  it("GR-02: en auto propio (M1) el ERP igual exige y conserva al conductor", () => {
+    expect(validar({ vehiculoM1L: true }).conductor).toEqual(CONDUCTOR);
+    expect(() => validar({ vehiculoM1L: true, conductor: null })).toThrow(
+      error("GUIA_CONDUCTOR_INCOMPLETO"),
+    );
   });
 
   it("GR-03: público con empresa de transporte, sin conductor", () => {
