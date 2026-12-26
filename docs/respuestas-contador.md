@@ -66,7 +66,7 @@ No ponerlo. No está entre los datos mínimos que revisamos de la boleta. Un có
 
 Si se entrega una bolsa plástica para llevar lo comprado, **sí corresponde**, aunque se regale: S/ 0.50 por bolsa, fuera de la base del IGV, con la cantidad y el total en el comprobante. La empresa lo cobra y lo declara cada mes. Además, la ley obliga a cobrar la bolsa a precio de mercado como mínimo. [5]
 
-**Proponemos** usar bolsas de papel o de tela, que no son de plástico: se evita el impuesto, la declaración y el cambio en el sistema. **Lo decide Andrés.**
+**Decisión de Andrés (2026-12-26):** habrá bolsas de plástico y de papel. El impuesto corresponde solo a las de plástico. El cambio en el sistema está propuesto en `modulos/bolsas.md`.
 
 ### A11. Envío regalado · Criterio, hay dos lecturas
 
@@ -300,7 +300,7 @@ Nada se programa hasta que se confirme.
 | C8 | Reporte de compras sin sustento tributario | Contador |
 | E3 | Mostrar en el Excel los minutos extra por debajo de 30 | Contador |
 | A12 | Texto de la política en el ticket y un plazo de garantía cargado para cada marca | Andrés |
-| A10 | ICBPER, solo si se usan bolsas plásticas | Andrés |
+| A10 | ICBPER en la caja (`modulos/bolsas.md`) | Andrés aprueba la spec |
 
 ## Fuentes
 
