@@ -35,7 +35,7 @@ catalog:
   # Los plugins de eslint-config-next (react, jsx-a11y, import) aún no soportan ESLint 10.
   eslint: ^9.39.5
   eslint-config-next: ^16.5.3
-  hono: ^4.13.23
+  hono: ^5.0.5
   next: ^16.5.3
   pg-boss: ^12.43.0
   postgres: ^4.3.0

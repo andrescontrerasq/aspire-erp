@@ -819,7 +819,7 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
 
   async function leerCuerpo(c: Context): Promise<unknown> {
     try {
-      return (await c.req.json()) as unknown;
+      return await c.req.json<unknown>();
     } catch {
       return undefined;
     }
