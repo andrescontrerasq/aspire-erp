@@ -1,7 +1,7 @@
 # Módulo: contabilidad (ola 9)
 
 **Estado:** **BORRADOR para la reunión con el contador (L2).** No se programa nada de este módulo hasta que Andrés y el contador respondan las preguntas de la sección 9 y aprueben los casos de la sección 8. Los números de cuenta son una **propuesta** sobre el PCGE: los confirma el contador.
-**Roadmap:** `roadmap-maestro.md` §6.9 (ola 9, «después de L2») y carril local L2. Migraciones desde la **0054**, una por entrega.
+**Roadmap:** `roadmap-maestro.md` §6.9 (ola 9, «después de L2») y carril local L2. Migraciones desde la **0060**, una por entrega. **Preguntas para la reunión:** `docs/reunion-contador.md` reúne las de esta spec y las de las demás.
 **Revisión manual: sí** (dinero, comprobantes y permisos).
 **Relacionadas:** `facturacion.md` §11 (preguntas para el contador), `pos.md` pregunta 13 (saldo de nota vencido), `puntos.md` regla 11 y P3 (canje y pasivo), `compras.md` (factura del proveedor, percepción, diferencias), `inventario.md` (kardex y costo promedio), `pago-web.md` (pasarela), `.claude/rules/datos.md` (asientos en la misma transacción), ADR 0018.
 
@@ -16,14 +16,16 @@ Hoy el ERP guarda cada venta, nota, compra, movimiento de kardex y de caja con s
 |---|---|---|---|
 | 9.1 | Esta spec, con el contador | — | Opus |
 | 9.2a | Reglas puras en `core/contabilidad`: de un documento a su asiento (TDD con los casos de la sección 8) | — | Opus |
-| 9.2b | Tablas (plan de cuentas, mapa de cuentas, periodo, asiento y sus líneas), servicios enganchados en cada operación y asientos de lo ya registrado desde la fecha de inicio | 0054 | Opus |
+| 9.2b | Tablas (plan de cuentas, mapa de cuentas, periodo, asiento y sus líneas), servicios enganchados en cada operación y asientos de lo ya registrado desde la fecha de inicio | 0060 | Opus |
 | 9.2c | Pantallas: libro diario, mayor por cuenta, balance de comprobación y exportación al contador | — | Sonnet |
-| 9.3 | Cuentas por cobrar y por pagar (vencimientos, pagos a proveedores) | 0055 | Opus + Sonnet |
-| 9.4 | Conciliación: Yape, Plin, tarjeta e importación de abonos de Izipay contra el arqueo y la web | 0056 | Opus + Sonnet |
-| 9.5 | Registros del SIRE (ventas y compras) y libros electrónicos (PLE) | 0057 | Opus |
-| 9.6 | Cierre mensual y estados financieros | 0058 | Opus + Sonnet |
+| 9.3 | Cuentas por cobrar y por pagar (vencimientos, pagos a proveedores) | 0061 | Opus + Sonnet |
+| 9.4 | Conciliación: Yape, Plin, tarjeta e importación de abonos de Izipay contra el arqueo y la web | 0062 | Opus + Sonnet |
+| 9.5 | Registros del SIRE (ventas y compras) y libros electrónicos (PLE) | 0063 | Opus |
+| 9.6 | Cierre mensual y estados financieros | 0064 | Opus + Sonnet |
 
 El alcance de 9.3 a 9.6 depende de la pregunta CT-P1: si el contador lleva los libros en su propio programa, 9.5 y 9.6 se achican a exportar y cuadrar.
+
+**Falta agregar (2026-12-25):** los hechos de la ola 10, posteriores a este borrador, aún no tienen asiento ni caso en las secciones 5 y 8: anticipo de personalización y su regularización, costo del taller, cambio y reposición por garantía, y liquidación de importaciones con su diferencia de cambio. Se escriben con las respuestas del contador (`reunion-contador.md`, sección D) y se aprueban con la spec.
 
 **No entra:** planilla, activos fijos y depreciación, impuesto a la renta y pagos a cuenta (los calcula el contador), moneda extranjera (hoy todo es en soles; si una compra llega en dólares se agrega con su caso), centros de costo más allá del local.
 
@@ -113,7 +115,7 @@ El alcance de 9.3 a 9.6 depende de la pregunta CT-P1: si el contador lleva los l
 
 El contador sigue sin ver precios de lista ni stock por SKU (`CLAUDE.md`): los asientos muestran montos por documento y cuenta, no por SKU. El asiento manual lo hace solo el contador para que las correcciones queden con un solo responsable (CT-P13).
 
-## 7. Modelo de datos (borrador, migración 0054)
+## 7. Modelo de datos (borrador, migración 0060)
 - `cuenta_contable`: código, nombre, naturaleza (deudora o acreedora), si recibe asientos (las de último nivel), activa.
 - `mapa_cuenta`: concepto del ERP (lista fija en `core`) → cuenta, con vigencia desde; historial, nunca se sobreescribe.
 - `periodo_contable`: año y mes, estado (abierto, cerrado), quién y cuándo lo cerró.
@@ -147,7 +149,7 @@ Las cuentas se escriben con la propuesta de la sección 4; si el contador cambia
 | CT-18 | Un asiento con debe 100.00 y haber 99.99 | Se rechaza con `ASIENTO_DESCUADRADO` |
 | CT-19 | La cuenta de Plin no está en el mapa y se cobra una venta por Plin | La venta se guarda; queda «pendiente de contabilizar» con aviso; al completar el mapa y reintentar, se crea el asiento con la fecha de la venta (si su periodo sigue abierto) |
 | CT-20 | Venta de 3 medias a 12.90 con 10% y una camiseta a 59.90 con 5% (total 91.90) | Haber 7011 **77.89** y 40111 **14.01**, la suma de las líneas del comprobante (91.90 ÷ 1.18 daría 77.88) |
-| CT-21 | Venta con canje de 500 puntos (S/ 5.00) | Pendiente de CT-P9 |
+| CT-21 | Venta con canje de 500 puntos (S/ 10.00) | Pendiente de CT-P9 |
 | CT-22 | Factura del proveedor con fecha de emisión de un mes ya cerrado | Pendiente de CT-P10 |
 
 ## 9. Preguntas para el contador (CT-P1 a CT-P13) y propuesta
@@ -161,7 +163,7 @@ Cada una con un ejemplo, para llevarlas tal cual a la reunión.
 6. **CT-P6 · Compras.** La mercadería suele llegar antes que la factura. ¿El inventario se registra al recibir (con una provisión 4211 hasta que llegue la factura) o todo al registrar la factura? ¿Usa el destino 60/61 o directo 201 contra 4212? *Propuesta:* al registrar la factura, 6011/40111/4212; al recibir, el destino 201/6111. Las compras sin factura (`compras.md`) son su decisión.
 7. **CT-P7 · Mermas, robos y diferencias.** ¿Qué subcuentas para merma, dañado, robo, faltante de caja y sobrantes? ¿Alguna necesita sustento para que sea gasto deducible (acta, denuncia)? *Propuesta:* 659 y 759 con subcuenta por motivo; el ERP ya guarda quién aprobó y por qué.
 8. **CT-P8 · Pagos menores de caja.** Hoy un egreso de caja solo tiene un motivo libre («agua», «taxi»). ¿Le sirve una lista corta de tipos de gasto (movilidad, útiles, limpieza, otros), cada uno con su cuenta, y que la vendedora pida comprobante? *Propuesta:* sí, lista corta que configura el contador; pide un cambio chico en caja (se aprueba aparte).
-9. **CT-P9 · Puntos.** Hoy el canje es un descuento «Canje de puntos» que baja el total y el IGV del comprobante (`puntos.md` P3). ¿Lo confirma? ¿Se registra un pasivo por los puntos vivos al darlos (ingreso diferido) o solo se reconoce al canjear? Ejemplo: se dan 1,000 puntos (S/ 10) en una venta de S/ 1,000; ¿se difieren S/ 10 del ingreso hasta el canje o el vencimiento? *Propuesta:* descuento al canjear (como hoy) y el pasivo solo como dato de gestión en el reporte de puntos, sin asiento, mientras el programa sea chico; se revisa al primer cierre anual.
+9. **CT-P9 · Puntos.** Hoy el canje es un descuento «Canje de puntos» que baja el total y el IGV del comprobante (`puntos.md` P3). ¿Lo confirma? ¿Se registra un pasivo por los puntos vivos al darlos (ingreso diferido) o solo se reconoce al canjear? Ejemplo: se dan 1,000 puntos (S/ 20) en una venta de S/ 1,000; ¿se difieren S/ 20 del ingreso hasta el canje o el vencimiento? *Propuesta:* descuento al canjear (como hoy) y el pasivo solo como dato de gestión en el reporte de puntos, sin asiento, mientras el programa sea chico; se revisa al primer cierre anual.
 10. **CT-P10 · Periodo cerrado.** Llega en enero una factura de proveedor con fecha 28 de diciembre y diciembre ya está cerrado. ¿Se reabre diciembre o se registra en enero? *Propuesta:* el ERP no deja registrarla en un periodo cerrado; el contador decide reabrirlo (queda auditado) o registrarla en el periodo abierto con su fecha de emisión real para el registro de compras.
 11. **CT-P11 · Si falta una cuenta.** Si el mapa de cuentas está incompleto, ¿prefiere que la venta se detenga o que quede «pendiente de contabilizar» con aviso? *Propuesta:* pendiente con aviso (regla 3); la caja nunca se detiene por la contabilidad.
 12. **CT-P12 · Saldo de nota vencido** (es la pregunta 13 de `pos.md`). Un saldo a favor de S/ 59.90 vence sin usarse: ¿pasa a ingreso (759) o queda como pasivo hasta que prescriba? ¿Y le parece bien el cambio de talla como nota más venta nueva?
@@ -171,3 +173,4 @@ Cada una con un ejemplo, para llevarlas tal cual a la reunión.
 
 ## 10. Revisión
 - **2026-12-16:** borrador escrito para la reunión L2. Nada aprobado aún.
+- **2026-12-25:** migraciones renumeradas de la 0060 a la 0064 (la ola 10 y la guía de remisión usaron la 0054 a la 0059). Corregido el valor de los puntos en CT-P9 y CT-21: 100 puntos = S/ 2 (`puntos.md`, regla 12), no S/ 1. Anotados los hechos de la ola 10 que faltan. Sigue en borrador.
