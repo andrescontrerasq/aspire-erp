@@ -366,10 +366,10 @@ Consultado el 2026-12-23. **RCP** = Reglamento de Comprobantes de Pago (RS 007-9
 | # | Qué no se pudo confirmar | Mientras tanto | Quién lo cierra |
 |---|---|---|---|
 | N1 | Plazo exacto para enviar la guía (RS 097-2012 art. 12, num. 12.1 b): no hallamos el texto vigente | Nubefact acepta la emisión hasta 1 día después; emitimos y enviamos en el momento | Contador |
-| N2 | Si SUNAT rechaza una guía privada con el indicador M1/L **y además** placa y conductor | Se envían los tres | Demo (parcial) y primera guía real |
-| N3 | Qué exige Nubefact en transporte público: su documento marca la placa como obligatoria siempre, y SUNAT no | Se pide la placa en M1/L; con empresa de transporte es opcional | Demo |
+| N2 | Si SUNAT rechaza una guía privada con el indicador M1/L **y además** placa y conductor | Nubefact no admite el conductor con el indicador (13.20): van el indicador y la placa | Contador y primera guía real |
+| N3 | Qué exige Nubefact en transporte público: su documento marca la placa como obligatoria siempre, y SUNAT no | Se pide la placa en M1/L; con empresa de transporte es opcional | Cerrada en la demo (13.20) |
 | N4 | Si `consultar_guia` refleja una baja hecha en el portal de SUNAT | Se registra a mano (13.9) | Primera baja real |
-| N5 | Máximo de líneas por guía en Nubefact o SUNAT | El límite de la transferencia (500) | Demo |
+| N5 | Máximo de líneas por guía en Nubefact o SUNAT | El límite de la transferencia (500) | Demo: pasan 489 (13.20). SUNAT, sin confirmar |
 | N6 | Cuánto tiempo sirve una guía cuya fecha de inicio ya pasó. La norma habla de un «plazo prudencial», sin número | Se sale el día declarado (GR-P6) | Contador |
 | N7 | Sanción concreta (comiso o multa) y su monto en 2026 | — | Contador |
 | N8 | Si hubo normas posteriores que no figuren en el índice de SUNAT consultado | Repetir la revisión antes de activar | Coordinadora |
@@ -549,7 +549,7 @@ La demo de Nubefact valida solo una parte (su documento lo advierte): una guía 
 | # | Entrada | Resultado esperado |
 |---|---|---|
 | GR-01 | TR-A con el traslado base | Guía `T001-1`: tipo 7, motivo `04`, transporte `02`, destinatario = nuestro RUC, establecimientos `0000` y `0001`, ubigeos de ambos locales, 2 líneas (10 y 5), 8.5 `KGM`, 2 bultos, placa y conductor |
-| GR-02 | GR-01 en auto (M1) | Igual, con el indicador `06` y además placa y conductor |
+| GR-02 | GR-01 en auto (M1) | Igual, con el indicador `06` y la placa, **sin datos del conductor**; el ERP los exige y los guarda (cambiado el 2026-12-25, 13.20) |
 | GR-03 | Público, empresa con RUC válido, entrega 2027-01-15 | Transporte `01`, RUC y razón social, `fecha_de_entrega_al_transportista` = 15-01-2027, sin conductor |
 | GR-04 | Público en moto de tercero, placa `1234AB`, sin RUC | Transporte `01`, indicador `06`, placa, sin datos de conductor ni de transportista |
 | GR-05 | Privado sin licencia | Rechazo `GUIA_CONDUCTOR_INCOMPLETO`; no se gasta correlativo |
@@ -660,7 +660,7 @@ La demo de Nubefact valida solo una parte (su documento lo advierte): una guía 
 ### 13.16 Preguntas para el contador
 1. ¿Los tres locales están declarados en el RUC como establecimientos anexos, y con qué código?
 2. Si el vehículo es de una persona de la familia y no de la empresa, ¿se declara como transporte privado o público? ¿Hace falta un contrato?
-3. En un auto propio (M1), ¿confirma que igual van placa, conductor y licencia (N2)?
+3. En un auto propio (M1), Nubefact no admite los datos del conductor: la guía lleva solo la placa y el indicador. ¿Lo confirma (N2)?
 4. ¿Qué plazo de envío rige (N1) y cuánto margen hay si se sale después de la fecha declarada (N6)?
 5. ¿Hay problema si un número de guía queda sin usar porque Nubefact nunca la registró?
 6. Si quedan dos guías aceptadas para un mismo traslado (13.8), ¿se da de baja la que no viajó aunque la mercadería ya haya salido?
@@ -696,3 +696,37 @@ La demo de Nubefact valida solo una parte (su documento lo advierte): una guía 
 - **A quién se le avisa:** a quien puede emitir o registrar en el local de partida. La encargada del destino ve la guía en su lista, pero no el motivo ni el aviso.
 - **El contador** entra por la lista: desde el detalle registra bajas y guías de SUNAT. Si la transferencia nunca tuvo una guía en el ERP no aparece ahí: la registra operaciones o el admin.
 - **Corregido:** una guía sustituida que nunca llegó a Nubefact se mostraba detenida, aunque ya había terminado.
+
+### 13.20 Notas de la entrega G5: prueba contra la demo (2026-12-25)
+Veinte guías desde la base desechable `aspire_wt8`, con los servicios reales de `core`: 7 aceptadas y 13 descartadas (las primeras, antes de crear las series `T` en la cuenta demo).
+
+**La demo no es SUNAT.** «ACEPTADA» lo responde Nubefact con validaciones parciales, y el QR es una dirección de prueba. Lo que sigue prueba el ERP y lo que exige Nubefact, no que SUNAT acepte.
+
+| Caso | Resultado en la demo |
+|---|---|
+| Vehículo propio que no es M1 (`T001-12`) | Aceptada en 9.4 s, con QR, PDF, XML y CDR |
+| Auto propio (M1) **con** conductor | Rechazada con `21`: «Si el indicador es IndicadorTrasladoVehiculoM1L No debe enviar datos del conductor» |
+| Auto propio (M1) sin conductor (`T001-13`) | Aceptada |
+| Taxi o moto (`T001-14`) y empresa de transporte sin placa (`T001-15`) | Aceptadas |
+| 489 líneas (`T003-3`) | Aceptada: 5 s al emitir y 7 s al consultar, 19 s en total |
+| Cola de guías del worker (`T001-16`) | Consultada y aceptada sola |
+| La respuesta se pierde al emitir (`T001-17`, GR-28) | El worker reintenta, recibe `23`, consulta y queda aceptada, sin duplicarse |
+
+- **N2:** Nubefact no admite conductor junto con el indicador M1/L. **Decidido (Andrés, 2026-12-25: «Sí, sin conductor»):** en auto propio la guía lleva el indicador y la placa, sin conductor. El ERP lo sigue pidiendo y guardando, para saber quién llevó la mercadería. Cambia GR-02; lo confirma el contador antes de producción.
+- **N3, cerrada en la demo:** la placa es opcional con empresa de transporte.
+- **N5, cerrada en la demo:** 489 líneas pasan; no se probó el máximo de 500. Falta ver si SUNAT acepta tantas.
+- **Destinatario:** Nubefact exige que sea el RUC de la cuenta. Con otro RUC en Empresa, toda guía se detiene en «corregir».
+- **También comprobado:** un `21` por la serie detiene solo esa guía (GR-31) y se puede descartar (GR-35); no se envía otro día (GR-38) ni se da de baja después de salir (GR-45); recepción con faltante y con sobrante, que marca la guía (GR-48 y GR-49); constancia, lista y detalle en pantalla.
+- **Sin probar:** el worker completo contra la demo (se encendió solo su cola de guías, porque esa base guarda comprobantes viejos por enviar), la constancia en papel, el QR real y «Emitir guía» desde la pantalla contra la demo.
+
+**Lista de activación en producción** (en este orden)
+- [ ] El contador confirma el auto propio sin conductor en la guía (N2).
+- [ ] Los tres locales declarados en el RUC, con su código de establecimiento (contador, 13.16).
+- [ ] Empresa con RUC, razón social y dirección fiscal reales; cada local con su dirección, ubigeo y código.
+- [ ] En qué se traslada y a nombre de quién está el vehículo (GR-P2).
+- [ ] Quién tiene la clave SOL para guías de emergencia y bajas, incluidos los domingos (GR-P7).
+- [ ] Respuestas del contador (13.16) y normas revisadas de nuevo (N8).
+- [ ] Series `T001`, `T002` y `T003` creadas en la cuenta de producción de Nubefact como «Guía de remisión remitente».
+- [ ] Una balanza en el central y en cada tienda (GR-P10); vehículos y conductores cargados en Maestros.
+- [ ] `GUIA_REMISION_DESDE` en el `.env` del VPS y ERP y worker reiniciados. El worker debe decir «guías de remisión: activas».
+- [ ] Primera guía real con una transferencia chica, aceptada por SUNAT, con el QR leído desde un celular. Si falla, vaciar la variable, reiniciar y hacer las guías en el portal de SUNAT mientras se corrige.
