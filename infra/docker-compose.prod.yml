@@ -1,4 +1,4 @@
-# Producción (VPS). La guía de despliegue está en docs/.
+# Producción (VPS). Guía: docs/despliegue.md.
 #   docker compose -f infra/docker-compose.prod.yml --env-file /etc/aspire/produccion.env up -d
 # Cada servicio recibe solo las variables que usa. PostgreSQL no publica ningún puerto.
 name: aspire
@@ -18,6 +18,8 @@ x-facturacion: &facturacion
   NUBEFACT_RUTA: ${NUBEFACT_RUTA:-}
   NUBEFACT_TOKEN: ${NUBEFACT_TOKEN:-}
   FACTURACION_DESDE: ${FACTURACION_DESDE:?}
+  # Vacía: las transferencias se envían sin guía de remisión (facturacion.md, 13.4).
+  GUIA_REMISION_DESDE: ${GUIA_REMISION_DESDE:-}
 
 x-fotos: &fotos
   FOTOS_ALMACEN: ${FOTOS_ALMACEN:?}
@@ -34,6 +36,12 @@ x-pasarela: &pasarela
   IZIPAY_LLAVE_PUBLICA: ${IZIPAY_LLAVE_PUBLICA:-}
   IZIPAY_CLAVE_HMAC: ${IZIPAY_CLAVE_HMAC:-}
   IZIPAY_URL: ${IZIPAY_URL:-}
+
+x-respaldo: &respaldo
+  RESPALDO_S3_URL: ${RESPALDO_S3_URL:?}
+  RESPALDO_BUCKET: ${RESPALDO_BUCKET:?}
+  RESPALDO_LLAVE_ID: ${RESPALDO_LLAVE_ID:?}
+  RESPALDO_LLAVE_SECRETA: ${RESPALDO_LLAVE_SECRETA:?}
 
 x-tarea: &tarea
   image: aspire/herramientas:${VERSION:?}
@@ -126,6 +134,29 @@ services:
     mem_limit: 512m
     cpus: 0.75
 
+  caddy:
+    <<: *seguro
+    image: caddy:2.11-alpine
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?}
+      ERP_HOST: ${ERP_HOST:?}
+      ERP_IPS: ${ERP_IPS:?}
+      SITIO_TIENDA: ${SITIO_TIENDA:-apagada}
+      API_HOST: ${API_HOST:-}
+      TIENDA_IPS: ${TIENDA_IPS:-}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      # Certificados: si se pierde, se vuelven a pedir (Let's Encrypt limita cuántos por semana).
+      - caddy-datos:/data
+      - caddy-config:/config
+    # Solo IPv4: por IPv6 Docker le mostraría a Caddy su propia IP y no la del cliente.
+    ports: ["0.0.0.0:80:80", "0.0.0.0:443:443"]
+    networks: [borde, borde_tienda]
+    depends_on: [erp]
+    mem_limit: 128m
+    cpus: 0.5
+
   # Solo cuando salga la tienda web: `--profile tienda`. En el piloto queda apagada.
   api:
     <<: *seguro
@@ -166,6 +197,7 @@ services:
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
       DB_ANALYTICS_PASSWORD: ${DB_ANALYTICS_PASSWORD:?}
       DB_API_PASSWORD: ${DB_API_PASSWORD:?}
+      DB_RESPALDO_PASSWORD: ${DB_RESPALDO_PASSWORD:?}
 
   migrar:
     <<: *tarea
@@ -182,6 +214,42 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?}
 
+  # Respaldo cifrado: lo lanza cada noche infra/systemd/aspire-respaldo.timer.
+  respaldo:
+    <<: *tarea
+    image: aspire/respaldo:${VERSION:?}
+    build: { context: ./respaldo }
+    read_only: true
+    environment:
+      <<: *respaldo
+      PGHOST: postgres
+      PGDATABASE: aspire
+      PGUSER: aspire_respaldo
+      PGPASSWORD: ${DB_RESPALDO_PASSWORD:?}
+      # Solo cifra. La llave privada se guarda fuera del servidor.
+      RESPALDO_LLAVE_PUBLICA: ${RESPALDO_LLAVE_PUBLICA:?}
+    volumes: [respaldo:/respaldo]
+    tmpfs: [/tmp]
+    networks: [datos, salida]
+    mem_limit: 512m
+    cpus: 0.75
+
+  # A mano, sobre una base vacía: `run --rm -T restaurar restaurar ultimo < llave-privada.txt`.
+  restaurar:
+    <<: *tarea
+    image: aspire/respaldo:${VERSION:?}
+    build: { context: ./respaldo }
+    read_only: true
+    command: [restaurar, lista]
+    environment:
+      <<: *respaldo
+      PGHOST: postgres
+      PGDATABASE: aspire
+      PGUSER: aspire
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    tmpfs: [/tmp]
+    networks: [datos, salida]
+
 networks:
   # Sin salida a internet: PostgreSQL y las tareas.
   datos: { internal: true }
@@ -193,3 +261,7 @@ volumes:
   postgres-datos:
   fotos:
   correos:
+  caddy-datos:
+  caddy-config:
+  # Solo el archivo cifrado mientras se sube.
+  respaldo:

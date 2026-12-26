@@ -461,6 +461,90 @@ describe("Vencer (reglas 23 a 25)", () => {
     );
     expect(v?.fecha).toEqual(lima("2026-12-15", "00:00:00"));
   });
+
+  // Reglas 25-A y 25-B (aprobadas por Andrés el 2026-12-25). Rosa: 400 días sin comprar al regalo.
+  const rosa = {
+    ultimaCompra: lima("2027-01-26"),
+    ultimoRegalo: lima("2028-03-01", "18:00:00"),
+    saldo: 200,
+  };
+  const tarea = (fecha: string) => lima(fecha, "02:00:00");
+
+  it("PT-50: regalo a quien lleva 400 días sin comprar → no vence esa noche", () => {
+    expect(vencimientoPuntos({ ...rosa, hoy: tarea("2028-03-02") }, P)).toBeNull();
+    // Sin el regalo, ya habría vencido.
+    expect(
+      vencimientoPuntos({ ...rosa, ultimoRegalo: null, hoy: tarea("2028-03-02") }, P)?.puntos,
+    ).toBe(-200);
+  });
+
+  it("PT-51: el día 30 desde el regalo no vence; el día 31 vence todo el saldo", () => {
+    expect(vencimientoPuntos({ ...rosa, hoy: lima("2028-03-31", "23:59:59") }, P)).toBeNull();
+    expect(vencimientoPuntos({ ...rosa, saldo: 950, hoy: tarea("2028-04-01") }, P)).toEqual({
+      puntos: -950,
+      fecha: lima("2028-04-01", "00:00:00"),
+    });
+  });
+
+  it("PT-52: el regalo no acorta un plazo normal que termina después", () => {
+    const datos = { ultimaCompra: ultima, ultimoRegalo: lima("2026-06-01"), saldo: 800 };
+    expect(vencimientoPuntos({ ...datos, hoy: tarea("2026-12-14") }, P)).toBeNull();
+    expect(vencimientoPuntos({ ...datos, hoy: tarea("2026-12-15") }, P)?.fecha).toEqual(
+      lima("2026-12-15", "00:00:00"),
+    );
+  });
+
+  it("PT-53: la tarea corre tarde → vence con la fecha del plazo del regalo", () => {
+    expect(vencimientoPuntos({ ...rosa, hoy: tarea("2028-04-03") }, P)?.fecha).toEqual(
+      lima("2028-04-01", "00:00:00"),
+    );
+  });
+
+  it("PT-54: con otro regalo cuenta el más reciente", () => {
+    const datos = { ...rosa, ultimoRegalo: lima("2028-03-20") };
+    expect(vencimientoPuntos({ ...datos, hoy: tarea("2028-04-19") }, P)).toBeNull();
+    expect(vencimientoPuntos({ ...datos, hoy: tarea("2028-04-20") }, P)?.fecha).toEqual(
+      lima("2028-04-20", "00:00:00"),
+    );
+  });
+
+  it("PT-55: a quien ya pasó los 365 días se le avisa una vez por regalo", () => {
+    const base = { ...rosa, tieneCorreo: true };
+    const primera = tarea("2028-03-02");
+    expect(debeAvisarVencimiento({ ...base, hoy: primera, avisoEnviadoEn: null }, P)).toBe(true);
+    expect(
+      debeAvisarVencimiento({ ...base, hoy: tarea("2028-03-03"), avisoEnviadoEn: primera }, P),
+    ).toBe(false);
+    // Un aviso anterior al regalo no cuenta; sin correo o ya vencido, no se avisa.
+    const viejo = lima("2027-12-27");
+    expect(debeAvisarVencimiento({ ...base, hoy: primera, avisoEnviadoEn: viejo }, P)).toBe(true);
+    expect(
+      debeAvisarVencimiento({ ...base, tieneCorreo: false, hoy: primera, avisoEnviadoEn: null }, P),
+    ).toBe(false);
+    expect(
+      debeAvisarVencimiento({ ...base, hoy: tarea("2028-04-01"), avisoEnviadoEn: null }, P),
+    ).toBe(false);
+    expect(
+      debeAvisarVencimiento({ ...base, ultimoRegalo: null, hoy: primera, avisoEnviadoEn: null }, P),
+    ).toBe(false);
+  });
+
+  it("PT-56: avisado el día 335 y con regalo el día 340 → otro aviso recién el día 366", () => {
+    const datos = {
+      ultimaCompra: ultima,
+      ultimoRegalo: lima("2026-11-19"),
+      saldo: 800,
+      tieneCorreo: true,
+      avisoEnviadoEn: lima("2026-11-14", "02:00:00"),
+    };
+    expect(debeAvisarVencimiento({ ...datos, hoy: tarea("2026-11-20") }, P)).toBe(false);
+    expect(debeAvisarVencimiento({ ...datos, hoy: tarea("2026-12-14") }, P)).toBe(false);
+    expect(vencimientoPuntos({ ...datos, hoy: tarea("2026-12-15") }, P)).toBeNull();
+    expect(debeAvisarVencimiento({ ...datos, hoy: tarea("2026-12-15") }, P)).toBe(true);
+    expect(vencimientoPuntos({ ...datos, hoy: tarea("2026-12-20") }, P)?.fecha).toEqual(
+      lima("2026-12-20", "00:00:00"),
+    );
+  });
 });
 
 describe("Parámetros, ajustes, retiro e inscripción (reglas 1 a 3, 26 y 27)", () => {

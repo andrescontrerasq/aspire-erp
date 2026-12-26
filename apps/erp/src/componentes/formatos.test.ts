@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatoCosto, formatoSoles } from "./formatos";
+import { formatoCosto, formatoSoles, formatoKilos } from "./formatos";
 
 describe("formatos de dinero", () => {
   it("soles con separador de miles y 2 decimales", () => {
@@ -13,5 +13,16 @@ describe("formatos de dinero", () => {
     expect(formatoCosto("31.583333")).toBe("S/ 31.5833");
     expect(formatoCosto("91.666667")).toBe("S/ 91.6667");
     expect(formatoCosto("1250.125000")).toBe("S/ 1,250.125");
+  });
+});
+
+describe("formatoKilos", () => {
+  it.each([
+    ["8.500", "8.5"],
+    ["10.000", "10"],
+    ["0.125", "0.125"],
+    ["100", "100"],
+  ])("%s → %s", (kilos, esperado) => {
+    expect(formatoKilos(kilos)).toBe(esperado);
   });
 });

@@ -81,14 +81,14 @@ const esDetencion = (s: string): s is MotivoDetencion => DETENCIONES.includes(s)
 const MOTIVO_BAJA_MAX = 100;
 
 /** Texto cortado a `maximo` caracteres (no unidades UTF-16: `length()` de PostgreSQL). */
-function cortar(texto: string | null, maximo: number): string | null {
+export function cortar(texto: string | null, maximo: number): string | null {
   if (texto === null) return null;
   const caracteres = Array.from(texto);
   return caracteres.length <= maximo ? texto : caracteres.slice(0, maximo).join("");
 }
 
 /** Código que se guarda para un fallo: `red`, `timeout`, `respuesta_invalida`, `http_404`, `23`… */
-function codigoDeFallo(fallo: FalloNubefact): string {
+export function codigoDeFallo(fallo: FalloNubefact): string {
   switch (fallo.tipo) {
     case "http":
       return `http_${String(fallo.estado)}`;

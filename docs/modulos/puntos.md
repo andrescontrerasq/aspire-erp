@@ -46,6 +46,8 @@ Un cliente inscrito gana puntos por lo que paga y los usa como descuento en una 
 23. Si pasan **más de 365 días** desde la última compra del cliente (venta emitida y no anulada, de cualquier canal), **todo el saldo positivo vence** en un solo movimiento (P9). Un saldo negativo no vence.
 24. A los **335 días** sin comprar, el ERP envía **un** correo de aviso al correo de la ficha (si tiene): «Tus N puntos vencen el …». Una compra nueva reinicia el plazo.
 25. Lo hace una tarea diaria del worker; si un día no corre, la siguiente vence lo atrasado con la fecha que correspondía.
+25-A. **Después de un regalo de campaña** (`crm.md`, S19) **nada vence hasta pasados 30 días** (2026-12-25): el día 30 desde el regalo aún no vence y el día 31, sí. Cuenta el regalo más reciente y protege **todo** el saldo. Solo alarga: si el plazo normal (regla 23) termina después, manda ese. Son 30 días fijos, no un parámetro.
+25-B. **Aviso del plazo alargado:** si el cliente ya pasó los 365 días y sigue con saldo por un regalo, recibe **un** correo por regalo con la fecha real, desde el día siguiente al regalo. El correo de la regla 24 también dice la fecha real.
 
 **Parámetros y ajustes**
 26. Son **parámetros con historial** (cambiar uno cierra el vigente): puntos por sol (1), valor del punto (S/ 0.02), mínimo de canje (100), múltiplo (5), tope (30 %), días para estar disponibles (7), días para vencer (365) y días del aviso (30 antes). Lo ganado usa el parámetro vigente al vender; el canje, el vigente al canjear. Solo `admin` los cambia.
@@ -155,6 +157,14 @@ Valores por defecto de la regla 26. «Productos» es la suma de las líneas de p
 | PT-32 | Saldo −50 y 400 días sin comprar | No vence nada |
 | PT-33 | Día 335 sin comprar, con correo | Un correo de aviso; el día 336 no se repite |
 | PT-34 | La tarea no corrió el 2026-12-15 y corre el 16 | Vence con fecha 2026-12-15 |
+| PT-50 | Rosa compró el 2027-01-26 y recibe 200 de regalo el 2028-03-01 (400 días sin comprar); tarea del 2028-03-02 | No vence |
+| PT-51 | Rosa, tarea del 2028-03-31 (día 30) / del 2028-04-01 (día 31) | No vence / vence todo el saldo |
+| PT-52 | Última compra 2025-12-14 y regalo el 2026-06-01 | No se acorta: vence el 2026-12-15 |
+| PT-53 | Rosa; la tarea no corrió el 2028-04-01 y corre el 3 | Vence con fecha 2028-04-01 |
+| PT-54 | Rosa recibe otro regalo el 2028-03-20 | Cuenta el último: vence el 2028-04-20 |
+| PT-55 | Rosa, con correo; tareas del 2028-03-02 y del 3 | Un correo el 2, que dice que vencen el 2028-04-01; el 3 no se repite |
+| PT-56 | Última compra 2025-12-14, avisado el día 335 y regalo el día 340 (2026-11-19) | El día 366 (2026-12-15) no vence y sale otro correo, con la fecha real: 2026-12-20 |
+| PT-57 | El cliente compra mientras corre la tarea de vencer **(integración)** | La compra cuenta: no vence |
 | PT-35 | Valor del punto cambia a S/ 0.03 el 2026-12-10; canje del 2026-12-12 | Usa S/ 0.03 |
 | PT-36 | Ajuste de +500 por `admin` con motivo / sin motivo / por una encargada | Aceptado / rechazado / 403 |
 | PT-37 | Inscribir con pasaporte | Rechazado |
@@ -250,3 +260,4 @@ Lo que la tienda web necesita del ERP para que la clienta vea su saldo, se inscr
 - **2026-12-15:** Andrés aprueba PP-5 y PP-6 tal como están en la sección 9 («Ok fusiona», tras pedirle el sí a las dos).
 - **2026-12-16:** Andrés aprueba PP-7 y PP-8 tal como están en la sección 9, con los casos PT-39 a PT-41.
 - **2026-12-16:** Andrés aprueba PP-9 a PP-12 tal como están en la sección 10, con los casos PT-42 a PT-49 («Ok», tras la explicación de PP-11).
+- **2026-12-25:** Andrés aprueba que los puntos de regalo duren al menos 30 días («Sí, 30 días»): regla 25-A, casos PT-50 a PT-54. El mismo día decide que se avise una vez con la fecha real a quien ya pasó los 365 días (regla 25-B, PT-55 y PT-56), que los 30 días queden fijos y que la última compra se lea con la cuenta ya bloqueada (PT-57).

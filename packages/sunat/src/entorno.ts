@@ -2,9 +2,10 @@
 // `NUBEFACT_MODO=falso` usa el doble en memoria (desarrollo y e2e; el doble mismo se niega en
 // producción salvo con `ASPIRE_PERMITIR_FALSO=1`). `demo` y `produccion` usan Nubefact con
 // `NUBEFACT_RUTA` y `NUBEFACT_TOKEN` (ver `configDesdeEntorno`).
-import type { ProveedorComprobantes } from "@aspire/core";
+import type { ProveedorComprobantes, ProveedorGuias } from "@aspire/core";
 import { z } from "zod";
-import { crearProveedorFalso } from "./falso";
+import { crearProveedorFalso, crearProveedorGuiasFalso } from "./falso";
+import { crearProveedorGuiasNubefact } from "./guias";
 import { configDesdeEntorno, crearProveedorNubefact } from "./nubefact";
 
 export type ModoNubefact = "falso" | "demo" | "produccion";
@@ -21,6 +22,18 @@ export function proveedorDesdeEntorno(env: Readonly<Record<string, string | unde
     proveedor: crearProveedorNubefact({ ruta: config.ruta, token: config.token }),
     modo: config.modo,
   };
+}
+
+/** El de las guías de remisión: misma cuenta, mismas variables y mismas protecciones. */
+export function proveedorGuiasDesdeEntorno(env: Readonly<Record<string, string | undefined>>): {
+  proveedor: ProveedorGuias;
+  modo: ModoNubefact;
+} {
+  if (env.NUBEFACT_MODO?.trim() === "falso") {
+    return { proveedor: crearProveedorGuiasFalso().proveedor, modo: "falso" };
+  }
+  const { ruta, token, modo } = configDesdeEntorno(env);
+  return { proveedor: crearProveedorGuiasNubefact({ ruta, token }), modo };
 }
 
 const fechaDesde = z.iso.date();

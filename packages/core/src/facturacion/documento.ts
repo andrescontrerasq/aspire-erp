@@ -162,12 +162,12 @@ function letraSerie(c: ComprobanteParaEmitir): "F" | "B" {
   return c.referencia.tipoDocumento === "01" ? "F" : "B";
 }
 
-function esCorrelativoValido(n: number): boolean {
+export function esCorrelativoValido(n: number): boolean {
   return Number.isInteger(n) && n >= 1 && n <= 99_999_999;
 }
 
 /** `AAAA-MM-DD` de un día que existe (2026-02-30 no). */
-function esFechaValida(fecha: string): boolean {
+export function esFechaValida(fecha: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha);
   if (!m) return false;
   const [anio, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];

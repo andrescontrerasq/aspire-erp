@@ -3,6 +3,7 @@
 export {
   COLA_CONCILIAR_COMPROBANTES,
   COLA_EMITIR_COMPROBANTE,
+  COLA_EMITIR_GUIA,
   CRON_CONCILIAR,
   ESPERA_OCUPADO_MS,
   MINUTOS_SIN_INTENTO,
@@ -25,6 +26,60 @@ export {
   type LineaParaEmitir,
   type ReferenciaNota,
 } from "./documento";
+export {
+  DIAS_MAXIMOS_TRASLADO,
+  armarGuiaNubefact,
+  descripcionLineaGuia,
+  validarTraslado,
+  type ConductorGuia,
+  type FormaTraslado,
+  type GuiaNubefact,
+  type GuiaParaEmitir,
+  type LocalGuia,
+  type ModalidadTraslado,
+  type TransportistaGuia,
+  type TrasladoIngresado,
+  type TrasladoValido,
+} from "./guia";
+export {
+  conductorParaVer,
+  enmascararDocumentoConductor,
+  guiaParaRecibir,
+  taparDatosConductor,
+  type ConductorVisible,
+  type GuiaParaRecibir,
+} from "./guia-conductor";
+export {
+  ESTADOS_GUIA,
+  apartadoPorGuias,
+  disponibleConGuias,
+  esGuiaViva,
+  guiaObligatoria,
+  permiteEnviar,
+  puedePasarA,
+  validarBajaGuia,
+  validarDescarteGuia,
+  validarEmisionGuia,
+  validarEnvioConGuia,
+  validarGuiaDeSunat,
+  validarSinGuiaViva,
+  type EnvioConGuia,
+  type EstadoGuia,
+  type GuiaQueAparta,
+} from "./guia-envio";
+export type { ConsultaGuia, DatosConductor, ProveedorGuias } from "./guia-proveedor";
+export {
+  CONSULTAS_GUIA_MAXIMAS,
+  esperaConsultaGuia,
+  guiaFueraDePlazo,
+  pudoLlegar,
+  resolverConsultaGuia,
+  resolverEmisionGuia,
+  type PasoGuia,
+  type RespuestaGuiaNubefact,
+  type ResultadoGuia,
+  type SiguientePasoGuia,
+} from "./guia-respuesta";
 export type {
   IdentificadorNubefact,
   OpcionesLlamada,
@@ -81,6 +136,20 @@ export {
   type FiltrosComprobantes,
   type IntentoEnvio,
 } from "./servicio-comprobantes";
+export type { MotivoGuiaPorRevisar } from "./detencion-guia";
+export {
+  avisoGuiasPorRevisar,
+  esquemaFiltrosGuias,
+  FILTROS_ESTADO_GUIA,
+  leerDetalleGuia,
+  LIMITE_LISTA_GUIAS,
+  listarGuias,
+  localesDeGuias,
+  textoGuiasPorRevisar,
+  type DetalleGuia,
+  type FilaListaGuia,
+  type FiltroEstadoGuia,
+} from "./lista-guias";
 export {
   DETENCIONES_DE_LA_CUENTA,
   DIAS_POR_REVISAR,
@@ -96,3 +165,49 @@ export {
   type AvisosFacturacion,
   type EstadoCola,
 } from "./servicio-cola";
+export { guiaActiva } from "./guia-transferencia";
+export {
+  listarGuiasPorProcesar,
+  procesarGuia,
+  type OpcionesEnvioGuia,
+  type ResultadoEnvioGuia,
+} from "./servicio-envio-guia";
+export {
+  consultarGuiaAhora,
+  descartarGuia,
+  emitirGuia,
+  esquemaBajaGuia,
+  esquemaEmitirGuia,
+  esquemaEventoGuia,
+  esquemaGuiaDeSunat,
+  registrarBajaGuia,
+  registrarEventoGuia,
+  registrarGuiaDeSunat,
+  type DatosBajaGuia,
+  type DatosEmitirGuia,
+  type DatosEventoGuia,
+  type DatosGuiaDeSunat,
+} from "./servicio-guias";
+export {
+  leerConstanciaGuia,
+  leerFormularioGuia,
+  leerGuiasDeTransferencia,
+  type ConstanciaGuia,
+  type FormularioGuia,
+  type GuiaCompleta,
+  type GuiaDeRecepcion,
+  type GuiaVisible,
+  type GuiasDeTransferencia,
+} from "./consultas-guias";
+export {
+  desactivarConductor,
+  esquemaConductor,
+  esquemaVehiculo,
+  guardarConductor,
+  guardarVehiculo,
+  listarConductores,
+  administraTraslados,
+  listarVehiculos,
+  type ConductorTraslado,
+  type VehiculoTraslado,
+} from "./servicio-traslados";

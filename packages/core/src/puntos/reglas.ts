@@ -495,28 +495,48 @@ function inicioDiaLima(fecha: Date, dias: number): Date {
   return new Date(dia * DIA_MS + DESFASE_LIMA_MS);
 }
 
-/** Primer día (00:00 de Lima) en que el saldo ya está vencido. */
-export function fechaVencimientoPuntos(ultimaCompra: Date, p: ParametrosPuntos): Date {
-  return inicioDiaLima(ultimaCompra, p.diasVencer + 1);
+/** Regla 25-A: días en que nada vence después de un regalo de campaña. Fijo, no es parámetro. */
+export const DIAS_MINIMOS_REGALO = 30;
+
+/** De qué depende cuándo vence el saldo de una cuenta. */
+export interface PlazoPuntos {
+  /** La última compra o, sin compras después de inscribirse, la inscripción. */
+  ultimaCompra: Date;
+  /** El regalo de campaña más reciente, si hubo. */
+  ultimoRegalo?: Date | null;
 }
 
 /**
- * Regla 23 y 25: si pasaron MÁS de `diasVencer` días de Lima desde la última compra y el saldo es
- * positivo, vence todo con la fecha que correspondía (aunque la tarea corra después).
+ * Primer día (00:00 de Lima) en que el saldo ya está vencido: el del plazo normal (regla 23) o el
+ * del último regalo (regla 25-A), el que termine después.
+ */
+export function fechaVencimientoPuntos(plazo: PlazoPuntos, p: ParametrosPuntos): Date {
+  const normal = inicioDiaLima(plazo.ultimaCompra, p.diasVencer + 1);
+  if (!plazo.ultimoRegalo) return normal;
+  const porRegalo = inicioDiaLima(plazo.ultimoRegalo, DIAS_MINIMOS_REGALO + 1);
+  return porRegalo.getTime() > normal.getTime() ? porRegalo : normal;
+}
+
+/**
+ * Reglas 23, 25 y 25-A: si el plazo ya terminó y el saldo es positivo, vence todo con la fecha que
+ * correspondía (aunque la tarea corra después).
  */
 export function vencimientoPuntos(
-  datos: { ultimaCompra: Date; saldo: number; hoy: Date },
+  datos: PlazoPuntos & { saldo: number; hoy: Date },
   p: ParametrosPuntos,
 ): { puntos: number; fecha: Date } | null {
   if (datos.saldo <= 0) return null;
-  if (diasCalendarioLima(datos.ultimaCompra, datos.hoy) <= p.diasVencer) return null;
-  return { puntos: -datos.saldo, fecha: fechaVencimientoPuntos(datos.ultimaCompra, p) };
+  const fecha = fechaVencimientoPuntos(datos, p);
+  if (datos.hoy.getTime() < fecha.getTime()) return null;
+  return { puntos: -datos.saldo, fecha };
 }
 
-/** Regla 24: un aviso desde el día `diasVencer − diasAviso`, una vez por última compra. */
+/**
+ * Regla 24: un aviso desde el día `diasVencer − diasAviso`, una vez por última compra. Regla 25-B:
+ * pasado `diasVencer`, si un regalo alargó el plazo, un aviso más por regalo.
+ */
 export function debeAvisarVencimiento(
-  datos: {
-    ultimaCompra: Date;
+  datos: PlazoPuntos & {
     saldo: number;
     hoy: Date;
     tieneCorreo: boolean;
@@ -526,10 +546,11 @@ export function debeAvisarVencimiento(
 ): boolean {
   if (datos.saldo <= 0 || !datos.tieneCorreo) return false;
   const dias = diasCalendarioLima(datos.ultimaCompra, datos.hoy);
-  if (dias < p.diasVencer - p.diasAviso || dias > p.diasVencer) return false;
-  return (
-    datos.avisoEnviadoEn === null || datos.avisoEnviadoEn.getTime() < datos.ultimaCompra.getTime()
-  );
+  if (dias < p.diasVencer - p.diasAviso) return false;
+  if (datos.hoy.getTime() >= fechaVencimientoPuntos(datos, p).getTime()) return false;
+  // Pasado el plazo normal, solo un regalo mantiene vivo el saldo: el aviso va por ese regalo.
+  const desde = dias > p.diasVencer && datos.ultimoRegalo ? datos.ultimoRegalo : datos.ultimaCompra;
+  return datos.avisoEnviadoEn === null || datos.avisoEnviadoEn.getTime() < desde.getTime();
 }
 
 // ---------------------------------------------------------------- Ajuste (regla 27)

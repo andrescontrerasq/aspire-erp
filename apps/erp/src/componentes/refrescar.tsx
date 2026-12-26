@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-/** La lista se refresca sola: las solicitudes llegan de la caja mientras el admin mira. */
+/** La página se refresca sola: lo que muestra cambia por fuera (la caja, el worker). */
 export function Refrescar({ cadaMs }: { cadaMs: number }) {
   const router = useRouter();
   useEffect(() => {

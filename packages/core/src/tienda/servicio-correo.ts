@@ -17,7 +17,7 @@ import {
   sku,
   talla,
 } from "@aspire/db/schema";
-import { and, asc, eq, isNotNull, lte } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import type { Tx } from "../catalogo/productos";
 import { cotizarEnvioActual } from "../envios/servicio";
 import { ErrorDeNegocio } from "../errores";
@@ -172,6 +172,8 @@ export async function enviarCorreosPendientes(
     registro?: RegistroCorreo;
     /** La clave de los códigos de «Mis compras»; por defecto, `CODIGOS_WEB_CLAVE`. */
     clavesCodigos?: ClavesCodigos;
+    /** Limita la tarea a estos correos (pruebas). */
+    soloCorreos?: readonly string[];
   } = {},
 ): Promise<ResultadoEnvioCorreos> {
   const limite = opciones.limite ?? 50;
@@ -190,7 +192,13 @@ export async function enviarCorreosPendientes(
           codigoCifrado: correo.codigoCifrado,
         })
         .from(correo)
-        .where(and(eq(correo.estado, "pendiente"), lte(correo.proximoIntentoEn, ahora)))
+        .where(
+          and(
+            eq(correo.estado, "pendiente"),
+            lte(correo.proximoIntentoEn, ahora),
+            opciones.soloCorreos ? inArray(correo.id, [...opciones.soloCorreos]) : undefined,
+          ),
+        )
         .orderBy(asc(correo.proximoIntentoEn), asc(correo.id))
         .limit(1)
         .for("update", { skipLocked: true });

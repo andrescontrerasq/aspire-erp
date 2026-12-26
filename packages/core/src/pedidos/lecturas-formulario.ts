@@ -38,13 +38,13 @@ export interface DisponibleEnAlmacen {
   almacenNombre: string;
   localCodigo: string;
   existencia: number;
-  /** Lo apartado por pedidos que esperan pago y no vencieron. */
+  /** Lo apartado por pedidos que esperan pago y no vencieron, y por guías de remisión vivas. */
   reservado: number;
   disponible: number;
 }
 
 /**
- * Por cada SKU y cada almacén normal: existencia menos reservas activas. Para que quien arma el
+ * Por cada SKU y cada almacén normal: existencia menos lo apartado. Para que quien arma el
  * pedido elija de dónde sale. Sin costos. Lo autoriza `stock.ver`.
  */
 export async function disponiblePorAlmacen(

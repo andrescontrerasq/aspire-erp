@@ -7,6 +7,7 @@
 import { cerrarDb, leerUrlApi, obtenerDb } from "@aspire/db";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { leerApartadoPorGuias } from "../facturacion/guia-transferencia";
 
 try {
   process.loadEnvFile("../../.env");
@@ -90,6 +91,11 @@ const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
   "erp.existencia": ["almacen_id", "sku_id", "cantidad", "costo_promedio"],
   "erp.almacen": ["id", "local_id", "tipo"],
   "erp.local": ["id", "tipo"],
+  // Lo apartado por una guía de remisión (facturacion.md, 13.5): nunca el conductor, la placa ni
+  // las direcciones.
+  "erp.guia_remision": ["id", "transferencia_id", "estado_sunat"],
+  "erp.guia_remision_linea": ["guia_remision_id", "sku_id", "cantidad"],
+  "erp.transferencia": ["id", "almacen_origen_id", "estado"],
   "erp.reserva_stock": [
     "id",
     "origen",
@@ -193,6 +199,16 @@ describe("quién es y qué puede ser", () => {
       from pg_roles r where r.rolname = current_user`);
     expect(fila?.limite).toBe(10);
     expect(fila?.tope).toBe("5s");
+  });
+
+  it("puede restar lo apartado por las guías de remisión, y no leer al conductor", async () => {
+    await expect(
+      leerApartadoPorGuias(obtenerDb(), ["00000000-0000-7000-8000-000000000000"]),
+    ).resolves.toEqual(new Map());
+    expect(
+      await codigoDeRechazo("select conductor_numero_documento from erp.guia_remision limit 1"),
+    ).toBe(SIN_PERMISO);
+    expect(await codigoDeRechazo("select 1 from erp.conductor_traslado limit 1")).toBe(SIN_PERMISO);
   });
 
   it("no puede cambiarse a otro rol", async () => {

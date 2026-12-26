@@ -4,23 +4,27 @@
 import { obtenerDb } from "@aspire/db";
 import {
   correo,
+  crmCampana,
   puntosCanje,
   puntosCuenta,
   puntosMovimiento,
   puntosParametro,
   registroAuditoria,
 } from "@aspire/db/schema";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
 import { crearCliente } from "../clientes/servicio-ficha";
 import { codigoDe } from "../pruebas/integracion";
-import { prepararPos } from "../pruebas/pos";
+import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { clavesCodigos, hashCodigo } from "../tienda/mis-compras";
 import { enviarCorreosPendientes } from "../tienda/servicio-correo";
+import { registrarVenta } from "../ventas/servicio-venta";
+import { armarCorreoPuntos } from "./correo";
 import { PARAMETROS_PUNTOS_POR_DEFECTO } from "./reglas";
 import {
+  abonarRegaloDeCampana,
   ajustarPuntos,
   confirmarCodigoCanje,
   guardarParametrosPuntos,
@@ -436,22 +440,25 @@ describe("parámetros (regla 26; PT-35 y PP-5)", () => {
 describe("vencer y avisar (reglas 23 a 25; PT-31, PT-33 y PT-34)", () => {
   it("a los 335 días avisa una vez; pasado el día 365 vence todo con la fecha que tocaba", async () => {
     const c = await clienteConPuntos(800);
+    const testigo = await clienteConPuntos(500);
     const [cuenta] = await db().select().from(puntosCuenta).where(eq(puntosCuenta.clienteId, c.id));
     if (!cuenta) throw new Error("Sin cuenta.");
     const desde = cuenta.inscritoEn.getTime();
+    // Con fecha futura la tarea vencería también las cuentas de los archivos que corren a la vez.
+    const vencer = (ahora: Date) => vencerPuntos(ahora, { soloCuentas: [cuenta.id] });
 
-    await vencerPuntos(new Date(desde + 335 * DIA_MS + 3 * 60 * 60 * 1000));
+    await vencer(new Date(desde + 335 * DIA_MS + 3 * 60 * 60 * 1000));
     const avisos = () =>
       db()
         .select({ id: correo.id })
         .from(correo)
         .where(and(eq(correo.entidadId, cuenta.id), eq(correo.tipo, "aviso_vencimiento_puntos")));
     expect(await avisos()).toHaveLength(1);
-    await vencerPuntos(new Date(desde + 336 * DIA_MS + 3 * 60 * 60 * 1000));
+    await vencer(new Date(desde + 336 * DIA_MS + 3 * 60 * 60 * 1000));
     expect(await avisos()).toHaveLength(1);
 
     // La tarea no corrió el día que tocaba y corre al siguiente (PT-34).
-    await vencerPuntos(new Date(desde + 368 * DIA_MS));
+    await vencer(new Date(desde + 368 * DIA_MS));
     const [vence] = await db()
       .select()
       .from(puntosMovimiento)
@@ -460,11 +467,145 @@ describe("vencer y avisar (reglas 23 a 25; PT-31, PT-33 y PT-34)", () => {
     expect(vence?.createdAt.getTime()).toBeLessThan(desde + 368 * DIA_MS);
     expect(vence?.createdAt.getTime()).toBeGreaterThan(desde + 365 * DIA_MS);
     // Correr otra vez no vence de nuevo.
-    await vencerPuntos(new Date(desde + 369 * DIA_MS));
+    await vencer(new Date(desde + 369 * DIA_MS));
     const todos = await db()
       .select()
       .from(puntosMovimiento)
       .where(and(eq(puntosMovimiento.cuentaId, cuenta.id), eq(puntosMovimiento.tipo, "vence")));
     expect(todos).toHaveLength(1);
+    // El testigo, inscrito el mismo día, hace de cuenta de otro archivo: nadie la tocó.
+    expect((await leerPuntosCliente(vendedora, testigo.id, enTienda())).saldo.saldo).toBe(500);
+  });
+
+  /** Cuenta inscrita hace `dias` días, con 800 puntos y sin compras. */
+  async function cuentaInscritaHace(dias: number) {
+    const c = await clienteConPuntos(800);
+    const [cuenta] = await db()
+      .update(puntosCuenta)
+      .set({ inscritoEn: new Date(Date.now() - dias * DIA_MS) })
+      .where(eq(puntosCuenta.clienteId, c.id))
+      .returning({ id: puntosCuenta.id });
+    if (!cuenta) throw new Error("Sin cuenta.");
+    return { clienteId: c.id, cuentaId: cuenta.id };
+  }
+
+  /** Una venta de caja de hoy a nombre del cliente. */
+  async function comprarHoy(clienteId: string) {
+    const { token } = await cajaLista();
+    const skuId = await skuConStock({ precio: "20.00", stock: 1, costo: "5.000000" });
+    await registrarVenta(vendedora, token, ventaSimple(skuId, 1, "20.00", { clienteId }), null);
+  }
+
+  it("cuenta solo la compra del titular: la de otro cliente no frena el vencimiento ni el aviso", async () => {
+    const vencida = await cuentaInscritaHace(400);
+    const porAvisar = await cuentaInscritaHace(335);
+    const compradora = await cuentaInscritaHace(400);
+    await comprarHoy(compradora.clienteId);
+    const cuentas = [vencida.cuentaId, porAvisar.cuentaId, compradora.cuentaId];
+
+    const r = await vencerPuntos(new Date(), { soloCuentas: cuentas });
+    expect(r).toEqual({ vencidas: 1, puntosVencidos: 800, avisos: 1 });
+
+    const vencimientos = await db()
+      .select({ cuentaId: puntosMovimiento.cuentaId, puntos: puntosMovimiento.puntos })
+      .from(puntosMovimiento)
+      .where(and(eq(puntosMovimiento.tipo, "vence"), inArray(puntosMovimiento.cuentaId, cuentas)));
+    expect(vencimientos).toEqual([{ cuentaId: vencida.cuentaId, puntos: -800 }]);
+    // Su propia compra de hoy reinicia el plazo de la compradora: ni vence ni se le avisa.
+    const avisadas = await db()
+      .select({ cuentaId: correo.entidadId })
+      .from(correo)
+      .where(and(eq(correo.tipo, "aviso_vencimiento_puntos"), inArray(correo.entidadId, cuentas)));
+    expect(avisadas).toEqual([{ cuentaId: porAvisar.cuentaId }]);
+  });
+
+  /** Un regalo de campaña de ahora mismo para el cliente. */
+  async function regalar(clienteId: string, puntos: number) {
+    const ahora = new Date();
+    const [campana] = await db()
+      .insert(crmCampana)
+      .values({
+        nombre: "IT PUNTOS REGALO",
+        filtros: {},
+        plantilla: "Hola",
+        roles: ["vendedora"],
+        venceEl: "2030-12-31",
+        puntosRegalo: puntos,
+        createdBy: admin.id,
+      })
+      .returning({ id: crmCampana.id });
+    if (!campana) throw new Error("Sin campaña.");
+    await abonarRegaloDeCampana(db(), {
+      campanaId: campana.id,
+      clienteIds: [clienteId],
+      puntos,
+      usuarioId: admin.id,
+      ahora,
+    });
+    return ahora;
+  }
+
+  it("PT-50, PT-51 y PT-55: el regalo a quien lleva 400 días sin comprar dura 30 días y se avisa una vez", async () => {
+    const rosa = await cuentaInscritaHace(400);
+    const regalo = await regalar(rosa.clienteId, 200);
+    const el = (dias: number) => new Date(regalo.getTime() + dias * DIA_MS);
+    const vencer = (ahora: Date) => vencerPuntos(ahora, { soloCuentas: [rosa.cuentaId] });
+
+    expect(await vencer(el(1))).toEqual({ vencidas: 0, puntosVencidos: 0, avisos: 1 });
+    expect(await vencer(el(2))).toEqual({ vencidas: 0, puntosVencidos: 0, avisos: 0 });
+    // El correo dice la fecha real, no la del plazo normal, que ya pasó.
+    const r = await armarCorreoPuntos(
+      db(),
+      { tipo: "aviso_vencimiento_puntos", entidadId: rosa.cuentaId, codigoCifrado: null },
+      el(1),
+      () => claves,
+    );
+    const fecha = new Intl.DateTimeFormat("es-PE", {
+      dateStyle: "medium",
+      timeZone: "America/Lima",
+    }).format(el(31));
+    expect("armado" in r ? r.armado.texto : r.fallo).toContain(`vencen el ${fecha}`);
+
+    expect(await vencer(el(30))).toEqual({ vencidas: 0, puntosVencidos: 0, avisos: 0 });
+    expect(await vencer(el(31))).toEqual({ vencidas: 1, puntosVencidos: 1000, avisos: 0 });
+  });
+
+  it("PT-57: una compra hecha mientras la tarea espera la cuenta sí cuenta", async () => {
+    const c = await cuentaInscritaHace(400);
+    let soltar = () => {};
+    const suelta = new Promise<void>((ok) => (soltar = ok));
+    let tomada = () => {};
+    const lista = new Promise<void>((ok) => (tomada = ok));
+    // Frena la tarea (pide FOR UPDATE) sin frenar la venta (que solo referencia la cuenta).
+    const candado = db().transaction(async (tx) => {
+      await tx
+        .select({ id: puntosCuenta.id })
+        .from(puntosCuenta)
+        .where(eq(puntosCuenta.id, c.cuentaId))
+        .for("key share");
+      tomada();
+      await suelta;
+    });
+    await lista;
+    const tarea = vencerPuntos(new Date(), { soloCuentas: [c.cuentaId] });
+    try {
+      await expect
+        .poll(
+          async () => {
+            const [f] = await db().execute<{ n: number }>(sql`
+              select count(*)::int as n from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'
+                and query like '%puntos_cuenta%for update%'`);
+            return f?.n ?? 0;
+          },
+          { timeout: 4000 },
+        )
+        .toBeGreaterThan(0);
+      await comprarHoy(c.clienteId);
+    } finally {
+      soltar();
+      await candado;
+    }
+    expect(await tarea).toEqual({ vencidas: 0, puntosVencidos: 0, avisos: 0 });
   });
 });
