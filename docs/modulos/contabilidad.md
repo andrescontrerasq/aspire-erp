@@ -1,7 +1,7 @@
 # Módulo: contabilidad (ola 9)
 
 **Estado:** **BORRADOR para la reunión con el contador (L2).** No se programa nada de este módulo hasta que Andrés y el contador respondan las preguntas de la sección 9 y aprueben los casos de la sección 8. Los números de cuenta son una **propuesta** sobre el PCGE: los confirma el contador.
-**Roadmap:** `roadmap-maestro.md` §6.9 (ola 9, «después de L2») y carril local L2. Migraciones desde la **0060**, una por entrega. **Preguntas para la reunión:** `docs/reunion-contador.md` reúne las de esta spec y las de las demás.
+**Roadmap:** `roadmap-maestro.md` §6.9 (ola 9, «después de L2») y carril local L2. Migraciones desde la **0060**, una por entrega. **Preguntas para la reunión:** `docs/reunion-contador.md` (12 preguntas) y `docs/respuestas-contador.md` (respuestas propuestas a las 47).
 **Revisión manual: sí** (dinero, comprobantes y permisos).
 **Relacionadas:** `facturacion.md` §11 (preguntas para el contador), `pos.md` pregunta 13 (saldo de nota vencido), `puntos.md` regla 11 y P3 (canje y pasivo), `compras.md` (factura del proveedor, percepción, diferencias), `inventario.md` (kardex y costo promedio), `pago-web.md` (pasarela), `.claude/rules/datos.md` (asientos en la misma transacción), ADR 0018.
 
@@ -25,7 +25,7 @@ Hoy el ERP guarda cada venta, nota, compra, movimiento de kardex y de caja con s
 
 El alcance de 9.3 a 9.6 depende de la pregunta CT-P1: si el contador lleva los libros en su propio programa, 9.5 y 9.6 se achican a exportar y cuadrar.
 
-**Falta agregar (2026-12-25):** los hechos de la ola 10, posteriores a este borrador, aún no tienen asiento ni caso en las secciones 5 y 8: anticipo de personalización y su regularización, costo del taller, cambio y reposición por garantía, y liquidación de importaciones con su diferencia de cambio. Se escriben con las respuestas del contador (`reunion-contador.md`, sección D) y se aprueban con la spec.
+**Falta agregar (2026-12-25):** los hechos de la ola 10, posteriores a este borrador, aún no tienen asiento ni caso en las secciones 5 y 8: anticipo de personalización y su regularización, costo del taller, cambio y reposición por garantía, y liquidación de importaciones con su diferencia de cambio. Se escriben con las respuestas del contador (`respuestas-contador.md`, sección D) y se aprueban con la spec.
 
 **No entra:** planilla, activos fijos y depreciación, impuesto a la renta y pagos a cuenta (los calcula el contador), moneda extranjera (hoy todo es en soles; si una compra llega en dólares se agrega con su caso), centros de costo más allá del local.
 
@@ -75,20 +75,20 @@ El alcance de 9.3 a 9.6 depende de la pregunta CT-P1: si el contador lleva los l
 | Variación de existencias | 6111 Mercaderías |
 | Comisión de Izipay y del POS de tarjeta | 639 Servicios prestados por terceros (gastos bancarios) |
 | Merma, robo, faltante de caja | 659 Otros gastos de gestión (CT-P7) |
-| Costo de ventas | 6911 Mercaderías |
-| Venta de mercadería | 7011 Mercaderías |
-| Envío cobrado | 704 Prestación de servicios |
-| Devoluciones sobre ventas | 709 Devoluciones sobre ventas (o directo en 7011: CT-P3) |
-| Descuentos concedidos | 74 Descuentos concedidos (o neto en 7011: CT-P2) |
+| Costo de ventas | 6912 Mercaderías, venta local |
+| Venta de mercadería | 7012 Mercaderías, venta local |
+| Envío cobrado | 7032 Servicios, venta local |
+| Devoluciones sobre ventas | 7092 Devoluciones de mercaderías, venta local (o directo en 7012: CT-P3) |
+| Descuentos concedidos | 74 Descuentos concedidos (o neto en 7012: CT-P2) |
 | Sobrante de inventario o de caja, saldo de nota vencido | 759 Otros ingresos de gestión (CT-P7, CT-P12) |
 
 ## 5. Qué hecho genera qué asiento (propuesta)
 | Hecho (módulo) | Debe | Haber |
 |---|---|---|
-| Venta emitida (caja, chat, web) | Medio de cobro (101, 104, 103 o 122) | 7011 y 704 por la base; 40111 por el IGV |
-| Costo de esa venta | 6911 | 201 |
-| Nota de crédito por devolución | 709 (o 7011) y 704 por la base; 40111 por el IGV | Medio de reembolso o 122 |
-| Reingreso al inventario de esa nota | 201 | 6911 |
+| Venta emitida (caja, chat, web) | Medio de cobro (101, 104, 103 o 122) | 7012 y 7032 por la base; 40111 por el IGV |
+| Costo de esa venta | 6912 | 201 |
+| Nota de crédito por devolución | 7092 (o 7012) y 7032 por la base; 40111 por el IGV | Medio de reembolso o 122 |
+| Reingreso al inventario de esa nota | 201 | 6912 |
 | Anulación de venta | Inverso de la venta y del costo | |
 | Saldo de nota que vence sin usarse | 122 | 759 (CT-P12) |
 | Factura del proveedor | 6011 base; 40111 IGV; 40113 percepción | 4212 total |
@@ -129,15 +129,15 @@ Las cuentas se escriben con la propuesta de la sección 4; si el contador cambia
 
 | Caso | Entrada | Asiento esperado |
 |---|---|---|
-| CT-01 | Boleta en caja: un polo a S/ 59.90, en efectivo. Costo del kardex 32.500000 | Debe 101 caja 59.90 · Haber 7011 50.76, 40111 9.14. Costo: Debe 6911 32.50 · Haber 201 32.50 |
-| CT-02 | Venta de S/ 150.00 pagada con 100.00 en efectivo y 50.00 por Yape | Debe 101 caja 100.00, 104 50.00 · Haber 7011 127.12, 40111 22.88 |
-| CT-03 | Pedido por chat: zapatilla S/ 89.90 más envío S/ 10.00, por Yape | Debe 104 99.90 · Haber 7011 76.19, 704 8.47, 40111 15.24 |
-| CT-04 | Línea de S/ 100.00 con 20% de descuento (cobrado 80.00 en efectivo) | Con CT-P2 = neto: Debe 101 80.00 · Haber 7011 67.80, 40111 12.20. Con CT-P2 = bruto: Debe 101 80.00, 74 16.95 · Haber 7011 84.75, 40111 12.20 |
-| CT-05 | Devolución total de CT-01 con nota de crédito que queda como saldo | Debe 709 50.76, 40111 9.14 · Haber 122 59.90. Reingreso: Debe 201 32.50 · Haber 6911 32.50 |
-| CT-06 | Ese saldo se usa entero en una venta de S/ 59.90 | Debe 122 59.90 · Haber 7011 50.76, 40111 9.14 (más su costo) |
+| CT-01 | Boleta en caja: un polo a S/ 59.90, en efectivo. Costo del kardex 32.500000 | Debe 101 caja 59.90 · Haber 7012 50.76, 40111 9.14. Costo: Debe 6912 32.50 · Haber 201 32.50 |
+| CT-02 | Venta de S/ 150.00 pagada con 100.00 en efectivo y 50.00 por Yape | Debe 101 caja 100.00, 104 50.00 · Haber 7012 127.12, 40111 22.88 |
+| CT-03 | Pedido por chat: zapatilla S/ 89.90 más envío S/ 10.00, por Yape | Debe 104 99.90 · Haber 7012 76.19, 7032 8.47, 40111 15.24 |
+| CT-04 | Línea de S/ 100.00 con 20% de descuento (cobrado 80.00 en efectivo) | Con CT-P2 = neto: Debe 101 80.00 · Haber 7012 67.80, 40111 12.20. Con CT-P2 = bruto: Debe 101 80.00, 74 16.95 · Haber 7012 84.75, 40111 12.20 |
+| CT-05 | Devolución total de CT-01 con nota de crédito que queda como saldo | Debe 7092 50.76, 40111 9.14 · Haber 122 59.90. Reingreso: Debe 201 32.50 · Haber 6912 32.50 |
+| CT-06 | Ese saldo se usa entero en una venta de S/ 59.90 | Debe 122 59.90 · Haber 7012 50.76, 40111 9.14 (más su costo) |
 | CT-07 | Ese saldo vence sin usarse | Debe 122 59.90 · Haber 759 59.90 (si CT-P12 lo confirma) |
-| CT-08 | Devolución por falla de CT-02, reembolsada en efectivo | Debe 709 127.12, 40111 22.88 · Haber 101 caja 150.00 (más el reingreso al costo) |
-| CT-09 | Venta web de S/ 200.00 pagada por Izipay | Debe 103 200.00 · Haber 7011 169.49, 40111 30.51 |
+| CT-08 | Devolución por falla de CT-02, reembolsada en efectivo | Debe 7092 127.12, 40111 22.88 · Haber 101 caja 150.00 (más el reingreso al costo) |
+| CT-09 | Venta web de S/ 200.00 pagada por Izipay | Debe 103 200.00 · Haber 7012 169.49, 40111 30.51 |
 | CT-10 | Factura del proveedor: base 1,000.00, IGV 180.00, percepción 2% de 1,180.00 = 23.60 | Debe 6011 1,000.00, 40111 180.00, 40113 23.60 · Haber 4212 1,203.60 |
 | CT-11 | Recepción de esa compra, valorizada por el kardex en 1,000.00 | Debe 201 1,000.00 · Haber 6111 1,000.00 |
 | CT-12 | Ajuste por merma: 2 unidades a costo promedio 22.456789 | Debe 659 44.91 · Haber 201 44.91 (el total redondeado que guardó el kardex) |
@@ -148,7 +148,7 @@ Las cuentas se escriben con la propuesta de la sección 4; si el contador cambia
 | CT-17 | Se pide contabilizar dos veces la misma venta | Un solo asiento |
 | CT-18 | Un asiento con debe 100.00 y haber 99.99 | Se rechaza con `ASIENTO_DESCUADRADO` |
 | CT-19 | La cuenta de Plin no está en el mapa y se cobra una venta por Plin | La venta se guarda; queda «pendiente de contabilizar» con aviso; al completar el mapa y reintentar, se crea el asiento con la fecha de la venta (si su periodo sigue abierto) |
-| CT-20 | Venta de 3 medias a 12.90 con 10% y una camiseta a 59.90 con 5% (total 91.90) | Haber 7011 **77.89** y 40111 **14.01**, la suma de las líneas del comprobante (91.90 ÷ 1.18 daría 77.88) |
+| CT-20 | Venta de 3 medias a 12.90 con 10% y una camiseta a 59.90 con 5% (total 91.90) | Haber 7012 **77.89** y 40111 **14.01**, la suma de las líneas del comprobante (91.90 ÷ 1.18 daría 77.88) |
 | CT-21 | Venta con canje de 500 puntos (S/ 10.00) | Pendiente de CT-P9 |
 | CT-22 | Factura del proveedor con fecha de emisión de un mes ya cerrado | Pendiente de CT-P10 |
 
@@ -156,8 +156,8 @@ Las cuentas se escriben con la propuesta de la sección 4; si el contador cambia
 Cada una con un ejemplo, para llevarlas tal cual a la reunión.
 
 1. **CT-P1 · ¿Dónde se llevan los libros?** ¿El contador usa su propio programa (Concar, Contasis, Siscont u otro) y solo quiere recibir los asientos, o los libros se llevan en el ERP? *Propuesta:* el ERP genera los asientos y los exporta en el formato de su programa (Excel o el que pida); los libros oficiales los presenta él. Si dice que sí, 9.5 y 9.6 se reducen a exportar y cuadrar.
-2. **CT-P2 · Descuentos.** Un polo de S/ 100 vendido en S/ 80: ¿se registra la venta neta (7011 por 67.80) o bruta con el descuento aparte (7011 por 84.75 y 74 por 16.95)? El comprobante ya sale neto. *Propuesta:* neto, igual que el comprobante; el ERP ya reporta los descuentos en Análisis.
-3. **CT-P3 · Devoluciones.** ¿Las notas de crédito van a 709 o restan directo de 7011? *Propuesta:* 709, para ver cuánto se devuelve.
+2. **CT-P2 · Descuentos.** Un polo de S/ 100 vendido en S/ 80: ¿se registra la venta neta (7012 por 67.80) o bruta con el descuento aparte (7012 por 84.75 y 74 por 16.95)? El comprobante ya sale neto. *Propuesta:* neto, igual que el comprobante; el ERP ya reporta los descuentos en Análisis.
+3. **CT-P3 · Devoluciones.** ¿Las notas de crédito van a 7092 o restan directo de 7012? *Propuesta:* 7092, para ver cuánto se devuelve.
 4. **CT-P4 · Yape, Plin y tarjeta.** ¿Yape y Plin llegan a una cuenta bancaria de la empresa (104) o a un celular personal? ¿La tarjeta del POS y la pasarela se registran como «por liquidar» hasta el abono? *Propuesta:* Yape y Plin a 104 (una subcuenta por cuenta), tarjeta e Izipay a 103 hasta conciliar en 9.4.
 5. **CT-P5 · Caja.** ¿Una subcuenta 101 por caja y por bóveda, o una sola con el local como dato? *Propuesta:* una por caja y una bóveda por tienda (son pocas y ayudan a cuadrar).
 6. **CT-P6 · Compras.** La mercadería suele llegar antes que la factura. ¿El inventario se registra al recibir (con una provisión 4211 hasta que llegue la factura) o todo al registrar la factura? ¿Usa el destino 60/61 o directo 201 contra 4212? *Propuesta:* al registrar la factura, 6011/40111/4212; al recibir, el destino 201/6111. Las compras sin factura (`compras.md`) son su decisión.
@@ -173,4 +173,5 @@ Cada una con un ejemplo, para llevarlas tal cual a la reunión.
 
 ## 10. Revisión
 - **2026-12-16:** borrador escrito para la reunión L2. Nada aprobado aún.
+- **2026-12-26:** cuentas corregidas contra el PCGE modificado 2019: venta local 7012 (la 7011 es exportación), costo de ventas local 6912 (la 6911 es exportación), servicios 7032 (la 704 es de subproductos) y devoluciones 7092. No cambia ningún monto. Las respuestas propuestas a CT-P1 a CT-P13 están en `respuestas-contador.md`; la de CT-P6 cambia el asiento de recepción (4211) y, si el contador la confirma, se reescriben CT-10 y CT-11. Sigue en borrador.
 - **2026-12-25:** migraciones renumeradas de la 0060 a la 0064 (la ola 10 y la guía de remisión usaron la 0054 a la 0059). Corregido el valor de los puntos en CT-P9 y CT-21: 100 puntos = S/ 2 (`puntos.md`, regla 12), no S/ 1. Anotados los hechos de la ola 10 que faltan. Sigue en borrador.
