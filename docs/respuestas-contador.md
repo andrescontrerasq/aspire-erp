@@ -12,7 +12,7 @@ Preparada el 2026-12-26. Responde las 47 preguntas que estaban repartidas en las
 
 ## Lo que hay que atender primero
 
-1. **El régimen se elige con la primera declaración, y vence en enero (A1).** Quien inicia actividades entra al Régimen MYPE «únicamente» con la declaración mensual del mes de inicio que figura en el RUC, presentada dentro del vencimiento. Si ese mes es diciembre de 2026, vence en la segunda mitad de enero de 2027 según el último dígito del RUC (fechas de portales privados, no de SUNAT: confirmarlas). Se presenta aunque no haya ventas.
+1. **El régimen se elige con la primera declaración, y vence en enero (A1).** Quien inicia actividades entra al Régimen MYPE «únicamente» con la declaración mensual del mes de inicio que figura en el RUC, presentada dentro del vencimiento. Si ese mes es diciembre de 2026, vence en la segunda mitad de enero de 2027 según el último dígito del RUC (fechas de portales privados, no de SUNAT: confirmarlas). Se presenta aunque no haya ventas. Si la empresa ya quedó en el Régimen General, puede pasar con la declaración de enero de 2027, que se presenta en febrero.
 2. **El cambio por garantía sin comprobante tiene condiciones que hoy no cumplimos del todo (D4).** La norma pide una guía de remisión que cite el comprobante original, cuando corresponda emitirla.
 3. **Lo comprado sin factura no baja el impuesto a la renta (C8).** El costo de S/ 23.60 sirve para medir el margen, pero en principio no se deduce.
 4. **El borrador contable tenía cuentas equivocadas.** En el PCGE vigente, 7011 y 6911 son de exportación y 704 es de subproductos. Ya se corrigió en `contabilidad.md`, que sigue en borrador.
@@ -22,7 +22,9 @@ Preparada el 2026-12-26. Responde las 47 preguntas que estaban repartidas en las
 
 ### A1. Régimen tributario · Norma
 
-**Régimen MYPE Tributario (RMT)**, si los ingresos netos del año no pasan de 1,700 UIT (S/ 9,350,000 con la UIT 2026 de S/ 5,500) y no hay empresas vinculadas que sumadas lo superen. Con ingresos de hasta 300 UIT (S/ 1,650,000) se llevan tres libros: registro de ventas, registro de compras y libro diario de formato simplificado. El RMT solo procede si la empresa no se afectó al Régimen General: hay que mirar qué dice la ficha RUC, porque en un documento nuestro quedó anotado ese régimen. [1]
+**Régimen MYPE Tributario (RMT)**, si los ingresos netos del año no pasan de 1,700 UIT (S/ 9,350,000 con la UIT 2026 de S/ 5,500) y no hay empresas vinculadas que sumadas lo superen. Con ingresos de hasta 300 UIT (S/ 1,650,000) se llevan tres libros: registro de ventas, registro de compras y libro diario de formato simplificado. [1]
+
+**Si la empresa ya está en el Régimen General** (en un documento nuestro quedó anotado ese régimen; hay que mirar la ficha RUC), no entra por la vía del inicio de actividades, pero sí por el cambio de régimen: con la declaración de enero del año siguiente, si no superó el límite ni tiene las vinculaciones que lo impiden (art. 8.1). Sería la de enero de 2027, que se presenta en febrero.
 
 **Va al contador:** sí, por el plazo.
 
@@ -304,7 +306,7 @@ Nada se programa hasta que se confirme.
 
 ## Fuentes
 
-1. [D. Leg. 1269, Régimen MYPE Tributario](https://www.sunat.gob.pe/legislacion/renta/rmt/dl1269.pdf), arts. 1, 3, 7 y 11.
+1. [D. Leg. 1269, Régimen MYPE Tributario](https://www.sunat.gob.pe/legislacion/renta/rmt/dl1269.pdf), arts. 1, 3, 7, 8 y 11.
 2. [Reglamento de Comprobantes de Pago, cap. III](https://www.sunat.gob.pe/legislacion/comprob/regla/capituloIII.pdf), arts. 8 y 10.
 3. [R. S. 000048-2026/SUNAT](https://www.sunat.gob.pe/legislacion/superin/2026/000048-2026.pdf); su vigencia pasó al 1 de enero de 2027 por la [R. S. 000143-2026](https://www.sunat.gob.pe/legislacion/superin/2026/000143-2026.pdf).
 4. [SUNAT, cambios para 2027](https://cpe.sunat.gob.pe/cambios-para-2027).
