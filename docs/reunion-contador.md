@@ -15,9 +15,9 @@ Hoja para la reunión L2 (`roadmap-maestro.md` §5). Preparada el 2026-12-25 con
 
 ## Urgente: antes de que venza la primera declaración
 
-### 1. ¿Quién presenta la primera declaración y queda la empresa en el Régimen MYPE?
+### 1. ¿Quién presenta la primera declaración y cómo pasamos al Régimen MYPE?
 
-El RUC figura activo desde el 22 de diciembre de 2026. Entendemos que el acogimiento se hace solo con la declaración del mes de inicio de actividades, dentro de su vencimiento, que sería en enero. **Proponemos:** Régimen MYPE. Si ya figura en el Régimen General, ¿la cambia con la declaración de enero de 2027, que se presenta en febrero (D. Leg. 1269, art. 8.1)? (`respuestas-contador.md` A1)
+El RUC figura activo desde el 22 de diciembre de 2026, en el Régimen General. **Proponemos:** presentar en enero la declaración de diciembre, aunque no haya ventas, y pasar al Régimen MYPE con la declaración de enero de 2027, que se presenta en febrero (D. Leg. 1269, art. 8.1). ¿Está de acuerdo y qué días vencen las dos? (`respuestas-contador.md` A1)
 
 ### 2. ¿Quién hace el alta como emisor electrónico y qué código llevan las series sin local?
 

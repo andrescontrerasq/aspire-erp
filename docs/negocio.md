@@ -57,7 +57,7 @@ Las vendedoras trabajan por turnos. Las temporales tienen usuario solo mientras 
 - Despacho: recojo en tienda y courier tercero.
 
 ## Tributario y contable
-- Régimen General (a confirmar con el contador antes de activar el RUC). IGV 18%.
+- Régimen General (Andrés, 2026-12-27). Propuesto: pasar al Régimen MYPE con la declaración de enero de 2027, si el contador lo confirma. IGV 18% en ambos.
 - RUC creado, aún sin activar. Todavía no se emiten comprobantes.
 - Comprobantes: boleta, factura, nota de crédito y guía de remisión electrónica, emitidos vía proveedor PSE/OSE por API.
 - Contador externo que trabaja dentro del ERP con su propio rol.
