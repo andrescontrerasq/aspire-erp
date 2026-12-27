@@ -1,6 +1,6 @@
 # Hoja de ruta de la tienda virtual
 
-> **Desde el 2026-12-09, el orden de trabajo lo da [`roadmap-maestro.md`](roadmap-maestro.md)** (aprobado por Andrés). Su sección 7 dice qué entrega del ERP desbloquea cada etapa de la web. Aquí siguen valiendo la arquitectura, las reglas y las puertas de control. Decisiones del 2026-12-09: pasarela **Izipay**, dominio `.pe` con Cloudflare y Resend, reglas de puntos (en `docs/modulos/tienda.md`, sección 14), y el CRM (E5c) se programa con datos de demo, sin esperar al piloto.
+> **Desde el 2026-12-09, el orden de trabajo lo da [`roadmap-maestro.md`](roadmap-maestro.md)** (aprobado por Andrés). Su sección 7 dice qué entrega del ERP desbloquea cada etapa de la web. Aquí siguen valiendo la arquitectura, las reglas y las puertas de control. Decisiones del 2026-12-09: pasarela **Izipay**, dominio `.pe` (comprado el 2026-12-26: `aspire.com.pe`) con Cloudflare y Resend, reglas de puntos (en `docs/modulos/tienda.md`, sección 14), y el CRM (E5c) se programa con datos de demo, sin esperar al piloto.
 
 **Estado:** borrador para aprobar (2026-11-28). Por decisión de Andrés, la tienda es el **frente activo**: se programa en local desde ya (W0 a W3 no necesitan VPS). Lo que sí espera al ERP es **publicar y cobrar**: ver «Puertas de control». Los tiempos son estimados a ~16 h/semana, no compromisos.
 
@@ -93,7 +93,7 @@ El **CRM** se construye en capas: la ficha (E5), la lectura de historial y segme
 1. **Pasarela de pago** (tarjeta, Yape, Plin): antes de W6.
 2. **Preguntas de puntos:** puntos por sol, valor del punto al canjear, vencimiento, reversa por devolución o nota de crédito, mismo acumulado en tienda y web, canje en caja, base del cálculo (con IGV y descuentos). Antes de E7.
 3. ~~Framework de `apps/api`~~: **Hono**, aprobado el 2026-11-28 (`docs/modulos/tienda.md`, punto 1).
-4. **Dominio y correo transaccional:** antes de W2.
+4. **Dominio y correo transaccional:** dominio `aspire.com.pe` ya comprado y en Cloudflare; falta el correo transaccional (Resend).
 5. **Pedidos por mensaje (E5b):** cuántas personas atienden WhatsApp e Instagram y cuántos pedidos llegan por semana. Decide si basta un registro mínimo (pedido, reserva, pago) o una bandeja con estados (nuevo, esperando pago, pagado, despachado). Antes de escribir su spec.
 6. **CRM (antes de la spec de E5c):** si el uso inicial es consultar historial o hacer seguimiento activo con tareas, y qué roles lo usan.
 
