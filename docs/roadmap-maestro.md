@@ -14,7 +14,7 @@
 |---|---|---|---|
 | 1 | **Fotos** | Bucket **aparte** del de backups, en **Cloudflare R2** (`aspire-fotos`, privado, con su propia llave). Interfaz de almacenamiento en el código: **carpeta en local**, R2 en producción. En la base, la clave del archivo (nunca la URL); archivos inmutables con el hash en el nombre; regla de limpieza de reemplazadas a los 90 días. La web las baja una vez por `GET /v1/fotos/{id}` y las sirve desde su CDN (`tienda.md` 4.7) | Nada (en local, carpeta) |
 | 2 | **Pasarela de pago** | **Izipay** (ya cobra en la tienda física: un contrato, un abono, una conciliación). Detrás de una interfaz con simulador, como `packages/sunat`. Andrés pide las credenciales de prueba y la cotización online (comisión con IGV, plazo de abono, Amex/Diners, cuotas) | Ola 5 |
-| 3 | **Dominio y correo** | Dominio **`.pe`** (nombre por confirmar; revisar la marca en INDECOPI), DNS en **Cloudflare**. Subdominios: raíz = tienda, `erp.` (restringido por IP o VPN), `api.` (solo la tienda), `notificaciones.` (correo del sistema). Correo transaccional con **Resend**; Brevo se evalúa para campañas en la ola 8 | Ola 5 (correo) y despliegue |
+| 3 | **Dominio y correo** | Dominio **`aspire.com.pe`** (comprado el 2026-12-26; falta revisar la marca en INDECOPI), DNS en **Cloudflare**. Subdominios: raíz = tienda, `erp.` (restringido por IP o VPN), `api.` (solo la tienda), `notificaciones.` (correo del sistema). Correo transaccional con **Resend**; Brevo se evalúa para campañas en la ola 8 | Ola 5 (correo) y despliegue |
 | 4 | **Puntos** | Ver sección 6.7. 1 punto por S/ 1 pagado; **100 puntos = S/ 2**; mínimo 100; máximo 30% del pedido; vencen tras 12 meses sin comprar; disponibles a los 7 días; un saldo por documento en todos los canales; canje con código; solo DNI o CE, inscripción voluntaria. Todo como parámetros con historial | Ola 7 |
 | 5 | **Régimen tributario** | **RMT probable**; se confirma con el contador antes de la spec de contabilidad. Solo afecta la ola 9 | Ola 9 |
 | 6 | **CRM** | Empezar por **consultar + lista para contactar** (ola 7); seguimiento con tareas y campañas después (ola 8). Segmentos y roles en la sección 6.7 | Ola 7 |
@@ -120,7 +120,7 @@ No lo hacen agentes en la nube. **L1 pasa por delante de todo en cuanto salga el
 |---|---|---|---|
 | **L1** | Paso 8 F: pasada contra Nubefact (`total_descuento`, VARIOS, fecha del QR, qué `21` pausan la cola), con una venta por chat (B003/F003) y una nota 01 | RUC fuera de «baja de oficio» | Comprobante aceptado en la cuenta demo |
 | **L2** | Reunión con el contador: régimen, contabilidad completa, SIRE, puntos (canje y pasivo), `facturacion.md` sección 11, `pos.md` pregunta 13 | Andrés | Respuestas anotadas en las specs |
-| **L3** | Cuentas y servicios: dominio `.pe`, Cloudflare (DNS y R2 con dos buckets), Resend, credenciales de prueba de Izipay | Andrés | Claves en el `.env` del VPS, nunca en el repo |
+| **L3** | Cuentas y servicios: dominio `aspire.com.pe` y DNS en Cloudflare (hechos el 2026-12-26); faltan R2 con dos buckets, Resend y credenciales de prueba de Izipay | Andrés | Claves en el `.env` del VPS, nunca en el repo |
 | **L4** | Despliegue en el VPS: Docker Compose, Caddy (HSTS, `x-forwarded-for`, subdominios), roles de base (ADR 0017), red restringida de `apps/api`, rol del worker para `pg-boss`, rotación de token y secreto de eventos | L1, L3 | ERP en `erp.<dominio>` solo desde IP permitidas |
 | **L5** | Backups cifrados a su bucket (sin permiso de borrar) y prueba de restauración en una máquina limpia | L4 | Respaldo restaurado y documentado |
 | **L6** | Cámara (Android, iPhone) e impresora Xprinter en equipos reales | HTTPS (L4 o certificado local) | Lectura de EAN-13 y Code 128; ticket correcto |
@@ -128,7 +128,7 @@ No lo hacen agentes en la nube. **L1 pasa por delante de todo en cuanto salga el
 | **L8** | Piloto: una tienda vendiendo con comprobantes reales | L1 a L7 | Una semana estable → **puerta para publicar la web y cobrar** |
 | **L9** | Guía de remisión electrónica de transferencias (motivo 04): código en la nube (Opus), prueba real aquí | L1 | Una transferencia con guía aceptada |
 
-**Lo que hace Andrés (no lo hacen agentes):** comprar el dominio, abrir Cloudflare, Resend e Izipay de pruebas; reunión con el contador; revisar la marca en INDECOPI; textos de ayuda y términos de la web; aprobar specs y PR.
+**Lo que hace Andrés (no lo hacen agentes):** abrir Resend e Izipay de pruebas (el dominio y Cloudflare ya están); reunión con el contador; revisar la marca en INDECOPI; textos de ayuda y términos de la web; aprobar specs y PR.
 
 ---
 

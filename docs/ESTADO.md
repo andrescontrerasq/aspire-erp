@@ -125,7 +125,7 @@ Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): entreg
 ## Decisiones abiertas (las toma Andrés)
 - Proveedor de facturación electrónica (PSE/OSE): cotizar Nubefact y al menos una alternativa; confirmar guía de remisión por API.
 - Pasarela de pago para web y tienda (tarjeta + Yape/Plin). Antes de la W6 de `docs/roadmap-tienda.md`.
-- Tienda: dominio y correo transaccional (ver `docs/roadmap-tienda.md`).
+- Tienda: correo transaccional con Resend (el dominio `aspire.com.pe` ya está comprado y en Cloudflare; ver `docs/roadmap-tienda.md`).
 - Régimen tributario definitivo, con el contador (el RUC está activo desde el 2026-12-22; falta afiliarse como emisor electrónico y designar a Nubefact como PSE, después de L2).
 - Tienda donde se hará el piloto.
 - B3: una sola nota de crédito por venta (¿Andrés quiere varias?).
