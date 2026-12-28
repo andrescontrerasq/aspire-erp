@@ -135,9 +135,14 @@ describe("borrador (S14, S15)", () => {
 });
 
 describe("lanzar (S16 a S19)", () => {
-  it("CS-20, CS-21 y CS-25: audiencia fija, control del 10 % con 50 o más, una sola vez", async () => {
-    const propios: string[] = [];
+  // 52 ventas reales, una tras otra, toman cerca de 5 s: se preparan aparte, con su propio plazo,
+  // para que el límite de la prueba mida solo la campaña.
+  const propios: string[] = [];
+  beforeAll(async () => {
     for (let i = 0; i < 52; i++) propios.push((await clienteQueCompro()).id);
+  }, 60_000);
+
+  it("CS-20, CS-21 y CS-25: audiencia fija, control del 10 % con 50 o más, una sola vez", async () => {
     const { id } = await crearCampana(admin, datos());
     const r = await lanzarCampana(admin, id, null, new Date(), azarFijo);
     expect(r.lanzada).toBe(true);

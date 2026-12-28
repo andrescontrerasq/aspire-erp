@@ -21,7 +21,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ErrorNoAutorizado } from "../acceso";
 import type { ActorConDatos } from "../acceso/servicio";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
-import { actorDemo, almacenDeLocal, crearSkuDePrueba } from "../pruebas/integracion";
+import {
+  actorDemo,
+  almacenDeLocal,
+  crearSkuDePrueba,
+  vigenteHaceUnMinuto,
+} from "../pruebas/integracion";
 import {
   cancelarPedido,
   crearPedido,
@@ -100,6 +105,7 @@ async function skuConStock(centro: number, tienda = 0): Promise<string> {
     skuId,
     cantidadMinima: 1,
     precio: "59.90",
+    vigenteDesde: vigenteHaceUnMinuto(),
     createdBy: admin.id,
   });
   const [fila] = await db.select({ codigo: sku.codigoSku }).from(sku).where(eq(sku.id, skuId));

@@ -35,6 +35,7 @@ import {
   codigoDe,
   crearSkuDePrueba,
   esperar,
+  vigenteHaceUnMinuto,
 } from "../pruebas/integracion";
 
 const db = () => obtenerDb();
@@ -79,7 +80,13 @@ async function prepararCatalogo(): Promise<void> {
   if (!base) throw new Error("Falta la lista base.");
   await db()
     .insert(precio)
-    .values({ listaPrecioId: base.id, skuId: skuCamiseta, precio: "59.90", createdBy: admin.id });
+    .values({
+      listaPrecioId: base.id,
+      skuId: skuCamiseta,
+      precio: "59.90",
+      vigenteDesde: vigenteHaceUnMinuto(),
+      createdBy: admin.id,
+    });
   await cargarStockDePrueba({
     codigoSku: fila.codigo,
     codigoLocal: "TDA2",

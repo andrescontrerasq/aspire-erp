@@ -20,7 +20,13 @@ import {
   obtenerPedido,
   type DatosPedido,
 } from "../pedidos";
-import { actorDemo, almacenDeLocal, crearSkuDePrueba, rucAlAzar } from "./integracion";
+import {
+  actorDemo,
+  almacenDeLocal,
+  crearSkuDePrueba,
+  rucAlAzar,
+  vigenteHaceUnMinuto,
+} from "./integracion";
 
 export interface ContextoPedidos {
   admin: ActorConDatos;
@@ -125,6 +131,7 @@ export async function ponerPrecio(skuId: string, monto: string, creadorId: strin
     skuId,
     cantidadMinima: 1,
     precio: monto,
+    vigenteDesde: vigenteHaceUnMinuto(),
     createdBy: creadorId,
   });
 }
