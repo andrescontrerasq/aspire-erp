@@ -47,6 +47,8 @@ export interface LineaVendida {
   descuentoMotivo: MotivoDescuentoLinea | null;
   /** Lo devuelto antes de esta línea, en devoluciones anteriores. */
   devuelto: MontosDevueltos;
+  /** Bolsa plástica: no se devuelve (bolsas.md, regla 7). Opcional hasta la B2. */
+  esBolsa?: boolean;
 }
 
 export interface LineaDevuelta {
@@ -124,7 +126,8 @@ function montosDevueltos(linea: LineaVendida, cantidad: number) {
  *   motivo no es falla), vence al terminar el mismo día.
  * - `total` y motivo SUNAT `06` solo si devuelve toda la venta de una vez.
  * Lanza `ErrorDeNegocio`: `SIN_LINEAS`, `LINEA_INVALIDA`, `CANTIDAD_INVALIDA`,
- * `CANTIDAD_EXCEDE`, `DEVOLUCION_BAJO_MINIMO` (una parcial que vale menos de S/ 0.10), `PLAZO_VENCIDO`, `PRODUCTO_SIN_CAMBIO`, `CONDICIONES_NO_CONFIRMADAS`.
+ * `CANTIDAD_EXCEDE`, `DEVOLUCION_BAJO_MINIMO` (una parcial que vale menos de S/ 0.10), `PLAZO_VENCIDO`, `PRODUCTO_SIN_CAMBIO`, `CONDICIONES_NO_CONFIRMADAS`,
+ * `BOLSA_SIN_DEVOLUCION`.
  */
 export function calcularDevolucion(datos: {
   fechaVenta: Date;
@@ -168,6 +171,9 @@ export function calcularDevolucion(datos: {
       throw new ErrorDeNegocio("LINEA_INVALIDA", "Una de las líneas no es de esta venta.");
     }
     vistas.add(pedida.ventaLineaId);
+    if (linea.esBolsa) {
+      throw new ErrorDeNegocio("BOLSA_SIN_DEVOLUCION", "Las bolsas no se devuelven.");
+    }
     validarCantidadVenta(pedida.cantidad);
     const pendiente = linea.cantidad - linea.devuelto.cantidad;
     if (pedida.cantidad > pendiente) {

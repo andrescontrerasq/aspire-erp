@@ -10,6 +10,18 @@ export {
   type LineaVentaCalculada,
   type MontosVenta,
 } from "./montos";
+export {
+  calcularLineaBolsa,
+  repartirSinBolsas,
+  resumenBolsas,
+  sinBolsas,
+  tarifaIcbperVigente,
+  totalesVentaConBolsas,
+  type LineaBolsaCalculada,
+  type MontosVentaConBolsas,
+  type ResumenBolsas,
+  type TarifaIcbper,
+} from "./bolsas";
 export { repartirDescuentoTotal, type RepartoDescuentoTotal } from "./descuento-total";
 export {
   aprobacionDescuento,

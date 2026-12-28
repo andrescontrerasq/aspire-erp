@@ -86,6 +86,8 @@ export interface LineaParaComision {
   enLiquidacion: boolean;
   /** Base imponible (sin IGV), ya neta de descuentos, cupones y puntos. */
   base: string;
+  /** Bolsa plástica: no comisiona (bolsas.md, regla 5). Opcional hasta que el producto tenga la marca (B2). */
+  esBolsa?: boolean;
 }
 
 /** Sección 5: lo que aporta una línea (nulo si no comisiona). `liquidacion` es parte de `comisionable`. */
@@ -93,7 +95,7 @@ export function lineaComisionable(
   l: LineaParaComision,
 ): { comisionable: string; liquidacion: string } | null {
   if (l.tipo !== "producto" || l.ventaAnulada || !l.conVendedora || l.canal === "web") return null;
-  if (l.bajoCosto) return null;
+  if (l.bajoCosto || l.esBolsa) return null;
   const base = aTexto(monto(l.base));
   return { comisionable: base, liquidacion: l.enLiquidacion ? base : "0.00" };
 }
