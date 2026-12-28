@@ -50,7 +50,9 @@ const TABLAS_COMPLETAS = [
  * Las únicas columnas «sensibles» que la API lee, y por qué (pedido-web.md, sección 6):
  * - el costo promedio, para que un cupón no deje una línea bajo costo sin aprobación de `admin`
  *   (tienda.md 9.3); nunca sale en una respuesta (PW-30, prueba de `sin-costos`);
- * - el documento de los usos de un cupón, para contar los usos por DNI o RUC (usos por documento).
+ * - el documento de los usos de un cupón, para contar los usos por DNI o RUC (usos por documento);
+ * - la dirección de un local: es la de la tienda donde se recoge, no la de una persona
+ *   (recojo-tienda.md).
  * Las demás coinciden solo por el nombre: la clave de idempotencia (la manda la tienda, no es un
  * secreto) y las reglas del cupón (si se aprobó bajo costo y cuántos usos por documento).
  */
@@ -62,6 +64,7 @@ const SENSIBLES_PERMITIDAS = [
   "erp.cupon_uso.numero_documento",
   "erp.cupon_uso.tipo_documento",
   "erp.existencia.costo_promedio",
+  "erp.local.direccion",
 ];
 
 /** Tablas de las que la API lee solo algunas columnas: lo que necesitan sus dos rutas. */
@@ -90,7 +93,18 @@ const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
   "erp.lista_precio": ["id", "tipo", "activo"],
   "erp.existencia": ["almacen_id", "sku_id", "cantidad", "costo_promedio"],
   "erp.almacen": ["id", "local_id", "tipo"],
-  "erp.local": ["id", "tipo"],
+  // GET /v1/locales (recojo-tienda.md, 2.5): lo que la clienta ve de cada tienda; nunca el
+  // establecimiento SUNAT.
+  "erp.local": [
+    "id",
+    "tipo",
+    "codigo",
+    "nombre",
+    "direccion",
+    "ubigeo",
+    "activo",
+    "horario_atencion",
+  ],
   // Lo apartado por una guía de remisión (facturacion.md, 13.5): nunca el conductor, la placa ni
   // las direcciones.
   "erp.guia_remision": ["id", "transferencia_id", "estado_sunat"],

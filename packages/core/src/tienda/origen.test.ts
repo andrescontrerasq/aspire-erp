@@ -6,6 +6,7 @@ import {
   agruparLineas,
   decodificarCursor,
   elegirOrigenDelPedido,
+  recojoPorTienda,
   type AlmacenParaPedido,
 } from "./origen";
 
@@ -209,5 +210,65 @@ describe("cursor de la instantánea", () => {
     for (const malo of ["", "abc", "-1", "1.5", "12 ", "1; drop table outbox"]) {
       expect(() => decodificarCursor(malo)).toThrow();
     }
+  });
+});
+
+// docs/modulos/recojo-tienda.md, R2: en qué tiendas alcanza el carrito completo (sí o no).
+describe("recojoPorTienda", () => {
+  const tiendas = [
+    { localId: "TDA1", almacenId: "t1" },
+    { localId: "TDA2", almacenId: "t2" },
+  ];
+  const consultar = (
+    lineas: { skuId: string; cantidad: number }[],
+    almacenes: AlmacenParaPedido[],
+    lista = tiendas,
+  ) => recojoPorTienda(lineas, lista, almacenes, 1);
+
+  it("RC-17: TDA1 con 2 alcanza para 1; TDA2 con 1 no (es la guardada)", () => {
+    const r = consultar(
+      [{ skuId: A, cantidad: 1 }],
+      [central({ [A]: 9 }), tienda1({ [A]: 2 }), tienda2({ [A]: 1 })],
+    );
+    expect(r).toEqual([
+      { localId: "TDA1", disponible: true },
+      { localId: "TDA2", disponible: false },
+    ]);
+  });
+
+  it("RC-18: pedir 2 con 2 en la tienda no alcanza", () => {
+    const r = consultar([{ skuId: A, cantidad: 2 }], [tienda1({ [A]: 2 })]);
+    expect(r[0]).toEqual({ localId: "TDA1", disponible: false });
+  });
+
+  it("RC-19: 2 en la tienda con 1 reservada (disponible 1) no alcanza", () => {
+    const r = consultar([{ skuId: A, cantidad: 1 }], [tienda1({ [A]: 1 })]);
+    expect(r[0]?.disponible).toBe(false);
+  });
+
+  it("RC-20: tiene una línea pero no la otra", () => {
+    const lineas = [
+      { skuId: A, cantidad: 1 },
+      { skuId: B, cantidad: 1 },
+    ];
+    expect(consultar(lineas, [tienda1({ [A]: 5 })])[0]?.disponible).toBe(false);
+    expect(consultar(lineas, [tienda1({ [A]: 5, [B]: 2 })])[0]?.disponible).toBe(true);
+  });
+
+  it("RC-21: solo salen las tiendas de la lista (las activas)", () => {
+    const r = consultar(
+      [{ skuId: A, cantidad: 1 }],
+      [tienda1({ [A]: 5 }), tienda2({ [A]: 5 })],
+      [{ localId: "TDA1", almacenId: "t1" }],
+    );
+    expect(r).toEqual([{ localId: "TDA1", disponible: true }]);
+  });
+
+  it("suma las líneas repetidas del mismo SKU", () => {
+    const repetidas = [
+      { skuId: A, cantidad: 1 },
+      { skuId: A, cantidad: 1 },
+    ];
+    expect(consultar(repetidas, [tienda1({ [A]: 2 })])[0]?.disponible).toBe(false);
   });
 });

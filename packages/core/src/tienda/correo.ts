@@ -37,8 +37,8 @@ export type TipoCorreoPedido = Exclude<
 >;
 
 /**
- * Lo que la clienta lee sobre el horario del local de recojo. El ERP aún no guarda el horario de
- * cada tienda: se dice sin inventar horas (pendiente de confirmar con Andrés, entrega 5.1b).
+ * Lo que la clienta lee si la tienda de recojo no tiene su horario guardado: se dice sin inventar
+ * horas (recojo-tienda.md, 2.2).
  */
 export const HORARIO_RECOJO = "El horario de atención de la tienda";
 
@@ -57,8 +57,8 @@ export interface PedidoParaCorreo {
   entrega: "despacho" | "recojo";
   direccion: string | null;
   referencia: string | null;
-  /** El local de recojo (nombre y dirección). */
-  local: { nombre: string; direccion: string } | null;
+  /** El local de recojo, con su horario si lo tiene guardado. */
+  local: { nombre: string; direccion: string; horario: string | null } | null;
   lineas: (LineaPedido & { descuento: string })[];
   costoEnvio: string;
   descuentoEnvio: string;
@@ -89,7 +89,7 @@ export function datosCorreoPedido(tipo: TipoCorreoPedido, p: PedidoParaCorreo): 
       numero: p.numero,
       local: p.local.nombre,
       direccion: p.local.direccion,
-      horario: HORARIO_RECOJO,
+      horario: p.local.horario ?? HORARIO_RECOJO,
       fechaLimite: cancelacionRecojoEn(p.pagadoEn),
     };
   };
@@ -123,7 +123,7 @@ export function datosCorreoPedido(tipo: TipoCorreoPedido, p: PedidoParaCorreo): 
                   tipo: "recojo",
                   local: p.local?.nombre ?? "",
                   direccion: p.local?.direccion ?? "",
-                  horario: HORARIO_RECOJO,
+                  horario: p.local?.horario ?? HORARIO_RECOJO,
                 },
           documento: { tipo: p.tipoDocumento, numero: p.numeroDocumento },
         },

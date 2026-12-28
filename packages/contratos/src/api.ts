@@ -50,10 +50,28 @@ export const respuestaDisponibilidad = z.strictObject({
     .max(MAX_LINEAS),
   /** Si el pedido completo cabe en un solo almacén (sin decir cuál ni cuánto hay). */
   cabe_en_un_almacen: z.boolean(),
+  /** Por tienda activa, si tiene el pedido completo para recogerlo (recojo-tienda.md, R2). */
+  recojo: z.array(z.strictObject({ local_id: Uuid, disponible: z.boolean() })),
   /** Solo con cupón. `envio_gratis` se aplica al crear el pedido si el envío no es ya gratis. */
   cupon: z
     .strictObject({ tipo: z.enum(["descuento", "envio_gratis"]), descuento: Monto })
     .optional(),
+});
+
+// ── GET /v1/locales ─────────────────────────────────────────────────────────
+
+/** Las tiendas activas donde se recoge un pedido, en orden de código (recojo-tienda.md, 2.1). */
+export const respuestaLocales = z.strictObject({
+  locales: z.array(
+    z.strictObject({
+      id: Uuid,
+      nombre: z.string().min(1),
+      direccion: z.string().min(1),
+      ubigeo: z.string().regex(/^\d{6}$/),
+      /** Texto libre; `null` si la tienda no lo tiene guardado. */
+      horario: z.string().min(1).max(200).nullable(),
+    }),
+  ),
 });
 
 // ── POST /v1/pedidos ────────────────────────────────────────────────────────

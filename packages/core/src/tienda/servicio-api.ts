@@ -25,10 +25,12 @@ import {
   agruparLineas,
   decodificarCursor,
   elegirOrigenDelPedido,
+  recojoPorTienda,
   type AlmacenParaPedido,
   type LineaDePedido,
 } from "./origen";
 import { disponibleWeb, nivelDeDisponible, type NivelDisponibilidad } from "./reglas";
+import { tiendasDeRecojo } from "./servicio-locales";
 
 export interface LineaDisponibilidad {
   skuId: string;
@@ -43,6 +45,8 @@ export interface LineaDisponibilidad {
 export interface ResultadoDisponibilidad {
   lineas: LineaDisponibilidad[];
   cabeEnUnAlmacen: boolean;
+  /** Por tienda activa, si tiene el pedido completo para recogerlo (sin cantidades). */
+  recojo: { localId: string; disponible: boolean }[];
   /** Solo con cupón. El envío gratis se aplica al crear el pedido, si el envío no es ya gratis. */
   cupon?: { tipo: "descuento" | "envio_gratis"; descuento: string };
 }
@@ -222,7 +226,8 @@ export async function consultarDisponibilidad(
       nivel: niveles.get(skuId) as NivelDisponibilidad,
     }));
     const origen = elegirOrigenDelPedido(pedido, lista, unidadGuardada);
-    if (!opciones.cupon) return { lineas, cabeEnUnAlmacen: origen.ok };
+    const recojo = recojoPorTienda(pedido, await tiendasDeRecojo(tx), lista, unidadGuardada);
+    if (!opciones.cupon) return { lineas, cabeEnUnAlmacen: origen.ok, recojo };
 
     // Con cupón: el mismo cálculo que al crear el pedido, sin reservar uso ni tomar su candado.
     // El costo que decide el bajo costo es el del almacén de salida; sin uno, no se mide (el
@@ -254,6 +259,7 @@ export async function consultarDisponibilidad(
       return {
         lineas: lineas.map((l) => ({ ...l, descuento: "0.00", participaCupon: false })),
         cabeEnUnAlmacen: origen.ok,
+        recojo,
         cupon: { tipo: "envio_gratis", descuento: "0.00" },
       };
     }
@@ -265,6 +271,7 @@ export async function consultarDisponibilidad(
           : { ...l, descuento: "0.00", participaCupon: false };
       }),
       cabeEnUnAlmacen: origen.ok,
+      recojo,
       cupon: { tipo: "descuento", descuento: resultado.descuentoTotal },
     };
   });

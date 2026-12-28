@@ -69,6 +69,7 @@ export async function leerPedidoParaCorreo(tx: Tx, pedidoWebId: string): Promise
       referencia: pedidoWeb.referencia,
       localNombre: local.nombre,
       localDireccion: local.direccion,
+      localHorario: local.horarioAtencion,
       costoEnvio: pedidoWeb.costoEnvio,
       descuentoEnvio: pedidoWeb.descuentoEnvio,
       total: pedidoWeb.total,
@@ -110,7 +111,7 @@ export async function leerPedidoParaCorreo(tx: Tx, pedidoWebId: string): Promise
     referencia: p.referencia,
     local:
       p.localNombre && p.localDireccion
-        ? { nombre: p.localNombre, direccion: p.localDireccion }
+        ? { nombre: p.localNombre, direccion: p.localDireccion, horario: p.localHorario }
         : null,
     lineas: lineas.map((l) => ({ ...l, talla: l.talla ?? "Única", color: l.color ?? "—" })),
     costoEnvio: p.costoEnvio,
