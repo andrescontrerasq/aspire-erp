@@ -226,6 +226,7 @@ export function aplicarCupon(datos: {
     bruto: brutoDe(l),
   }));
   const motivos: (MotivoNoParticipa | null)[] = lineas.map((l) => {
+    if (l.esBolsa) return "bolsa";
     if (!enAlcance(cupon, l)) return "fuera_de_alcance";
     if (enLiquidacion(l)) return "liquidacion";
     return null;
