@@ -78,15 +78,13 @@ async function prepararCatalogo(): Promise<void> {
     .from(listaPrecio)
     .where(eq(listaPrecio.tipo, "base"));
   if (!base) throw new Error("Falta la lista base.");
-  await db()
-    .insert(precio)
-    .values({
-      listaPrecioId: base.id,
-      skuId: skuCamiseta,
-      precio: "59.90",
-      vigenteDesde: vigenteHaceUnMinuto(),
-      createdBy: admin.id,
-    });
+  await db().insert(precio).values({
+    listaPrecioId: base.id,
+    skuId: skuCamiseta,
+    precio: "59.90",
+    vigenteDesde: vigenteHaceUnMinuto(),
+    createdBy: admin.id,
+  });
   await cargarStockDePrueba({
     codigoSku: fila.codigo,
     codigoLocal: "TDA2",
