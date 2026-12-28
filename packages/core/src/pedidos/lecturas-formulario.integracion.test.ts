@@ -108,17 +108,16 @@ describe("cotizar el pedido", () => {
 
   it("sirve a medio llenar: sin datos de entrega ni cliente, y sin guardar nada", async () => {
     const skuId = await skuConStock(ctx, { centro: 10 });
-    const contar = () =>
-      obtenerDb().execute<{ n: number }>(sql`select count(*)::int as n from erp.pedido_mensaje`);
-    const antes = await contar();
     const c = await cotizarPedido(ctx.online, {
       clienteId: null,
       costoEnvio: "0",
       lineas: [{ skuId, cantidad: 1 }],
     });
     expect(c.totales).toMatchObject({ productos: "59.90", envio: "0.00", total: "59.90" });
-    const despues = await contar();
-    expect(despues[0]?.n).toBe(antes[0]?.n);
+    // El SKU es nuevo: solo un pedido guardado por esta cotización podría llevarlo.
+    const [guardados] = await obtenerDb().execute<{ n: number }>(sql`
+      select count(*)::int as n from erp.pedido_mensaje_linea where sku_id = ${skuId}`);
+    expect(guardados?.n).toBe(0);
   });
 
   it("un SKU repetido, sin líneas o un envío mal escrito se rechazan", async () => {

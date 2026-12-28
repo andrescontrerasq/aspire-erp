@@ -152,12 +152,14 @@ describe("lanzar (S16 a S19)", () => {
     expect(tareas).toHaveLength(r.objetivo);
     const control = new Set(audiencia.filter((a) => a.grupo === "control").map((a) => a.clienteId));
     expect(tareas.some((t) => control.has(t.clienteId))).toBe(false);
-    expect(tareas[0]).toMatchObject({
+    // La de una clienta propia: la audiencia también toma a las de otras pruebas.
+    const propia = tareas.find((t) => propios.includes(t.clienteId));
+    expect(propia).toMatchObject({
       origen: "campana",
       estado: "pendiente",
       venceEl: enDias(20),
     });
-    expect(tareas[0]?.mensaje).toMatch(/^Hola Luz, te esperamos en /);
+    expect(propia?.mensaje).toMatch(/^Hola Luz, te esperamos en /);
 
     // CS-25: lanzar otra vez no crea nada.
     const otra = await lanzarCampana(admin, id);
