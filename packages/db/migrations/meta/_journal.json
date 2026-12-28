@@ -428,6 +428,13 @@
       "when": 1798426348556,
       "tag": "0060_recojo_tienda",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798474429167,
+      "tag": "0061_bolsas_icbper",
+      "breakpoints": true
     }
   ]
 }

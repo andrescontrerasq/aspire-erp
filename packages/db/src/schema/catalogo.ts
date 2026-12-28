@@ -177,6 +177,8 @@ export const producto = erp.table(
     publicadoDesde: marcaTiempo("publicado_desde"),
     /** Casilla «En liquidación»: ningún cupón le aplica (cupones.md P1). */
     enLiquidacion: boolean("en_liquidacion").notNull().default(false),
+    /** Bolsa plástica: su venta paga el ICBPER (bolsas.md, regla 1). Solo se vende en la caja. */
+    pagaIcbper: boolean("paga_icbper").notNull().default(false),
     ...tiempos(),
     createdBy: creadoPor(),
   },
@@ -189,6 +191,11 @@ export const producto = erp.table(
       "producto_garantia_meses",
       sql`(${t.garantiaMeses} IS NULL OR ${t.garantiaMeses} BETWEEN 1 AND 60)
         AND (${t.garantiaProveedorMeses} IS NULL OR ${t.garantiaProveedorMeses} BETWEEN 1 AND 60)`,
+    ),
+    check(
+      "producto_icbper_valido",
+      sql`NOT ${t.pagaIcbper} OR (${t.afectacionIgv} = '10' AND ${t.unidadMedida} = 'NIU'
+        AND NOT ${t.publicadoWeb} AND NOT ${t.controlaSerie})`,
     ),
     index("producto_categoria_idx").on(t.categoriaId),
     index("producto_marca_idx").on(t.marcaId),

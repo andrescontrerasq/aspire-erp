@@ -78,6 +78,8 @@ const COLUMNAS_PERMITIDAS: Record<string, string[]> = {
     "categoria_id",
     "marca_id",
     "en_liquidacion",
+    // Para calcular un cupón: una bolsa plástica nunca participa (bolsas.md, regla 5).
+    "paga_icbper",
   ],
   "erp.categoria": ["id", "padre_id"],
   // GET /v1/fotos/{id} (catalogo.md 13.7): sin quién la subió.

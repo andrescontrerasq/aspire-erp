@@ -261,7 +261,8 @@ export async function ventasPorCliente(
       fecha: venta.fecha,
       canal: venta.canal,
       localId: venta.localId,
-      total: venta.total,
+      // Sin el ICBPER, que no es venta (bolsas.md, regla 10).
+      total: sql<string>`(${venta.total} - ${venta.impuestoBolsas})::text`,
       estado: venta.estado,
       devuelto: sql<string>`coalesce(${devuelto.monto}, 0)::text`,
     })
@@ -347,7 +348,7 @@ async function lineasDelCliente(
         cantidad: ventaLinea.cantidad,
         devueltas: sql<number>`coalesce(${devueltas.cantidad}, 0)`,
         precioLista: ventaLinea.precioLista,
-        total: ventaLinea.total,
+        total: sql<string>`(${ventaLinea.total} - ${ventaLinea.impuestoBolsas})::text`,
         base: ventaLinea.baseImponible,
         descuento: ventaLinea.descuento,
         costo: ventaLinea.costoTotal,

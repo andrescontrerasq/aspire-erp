@@ -123,6 +123,25 @@ const montos = () => ({
   total: dinero("total").notNull(),
 });
 
+/** ICBPER (bolsas.md, regla 3): aparte del IGV. total = base + IGV + impuesto a las bolsas. */
+const impuestoBolsas = () => dinero("impuesto_bolsas").notNull().default("0");
+
+/**
+ * Tarifa del ICBPER por bolsa plástica (bolsas.md, regla 4). Rige desde su día, en Lima, hasta que
+ * empieza la siguiente. Solo la agrega una migración: cambia por ley, y la aplicación solo la lee.
+ */
+export const icbperTarifa = erp.table(
+  "icbper_tarifa",
+  {
+    id: idPrimario(),
+    vigenteDesde: date("vigente_desde").notNull().unique(),
+    /** Soles por bolsa. */
+    monto: dinero("monto").notNull(),
+    createdAt: marcaTiempo("created_at").notNull().defaultNow(),
+  },
+  (t) => [check("icbper_tarifa_monto_positivo", sql`${t.monto} > 0`)],
+);
+
 export const devolucionNumeroSecuencia = erp.sequence("devolucion_numero_seq", { startWith: 1 });
 
 // ── Turno de caja ───────────────────────────────────────────────────────────
@@ -272,6 +291,7 @@ export const venta = erp.table(
     /** Suma de los descuentos de las líneas (con IGV). */
     descuentoTotal: dinero("descuento_total").notNull().default("0"),
     ...montos(),
+    impuestoBolsas: impuestoBolsas(),
     ...tiempos(),
     createdBy: refUsuario("created_by"),
   },
@@ -307,7 +327,11 @@ export const venta = erp.table(
       .on(t.anticipoVentaId)
       .where(sql`${t.anticipoVentaId} IS NOT NULL`),
     check("venta_descuento_no_negativo", sql`${t.descuentoTotal} >= 0`),
-    check("venta_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    check(
+      "venta_montos_cuadran",
+      sql`${t.total} = ${t.baseImponible} + ${t.igv} + ${t.impuestoBolsas}`,
+    ),
+    check("venta_impuesto_bolsas_no_negativo", sql`${t.impuestoBolsas} >= 0`),
     index("venta_turno").on(t.turnoCajaId),
     index("venta_local_fecha").on(t.localId, t.fecha),
     index("venta_cliente").on(t.clienteId),
@@ -353,6 +377,7 @@ export const ventaLinea = erp.table(
     /** Sin IGV. */
     valorUnitario: costo("valor_unitario").notNull(),
     ...montos(),
+    impuestoBolsas: impuestoBolsas(),
     /** Costo promedio del SKU en el almacén al vender. */
     costoUnitario: costo("costo_unitario").notNull(),
     costoTotal: dinero("costo_total").notNull(),
@@ -402,7 +427,16 @@ export const ventaLinea = erp.table(
       "venta_linea_total_positivo",
       sql`${t.total} > 0 OR (${t.tipo} = 'servicio' AND ${t.descuentoMotivo} = 'cupon' AND ${t.total} = 0)`,
     ),
-    check("venta_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    check(
+      "venta_linea_montos_cuadran",
+      sql`${t.total} = ${t.baseImponible} + ${t.igv} + ${t.impuestoBolsas}`,
+    ),
+    // La bolsa plástica es un producto gravado, sin descuento, cupón ni puntos (bolsas.md, regla 5).
+    check(
+      "venta_linea_bolsa_sin_descuento",
+      sql`${t.impuestoBolsas} = 0 OR (${t.impuestoBolsas} > 0 AND ${t.tipo} = 'producto'
+        AND ${t.afectacionIgv} = '10' AND ${t.descuento} = 0 AND ${t.descuentoPuntos} = 0)`,
+    ),
     check("venta_linea_costo_no_negativo", sql`${t.costoUnitario} >= 0 AND ${t.costoTotal} >= 0`),
     index("venta_linea_venta").on(t.ventaId),
     index("venta_linea_sku").on(t.skuId),
@@ -747,6 +781,7 @@ export const comprobante = erp.table(
     enviarAlCliente: boolean("enviar_al_cliente").notNull().default(false),
     moneda: char("moneda", { length: 3 }).notNull().default("PEN"),
     ...montos(),
+    impuestoBolsas: impuestoBolsas(),
     /**
      * Con IGV: el anticipo que regulariza (comprobante final de personalización, PZ-P1). Los
      * montos del comprobante ya lo tienen descontado.
@@ -806,7 +841,15 @@ export const comprobante = erp.table(
       sql`${t.totalAnticipo} >= 0
         AND (${t.anticipoComprobanteId} IS NULL) = (${t.totalAnticipo} = 0)`,
     ),
-    check("comprobante_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    check(
+      "comprobante_montos_cuadran",
+      sql`${t.total} = ${t.baseImponible} + ${t.igv} + ${t.impuestoBolsas}`,
+    ),
+    // La bolsa no se devuelve: una nota de crédito nunca lleva ICBPER (bolsas.md, regla 7).
+    check(
+      "comprobante_impuesto_bolsas_valido",
+      sql`${t.impuestoBolsas} = 0 OR (${t.impuestoBolsas} > 0 AND ${t.tipoDocumento} <> '07')`,
+    ),
     // Boleta o factura salen de una venta; la nota de crédito, de una devolución y con referencia.
     check(
       "comprobante_origen_segun_tipo",
@@ -858,6 +901,7 @@ export const comprobanteLinea = erp.table(
     precioUnitario: dinero("precio_unitario").notNull(),
     afectacionIgv: char("afectacion_igv", { length: 2, enum: AFECTACIONES_IGV }).notNull(),
     ...montos(),
+    impuestoBolsas: impuestoBolsas(),
     createdAt: marcaTiempo("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -869,7 +913,11 @@ export const comprobanteLinea = erp.table(
     check("comprobante_linea_unidad_valida", enLista("unidad_medida", UNIDADES_MEDIDA)),
     check("comprobante_linea_afectacion_valida", enLista("afectacion_igv", AFECTACIONES_IGV)),
     check("comprobante_linea_total_positivo", sql`${t.total} > 0`),
-    check("comprobante_linea_montos_cuadran", sql`${t.total} = ${t.baseImponible} + ${t.igv}`),
+    check(
+      "comprobante_linea_montos_cuadran",
+      sql`${t.total} = ${t.baseImponible} + ${t.igv} + ${t.impuestoBolsas}`,
+    ),
+    check("comprobante_linea_impuesto_bolsas_no_negativo", sql`${t.impuestoBolsas} >= 0`),
     index("comprobante_linea_comprobante").on(t.comprobanteId),
     index("comprobante_linea_sku_idx").on(t.skuId),
   ],

@@ -423,7 +423,8 @@ async function lineasDelPeriodo(p: Periodo, locales: Alcance): Promise<LineaLeid
         tipo: ventaLinea.tipo,
         cantidad: ventaLinea.cantidad,
         precioLista: ventaLinea.precioLista,
-        total: ventaLinea.total,
+        // Sin el ICBPER, que no es venta (bolsas.md, regla 10).
+        total: sql<string>`(${ventaLinea.total} - ${ventaLinea.impuestoBolsas})::text`,
         base: ventaLinea.baseImponible,
         descuento: ventaLinea.descuento,
         costo: ventaLinea.costoTotal,

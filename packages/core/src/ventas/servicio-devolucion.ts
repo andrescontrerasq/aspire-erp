@@ -38,6 +38,7 @@ import { bloquearExistencias, registrarMovimientos, type Tx } from "../inventari
 import { validarSeriesDeDevolucion } from "../series/reglas";
 import { seriesVendidasDeLinea, skuControlaSerie } from "../series/servicio";
 import { necesitaAprobadorParaDevolver, validarAprobadorDeDevolucion } from "./anulacion";
+import { sinBolsas } from "./bolsas";
 import { calcularDevolucion, type LineaVendida, type MontosDevueltos } from "./devolucion";
 import type { MedioPago } from "./pagos";
 import { validarReembolso } from "./saldo-nota";
@@ -205,6 +206,7 @@ async function leerLineasVendidas(db: Ejecutor, ventaId: string, comprobanteId: 
       total: ventaLinea.total,
       baseImponible: ventaLinea.baseImponible,
       igv: ventaLinea.igv,
+      impuestoBolsas: ventaLinea.impuestoBolsas,
       afectacionIgv: ventaLinea.afectacionIgv,
       costoUnitario: ventaLinea.costoUnitario,
       descuentoMotivo: ventaLinea.descuentoMotivo,
@@ -233,7 +235,12 @@ async function leerLineasVendidas(db: Ejecutor, ventaId: string, comprobanteId: 
     db,
     filas.map((f) => f.ventaLineaId),
   );
-  return filas.map((f) => ({ ...f, devuelto: devuelto.get(f.ventaLineaId) ?? CERO }));
+  return filas.map((f) => ({
+    ...f,
+    // Por el impuesto que guardó la venta, no por la marca de hoy del producto.
+    esBolsa: comparar(monto(f.impuestoBolsas), monto("0")) > 0,
+    devuelto: devuelto.get(f.ventaLineaId) ?? CERO,
+  }));
 }
 
 async function comprobanteDeVenta(db: Ejecutor, ventaId: string) {
@@ -395,6 +402,7 @@ function aLineaVendida(l: Awaited<ReturnType<typeof leerLineasVendidas>>[number]
     admiteCambio: l.admiteCambio,
     descuentoMotivo: l.descuentoMotivo,
     devuelto: l.devuelto,
+    esBolsa: l.esBolsa,
   };
 }
 
@@ -496,7 +504,8 @@ export async function buscarVentaParaDevolver(
     comprobante: `${entrada.serie}-${String(entrada.correlativo)}`,
     total: fila.total,
     clienteNombre: fila.clienteNombre,
-    lineas: lineas.map((l) => ({
+    // Las bolsas no se ofrecen: no se devuelven (bolsas.md, regla 7).
+    lineas: sinBolsas(lineas).map((l) => ({
       ventaLineaId: l.ventaLineaId,
       skuId: exigir(l.skuId, "Una línea de producto sin SKU."),
       descripcion: l.descripcion,

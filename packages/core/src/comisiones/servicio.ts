@@ -20,7 +20,7 @@ import { autorizar, localesPermitidos, type Actor } from "../acceso/permisos";
 import { diaEnLima } from "../acceso/vigencia";
 import { registrarAuditoria } from "../auditoria";
 import { rangoLima } from "../auditoria/consulta";
-import { aTexto, monto, sumar } from "../dinero";
+import { aTexto, comparar, monto, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
 import {
   calcularComision,
@@ -409,6 +409,7 @@ async function calcularMes(mes: string): Promise<ComisionDeVendedora[]> {
         estado: venta.estado,
         tipo: ventaLinea.tipo,
         base: ventaLinea.baseImponible,
+        impuestoBolsas: ventaLinea.impuestoBolsas,
         motivo: ventaLinea.descuentoMotivo,
         bajoCosto: ventaLinea.bajoCostoAutorizadoPor,
       })
@@ -423,6 +424,7 @@ async function calcularMes(mes: string): Promise<ComisionDeVendedora[]> {
         canal: venta.canal,
         tipo: ventaLinea.tipo,
         base: devolucionLinea.baseImponible,
+        impuestoBolsas: ventaLinea.impuestoBolsas,
         motivo: ventaLinea.descuentoMotivo,
         bajoCosto: ventaLinea.bajoCostoAutorizadoPor,
         fecha: devolucion.fecha,
@@ -464,6 +466,7 @@ async function calcularMes(mes: string): Promise<ComisionDeVendedora[]> {
         conVendedora: true,
         bajoCosto: l.bajoCosto !== null,
         enLiquidacion: l.motivo === "liquidacion",
+        esBolsa: comparar(monto(l.impuestoBolsas), cero) > 0,
         base: l.base,
       });
       if (!c) continue;
@@ -481,6 +484,7 @@ async function calcularMes(mes: string): Promise<ComisionDeVendedora[]> {
         conVendedora: true,
         bajoCosto: d.bajoCosto !== null,
         enLiquidacion: d.motivo === "liquidacion",
+        esBolsa: comparar(monto(d.impuestoBolsas), cero) > 0,
         base: d.base,
       });
       if (!c) continue;

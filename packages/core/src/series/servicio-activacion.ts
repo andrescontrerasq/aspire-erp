@@ -39,7 +39,11 @@ export type DatosActivacionSerie = z.input<typeof esquemaActivacionSerie>;
 
 async function bloquearProducto(tx: Tx, productoId: string) {
   const [p] = await tx
-    .select({ id: producto.id, controlaSerie: producto.controlaSerie })
+    .select({
+      id: producto.id,
+      controlaSerie: producto.controlaSerie,
+      pagaIcbper: producto.pagaIcbper,
+    })
     .from(producto)
     .where(eq(producto.id, productoId))
     .for("update");
@@ -96,6 +100,9 @@ export async function activarSerie(
     const p = await bloquearProducto(tx, datos.productoId);
     if (p.controlaSerie) {
       throw new ErrorDeNegocio("SERIE_YA_ACTIVA", "Este producto ya controla número de serie.");
+    }
+    if (p.pagaIcbper) {
+      throw new ErrorDeNegocio("BOLSA_CON_SERIE", "Una bolsa plástica no lleva número de serie.");
     }
     if (datos.series.some((s) => !p.skuIds.includes(s.skuId))) {
       throw new ErrorDeNegocio("SKU_DE_OTRO_PRODUCTO", "Una serie es de un SKU de otro producto.");

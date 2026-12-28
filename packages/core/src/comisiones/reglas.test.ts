@@ -30,6 +30,7 @@ const linea = (cambios: Partial<LineaParaComision> = {}): LineaParaComision => (
   ventaAnulada: false,
   conVendedora: true,
   bajoCosto: false,
+  esBolsa: false,
   enLiquidacion: false,
   base: "100.00",
   ...cambios,

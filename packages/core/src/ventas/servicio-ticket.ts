@@ -40,6 +40,8 @@ export const POLITICA_TICKET: readonly string[] = [
 ];
 
 export interface LineaTicket {
+  /** ICBPER de una bolsa plástica, incluido en `total`; "0.00" si no lo es. */
+  impuestoBolsas: string;
   descripcion: string;
   cantidad: number;
   /** Precio por unidad antes del descuento, con IGV. */
@@ -86,6 +88,8 @@ export interface Ticket {
   exonerada: string;
   inafecta: string;
   igv: string;
+  /** ICBPER de las bolsas plásticas, incluido en `total`; "0.00" si no hay. */
+  impuestoBolsas: string;
   descuento: string;
   /** El código del cupón que dio descuento en la venta, si hubo. */
   cupon: string | null;
@@ -124,6 +128,7 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       fecha: venta.fecha,
       descuento: venta.descuentoTotal,
       igv: venta.igv,
+      impuestoBolsas: venta.impuestoBolsas,
       total: venta.total,
       turnoEstado: turnoCaja.estado,
       localNombre: local.nombre,
@@ -178,6 +183,7 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
         precioUnitario: comprobanteLinea.precioUnitario,
         afectacionIgv: comprobanteLinea.afectacionIgv,
         baseImponible: comprobanteLinea.baseImponible,
+        impuestoBolsas: comprobanteLinea.impuestoBolsas,
         total: comprobanteLinea.total,
       })
       .from(comprobanteLinea)
@@ -250,16 +256,22 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       descripcion: l.descripcion,
       cantidad: l.cantidad,
       precioUnitario: l.precioUnitario,
-      // El comprobante guarda el precio antes del descuento (B2): el descuento es la diferencia.
+      // El comprobante guarda el precio antes del descuento (B2): el descuento es la diferencia. El
+      // ICBPER de una bolsa va en su total y no en su precio.
       descuento: aTexto(
-        restar(multiplicar(monto(l.precioUnitario), monto(String(l.cantidad))), monto(l.total)),
+        restar(
+          multiplicar(monto(l.precioUnitario), monto(String(l.cantidad))),
+          restar(monto(l.total), monto(l.impuestoBolsas)),
+        ),
       ),
+      impuestoBolsas: l.impuestoBolsas,
       total: l.total,
     })),
     gravada: basePor("10"),
     exonerada: basePor("20"),
     inafecta: basePor("30"),
     igv: v.igv,
+    impuestoBolsas: v.impuestoBolsas,
     descuento: v.descuento,
     cupon: codigoCupon,
     canjePuntos: canje ?? null,

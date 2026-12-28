@@ -810,3 +810,104 @@ describe("armarDocumentoNubefact: anticipo de personalización", () => {
     ).toThrow(expect.objectContaining({ codigo: "DATOS_INCONSISTENTES" }));
   });
 });
+
+describe("BO-12: bolsa plástica con ICBPER (bolsas.md, sección 4)", () => {
+  const BOLSA: LineaParaEmitir = {
+    codigo: "BOLSA",
+    descripcion: "Bolsa plástica",
+    unidadMedida: "NIU",
+    cantidad: 1,
+    precioUnitario: "0.20",
+    afectacionIgv: "10",
+    baseImponible: "0.17",
+    igv: "0.03",
+    impuestoBolsas: "0.50",
+    total: "0.70",
+  };
+  const VENTA = {
+    baseImponible: "50.93",
+    igv: "9.17",
+    impuestoBolsas: "0.50",
+    total: "60.60",
+    lineas: [LINEA_POLO, BOLSA],
+  };
+
+  it("el impuesto va en la línea y en su total; el IGV sigue en 9.17", () => {
+    const doc = armarDocumentoNubefact(boleta(VENTA));
+    expect(doc).toMatchObject({
+      total_gravada: "50.93",
+      total_igv: "9.17",
+      total_impuestos_bolsas: "0.50",
+      total_descuento: "",
+      total: "60.60",
+    });
+    expect(doc.items[1]).toMatchObject({
+      precio_unitario: "0.20",
+      valor_unitario: "0.1694915254",
+      subtotal: "0.17",
+      igv: "0.03",
+      impuesto_bolsas: "0.50",
+      descuento: "",
+      total: "0.70",
+    });
+    expect(doc.items[0]).not.toHaveProperty("impuesto_bolsas");
+  });
+
+  it("BO-02: tres bolsas llevan S/ 1.50 en la línea", () => {
+    const tres = {
+      ...BOLSA,
+      cantidad: 3,
+      baseImponible: "0.51",
+      igv: "0.09",
+      impuestoBolsas: "1.50",
+      total: "2.10",
+    };
+    const doc = armarDocumentoNubefact(
+      boleta({
+        baseImponible: "0.51",
+        igv: "0.09",
+        impuestoBolsas: "1.50",
+        total: "2.10",
+        lineas: [tres],
+      }),
+    );
+    expect(doc.total_impuestos_bolsas).toBe("1.50");
+    expect(doc.items[0]).toMatchObject({ impuesto_bolsas: "1.50", total: "2.10" });
+  });
+
+  it("BO-03: sin bolsas el documento no lleva ningún campo de ICBPER", () => {
+    const doc = armarDocumentoNubefact(boleta({ impuestoBolsas: "0.00" }));
+    expect(doc).not.toHaveProperty("total_impuestos_bolsas");
+    expect(doc.items[0]).not.toHaveProperty("impuesto_bolsas");
+  });
+
+  it("rechaza una cabecera sin el impuesto de sus líneas", () => {
+    expect(() => armarDocumentoNubefact(boleta({ ...VENTA, impuestoBolsas: "0.00" }))).toThrow(
+      expect.objectContaining({ codigo: "CUADRE_INVALIDO" }),
+    );
+  });
+
+  it("rechaza una línea cuyo total no incluye su impuesto, o con el impuesto negativo", () => {
+    for (const linea of [
+      { ...BOLSA, total: "0.20" },
+      { ...BOLSA, impuestoBolsas: "-0.10", total: "0.10" },
+    ]) {
+      expect(() =>
+        armarDocumentoNubefact(boleta({ ...VENTA, lineas: [LINEA_POLO, linea] })),
+      ).toThrow(expect.objectContaining({ codigo: "LINEA_INCONSISTENTE" }));
+    }
+  });
+
+  it("una nota de crédito no lleva ICBPER: la bolsa no se devuelve", () => {
+    expect(() =>
+      armarDocumentoNubefact(
+        boleta({
+          ...VENTA,
+          tipoDocumento: "07",
+          referencia: { tipoDocumento: "03", serie: "B001", correlativo: 15 },
+          motivoNota: "07",
+        }),
+      ),
+    ).toThrow(expect.objectContaining({ codigo: "DATOS_INCONSISTENTES" }));
+  });
+});

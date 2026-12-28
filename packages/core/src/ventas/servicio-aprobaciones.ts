@@ -44,6 +44,7 @@ import {
   leerPoliticaDescuento,
   leerPreciosVigentes,
   leerSkusParaVenta,
+  leerTarifaBolsas,
   LIMITE_LINEAS_VENTA,
   prepararLineaConTotal,
   requisitosDeLinea,
@@ -107,6 +108,7 @@ async function analizarLineas(
     leerPoliticaDescuento(db),
     hayOtraEncargada(db, equipo.localId, solicitanteId, ahora),
   ]);
+  const tarifaIcbper = await leerTarifaBolsas(db, skus, ahora);
   const costoDe = new Map(costos.map((c) => [c.skuId, c.costoPromedio]));
   return pedidas.map((pedida) => {
     const linea = prepararLineaConTotal({
@@ -118,6 +120,7 @@ async function analizarLineas(
       skus,
       precios,
       listaClienteId: cliente.listaPrecioId,
+      tarifaIcbper,
       fecha: ahora,
     });
     const requisitos = requisitosDeLinea(linea, {

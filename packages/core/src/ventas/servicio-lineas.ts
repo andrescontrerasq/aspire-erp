@@ -19,9 +19,11 @@ import { z } from "zod";
 import { diaEnLima } from "../acceso/vigencia";
 import type { Ejecutor } from "../auditoria";
 import { elegirPrecio, type OrigenPrecio, type PrecioVigente } from "../catalogo/precios";
-import { aTexto, comparar, monto, restar } from "../dinero";
+import { aTexto, comparar, monto, restar, sumar } from "../dinero";
 import { ErrorDeNegocio, exigir } from "../errores";
+import { leerTarifasIcbper } from "../catalogo/bolsas-servicio";
 import { esBajoCosto } from "./aprobaciones";
+import { calcularLineaBolsa, repartirSinBolsas, tarifaIcbperVigente } from "./bolsas";
 import type { ClienteDeVenta } from "./comprobante";
 import { repartirDescuentoTotal } from "./descuento-total";
 import {
@@ -86,6 +88,8 @@ export interface SkuParaVenta {
   unidadMedida: "NIU" | "ZZ";
   afectacionIgv: AfectacionIgvVenta;
   admiteCambio: boolean;
+  /** Bolsa plástica: paga ICBPER y solo se vende en la caja (bolsas.md). */
+  esBolsa: boolean;
   vendible: boolean;
 }
 
@@ -100,6 +104,9 @@ export interface LineaPreparada extends LineaVentaCalculada {
   precioUnitario: string;
   motivo: MotivoDescuento | null;
   motivoTexto: string | null;
+  esBolsa: boolean;
+  /** ICBPER de la línea, incluido en `total`; "0.00" si no es bolsa. */
+  impuestoBolsas: string;
 }
 
 export interface ClienteParaVenta {
@@ -125,6 +132,7 @@ export async function leerSkusParaVenta(
       unidadMedida: producto.unidadMedida,
       afectacionIgv: producto.afectacionIgv,
       admiteCambio: producto.admiteCambio,
+      esBolsa: producto.pagaIcbper,
       skuActivo: sku.activo,
       productoActivo: producto.activo,
     })
@@ -142,10 +150,24 @@ export async function leerSkusParaVenta(
         unidadMedida: f.unidadMedida,
         afectacionIgv: f.afectacionIgv,
         admiteCambio: f.admiteCambio,
+        esBolsa: f.esBolsa,
         vendible: f.skuActivo && f.productoActivo,
       },
     ]),
   );
+}
+
+/**
+ * La tarifa del ICBPER que rige ese día, o `null` si ninguno de los productos es una bolsa (así
+ * una venta normal no depende de ella).
+ */
+export async function leerTarifaBolsas(
+  db: Ejecutor,
+  skus: ReadonlyMap<string, SkuParaVenta>,
+  fecha: Date,
+): Promise<string | null> {
+  if (![...skus.values()].some((s) => s.esBolsa)) return null;
+  return tarifaIcbperVigente(await leerTarifasIcbper(db), fecha);
 }
 
 /** Precios vigentes de la lista base y, si hay, de la lista del cliente. */
@@ -280,6 +302,10 @@ function motivoDeLinea(
  * Calcula las líneas: precio por lista y escala (y lista del cliente), montos con descuento
  * por línea o repartido desde el total. Lanza `ErrorDeNegocio` si un SKU se repite, no se
  * vende, no tiene precio, o el descuento no es válido.
+ *
+ * La bolsa plástica suma el ICBPER a su total y no admite descuento (bolsas.md, reglas 3 y 5): el
+ * descuento sobre el total se reparte entre los demás productos, y `descuentoTotal.total` sigue
+ * siendo lo que paga el cliente, bolsas incluidas.
  */
 export function prepararLineas(datos: {
   pedidas: readonly LineaPedida[];
@@ -287,6 +313,8 @@ export function prepararLineas(datos: {
   precios: readonly PrecioVigente[];
   listaClienteId: string | null;
   descuentoTotal: DescuentoTotalPedido | null;
+  /** `null` = aquí no se venden bolsas plásticas: chat, web y personalización (BO-P3). */
+  tarifaIcbper: string | null;
   fecha: Date;
 }): LineaPreparada[] {
   const vistos = new Set<string>();
@@ -301,6 +329,15 @@ export function prepararLineas(datos: {
     const s = datos.skus.get(p.skuId);
     if (!s?.vendible) {
       throw new ErrorDeNegocio("SKU_NO_VENDIBLE", "Un producto del carrito no está a la venta.");
+    }
+    if (s.esBolsa && datos.tarifaIcbper === null) {
+      throw new ErrorDeNegocio(
+        "BOLSA_SOLO_EN_CAJA",
+        "La bolsa plástica solo se vende en la caja: este pedido sale en caja o papel.",
+      );
+    }
+    if (s.esBolsa && p.descuento) {
+      throw new ErrorDeNegocio("BOLSA_SIN_DESCUENTO", "La bolsa plástica no lleva descuento.");
     }
     if (datos.descuentoTotal && p.descuento) {
       throw new ErrorDeNegocio(
@@ -318,33 +355,54 @@ export function prepararLineas(datos: {
     return { pedida: p, sku: s, elegido };
   });
 
-  const sinDescuento = base.map(({ pedida, sku: s, elegido }) =>
-    calcularLineaVenta({
-      cantidad: pedida.cantidad,
-      precioUnitario: elegido.precioUnitario,
-      afectacionIgv: s.afectacionIgv,
-      descuento: null,
-    }),
-  );
-  const reparto = datos.descuentoTotal
-    ? repartirDescuentoTotal(sinDescuento, datos.descuentoTotal.total)
-    : null;
+  const sinDescuento = base.map(({ pedida, sku: s, elegido }) => {
+    const linea = { cantidad: pedida.cantidad, precioUnitario: elegido.precioUnitario };
+    return s.esBolsa
+      ? {
+          ...calcularLineaBolsa({
+            ...linea,
+            tarifaIcbper: exigir(datos.tarifaIcbper, "Falta la tarifa del ICBPER."),
+          }),
+          esBolsa: true,
+        }
+      : {
+          ...calcularLineaVenta({ ...linea, afectacionIgv: s.afectacionIgv, descuento: null }),
+          impuestoBolsas: "0.00",
+          esBolsa: false,
+        };
+  });
+  const totalPedido = datos.descuentoTotal?.total ?? null;
+  const reparto =
+    totalPedido === null
+      ? null
+      : repartirSinBolsas(sinDescuento, (productos) => {
+          const bolsas = sinDescuento.filter((l) => l.esBolsa).map((l) => monto(l.total));
+          const deProductos = restar(monto(totalPedido), sumar(monto("0"), ...bolsas));
+          return repartirDescuentoTotal(productos, aTexto(deProductos)).lineas;
+        });
 
   return base.map(({ pedida, sku: s, elegido }, i) => {
-    const bruto = exigir(sinDescuento[i]?.bruto, "Falta el precio bruto de una línea.");
-    const totalReparto = reparto?.lineas[i]?.total;
+    const previa = exigir(sinDescuento[i], "Falta el cálculo de una línea.");
+    const { bruto } = previa;
+    const totalReparto = reparto?.[i]?.total;
     const descuento: DescuentoPedido | null =
       totalReparto !== undefined
         ? comparar(monto(totalReparto), monto(bruto)) === 0
           ? null
           : { tipo: "monto", valor: aTexto(restar(monto(bruto), monto(totalReparto))) }
         : pedida.descuento;
-    const montos = calcularLineaVenta({
-      cantidad: pedida.cantidad,
-      precioUnitario: elegido.precioUnitario,
-      afectacionIgv: s.afectacionIgv,
-      descuento,
-    });
+    const montos = previa.esBolsa
+      ? previa
+      : {
+          ...calcularLineaVenta({
+            cantidad: pedida.cantidad,
+            precioUnitario: elegido.precioUnitario,
+            afectacionIgv: s.afectacionIgv,
+            descuento,
+          }),
+          impuestoBolsas: "0.00",
+          esBolsa: false,
+        };
     const motivo = datos.descuentoTotal
       ? motivoDeLinea(
           montos.descuento,
@@ -369,7 +427,8 @@ export function prepararLineas(datos: {
 
 /**
  * Una línea calculada desde su total final (para pedir una aprobación). El total debe ser
- * múltiplo de S/ 0.10, mayor que cero y no mayor que el bruto.
+ * múltiplo de S/ 0.10, mayor que cero y no mayor que el bruto. El de una bolsa plástica es
+ * siempre su precio más el ICBPER (`BOLSA_SIN_DESCUENTO`).
  */
 export function prepararLineaConTotal(datos: {
   skuId: string;
@@ -380,6 +439,7 @@ export function prepararLineaConTotal(datos: {
   skus: ReadonlyMap<string, SkuParaVenta>;
   precios: readonly PrecioVigente[];
   listaClienteId: string | null;
+  tarifaIcbper: string | null;
   fecha: Date;
 }): LineaPreparada {
   const total = monto(datos.total);
@@ -403,9 +463,16 @@ export function prepararLineaConTotal(datos: {
     precios: datos.precios,
     listaClienteId: datos.listaClienteId,
     descuentoTotal: null,
+    tarifaIcbper: datos.tarifaIcbper,
     fecha: datos.fecha,
   });
   if (!sinDescuento) throw new Error("Línea sin calcular.");
+  if (sinDescuento.esBolsa) {
+    if (comparar(total, monto(sinDescuento.total)) !== 0) {
+      throw new ErrorDeNegocio("BOLSA_SIN_DESCUENTO", "La bolsa plástica no lleva descuento.");
+    }
+    return sinDescuento;
+  }
   if (comparar(total, monto(sinDescuento.bruto)) > 0) {
     throw new ErrorDeNegocio("TOTAL_INVALIDO", "El total de la línea no puede pasar su precio.");
   }
@@ -426,6 +493,7 @@ export function prepararLineaConTotal(datos: {
     precios: datos.precios,
     listaClienteId: datos.listaClienteId,
     descuentoTotal: null,
+    tarifaIcbper: datos.tarifaIcbper,
     fecha: datos.fecha,
   });
   if (!linea) throw new Error("Línea sin calcular.");

@@ -104,6 +104,11 @@ Series y correlativos SUNAT por local y caja.
 - `unidad_medida` (catálogo SUNAT 03; `NIU` = unidad), `afectacion_igv` (catálogo 07; `10` = gravado).
 - `controla_serie` (siempre `false` en V1; Fase 2 para tecnología con garantía), `activo`.
 
+- `paga_icbper` (migración 0061): bolsa plástica. Exige gravado, `NIU`, sin serie y no publicado en la web.
+
+### `icbper_tarifa` (inmutable, migración 0061; `bolsas.md`, regla 4)
+- `vigente_desde` (único), `monto` por bolsa. Rige hasta que empieza la siguiente. La aplicación solo la lee.
+
 ### `talla` y `color`
 Valores reutilizables para que las tallas se ordenen bien (S < M < L, 3 < 4 < 5).
 - `talla`: `codigo`, `nombre`, `grupo` (`ropa`, `calzado`, `pelota`, `guante`…), `orden`.
@@ -262,6 +267,8 @@ Una fila por medio de pago al cerrar el turno: `turno_caja_id`, `medio_pago`, `m
 - **Montos de la línea:** `afectacion_igv`, `valor_unitario` (sin IGV, 14,6), `base_imponible`, `igv`, `total`.
 - **Costo:** `costo_unitario` y `costo_total` (promedio del SKU en ese almacén al momento de vender). Sin este dato no hay margen ni contabilidad.
 - `bajo_costo_autorizado_por`: obligatorio si el precio final quedó bajo el costo.
+
+**Bolsas plásticas (migración 0061, `bolsas.md`):** `venta`, `venta_linea`, `comprobante` y `comprobante_linea` llevan `impuesto_bolsas` (ICBPER, 0 por defecto), aparte del IGV: `total = base_imponible + igv + impuesto_bolsas`. Una línea con ICBPER no lleva descuento ni puntos, y una nota de crédito nunca lo lleva.
 
 ### `venta_pago`
 Una venta puede pagarse con varios medios.

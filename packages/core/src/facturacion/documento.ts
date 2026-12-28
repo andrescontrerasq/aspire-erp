@@ -33,6 +33,8 @@ export interface LineaParaEmitir {
   afectacionIgv: "10" | "20" | "30";
   baseImponible: string;
   igv: string;
+  /** ICBPER de una bolsa plástica (bolsas.md, regla 3), incluido en `total`. */
+  impuestoBolsas?: string;
   total: string;
 }
 
@@ -65,6 +67,8 @@ export interface ComprobanteParaEmitir {
   cliente: ClienteDeVenta;
   baseImponible: string;
   igv: string;
+  /** Suma del ICBPER de las líneas; va aparte de la base y del IGV. */
+  impuestoBolsas?: string;
   total: string;
   /** Solo en la nota de crédito. */
   referencia: ReferenciaNota | null;
@@ -93,6 +97,8 @@ export interface ItemNubefact {
   subtotal: string;
   tipo_de_igv: 1 | 8 | 9;
   igv: string;
+  /** Solo en una bolsa plástica: el ICBPER de toda la línea. */
+  impuesto_bolsas?: string;
   total: string;
   anticipo_regularizacion: boolean;
   /** Solo en la línea que regulariza un anticipo. */
@@ -123,6 +129,8 @@ export interface DocumentoNubefact {
   total_descuento: string;
   /** Solo en el comprobante que regulariza un anticipo: el total del anticipo. */
   total_anticipo?: string;
+  /** Solo si hay bolsas plásticas: el ICBPER del comprobante. */
+  total_impuestos_bolsas?: string;
   total: string;
   documento_que_se_modifica_tipo: 1 | 2 | "";
   documento_que_se_modifica_serie: string;
@@ -272,6 +280,7 @@ interface ItemCalculado {
   item: ItemNubefact;
   base: Monto;
   igv: Monto;
+  impuestoBolsas: Monto;
   total: Monto;
   descuento: Monto;
 }
@@ -279,6 +288,10 @@ interface ItemCalculado {
 /**
  * Descuento por línea (revisión 2026-11-27): valor_unitario = precio ÷ 1.18 con 10 decimales;
  * descuento = redondeo(valor_unitario × cantidad) − base guardada; subtotal = base guardada.
+ *
+ * El ICBPER va en `impuesto_bolsas` y dentro de `total`, no en el precio. El manual de Nubefact no
+ * dice si `total` lo incluye: se transcribe el total guardado, para que las líneas sumen la
+ * cabecera. Se confirma en la demo antes del primer comprobante real (bolsas.md, sección 6).
  */
 function armarItem(linea: LineaParaEmitir): ItemCalculado {
   validarCantidadVenta(linea.cantidad);
@@ -294,6 +307,7 @@ function armarItem(linea: LineaParaEmitir): ItemCalculado {
   const base = monto(linea.baseImponible);
   const igv = monto(linea.igv);
   const total = monto(linea.total);
+  const impuestoBolsas = monto(linea.impuestoBolsas ?? "0");
   const gravada = linea.afectacionIgv === "10";
 
   const valorUnitario = gravada ? dividir(precio, UNO_MAS_IGV) : precio;
@@ -303,20 +317,22 @@ function armarItem(linea: LineaParaEmitir): ItemCalculado {
     comparar(total, CERO) <= 0 ||
     comparar(base, CERO) <= 0 ||
     comparar(igv, CERO) < 0 ||
-    comparar(sumar(base, igv), total) !== 0 ||
-    comparar(total, multiplicar(precio, cantidad)) > 0 ||
+    comparar(impuestoBolsas, CERO) < 0 ||
+    comparar(sumar(base, igv, impuestoBolsas), total) !== 0 ||
+    comparar(sumar(base, igv), multiplicar(precio, cantidad)) > 0 ||
     comparar(descuento, CERO) < 0 ||
     (gravada ? esCero(igv) : !esCero(igv))
   ) {
     throw new ErrorDeNegocio(
       "LINEA_INCONSISTENTE",
-      `La línea «${descripcion}» no cuadra: total ${linea.total}, base ${linea.baseImponible}, IGV ${linea.igv}, precio ${linea.precioUnitario} × ${String(linea.cantidad)}.`,
+      `La línea «${descripcion}» no cuadra: total ${linea.total}, base ${linea.baseImponible}, IGV ${linea.igv}, ICBPER ${linea.impuestoBolsas ?? "0.00"}, precio ${linea.precioUnitario} × ${String(linea.cantidad)}.`,
     );
   }
 
   return {
     base,
     igv,
+    impuestoBolsas,
     total,
     descuento,
     item: {
@@ -331,6 +347,7 @@ function armarItem(linea: LineaParaEmitir): ItemCalculado {
       subtotal: aTexto(base),
       tipo_de_igv: TIPO_IGV[linea.afectacionIgv],
       igv: aTexto(igv),
+      ...(esCero(impuestoBolsas) ? {} : { impuesto_bolsas: aTexto(impuestoBolsas) }),
       total: aTexto(total),
       anticipo_regularizacion: false,
     },
@@ -363,7 +380,7 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
   const anticipo = c.regularizaAnticipo ?? null;
   const calculados = c.lineas.map(armarItem);
 
-  const sumaDe = (filtro: (i: number) => boolean, campo: "base" | "igv" | "total" | "descuento") =>
+  const sumaDe = (filtro: (i: number) => boolean, campo: Exclude<keyof ItemCalculado, "item">) =>
     sumar(...calculados.filter((_, i) => filtro(i)).map((x) => x[campo]));
   const todas = () => true;
   const con = (afectacion: LineaParaEmitir["afectacionIgv"]) => (i: number) =>
@@ -375,17 +392,22 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
   const base = menos(sumaDe(todas, "base"), "baseImponible");
   const igv = menos(sumaDe(todas, "igv"), "igv");
   const total = menos(sumaDe(todas, "total"), "total");
+  const impuestoBolsas = sumaDe(todas, "impuestoBolsas");
+  if (c.tipoDocumento === "07" && !esCero(impuestoBolsas)) {
+    inconsistente("Una nota de crédito no lleva ICBPER: las bolsas no se devuelven.");
+  }
   if (comparar(total, CERO) < 0) {
     inconsistente("El anticipo es mayor que el total de las líneas.");
   }
   if (
     comparar(base, monto(c.baseImponible)) !== 0 ||
     comparar(igv, monto(c.igv)) !== 0 ||
+    comparar(impuestoBolsas, monto(c.impuestoBolsas ?? "0")) !== 0 ||
     comparar(total, monto(c.total)) !== 0
   ) {
     throw new ErrorDeNegocio(
       "CUADRE_INVALIDO",
-      `${c.serie}-${String(c.correlativo)} no cuadra: las líneas suman base ${aTexto(base)}, IGV ${aTexto(igv)} y total ${aTexto(total)}; la cabecera dice ${c.baseImponible}, ${c.igv} y ${c.total}.`,
+      `${c.serie}-${String(c.correlativo)} no cuadra: las líneas suman base ${aTexto(base)}, IGV ${aTexto(igv)}, ICBPER ${aTexto(impuestoBolsas)} y total ${aTexto(total)}; la cabecera dice ${c.baseImponible}, ${c.igv}, ${c.impuestoBolsas ?? "0.00"} y ${c.total}.`,
     );
   }
 
@@ -413,6 +435,7 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
     total_igv: aTexto(igv),
     total_descuento: opcional(sumaDe(todas, "descuento")),
     ...(anticipo ? { total_anticipo: aTexto(monto(anticipo.total)) } : {}),
+    ...(esCero(impuestoBolsas) ? {} : { total_impuestos_bolsas: aTexto(impuestoBolsas) }),
     total: aTexto(total),
     documento_que_se_modifica_tipo: ref ? (ref.tipoDocumento === "01" ? 1 : 2) : "",
     documento_que_se_modifica_serie: ref ? ref.serie : "",

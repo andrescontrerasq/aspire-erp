@@ -14,6 +14,7 @@ const MEDIAS: LineaVendida = {
   afectacionIgv: "10",
   costoUnitario: "6.500000",
   admiteCambio: true,
+  esBolsa: false,
   descuentoMotivo: "cliente_frecuente",
   devuelto: NADA_DEVUELTO,
 };
@@ -28,6 +29,7 @@ const CAMISETAS: LineaVendida = {
   afectacionIgv: "10",
   costoUnitario: "20.000000",
   admiteCambio: true,
+  esBolsa: false,
   descuentoMotivo: null,
   devuelto: NADA_DEVUELTO,
 };
@@ -158,6 +160,7 @@ const CORDONES: LineaVendida = {
   afectacionIgv: "10",
   costoUnitario: "0.020000",
   admiteCambio: true,
+  esBolsa: false,
   descuentoMotivo: null,
   devuelto: NADA_DEVUELTO,
 };
