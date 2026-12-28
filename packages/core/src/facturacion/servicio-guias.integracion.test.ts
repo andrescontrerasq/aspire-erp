@@ -584,9 +584,15 @@ describe("baja, guía hecha en SUNAT y recepción", () => {
     const tr = await transferenciaA(admin);
     const ctx = await prepararPedidos();
     await ponerPrecio(tr.sku1, "60.00", admin.id);
-    const pedidoId = await pedidoEsperandoPago(ctx, [[tr.sku1, 3]], {
-      almacenOrigenId: tr.origen.almacenId,
-    });
+    // La reserva dura 3 horas y tiene que seguir viva a la hora real y al mediodía de `AHORA`: con
+    // la hora real sola, de 00:00 a 09:00 vencería antes del mediodía.
+    const enviadoEn = new Date(Math.max(Date.now(), AHORA.getTime()));
+    const pedidoId = await pedidoEsperandoPago(
+      ctx,
+      [[tr.sku1, 3]],
+      { almacenOrigenId: tr.origen.almacenId },
+      enviadoEn,
+    );
     expect(await disponible(tr)).toBe(9);
 
     const r = await registrarGuiaDeSunat(operaciones, deSunat(tr, serieSol()), {

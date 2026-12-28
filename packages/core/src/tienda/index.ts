@@ -3,6 +3,7 @@ export * from "./reglas";
 export * from "./origen";
 export * from "./pedido-web";
 export * from "./servicio-pedido-web";
+export { localesDeRecojo, vendeEnWeb, type LocalDeRecojo } from "./servicio-locales";
 export {
   consultarDisponibilidad,
   LIMITE_INSTANTANEA,

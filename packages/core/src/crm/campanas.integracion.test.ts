@@ -18,7 +18,7 @@ import type { ActorConDatos } from "../acceso/servicio";
 import { diaEnLima } from "../acceso/vigencia";
 import { crearCliente } from "../clientes/servicio-ficha";
 import { aTexto, monto, multiplicar } from "../dinero";
-import { codigoDe } from "../pruebas/integracion";
+import { codigoDe, dniLibre } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { inscribirEnPuntos, parametrosPuntosEn, retirarDePuntos } from "../puntos/servicio";
 import { registrarDevolucion } from "../ventas/servicio-devolucion";
@@ -37,7 +37,6 @@ import {
 import { cerrarTarea } from "./servicio-tareas";
 
 const db = () => obtenerDb();
-const dni = () => String(10_000_000 + (randomBytes(3).readUIntBE(0, 3) % 89_999_999)).slice(0, 8);
 const DIA_MS = 24 * 60 * 60 * 1000;
 const hoy = diaEnLima(new Date());
 const enDias = (n: number) => diaEnLima(new Date(Date.now() + n * DIA_MS));
@@ -66,7 +65,7 @@ beforeAll(async () => {
 async function clienteQueCompro() {
   const c = await crearCliente(admin, {
     tipoDocumento: "1",
-    numeroDocumento: dni(),
+    numeroDocumento: await dniLibre(),
     nombre: `LUZ IT CAMP ${randomBytes(2).toString("hex")}`,
     telefono: "987654321",
     email: null,
@@ -153,12 +152,14 @@ describe("lanzar (S16 a S19)", () => {
     expect(tareas).toHaveLength(r.objetivo);
     const control = new Set(audiencia.filter((a) => a.grupo === "control").map((a) => a.clienteId));
     expect(tareas.some((t) => control.has(t.clienteId))).toBe(false);
-    expect(tareas[0]).toMatchObject({
+    // La de una clienta propia: la audiencia también toma a las de otras pruebas.
+    const propia = tareas.find((t) => propios.includes(t.clienteId));
+    expect(propia).toMatchObject({
       origen: "campana",
       estado: "pendiente",
       venceEl: enDias(20),
     });
-    expect(tareas[0]?.mensaje).toMatch(/^Hola Luz, te esperamos en /);
+    expect(propia?.mensaje).toMatch(/^Hola Luz, te esperamos en /);
 
     // CS-25: lanzar otra vez no crea nada.
     const otra = await lanzarCampana(admin, id);

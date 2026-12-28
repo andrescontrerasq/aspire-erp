@@ -25,10 +25,12 @@ import {
   agruparLineas,
   decodificarCursor,
   elegirOrigenDelPedido,
+  recojoPorTienda,
   type AlmacenParaPedido,
   type LineaDePedido,
 } from "./origen";
 import { disponibleWeb, nivelDeDisponible, type NivelDisponibilidad } from "./reglas";
+import { tiendasDeRecojo, vendeEnWeb } from "./servicio-locales";
 
 export interface LineaDisponibilidad {
   skuId: string;
@@ -43,6 +45,8 @@ export interface LineaDisponibilidad {
 export interface ResultadoDisponibilidad {
   lineas: LineaDisponibilidad[];
   cabeEnUnAlmacen: boolean;
+  /** Por tienda activa, si tiene el pedido completo para recogerlo (sin cantidades). */
+  recojo: { localId: string; disponible: boolean }[];
   /** Solo con cupón. El envío gratis se aplica al crear el pedido, si el envío no es ya gratis. */
   cupon?: { tipo: "descuento" | "envio_gratis"; descuento: string };
 }
@@ -106,7 +110,7 @@ export interface AlmacenWeb extends AlmacenParaPedido {
   costoPorSku: Map<string, string>;
 }
 
-/** Los almacenes normales del central y de las tiendas (no el de tránsito ni el virtual). */
+/** Los almacenes que venden por la web, con su tipo (`vendeEnWeb`). */
 export async function almacenesWeb(
   tx: Tx,
 ): Promise<{ almacenId: string; tipo: "central" | "tienda"; localId: string | null }[]> {
@@ -114,7 +118,7 @@ export async function almacenesWeb(
     .select({ almacenId: almacen.id, localId: almacen.localId, tipoLocal: local.tipo })
     .from(almacen)
     .innerJoin(local, eq(local.id, almacen.localId))
-    .where(and(eq(almacen.tipo, "normal"), inArray(local.tipo, ["almacen", "tienda"])));
+    .where(vendeEnWeb);
   return filas.map((f) => ({
     almacenId: f.almacenId,
     localId: f.localId,
@@ -222,7 +226,8 @@ export async function consultarDisponibilidad(
       nivel: niveles.get(skuId) as NivelDisponibilidad,
     }));
     const origen = elegirOrigenDelPedido(pedido, lista, unidadGuardada);
-    if (!opciones.cupon) return { lineas, cabeEnUnAlmacen: origen.ok };
+    const recojo = recojoPorTienda(pedido, await tiendasDeRecojo(tx), lista, unidadGuardada);
+    if (!opciones.cupon) return { lineas, cabeEnUnAlmacen: origen.ok, recojo };
 
     // Con cupón: el mismo cálculo que al crear el pedido, sin reservar uso ni tomar su candado.
     // El costo que decide el bajo costo es el del almacén de salida; sin uno, no se mide (el
@@ -254,6 +259,7 @@ export async function consultarDisponibilidad(
       return {
         lineas: lineas.map((l) => ({ ...l, descuento: "0.00", participaCupon: false })),
         cabeEnUnAlmacen: origen.ok,
+        recojo,
         cupon: { tipo: "envio_gratis", descuento: "0.00" },
       };
     }
@@ -265,6 +271,7 @@ export async function consultarDisponibilidad(
           : { ...l, descuento: "0.00", participaCupon: false };
       }),
       cabeEnUnAlmacen: origen.ok,
+      recojo,
       cupon: { tipo: "descuento", descuento: resultado.descuentoTotal },
     };
   });

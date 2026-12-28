@@ -114,7 +114,7 @@ Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas
 - Los relojes del ERP y de la tienda deben estar sincronizados (la ventana de la firma es de 5 minutos).
 
 ### 4.6 Disponibilidad (decidido 2026-11-28, puntos 5 y 6)
-- **La web vende del almacén central y de las tiendas.** En cada almacén el disponible es, como en la E5b, **existencia − reservas activas**.
+- **La web vende del almacén central y de las tiendas**, solo de locales activos (2026-12-27, `recojo-tienda.md` sección 7). En cada almacén el disponible es, como en la E5b, **existencia − reservas activas**.
 - **Cada tienda física se guarda 1 unidad por SKU** que la web no ofrece, para no dejar vacío el exhibidor. El central se ofrece completo.
   - **Disponible web** de un SKU = disponible del central + la suma, por cada tienda, de `máx(0, disponible de la tienda − 1)`.
   - Ejemplo: central 0, tienda 1 con 2 pares, tienda 2 con 1 par → disponible web = 0 + 1 + 0 = **1**.
@@ -141,6 +141,8 @@ Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas
 
 ### 5.2 `POST /v1/disponibilidad` (consulta, no reserva)
 Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, cantidad }` (máximo 50 líneas); sale por línea el precio vigente que cobraría el ERP (desde 1 unidad), su nivel (sección 4.6) y si el pedido completo **cabe en un solo almacén** (sección 5.3). Nunca devuelve cantidades ni de qué almacén saldría. No reserva nada.
+
+**Cambio aprobado el 2026-12-27 (`recojo-tienda.md`, R2):** para el recojo, sí dice por cada tienda activa si tiene el carrito completo (sí o no, sin cantidades).
 
 ### 5.3 `POST /v1/pedidos` (crea el pedido y reserva)
 **Casos de prueba, migración 0039 y cambios al contrato:** `pedido-web.md` (entregas 4.1 y 4.2, 2026-12-12).
@@ -185,7 +187,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Solo se envían al ERP los datos necesarios (Ley 29733): documento, nombre, correo y teléfono, y la dirección solo en despacho. La tienda envía también si la cliente dio su consentimiento y cuándo.
 
 ## 7. Costos y márgenes nunca salen
-- Ningún evento ni respuesta de la API contiene costo, costo promedio, valor unitario de compra, margen, proveedor ni stock por almacén.
+- Ningún evento ni respuesta de la API contiene costo, costo promedio, valor unitario de compra, margen, proveedor ni stock por almacén. Única salvedad (2026-12-27, `recojo-tienda.md` R2): el sí o no por tienda para el recojo.
 - Las respuestas se arman con **tipos propios de `packages/contratos`** (esquemas Zod `.strict()`), nunca devolviendo filas de la base ni objetos de `core` completos.
 - **Pruebas:** (1) cada esquema de salida rechaza un campo de más; (2) una prueba recorre todos los esquemas de salida y falla si alguna clave contiene `costo`, `margen`, `valor_unitario` o `proveedor`; (3) prueba de la API: un SKU con costo cargado no lo devuelve en ninguna ruta.
 - Una venta web bajo costo (por ejemplo con un cupón grande) se detecta **dentro del ERP**; la respuesta a la tienda nunca dice el costo (sección 14, punto 19).
@@ -279,6 +281,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Desde el central lo despacha logística (`operaciones`); desde una tienda física, la propia tienda (sección 5.3).
 
 ### 10.4 Recojo en tienda (punto 23)
+- Cómo recibe la web los locales, su horario y en cuál alcanza el pedido: `recojo-tienda.md` (aprobada 2026-12-27).
 - Se puede recoger en **las dos tiendas físicas**; sin costo de envío. La reserva se hace en el almacén de esa tienda, como en la E5b.
 - El pedido pagado se guarda **7 días**. Al **día 5** sin recoger se le recuerda a la clienta (por correo, cuando exista el correo transaccional). Al **día 7** se cancela y se devuelve el dinero; como la venta y el comprobante se emitieron al pagar, la devolución usa la **nota de crédito** de siempre (`pos.md`) y el reembolso por la pasarela (W6). Si la clienta avisa, se puede coordinar fuera del ERP antes del día 7.
 
@@ -426,7 +429,7 @@ Preguntas que había (2026-11-28); todas respondidas:
 **Decisiones del 2026-12-09 (Andrés, al aprobar `docs/roadmap-maestro.md`):**
 - **Fotos:** bucket aparte en Cloudflare R2 (sección 4.7).
 - **Pasarela de pago:** **Izipay**, que ya cobra con terminal en la tienda física (un contrato, un abono y una sola conciliación). Va detrás de una interfaz con simulador, como `packages/sunat`. Andrés pide las credenciales de prueba y la cotización online (comisión con IGV, plazo de abono, Amex y Diners, cuotas) antes de la ola 5. Cierra la pregunta abierta de la sección 5.5 sobre la pasarela; cómo se verifica el pago se detalla en su entrega con la documentación de Izipay.
-- **Dominio y correo:** dominio **`.pe`** (nombre por confirmar; revisar la marca en INDECOPI) con DNS en **Cloudflare**. La raíz es la tienda; `erp.` restringido por IP o VPN; `api.` solo para la tienda; `notificaciones.` para el correo del sistema. Correo transaccional con **Resend**; Brevo se evalúa para campañas del CRM.
+- **Dominio y correo:** dominio **`aspire.com.pe`** (comprado en punto.pe el 2026-12-26; falta revisar la marca en INDECOPI) con DNS en **Cloudflare** (activo). El correo de la empresa solo se recibe: Cloudflare Email Routing lo reenvía a Gmail. La raíz es la tienda; `erp.` restringido por IP o VPN; `api.` solo para la tienda; `notificaciones.` para el correo del sistema. Correo transaccional con **Resend**; Brevo se evalúa para campañas del CRM.
 - **Puntos (punto 30; E7):** 1 punto por cada S/ 1 pagado en dinero (sin céntimos), con IGV y después de descuentos y cupones; no suman el envío ni la parte pagada con puntos. **100 puntos = S/ 2**; mínimo 100 para canjear; con puntos se paga como máximo el 30% del pedido. Se pueden usar a los 7 días de la compra. Vencen si pasan 12 meses sin comprar. En una devolución se quitan en proporción a lo devuelto y los puntos usados vuelven; un saldo negativo se compensa con compras futuras, nunca con dinero. Un solo saldo por documento en tienda, chat y web. El canje pide un código enviado al correo o celular de la ficha. Solo DNI o carné de extranjería, con inscripción voluntaria y términos aceptados (Ley 29733). Todos los números son parámetros con historial. **Con el contador:** si el canje va como descuento en el comprobante y cómo se registra el pasivo.
 
 - 2026-12-11: **Andrés cambia** el envío gratis por cupón en el comprobante: «Sin línea de envío». La venta guarda la línea en S/ 0.00 con motivo `cupon` y el comprobante no la lleva (secciones 9.2 y 10.2; `cupones.md` sección 7). Lo de «operación gratuita» queda para el contador (paso L2).

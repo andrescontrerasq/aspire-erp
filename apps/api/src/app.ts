@@ -16,6 +16,7 @@ import {
   solicitudPedido,
   respuestaCotizacionEnvio,
   respuestaDisponibilidad,
+  respuestaLocales,
   respuestaReconciliacion,
   solicitudCotizacionEnvio,
   solicitudDisponibilidad,
@@ -50,6 +51,7 @@ import {
   esErrorDeNegocio,
   fotoParaTienda,
   LIMITE_INSTANTANEA,
+  localesDeRecojo,
   paginaInstantanea,
   registrarReconciliacion,
   errorRegistrable,
@@ -87,6 +89,7 @@ export const LIMITES = {
   tiempoMaximoMs: 10_000,
   // Fotos: la carga inicial de unas 500 tarda unos 5 minutos (catalogo.md 13.7).
   // Reconciliación: un informe por noche; el margen es para reintentos.
+  // Locales: casi no cambian; la tienda guarda la respuesta (recojo-tienda.md, 2.1).
   // Envío: se cotiza al cambiar el distrito o el carrito, como la disponibilidad.
   // Pedidos: 20 por minuto por token (pedido-web.md, PW7); cancelar, igual.
   porMinuto: {
@@ -94,6 +97,7 @@ export const LIMITES = {
     instantanea: 10,
     fotos: 120,
     reconciliacion: 10,
+    locales: 10,
     envio: 60,
     pedidos: 20,
     cancelar: 20,
@@ -126,6 +130,7 @@ export const LIMITES = {
 export interface Dependencias {
   autenticar: typeof autenticarTokenServicio;
   consultarDisponibilidad: typeof consultarDisponibilidad;
+  localesDeRecojo: typeof localesDeRecojo;
   cotizarEnvio: typeof cotizarEnvioActual;
   paginaInstantanea: typeof paginaInstantanea;
   fotoParaTienda: (id: string) => Promise<{ bytes: Uint8Array; hash: string } | null>;
@@ -174,6 +179,7 @@ export function pasarelaDelEntorno(): Pasarela {
 export const dependenciasReales: Dependencias = {
   autenticar: autenticarTokenServicio,
   consultarDisponibilidad,
+  localesDeRecojo,
   cotizarEnvio: (entrada) => cotizarEnvioActual(entrada),
   paginaInstantanea,
   fotoParaTienda: (id) => fotoParaTienda(id),
@@ -470,9 +476,16 @@ export function crearApp(dep: Dependencias = dependenciasReales): Hono<Entorno> 
             : { descuento: l.descuento, participa_cupon: l.participaCupon }),
         })),
         cabe_en_un_almacen: r.cabeEnUnAlmacen,
+        recojo: r.recojo.map((t) => ({ local_id: t.localId, disponible: t.disponible })),
         ...(r.cupon ? { cupon: r.cupon } : {}),
       }),
     );
+  });
+
+  // Las tiendas donde se recoge un pedido (recojo-tienda.md, 2.1).
+  v1.get("/locales", ...protegida("locales"), async (c) => {
+    const locales = await conTiempo(dep.localesDeRecojo());
+    return c.json(respuestaLocales.parse({ locales }));
   });
 
   // Costo y plazo del envío antes de pagar (envios.md, sección 7): la misma función que usará

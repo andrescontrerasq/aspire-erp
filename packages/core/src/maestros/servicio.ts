@@ -7,6 +7,7 @@ import { autorizar, ROLES_CON_LOCAL, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
+import { actualizarDisponibilidadDeLocal } from "../inventario/disponibilidad-web";
 import {
   esquemaCaja,
   esquemaCuentasDePago,
@@ -122,6 +123,7 @@ export interface LocalResumen {
   direccion: string;
   ubigeo: string;
   codigoEstablecimientoSunat: string;
+  horarioAtencion: string | null;
   activo: boolean;
 }
 
@@ -133,8 +135,16 @@ const columnasLocal = {
   direccion: local.direccion,
   ubigeo: local.ubigeo,
   codigoEstablecimientoSunat: local.codigoEstablecimientoSunat,
+  horarioAtencion: local.horarioAtencion,
   activo: local.activo,
 };
+
+/** El horario es de las tiendas: es donde se recoge un pedido web (recojo-tienda.md, 2.2). */
+function exigirHorarioDeTienda(tipo: string, horario: string | null | undefined): void {
+  if (horario && tipo !== "tienda") {
+    throw new ErrorDeNegocio("HORARIO_SOLO_TIENDA", "Solo una tienda lleva horario de atención.");
+  }
+}
 
 export async function listarLocales(actor: Actor): Promise<LocalResumen[]> {
   autorizar(actor, "maestros.gestionar");
@@ -216,6 +226,7 @@ export async function crearLocal(
 ): Promise<string> {
   autorizar(actor, "maestros.gestionar");
   const datos = esquemaLocal.parse(entrada);
+  exigirHorarioDeTienda(datos.tipo, datos.horarioAtencion);
   try {
     return await obtenerDb().transaction(async (tx) => {
       const [creado] = await tx
@@ -258,7 +269,7 @@ async function leerLocal(tx: Tx, id: string) {
 }
 
 /**
- * Nombre, dirección y ubigeo. El código, el tipo y el código de establecimiento SUNAT no
+ * Nombre, dirección, ubigeo y horario. El código, el tipo y el código de establecimiento SUNAT no
  * cambian después de crear el local: los documentos emitidos dependen de ellos.
  */
 export async function editarLocal(
@@ -271,13 +282,19 @@ export async function editarLocal(
   const datos = esquemaDatosLocal.parse(entrada);
   await obtenerDb().transaction(async (tx) => {
     const antes = await leerLocal(tx, id);
+    exigirHorarioDeTienda(antes.tipo, datos.horarioAtencion);
     await tx.update(local).set(datos).where(eq(local.id, id));
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",
       entidad: "local",
       entidadId: id,
-      antes: { nombre: antes.nombre, direccion: antes.direccion, ubigeo: antes.ubigeo },
+      antes: {
+        nombre: antes.nombre,
+        direccion: antes.direccion,
+        ubigeo: antes.ubigeo,
+        horarioAtencion: antes.horarioAtencion,
+      },
       despues: datos,
       ip,
     });
@@ -295,6 +312,7 @@ export async function cambiarEstadoLocal(
     const antes = await leerLocal(tx, id);
     if (antes.activo === activo) return;
     await tx.update(local).set({ activo }).where(eq(local.id, id));
+    await actualizarDisponibilidadDeLocal(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: activo ? "reactivar" : "desactivar",

@@ -6,6 +6,7 @@ import {
   solicitudCancelacion,
   respuestaCotizacionEnvio,
   respuestaDisponibilidad,
+  respuestaLocales,
   respuestaPedidoCreado,
   respuestaReconciliacion,
   solicitudCotizacionEnvio,
@@ -66,6 +67,7 @@ describe("POST /v1/disponibilidad (sección 5.2)", () => {
     const ok = {
       lineas: [{ sku_id: UUID_B, precio: "59.90", nivel: "disponible" }],
       cabe_en_un_almacen: true,
+      recojo: [{ local_id: UUID_A, disponible: true }],
     };
 
     it("acepta precio, nivel y si cabe en un solo almacén", () => {
@@ -84,6 +86,7 @@ describe("POST /v1/disponibilidad (sección 5.2)", () => {
           },
         ],
         cabe_en_un_almacen: true,
+        recojo: [],
         cupon: { tipo: "descuento", descuento: "5.99" },
       };
       expect(respuestaDisponibilidad.safeParse(conCupon).success).toBe(true);
@@ -100,6 +103,36 @@ describe("POST /v1/disponibilidad (sección 5.2)", () => {
       }
       expect(respuestaDisponibilidad.safeParse({ ...ok, almacen_id: UUID_A }).success).toBe(false);
     });
+  });
+});
+
+describe("recojo en tienda (recojo-tienda.md)", () => {
+  const tienda = {
+    id: UUID_A,
+    nombre: "Tienda 1",
+    direccion: "Av. Prueba 123",
+    ubigeo: "150122",
+    horario: null,
+  };
+
+  it("la disponibilidad por tienda es sí o no, sin cantidades", () => {
+    const con = (recojo: unknown) =>
+      respuestaDisponibilidad.safeParse({ lineas: [], cabe_en_un_almacen: true, recojo }).success;
+    expect(con([{ local_id: UUID_A, disponible: false }])).toBe(true);
+    expect(con([{ local_id: UUID_A, disponible: 3 }])).toBe(false);
+    expect(con([{ local_id: UUID_A, disponible: true, cantidad: 3 }])).toBe(false);
+  });
+
+  it("RC-03, RC-04 y RC-05: lista vacía, horario null o texto", () => {
+    expect(respuestaLocales.safeParse({ locales: [] }).success).toBe(true);
+    expect(respuestaLocales.safeParse({ locales: [tienda] }).success).toBe(true);
+    const conHorario = { ...tienda, horario: "Lun a sáb de 10:00 a 20:00" };
+    expect(respuestaLocales.safeParse({ locales: [conHorario] }).success).toBe(true);
+  });
+
+  it("RC-08: rechaza un campo de más", () => {
+    const mal = { ...tienda, codigo_establecimiento_sunat: "0001" };
+    expect(respuestaLocales.safeParse({ locales: [mal] }).success).toBe(false);
   });
 });
 

@@ -151,7 +151,7 @@ describe("tomarLote (sección 4.5)", () => {
   it("entrega el sobre válido del contrato y lo deja arrendado", async () => {
     const entidadId = entidadNueva();
     const { id, version } = await encolarPrecio(entidadId);
-    const ahora = new Date();
+    const ahora = new Date(Date.now() + 1000);
 
     const lote = await tomarLote({ ahora, entidades: [entidadId] });
     expect(lote).toHaveLength(1);
@@ -177,7 +177,7 @@ describe("tomarLote (sección 4.5)", () => {
   it("si el worker se cae, pasado el arrendamiento el evento vuelve a tomarse", async () => {
     const entidadId = entidadNueva();
     await encolarPrecio(entidadId);
-    const ahora = new Date();
+    const ahora = new Date(Date.now() + 1000);
     expect(await tomarLote({ ahora, entidades: [entidadId] })).toHaveLength(1);
 
     const despues = new Date(ahora.getTime() + ARRENDAMIENTO_MS + 1);

@@ -30,6 +30,7 @@ let skuCentral = ""; // con stock solo en el central
 let skuTienda = ""; // con stock solo en TDA2
 let skuSinPublicar = "";
 let unidadGuardada = 1;
+let tda2 = "";
 const usadas = new Set<string>();
 
 async function nuevoProducto(publicar: boolean): Promise<{ id: string; skuIds: string[] }> {
@@ -86,7 +87,7 @@ async function stock(skuId: string, codigoLocal: "CEN" | "TDA2", cantidad: numbe
 }
 
 beforeAll(async () => {
-  ({ admin } = await prepararPos("it.api"));
+  ({ admin, tienda2: tda2 } = await prepararPos("it.api"));
   const [e] = await obtenerDb().select({ u: empresa.unidadesGuardadasWeb }).from(empresa);
   unidadGuardada = e?.u ?? 1;
 
@@ -123,10 +124,21 @@ describe("consultarDisponibilidad con el rol aspire_api", () => {
 
   it("devuelve el precio desde 1 unidad y el nivel, y que cabe en un almacén", async () => {
     const r = await consultarDisponibilidad([{ skuId: skuCentral, cantidad: 2 }]);
-    expect(r).toEqual({
+    expect(r).toMatchObject({
       lineas: [{ skuId: skuCentral, precio: "59.90", nivel: "disponible" }],
       cabeEnUnAlmacen: true,
     });
+  });
+
+  it("dice en qué tienda alcanza el carrito para recoger (recojo-tienda.md, R2)", async () => {
+    const enTda2 = async (skuId: string, cantidad: number) =>
+      (await consultarDisponibilidad([{ skuId, cantidad }])).recojo.find((x) => x.localId === tda2);
+    expect(await enTda2(skuTienda, 4)).toEqual({ localId: tda2, disponible: true });
+    expect(await enTda2(skuTienda, 5)).toEqual({ localId: tda2, disponible: false });
+    // Lo que solo tiene el central no se recoge en ninguna tienda.
+    const r = await consultarDisponibilidad([{ skuId: skuCentral, cantidad: 1 }]);
+    expect(r.recojo.length).toBeGreaterThanOrEqual(2);
+    expect(r.recojo.every((x) => !x.disponible)).toBe(true);
   });
 
   it("pide lo que solo tiene una tienda: cabe, y la unidad guardada no cuenta", async () => {

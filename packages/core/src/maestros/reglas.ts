@@ -45,6 +45,13 @@ export const esquemaDatosLocal = z.object({
   nombre: textoObligatorio("Escribe el nombre del local."),
   direccion: textoObligatorio("Escribe la dirección."),
   ubigeo,
+  /** Texto libre, solo en una tienda (recojo-tienda.md, 2.2). Sin el campo, no se cambia. */
+  horarioAtencion: z
+    .string()
+    .trim()
+    .max(200, "El horario tiene hasta 200 caracteres.")
+    .transform((v) => (v === "" ? null : v))
+    .nullish(),
 });
 export type DatosLocal = z.infer<typeof esquemaDatosLocal>;
 

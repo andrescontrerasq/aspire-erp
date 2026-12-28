@@ -85,6 +85,21 @@ export default async function PaginaLocal({
           <Campo id="ubigeo" etiqueta="Ubigeo">
             <Input id="ubigeo" name="ubigeo" maxLength={6} defaultValue={local.ubigeo} />
           </Campo>
+          {local.tipo === "tienda" && (
+            <Campo id="horarioAtencion" etiqueta="Horario de atención">
+              <Input
+                id="horarioAtencion"
+                name="horarioAtencion"
+                maxLength={200}
+                defaultValue={local.horarioAtencion ?? ""}
+                placeholder="Lun a sáb de 10:00 a 20:00"
+                aria-describedby="ayuda-horario"
+              />
+              <p id="ayuda-horario" className="text-xs text-muted-foreground">
+                Lo ve la clienta en la tienda web y en los correos de recojo.
+              </p>
+            </Campo>
+          )}
           <p className="text-xs text-muted-foreground">
             El código, el tipo y el establecimiento SUNAT no se cambian: los documentos emitidos
             dependen de ellos.
