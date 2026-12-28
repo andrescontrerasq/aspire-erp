@@ -76,8 +76,8 @@ export interface LineaParaCupon {
   descuentoManual: { motivo: string } | null;
   /** Costo promedio sin IGV del SKU en el almacén de salida. */
   costoPromedio: string;
-  /** Bolsa plástica: nunca participa (bolsas.md, regla 5). Opcional hasta que el producto tenga la marca (B2). */
-  esBolsa?: boolean;
+  /** Bolsa plástica: nunca participa (bolsas.md, regla 5). */
+  esBolsa: boolean;
 }
 
 export interface EnvioParaCupon {

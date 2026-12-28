@@ -236,7 +236,14 @@ export async function puntosAlDevolver(
       descuentoPuntos: ventaLinea.descuentoPuntos,
     })
     .from(ventaLinea)
-    .where(and(eq(ventaLinea.ventaId, dev.ventaId), eq(ventaLinea.tipo, "producto")));
+    .where(
+      and(
+        eq(ventaLinea.ventaId, dev.ventaId),
+        eq(ventaLinea.tipo, "producto"),
+        // Las bolsas no dieron puntos (bolsas.md, regla 5): tampoco cuentan al revertir.
+        eq(ventaLinea.impuestoBolsas, "0"),
+      ),
+    );
   const porLinea = new Map(lineasVenta.map((l) => [l.id, l]));
   const devueltas = await tx
     .select({

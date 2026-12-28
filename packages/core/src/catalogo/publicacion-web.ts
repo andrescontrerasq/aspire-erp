@@ -28,6 +28,7 @@ import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import { actualizarDisponibilidadWeb } from "../inventario/disponibilidad-web";
 import { encolarEvento } from "../tienda";
+import { MENSAJE_BOLSA_SIN_WEB } from "./bolsas-servicio";
 import { calcularPrecioAnterior, fijarPublicadoDesde } from "./precio-anterior";
 import type { Tx } from "./productos";
 import { fotosPrincipalesWeb, skusPublicadosEnWeb } from "./web-lectura";
@@ -194,6 +195,7 @@ export async function publicarEnWebEn(
       activo: producto.activo,
       publicado: producto.publicadoWeb,
       publicadoDesde: producto.publicadoDesde,
+      pagaIcbper: producto.pagaIcbper,
     })
     .from(producto)
     .where(eq(producto.id, productoId))
@@ -206,6 +208,7 @@ export async function publicarEnWebEn(
     if (!antes.activo) {
       throw new ErrorDeNegocio("PRODUCTO_INACTIVO", "Reactiva primero el producto.");
     }
+    if (antes.pagaIcbper) throw new ErrorDeNegocio("BOLSA_SIN_WEB", MENSAJE_BOLSA_SIN_WEB);
     if (precios.length === 0) {
       throw new ErrorDeNegocio(
         "PUBLICAR_SIN_PRECIO",

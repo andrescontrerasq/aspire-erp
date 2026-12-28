@@ -29,6 +29,7 @@ const CAMPOS_NUMERICOS = new Set([
   "total_igv",
   "total_descuento",
   "total_anticipo",
+  "total_impuestos_bolsas",
   "peso_bruto_total",
   "total",
   "cantidad",
@@ -37,6 +38,7 @@ const CAMPOS_NUMERICOS = new Set([
   "descuento",
   "subtotal",
   "igv",
+  "impuesto_bolsas",
 ]);
 
 const NUMERO_DECIMAL = /^-?\d+(\.\d+)?$/;

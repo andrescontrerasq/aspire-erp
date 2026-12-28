@@ -118,6 +118,7 @@ export {
   prepararEtiquetas,
 } from "./etiquetas-servicio";
 
+export { marcarPagaIcbper } from "./bolsas-servicio";
 export { emitirProductoWeb, marcarEnLiquidacion, publicarEnWeb } from "./publicacion-web";
 export {
   claveFoto,

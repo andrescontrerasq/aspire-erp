@@ -1,6 +1,6 @@
 # Módulo: bolsas en la caja (ICBPER)
 
-**Estado:** aprobada por Andrés el 2026-12-28 (casos BO-01 a BO-12 y propuestas BO-P1 a BO-P4). **En curso:** B1, reglas puras.
+**Estado:** aprobada por Andrés el 2026-12-28 (casos BO-01 a BO-12 y propuestas BO-P1 a BO-P4). **B1 (reglas puras) y B2 (migración 0061, servicios y Nubefact) hechas; falta la B3** (botón, ticket y reporte): hasta entonces ninguna pantalla marca un producto como bolsa, así que la caja sigue igual.
 **Origen:** `facturacion.md` §11, pregunta 10. Andrés decidió el 2026-12-26 que las tiendas entregan **bolsas de plástico y de papel**.
 **Relacionadas:** `pos.md`, `facturacion.md`, `puntos.md`, `comisiones.md`, `inventario.md`.
 
@@ -60,13 +60,23 @@ Bolsa plástica a S/ 0.20 con IGV (BO-P1). Tarifa S/ 0.50.
 |---|---|---|
 | B1 | Reglas puras en `core` con TDD (BO-01 a BO-11) | Opus |
 | B2 | Migración (columna de ICBPER en venta, línea y comprobante; marca en el producto; tarifa), servicios y documento de Nubefact (BO-12) | Opus |
-| B3 | Botón en la caja, ticket y reporte mensual para el formulario 1670 | Sonnet, revisa Opus |
+| B3 | Casilla «paga ICBPER» en el producto, botón en la caja, ticket y detalle del comprobante con el ICBPER, y reporte mensual para el formulario 1670 | Sonnet, revisa Opus |
 
 La migración de la B2 es la **0061** (la 0060 la usó el recojo en tienda); contabilidad pasa a la 0062. Está en `roadmap-maestro.md` §4 y §6.12.
 
 **Revisión manual:** sí, toca dinero, stock y comprobantes.
 
-**Por probar en la demo de Nubefact:** si `total` de la línea incluye el ICBPER. Su manual no lo dice.
+**Por probar en la demo de Nubefact:** si `total` de la línea incluye el ICBPER. Su manual no lo dice. La B2 manda el total guardado, con el impuesto (S/ 0.70), para que las líneas sumen la cabecera (S/ 60.60). Si la demo pide S/ 0.20, se cambia solo en `armarItem`. **No se vende una bolsa plástica con comprobante real antes de esta prueba.**
+
+### Agregado al implementar la B2 (2026-12-28, migración 0061)
+- **Tablas:** `impuesto_bolsas` en `venta`, `venta_linea`, `comprobante` y `comprobante_linea` (S/ 0.00 en lo ya emitido), con `total = base + IGV + ICBPER` en la base. `producto.paga_icbper`. `icbper_tarifa` con S/ 0.50 desde el 2023-01-01: la aplicación solo la lee; una tarifa nueva entra con otra migración.
+- **La marca** (`marcarPagaIcbper`, permiso `catalogo.gestionar`, con auditoría) exige un producto gravado, por unidad, sin serie y no publicado en la web. La base también lo exige.
+- **Descuento sobre el total:** lo que se escribe sigue siendo lo que paga el cliente (`pos.md` §5), con la bolsa. Un polo de S/ 100.00 y 1 bolsa con total S/ 90.70 deja el polo en S/ 90.00 (BO-04).
+- **Bajo costo:** si la bolsa cuesta más que su precio sin IGV (S/ 0.17), la venta pide la aprobación del admin, como cualquier producto. Con S/ 0.20 de precio, la bolsa debe costar S/ 0.169 o menos.
+- **Chat, web y personalización** rechazan la bolsa con `BOLSA_SOLO_EN_CAJA`.
+- **Devolución:** la bolsa no se ofrece en la pantalla y, si se pide, se rechaza (`BOLSA_SIN_DEVOLUCION`). Se reconoce por el impuesto que guardó la venta, no por la marca de hoy.
+- **Regla 10:** Inicio, los reportes de Análisis y la ficha comercial restan el ICBPER del total. La caja y el arqueo lo mantienen, porque el dinero sí entra.
+- **Límite conocido:** si se marca como bolsa un producto que ya está en un pedido por chat sin pagar, ese pedido se cobra sin ICBPER. Conviene crear la bolsa como producto nuevo.
 
 ## 7. Revisión
 - **2026-12-26, Andrés:** «plástico y papel». Lo demás quedó por aprobar.

@@ -3,7 +3,7 @@
 // `indicadores.ts`. Una tarjeta que falla no tumba las demás (regla 7).
 import { obtenerDb } from "@aspire/db";
 import { almacen, devolucion, local, venta } from "@aspire/db/schema";
-import { and, eq, gte, inArray, lt, ne, type SQL } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, ne, sql, type SQL } from "drizzle-orm";
 import { localesPermitidos, puedeEnAlgunLocal, type Accion, type Actor } from "../acceso/permisos";
 import { listarOrdenesPorRecibir, listarPorLiberar, listarRecepciones } from "../compras";
 import { contarPorRevisar } from "../facturacion/servicio-comprobantes";
@@ -88,7 +88,8 @@ async function leerDocumentos(desde: Date, hasta: Date, locales: "todos" | reado
   const [ventas, notas, nombres] = await Promise.all([
     db
       .select({
-        total: venta.total,
+        // Sin el ICBPER: es un impuesto por cuenta de SUNAT, no venta (bolsas.md, regla 10).
+        total: sql<string>`(${venta.total} - ${venta.impuestoBolsas})::text`,
         emitidaEn: venta.fecha,
         estado: venta.estado,
         localId: venta.localId,

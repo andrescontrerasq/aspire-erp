@@ -34,6 +34,7 @@ const linea = (
   categorias: ["cat-calzado"],
   marcaId: "marca-1",
   enLiquidacion: false,
+  esBolsa: false,
   descuentoManual: null,
   costoPromedio: costo,
   ...extra,

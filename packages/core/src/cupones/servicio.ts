@@ -535,6 +535,7 @@ export async function lineasParaCupon(
     sku_id: string;
     marca_id: string | null;
     en_liquidacion: boolean;
+    paga_icbper: boolean;
     categorias: string[];
   }>(sql`
     WITH RECURSIVE arbol AS (
@@ -547,12 +548,12 @@ export async function lineasParaCupon(
       SELECT a.sku_id, c.id, c.padre_id
         FROM arbol a JOIN erp.categoria c ON c.id = a.padre_id
     )
-    SELECT s.id AS sku_id, p.marca_id, p.en_liquidacion,
+    SELECT s.id AS sku_id, p.marca_id, p.en_liquidacion, p.paga_icbper,
            array_agg(a.categoria_id::text) AS categorias
       FROM erp.sku s
       JOIN erp.producto p ON p.id = s.producto_id
       JOIN arbol a ON a.sku_id = s.id
-     GROUP BY s.id, p.marca_id, p.en_liquidacion`);
+     GROUP BY s.id, p.marca_id, p.en_liquidacion, p.paga_icbper`);
   const costos = await tx.execute<{ sku_id: string; almacen_id: string; costo: string }>(sql`
     SELECT sku_id, almacen_id, costo_promedio::text AS costo
       FROM erp.existencia
@@ -568,6 +569,7 @@ export async function lineasParaCupon(
       categorias: p.categorias,
       marcaId: p.marca_id,
       enLiquidacion: p.en_liquidacion,
+      esBolsa: p.paga_icbper,
       descuentoManual: l.descuentoManual,
       costoPromedio: costo?.costo ?? "0",
     };

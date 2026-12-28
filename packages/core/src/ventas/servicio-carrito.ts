@@ -15,13 +15,14 @@ import { buscarSkus } from "../catalogo/productos";
 import type { OrigenPrecio } from "../catalogo/precios";
 import { aplicarCuponALineas, documentoDeCupon, sinCupon } from "./servicio-cupon-venta";
 import { porcentajeDescuento, type AprobacionDescuento } from "./descuentos";
-import { totalesVenta } from "./montos";
+import { repartirSinBolsas, sinBolsas, totalesVentaConBolsas } from "./bolsas";
 import {
   hayOtraEncargada,
   leerClienteParaVenta,
   leerPoliticaDescuento,
   leerPreciosVigentes,
   leerSkusParaVenta,
+  leerTarifaBolsas,
   LIMITE_LINEAS_VENTA,
   prepararLineas,
   requisitosDeLinea,
@@ -65,6 +66,10 @@ export interface LineaCotizada {
   avisoCupon: string | null;
   /** La parte del canje de puntos de la línea; `total` es antes del canje. */
   descuentoPuntos: string;
+  /** Bolsa plástica: sin descuento, cupón ni puntos (bolsas.md, regla 5). */
+  esBolsa: boolean;
+  /** Su ICBPER, incluido en `total` y no en `bruto`; "0.00" si no es bolsa. */
+  impuestoBolsas: string;
 }
 
 export interface Cotizacion {
@@ -82,6 +87,8 @@ export interface Cotizacion {
   descuento: string;
   baseImponible: string;
   igv: string;
+  /** ICBPER de las bolsas plásticas, ya incluido en `total`. */
+  impuestoBolsas: string;
 }
 
 /** Stock y costo promedio del almacén, sin bloquear (solo para mostrar). */
@@ -149,6 +156,7 @@ export async function cotizarVenta(
           motivoTexto: entrada.descuentoTotal.motivoTexto ?? null,
         }
       : null,
+    tarifaIcbper: await leerTarifaBolsas(db, skus, ahora),
     fecha: ahora,
   });
   // El cupón se calcula como al cobrar (con su candado, en una transacción corta que no guarda nada).
@@ -179,7 +187,7 @@ export async function cotizarVenta(
           canjeId,
           clienteId: cliente.idAprobacion,
           destino: { tipo: "caja" },
-          productos: lineas.map((l) => l.total),
+          productos: sinBolsas(lineas).map((l) => l.total),
           ahora,
         }),
       );
@@ -188,19 +196,27 @@ export async function cotizarVenta(
       avisoCanje = error.message;
     }
   }
-  const canjeadas = canje ? canjeEnLineas(lineas, canje.monto) : null;
+  const montoCanje = canje?.monto ?? null;
+  const canjeadas =
+    montoCanje === null ? null : repartirSinBolsas(lineas, (p) => canjeEnLineas(p, montoCanje));
   const finales = lineas.map((l, i) => {
     const c = canjeadas?.[i];
     return c ? { ...l, ...c } : { ...l, descuentoPuntos: "0.00" };
   });
   const totales =
     finales.length === 0
-      ? { total: "0.00", descuento: "0.00", baseImponible: "0.00", igv: "0.00" }
-      : totalesVenta(finales);
+      ? {
+          total: "0.00",
+          descuento: "0.00",
+          baseImponible: "0.00",
+          igv: "0.00",
+          impuestoBolsas: "0.00",
+        }
+      : totalesVentaConBolsas(finales);
   const puntos = await puntosParaCaja(db, actor, {
     localId,
     clienteId: cliente.idAprobacion,
-    productos: lineas.map((l) => l.total),
+    productos: sinBolsas(lineas).map((l) => l.total),
     canjeId: canje?.id ?? null,
     ahora,
   });
@@ -232,6 +248,8 @@ export async function cotizarVenta(
         conCupon: l.cuponId !== null,
         avisoCupon: l.avisoCupon,
         descuentoPuntos: canjeadas?.[i]?.descuentoPuntos ?? "0.00",
+        esBolsa: l.esBolsa,
+        impuestoBolsas: l.impuestoBolsas,
       };
     }),
     cupon: conCupon?.cupon
@@ -244,6 +262,7 @@ export async function cotizarVenta(
     descuento: totales.descuento,
     baseImponible: totales.baseImponible,
     igv: totales.igv,
+    impuestoBolsas: totales.impuestoBolsas,
   };
 }
 

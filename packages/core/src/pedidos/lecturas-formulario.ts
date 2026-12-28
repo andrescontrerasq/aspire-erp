@@ -178,6 +178,7 @@ export async function cotizarPedido(
     precios,
     listaClienteId: comprador?.listaPrecioId ?? null,
     descuentoTotal: null,
+    tarifaIcbper: null,
     fecha: ahora,
   });
   // El cupón se calcula como al guardar (en una transacción corta que no guarda nada).

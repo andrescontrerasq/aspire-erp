@@ -485,6 +485,7 @@ class Envio {
         afectacionIgv: comprobanteLinea.afectacionIgv,
         baseImponible: comprobanteLinea.baseImponible,
         igv: comprobanteLinea.igv,
+        impuestoBolsas: comprobanteLinea.impuestoBolsas,
         total: comprobanteLinea.total,
       })
       .from(comprobanteLinea)
@@ -564,6 +565,7 @@ class Envio {
       },
       baseImponible: c.baseImponible,
       igv: c.igv,
+      impuestoBolsas: c.impuestoBolsas,
       total: c.total,
       referencia,
       motivoNota: c.motivoNota,

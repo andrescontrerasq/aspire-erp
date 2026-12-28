@@ -172,6 +172,15 @@ describe("emitir", () => {
     expect(() => JSON.parse(cuerpo) as unknown).not.toThrow();
   });
 
+  it("BO-12: el ICBPER viaja como número, en la línea y en la cabecera", async () => {
+    manejador = (_p, res) => json(res, 200, ACEPTADA);
+    const items = DOCUMENTO.items.map((i) => ({ ...i, impuesto_bolsas: "0.50" }));
+    await proveedor().emitir({ ...DOCUMENTO, total_impuestos_bolsas: "0.50", items });
+    const cuerpo = pedidos[0]?.cuerpo ?? "";
+    expect(cuerpo).toContain('"total_impuestos_bolsas":0.50');
+    expect(cuerpo).toContain('"impuesto_bolsas":0.50');
+  });
+
   it("un monto con un formato que no es número: se niega a enviarlo (error de programación)", async () => {
     manejador = (_p, res) => json(res, 200, ACEPTADA);
     await expect(proveedor().emitir({ ...DOCUMENTO, total: "59,90" })).rejects.toThrow(/monto/i);

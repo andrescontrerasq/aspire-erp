@@ -14,6 +14,7 @@ import {
   pedirCodigoCanje,
 } from "../puntos/servicio";
 import type { ClavesCodigos } from "../tienda/mis-compras";
+import { sinBolsas } from "./bolsas";
 import { cotizarVenta, type DatosCotizacion } from "./servicio-carrito";
 
 async function tiendaDeLaCaja(tokenEquipo: string | null | undefined): Promise<string> {
@@ -63,7 +64,7 @@ export async function pedirCodigoCanjeEnCaja(
     {
       clienteId,
       puntos,
-      productos: cotizacion.lineas.map((l) => l.total),
+      productos: sinBolsas(cotizacion.lineas).map((l) => l.total),
       destino: { tipo: "caja" },
     },
     { localId, ip },

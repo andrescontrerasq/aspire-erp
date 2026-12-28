@@ -286,6 +286,7 @@ async function prepararPedido(
     precios,
     listaClienteId: comprador?.listaPrecioId ?? null,
     descuentoTotal: null,
+    tarifaIcbper: null,
     fecha: ahora,
   });
   // El cupón se valida con su candado; el uso no se registra hasta enviar a pago (CU-68).

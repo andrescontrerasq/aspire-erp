@@ -426,6 +426,7 @@ async function calcularLineas(
           precios,
           listaClienteId: listaPrecioId,
           descuentoTotal: null,
+          tarifaIcbper: null,
           fecha: ahora,
         });
   const porSku = new Map(preparadas.map((p) => [p.skuId, p]));

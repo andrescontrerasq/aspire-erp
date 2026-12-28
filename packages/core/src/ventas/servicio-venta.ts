@@ -32,7 +32,7 @@ import { prepararCanjeDeVenta, registrarPuntosDeVenta } from "../puntos/servicio
 import { esBajoCosto } from "./aprobaciones";
 import { vendedoraQueAtendio } from "./atendio";
 import { validarClienteComprobante } from "./comprobante";
-import { totalesVenta } from "./montos";
+import { repartirSinBolsas, sinBolsas, totalesVentaConBolsas } from "./bolsas";
 import { validarPagos } from "./pagos";
 import { validarPagoConNota } from "./saldo-nota";
 import { tomarCorrelativo } from "./servicio-correlativo";
@@ -48,6 +48,7 @@ import {
   leerPoliticaDescuento,
   leerPreciosVigentes,
   leerSkusParaVenta,
+  leerTarifaBolsas,
   LIMITE_LINEAS_VENTA,
   prepararLineas,
   requisitosDeLinea,
@@ -173,6 +174,7 @@ export async function registrarVenta(
             motivoTexto: entrada.descuentoTotal.motivoTexto ?? null,
           }
         : null,
+      tarifaIcbper: await leerTarifaBolsas(tx, skus, ahora),
       fecha: ahora,
     });
     // El cupón se valida aquí, con su candado, y su uso se registra con la venta (CU-67).
@@ -189,22 +191,25 @@ export async function registrarVenta(
       : null;
     const lineas = conCupon?.lineas ?? sinCupon(preparadas);
     // El canje de puntos va después del descuento manual y del cupón (regla 16): baja el total y
-    // el IGV de cada línea. Los topes y el bajo costo se miden antes del canje (PP-1 y PP-4).
+    // el IGV de cada línea, menos en las bolsas (bolsas.md, regla 5). Los topes y
+    // el bajo costo se miden antes del canje (PP-1 y PP-4).
     const canje = entrada.canjePuntosId
       ? await prepararCanjeDeVenta(tx, {
           canjeId: entrada.canjePuntosId,
           clienteId: cliente.idAprobacion,
           destino: { tipo: "caja" },
-          productos: lineas.map((l) => l.total),
+          productos: sinBolsas(lineas).map((l) => l.total),
           ahora,
         })
       : null;
-    const canjeadas = canje ? canjeEnLineas(lineas, canje.monto) : null;
+    const canjeadas = canje
+      ? repartirSinBolsas(lineas, (p) => canjeEnLineas(p, canje.monto))
+      : null;
     const finales = lineas.map((l, i) => {
       const c = canjeadas?.[i];
       return c ? { ...l, ...c } : { ...l, descuentoPuntos: "0.00" };
     });
-    const totales = totalesVenta(finales);
+    const totales = totalesVentaConBolsas(finales);
     validarClienteComprobante({
       tipo: entrada.tipoComprobante,
       total: totales.total,
@@ -360,6 +365,7 @@ export async function registrarVenta(
       descuentoTotal: totales.descuento,
       baseImponible: totales.baseImponible,
       igv: totales.igv,
+      impuestoBolsas: totales.impuestoBolsas,
       total: totales.total,
       createdBy: actor.id,
     });
@@ -386,6 +392,7 @@ export async function registrarVenta(
           valorUnitario: l.valorUnitario,
           baseImponible: l.baseImponible,
           igv: l.igv,
+          impuestoBolsas: l.impuestoBolsas,
           total: l.total,
           costoUnitario,
           costoTotal: aTexto(multiplicar(monto(costoUnitario), monto(String(l.cantidad)))),
@@ -442,6 +449,7 @@ export async function registrarVenta(
       enviarAlCliente: entrada.correo != null,
       baseImponible: totales.baseImponible,
       igv: totales.igv,
+      impuestoBolsas: totales.impuestoBolsas,
       total: totales.total,
       createdBy: actor.id,
     });
@@ -457,6 +465,7 @@ export async function registrarVenta(
         afectacionIgv: l.afectacionIgv,
         baseImponible: l.baseImponible,
         igv: l.igv,
+        impuestoBolsas: l.impuestoBolsas,
         total: l.total,
         createdAt: ahora,
       })),
@@ -494,7 +503,7 @@ export async function registrarVenta(
       clienteId: cliente.idAprobacion,
       tipoComprobante: entrada.tipoComprobante,
       fecha: ahora,
-      lineasProducto: finales.map((l) => l.total),
+      lineasProducto: sinBolsas(finales).map((l) => l.total),
       canje,
       actorId: actor.id,
     });

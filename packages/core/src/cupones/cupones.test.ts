@@ -53,6 +53,7 @@ function linea(clave: Clave, cantidad = 1, cambios: Partial<LineaParaCupon> = {}
     categorias: p.categorias,
     marcaId: p.marca,
     enLiquidacion: clave === "L",
+    esBolsa: false,
     descuentoManual: null,
     costoPromedio: p.costo,
     ...cambios,

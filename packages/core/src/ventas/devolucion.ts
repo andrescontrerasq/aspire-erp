@@ -47,8 +47,8 @@ export interface LineaVendida {
   descuentoMotivo: MotivoDescuentoLinea | null;
   /** Lo devuelto antes de esta línea, en devoluciones anteriores. */
   devuelto: MontosDevueltos;
-  /** Bolsa plástica: no se devuelve (bolsas.md, regla 7). Opcional hasta la B2. */
-  esBolsa?: boolean;
+  /** Bolsa plástica: no se devuelve (bolsas.md, regla 7). */
+  esBolsa: boolean;
 }
 
 export interface LineaDevuelta {

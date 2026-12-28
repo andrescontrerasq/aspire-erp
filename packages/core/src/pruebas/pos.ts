@@ -18,6 +18,7 @@ import { randomBytes } from "node:crypto";
 import { obtenerActor, prepararUsuarioDePrueba, type ActorConDatos } from "../acceso/servicio";
 import { vincularEquipo } from "../caja/servicio-equipos";
 import { abrirTurno } from "../caja/servicio-turnos";
+import { marcarPagaIcbper } from "../catalogo/bolsas-servicio";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
 import type { DatosVenta } from "../ventas/servicio-venta";
 import { almacenDeLocal, crearSkuDePrueba } from "./integracion";
@@ -214,4 +215,17 @@ export async function ultimoCorrelativo(
       ),
     );
   return fila?.ultimo ?? -1;
+}
+
+/** Una bolsa plástica: S/ 0.20 con IGV y marcada «paga ICBPER» (bolsas.md, regla 1). */
+export async function bolsaConStock(stock: number, costo = "0.10"): Promise<string> {
+  const { admin } = contexto();
+  const skuId = await skuConStock({ precio: "0.20", stock, costo });
+  const [fila] = await db()
+    .select({ productoId: sku.productoId })
+    .from(sku)
+    .where(eq(sku.id, skuId));
+  if (!fila) throw new Error("No se creó la bolsa.");
+  await marcarPagaIcbper(admin, fila.productoId, true, null);
+  return skuId;
 }
