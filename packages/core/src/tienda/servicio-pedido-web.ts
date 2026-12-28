@@ -8,14 +8,7 @@
 // costo, almacén ni cantidades (tienda.md sección 7).
 import type { errorApi, respuestaPedidoCreado, solicitudPedido } from "@aspire/contratos";
 import { obtenerDb } from "@aspire/db";
-import {
-  almacen,
-  claveIdempotencia,
-  local,
-  pedidoWeb,
-  pedidoWebLinea,
-  reservaStock,
-} from "@aspire/db/schema";
+import { claveIdempotencia, pedidoWeb, pedidoWebLinea, reservaStock } from "@aspire/db/schema";
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Tx } from "../catalogo/productos";
@@ -53,6 +46,7 @@ import {
   type MotivoCancelacionTienda,
 } from "./pedido-web";
 import { disponiblesWeb, nivelesWeb, preciosWeb } from "./servicio-api";
+import { tiendasDeRecojo } from "./servicio-locales";
 
 export type SolicitudPedidoWeb = z.output<typeof solicitudPedido>;
 type CuerpoError = z.input<typeof errorApi>;
@@ -196,7 +190,7 @@ async function resolverPedido(
     throw e;
   }
 
-  // Recojo: solo en una tienda física, desde su almacén normal.
+  // Recojo: solo en una tienda física activa, desde su almacén normal.
   let almacenRecojo: string | null = null;
   if (s.entrega.tipo === "recojo") {
     almacenRecojo = await almacenDeRecojo(tx, s.entrega.local_id);
@@ -345,12 +339,7 @@ async function resolverPedido(
 }
 
 async function almacenDeRecojo(tx: Tx, localId: string): Promise<string | null> {
-  const [fila] = await tx
-    .select({ id: almacen.id })
-    .from(almacen)
-    .innerJoin(local, eq(local.id, almacen.localId))
-    .where(and(eq(local.id, localId), eq(local.tipo, "tienda"), eq(almacen.tipo, "normal")));
-  return fila?.id ?? null;
+  return (await tiendasDeRecojo(tx)).find((t) => t.localId === localId)?.almacenId ?? null;
 }
 
 async function guardarPedido(

@@ -100,6 +100,8 @@ export const local = erp.table(
     codigoEstablecimientoSunat: char("codigo_establecimiento_sunat", { length: 4 }).notNull(),
     /** Solo en un local virtual: `chat` o `web` (migración 0040). Uno activo por canal. */
     canalVirtual: text("canal_virtual", { enum: CANALES_VIRTUALES }),
+    /** Solo en una tienda: texto libre para la web y los correos de recojo (migración 0060). */
+    horarioAtencion: text("horario_atencion"),
     activo: boolean("activo").notNull().default(true),
     ...tiempos(),
     createdBy: creadoPor(),
@@ -115,6 +117,11 @@ export const local = erp.table(
     uniqueIndex("local_un_virtual_activo_por_canal")
       .on(t.canalVirtual)
       .where(sql`${t.activo} AND ${t.canalVirtual} IS NOT NULL`),
+    check(
+      "local_horario_solo_tienda",
+      sql`${t.horarioAtencion} IS NULL
+        OR (${t.tipo} = 'tienda' AND length(${t.horarioAtencion}) BETWEEN 1 AND 200)`,
+    ),
     check("local_ubigeo_formato", sql`${t.ubigeo} ~ '^[0-9]{6}$'`),
     check("local_establecimiento_formato", sql`${t.codigoEstablecimientoSunat} ~ '^[0-9]{4}$'`),
   ],

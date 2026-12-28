@@ -8,6 +8,14 @@ import { crearApp, LIMITES, type Dependencias } from "./app";
 
 const TOKEN = "asp_token_de_prueba";
 const SKU = "00000000-0000-4000-8000-0000000000a1";
+const LOCAL = "00000000-0000-4000-8000-0000000000a9";
+const TIENDA = {
+  id: LOCAL,
+  nombre: "Tienda 1",
+  direccion: "Av. Prueba 123",
+  ubigeo: "150122",
+  horario: "Lun a sáb de 10:00 a 20:00",
+};
 const FOTO = "00000000-0000-4000-8000-0000000000f1";
 const HASH = "c".repeat(64);
 const RECONC = "00000000-0000-4000-8000-0000000000c1";
@@ -65,8 +73,10 @@ function dependencias(extra: Partial<Dependencias> = {}) {
       Promise.resolve({
         lineas: [{ skuId: SKU, precio: "59.90", nivel: "disponible" as const }],
         cabeEnUnAlmacen: true,
+        recojo: [{ localId: LOCAL, disponible: true }],
       }),
     ),
+    localesDeRecojo: vi.fn(() => Promise.resolve([TIENDA])),
     cotizarEnvio: vi.fn(() =>
       Promise.resolve({
         bruto: "10.00",
@@ -180,6 +190,7 @@ describe("POST /v1/disponibilidad", () => {
     expect(await r.json()).toEqual({
       lineas: [{ sku_id: SKU, precio: "59.90", nivel: "disponible" }],
       cabe_en_un_almacen: true,
+      recojo: [{ local_id: LOCAL, disponible: true }],
     });
     expect(dep.consultarDisponibilidad).toHaveBeenCalledWith([{ skuId: SKU, cantidad: 2 }], {});
     expect(r.headers.get("cache-control")).toBe("no-store");
@@ -280,6 +291,37 @@ describe("POST /v1/disponibilidad", () => {
     expect(texto).toContain("pedido_web");
     expect(texto).not.toContain("45678912");
     expect(texto).not.toContain("987654321");
+  });
+});
+
+describe("GET /v1/locales (recojo-tienda.md)", () => {
+  const pedir = (app: ReturnType<typeof dependencias>["app"], token = TOKEN) =>
+    app.request("/v1/locales", { headers: { authorization: `Bearer ${token}` } });
+
+  it("responde con el contrato y sin caché", async () => {
+    const r = await pedir(dependencias().app);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ locales: [TIENDA] });
+    expect(r.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("RC-03: sin tiendas activas es 200 con la lista vacía", async () => {
+    const r = await pedir(dependencias({ localesDeRecojo: () => Promise.resolve([]) }).app);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ locales: [] });
+  });
+
+  it("RC-06: sin token válido es 401 y no lee nada", async () => {
+    const { app, dep } = dependencias();
+    expect((await app.request("/v1/locales")).status).toBe(401);
+    expect((await pedir(app, "asp_otro")).status).toBe(401);
+    expect(dep.localesDeRecojo).not.toHaveBeenCalled();
+  });
+
+  it("RC-07: la undécima consulta del minuto es 429", async () => {
+    const { app } = dependencias();
+    for (let i = 0; i < 10; i++) expect((await pedir(app)).status).toBe(200);
+    expect((await pedir(app)).status).toBe(429);
   });
 });
 
@@ -706,6 +748,7 @@ describe("POST /v1/disponibilidad con cupón (pedido-web.md 7.6)", () => {
             },
           ],
           cabeEnUnAlmacen: true,
+          recojo: [{ localId: LOCAL, disponible: true }],
           cupon: { tipo: "descuento" as const, descuento: "19.99" },
         }),
       ),
@@ -730,6 +773,7 @@ describe("POST /v1/disponibilidad con cupón (pedido-web.md 7.6)", () => {
         },
       ],
       cabe_en_un_almacen: true,
+      recojo: [{ local_id: LOCAL, disponible: true }],
       cupon: { tipo: "descuento", descuento: "19.99" },
     });
     expect(dep.consultarDisponibilidad).toHaveBeenCalledWith([{ skuId: SKU, cantidad: 1 }], {

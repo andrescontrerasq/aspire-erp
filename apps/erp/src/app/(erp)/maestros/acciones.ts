@@ -148,6 +148,10 @@ export async function accionEditarLocal(
           nombre: texto(f, "nombre") ?? "",
           direccion: texto(f, "direccion") ?? "",
           ubigeo: texto(f, "ubigeo") ?? "",
+          // Solo el formulario de una tienda trae el campo; sin él, el horario no se toca.
+          ...(f.has("horarioAtencion")
+            ? { horarioAtencion: texto(f, "horarioAtencion") ?? "" }
+            : {}),
         },
         ip,
       ),

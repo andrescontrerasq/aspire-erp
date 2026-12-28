@@ -47,6 +47,15 @@ describe("esquemaLocal", () => {
   it("el código de establecimiento SUNAT tiene 4 dígitos", () => {
     expect(esquemaLocal.safeParse({ ...ok, codigoEstablecimientoSunat: "3" }).success).toBe(false);
   });
+
+  it("el horario es opcional, de hasta 200 caracteres, y en blanco es null (RC-12, RC-13)", () => {
+    const horario = (v: string) => esquemaLocal.safeParse({ ...ok, horarioAtencion: v });
+    expect(esquemaLocal.parse(ok).horarioAtencion).toBeUndefined();
+    expect(horario("  Lun a sáb  ").data?.horarioAtencion).toBe("Lun a sáb");
+    expect(horario("   ").data?.horarioAtencion).toBeNull();
+    expect(horario("x".repeat(200)).success).toBe(true);
+    expect(horario("x".repeat(201)).success).toBe(false);
+  });
 });
 
 describe("esquemaSerie", () => {

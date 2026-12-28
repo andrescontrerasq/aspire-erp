@@ -15,8 +15,10 @@ import { crearProducto } from "../catalogo/productos";
 import { publicarEnWeb } from "../catalogo/publicacion-web";
 import { crearCupon, type EntradaCupon } from "../cupones";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
+import { cambiarEstadoLocal } from "../maestros";
 import { prepararPos } from "../pruebas/pos";
 import { almacenDeLocal } from "../pruebas/integracion";
+import { crearTiendaDePrueba } from "../pruebas/tienda";
 import { consultarDisponibilidad } from "./servicio-api";
 import {
   actualizarNivelesDePedidosWeb,
@@ -49,6 +51,8 @@ let sinPublicar = "";
 let tda1 = "";
 let tda2 = "";
 let almacenTda1 = "";
+let central = "";
+let tiendaCerrada = ""; // con stock, pero desactivada (RC-09)
 
 async function comoApp(): Promise<void> {
   await cerrarDb();
@@ -175,9 +179,10 @@ beforeAll(async () => {
   const filas = await obtenerDb()
     .select({ id: local.id, codigo: local.codigo })
     .from(local)
-    .where(inArray(local.codigo, ["TDA1", "TDA2"]));
+    .where(inArray(local.codigo, ["TDA1", "TDA2", "CEN"]));
   tda1 = filas.find((f) => f.codigo === "TDA1")?.id ?? "";
   tda2 = filas.find((f) => f.codigo === "TDA2")?.id ?? "";
+  central = filas.find((f) => f.codigo === "CEN")?.id ?? "";
   almacenTda1 = await almacenDeLocal("TDA1");
 
   A = await productoConUnSku("199.90");
@@ -194,6 +199,10 @@ beforeAll(async () => {
   await stock(C, "CEN", 10, "18.50");
   await stock(D, "CEN", 1, "20.00");
   await stock(E, "CEN", 1, "20.00");
+  const cerrada = await crearTiendaDePrueba(admin);
+  tiendaCerrada = cerrada.id;
+  await stock(B, cerrada.codigo, 5, "40.00");
+  await cambiarEstadoLocal(admin, tiendaCerrada, false, null);
   await comoApi();
 });
 
@@ -432,6 +441,26 @@ describe("respuestas de negocio", () => {
       estado: 409,
       cuerpo: { error: "sin_stock" },
     });
+  });
+
+  it("RC-09 y RC-10: ni una tienda desactivada ni el central admiten recojo", async () => {
+    for (const localId of [tiendaCerrada, central]) {
+      const s = solicitud(
+        [[B, 1, "89.90"]],
+        { envio: "0.00", total: "89.90" },
+        { entrega: { tipo: "recojo", local_id: localId } },
+      );
+      expect(await crearPedidoWeb(tokenId, randomUUID(), s)).toEqual({
+        estado: 422,
+        cuerpo: { error: "solicitud_invalida", mensaje: "Ese local no admite recojo." },
+      });
+      // Ni pedido ni, por lo tanto, reserva: la reserva cuelga del pedido.
+      const pedidos = await obtenerDb()
+        .select({ id: pedidoWeb.id })
+        .from(pedidoWeb)
+        .where(eq(pedidoWeb.pedidoTiendaId, s.pedido_tienda_id));
+      expect(pedidos).toEqual([]);
+    }
   });
 
   it("PW-11b: 2 A + 1 B: nadie tiene todo: sin_almacen_unico", async () => {

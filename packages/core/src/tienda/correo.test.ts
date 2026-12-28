@@ -68,16 +68,36 @@ describe("datosCorreoPedido", () => {
       entrega: "recojo",
       direccion: null,
       referencia: null,
-      local: { nombre: "Tienda 2", direccion: "Jr. Prueba 456" },
+      local: { nombre: "Tienda 2", direccion: "Jr. Prueba 456", horario: null },
     });
     expect(d).toMatchObject({
       tipo: "listo_para_recoger",
-      datos: { local: "Tienda 2", direccion: "Jr. Prueba 456" },
+      // RC-16: sin horario guardado, el texto genérico.
+      datos: {
+        local: "Tienda 2",
+        direccion: "Jr. Prueba 456",
+        horario: "El horario de atención de la tienda",
+      },
     });
     if (d.tipo !== "listo_para_recoger") throw new Error("tipo");
     // Lunes 21/12 a las 22:00 en Lima = 22/12 03:00 UTC.
     expect(d.datos.fechaLimite.toISOString()).toBe("2026-12-22T03:00:00.000Z");
   });
+
+  it.each(["pedido_confirmado", "listo_para_recoger", "recordatorio_recojo"] as const)(
+    "RC-15: %s muestra el horario de la tienda",
+    (tipo) => {
+      const horario = "Lun a sáb de 10:00 a 20:00";
+      const d = datosCorreoPedido(tipo, {
+        ...base,
+        entrega: "recojo",
+        direccion: null,
+        referencia: null,
+        local: { nombre: "Tienda 1", direccion: "Jr. Prueba 123", horario },
+      });
+      expect(armarCorreo(d).texto).toContain(horario);
+    },
+  );
 
   it("un recojo sin local no se arma", () => {
     expect(() => datosCorreoPedido("listo_para_recoger", base)).toThrow();
@@ -138,7 +158,7 @@ describe("datosCorreoPedido", () => {
       entrega: "recojo",
       direccion: null,
       referencia: null,
-      local: { nombre: "Tienda 2", direccion: "Jr. Prueba 456" },
+      local: { nombre: "Tienda 2", direccion: "Jr. Prueba 456", horario: null },
     });
     if (d.tipo !== "recordatorio_recojo") throw new Error("tipo");
     expect(d.datos.fechaLimite.toISOString()).toBe("2026-12-22T03:00:00.000Z");

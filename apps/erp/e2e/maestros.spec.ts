@@ -61,6 +61,13 @@ test("el admin crea un local con caja y series, y queda en la auditoría", async
   }
   await expect(creado).toBeVisible();
 
+  // Horario de atención, para el recojo de la web (recojo-tienda.md).
+  await page.getByLabel("Horario de atención").fill("Lun a sáb de 10:00 a 20:00");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Cambios guardados.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Horario de atención")).toHaveValue("Lun a sáb de 10:00 a 20:00");
+
   // Caja.
   await page.getByLabel("Nueva caja").fill("Caja 1");
   await page.getByRole("button", { name: "Agregar caja" }).click();

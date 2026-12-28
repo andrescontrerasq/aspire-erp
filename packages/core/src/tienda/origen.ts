@@ -74,6 +74,29 @@ export function elegirOrigenDelPedido(
   return { ok: false, motivo: entreTodos ? "sin_almacen_unico" : "sin_stock" };
 }
 
+export interface TiendaDeRecojo {
+  localId: string;
+  almacenId: string;
+}
+
+/**
+ * En qué tiendas se puede recoger el pedido completo (recojo-tienda.md, R2): sí o no, nunca
+ * cuántas unidades hay. Usa la misma regla que al crear el pedido.
+ */
+export function recojoPorTienda(
+  lineas: readonly LineaDePedido[],
+  tiendas: readonly TiendaDeRecojo[],
+  almacenes: readonly AlmacenParaPedido[],
+  unidadGuardada: number,
+): { localId: string; disponible: boolean }[] {
+  return tiendas.map((t) => ({
+    localId: t.localId,
+    disponible: elegirOrigenDelPedido(lineas, almacenes, unidadGuardada, {
+      soloAlmacenId: t.almacenId,
+    }).ok,
+  }));
+}
+
 /** El cursor de la instantánea es la `version` del último evento entregado. */
 export function decodificarCursor(cursor: string | null | undefined): string {
   if (cursor === undefined || cursor === null) return "0";

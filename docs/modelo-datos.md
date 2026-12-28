@@ -66,7 +66,7 @@ RUC, razón social, nombre comercial, dirección fiscal, ubigeo. La usan los com
 
 ### `local`
 Lugar físico; para SUNAT es un establecimiento.
-- `codigo`, `nombre`, `tipo` (`tienda` | `almacen`), `direccion`, `ubigeo`, `codigo_establecimiento_sunat` (código de anexo; `0000` es el domicilio fiscal), `activo`.
+- `codigo`, `nombre`, `tipo` (`tienda` | `almacen`), `direccion`, `ubigeo`, `codigo_establecimiento_sunat` (código de anexo; `0000` es el domicilio fiscal), `horario_atencion` (texto opcional de hasta 200 caracteres, solo en una tienda; migración 0060), `activo`.
 
 ### `almacen`
 Donde vive el stock. Hoy cada local tiene uno; mañana una tienda podría separar trastienda sin migrar datos.

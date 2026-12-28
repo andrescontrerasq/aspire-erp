@@ -421,6 +421,13 @@
       "when": 1798235984250,
       "tag": "0059_guia_remision",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798426348556,
+      "tag": "0060_recojo_tienda",
+      "breakpoints": true
     }
   ]
 }
