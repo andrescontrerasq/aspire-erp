@@ -103,6 +103,47 @@ Casos (SKU A):
 
 Un PR (Opus: migración, API y contrato), con **Revisión manual** por la API pública y los permisos. Al aprobarse se enlaza desde `tienda.md` 10.4 y se anota la 0060 en `roadmap-maestro.md`.
 
+## 7. Un local desactivado no vende en la web (aprobado 2026-12-27)
+
+Andrés decidió el 2026-12-27 que el stock de una tienda desactivada deja de venderse en la web también para despachos, y aprobó estos casos.
+
+### 7.1 Regla
+
+- El disponible web (`tienda.md` 4.6) suma solo los almacenes de locales **activos**. Vale para el nivel que ve la clienta, `POST /v1/disponibilidad` y `POST /v1/pedidos`. Hoy el stock se calcula en dos sitios (`almacenesWeb` y `actualizarDisponibilidadWeb`) y ninguno mira si el local está activo.
+- Al desactivar o reactivar un local se recalcula el nivel de los SKU publicados que tienen existencia ahí, en la misma transacción. El evento `disponibilidad` sale solo si cambia el nivel.
+- El stock no se mueve: sigue en el kardex y se puede transferir a otro local.
+- Los pedidos con su reserva vigente siguen su curso y salen de ese local.
+
+### 7.2 Casos
+
+SKU A publicado; cada tienda se guarda 1 unidad.
+
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| RC-22 | Despacho de 1 A; central 0, TDA1 tiene 1, TDA2 **desactivada** tiene 5 **(int)** | `409 sin_stock`, sin reserva ni pedido |
+| RC-23 | `POST /v1/disponibilidad` de 1 A con ese stock **(int)** | Nivel `agotado` y no alcanza en ningún almacén |
+| RC-24 | Central 0, TDA1 tiene 2, TDA2 tiene 5; se desactiva TDA2 **(int)** | De 5 a 1 disponible: el nivel pasa de `disponible` a `ultimas` y sale **un** evento |
+| RC-25 | Central 10, TDA2 tiene 5; se desactiva TDA2 **(int)** | Sigue `disponible`: ningún evento |
+| RC-26 | Se reactiva la TDA2 de RC-24 **(int)** | Vuelve a `disponible`, con un evento |
+| RC-27 | Pedido que sale de TDA2, con reserva vigente; se desactiva TDA2 y luego se paga **(int)** | Pagado con su venta; se despacha desde TDA2 |
+| RC-28 | Lo mismo, pero el pago llega con la **reserva vencida** y TDA2 aún tiene el stock **(int)** | Como PG-09: pedido cancelado, devolución completa y correo de cancelación; sin venta (ver R3) |
+| RC-29 | Se desactiva el central, que tiene 10; TDA1 tiene 2 **(int)** | El central tampoco vende: queda 1 disponible, `ultimas` |
+
+### 7.3 R3. ¿Qué pasa si el pago llega tarde y la tienda ya está desactivada?
+
+Ejemplo: la clienta pide un par que sale de TDA2, su reserva vence, desactivas TDA2 y recién entonces entra su pago de S/ 289.80. El par sigue ahí. Hoy el ERP lo reserva de nuevo y confirma el pedido.
+
+- **Devolver el dinero (decidido):** para la web ese stock ya no se vende, y en un recojo la clienta iría a una tienda cerrada.
+- **Confirmar igual (descartado):** no se pierde la venta, pero alguien tiene que ir a TDA2 a empacar el par.
+
+### 7.4 Fuera de alcance
+
+Impedir que se desactive un local con pedidos por despachar o recoger, y los pedidos por mensaje: su formulario ya no ofrece un local desactivado, pero el servidor no lo comprueba.
+
+### 7.5 Entrega
+
+Un PR (Opus), sin migración, apilado sobre el de la 0060: necesita el permiso de `aspire_api` para leer `local.activo`. Actualiza `tienda.md` 4.6. **Revisión manual** por el stock y la devolución de RC-28.
+
 ## Revisión
 
 - 2026-12-27: borrador. **Andrés aprueba** la spec, el horario como texto libre (R1) y el aviso por tienda (R2), que cambia la regla de `tienda.md` 5.2 y 7.
@@ -110,4 +151,5 @@ Un PR (Opus: migración, API y contrato), con **Revisión manual** por la API p�
   - El horario de un almacén o de un local virtual se rechaza (`HORARIO_SOLO_TIENDA` y un `CHECK` en la base). Al crear una tienda no se pide: se llena después, en la pantalla del local.
   - El correo `pedido_confirmado` de un recojo también muestra el horario.
   - Las tiendas de `recojo` y de `GET /v1/locales` y las que acepta `POST /v1/pedidos` salen de la misma condición (`servicio-locales.ts`): no pueden contradecirse.
-  - **Pendiente, por decidir:** para un **despacho**, el stock de una tienda desactivada todavía cuenta como disponible en la web (`almacenesWeb`). No es de esta entrega.
+  - Para un **despacho**, el stock de una tienda desactivada todavía contaba como disponible en la web: se corrige en la sección 7.
+- 2026-12-27: **Andrés aprueba** RC-22 a RC-29 y, en R3, devolver el dinero. Implementado: una sola condición (`vendeEnWeb`) decide qué almacenes venden en la web.

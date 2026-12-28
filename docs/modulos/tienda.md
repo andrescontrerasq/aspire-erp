@@ -114,7 +114,7 @@ Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas
 - Los relojes del ERP y de la tienda deben estar sincronizados (la ventana de la firma es de 5 minutos).
 
 ### 4.6 Disponibilidad (decidido 2026-11-28, puntos 5 y 6)
-- **La web vende del almacén central y de las tiendas.** En cada almacén el disponible es, como en la E5b, **existencia − reservas activas**.
+- **La web vende del almacén central y de las tiendas**, solo de locales activos (2026-12-27, `recojo-tienda.md` sección 7). En cada almacén el disponible es, como en la E5b, **existencia − reservas activas**.
 - **Cada tienda física se guarda 1 unidad por SKU** que la web no ofrece, para no dejar vacío el exhibidor. El central se ofrece completo.
   - **Disponible web** de un SKU = disponible del central + la suma, por cada tienda, de `máx(0, disponible de la tienda − 1)`.
   - Ejemplo: central 0, tienda 1 con 2 pares, tienda 2 con 1 par → disponible web = 0 + 1 + 0 = **1**.

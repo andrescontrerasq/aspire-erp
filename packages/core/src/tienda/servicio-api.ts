@@ -30,7 +30,7 @@ import {
   type LineaDePedido,
 } from "./origen";
 import { disponibleWeb, nivelDeDisponible, type NivelDisponibilidad } from "./reglas";
-import { tiendasDeRecojo } from "./servicio-locales";
+import { tiendasDeRecojo, vendeEnWeb } from "./servicio-locales";
 
 export interface LineaDisponibilidad {
   skuId: string;
@@ -110,7 +110,7 @@ export interface AlmacenWeb extends AlmacenParaPedido {
   costoPorSku: Map<string, string>;
 }
 
-/** Los almacenes normales del central y de las tiendas (no el de tránsito ni el virtual). */
+/** Los almacenes que venden por la web, con su tipo (`vendeEnWeb`). */
 export async function almacenesWeb(
   tx: Tx,
 ): Promise<{ almacenId: string; tipo: "central" | "tienda"; localId: string | null }[]> {
@@ -118,7 +118,7 @@ export async function almacenesWeb(
     .select({ almacenId: almacen.id, localId: almacen.localId, tipoLocal: local.tipo })
     .from(almacen)
     .innerJoin(local, eq(local.id, almacen.localId))
-    .where(and(eq(almacen.tipo, "normal"), inArray(local.tipo, ["almacen", "tienda"])));
+    .where(vendeEnWeb);
   return filas.map((f) => ({
     almacenId: f.almacenId,
     localId: f.localId,

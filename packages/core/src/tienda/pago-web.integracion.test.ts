@@ -45,10 +45,12 @@ import { publicarEnWeb } from "../catalogo/publicacion-web";
 import { crearCliente } from "../clientes/servicio-ficha";
 import { crearCupon, type EntradaCupon } from "../cupones";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
+import { cambiarEstadoLocal } from "../maestros";
 import { esRucValido } from "../maestros/validaciones";
 import { actorDemo, almacenDeLocal, codigoDe } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { crearProveedorDePrueba } from "../pruebas/proveedor";
+import { crearTiendaDePrueba } from "../pruebas/tienda";
 import { procesarComprobante } from "../facturacion/servicio-envio";
 import { inscribirEnPuntos } from "../puntos/servicio";
 import { bloquearExistencias, registrarMovimientos } from "../inventario/servicio-kardex";
@@ -65,6 +67,7 @@ import {
   registrarAvisoPasarela,
   resolverPagoARevisar,
 } from "./servicio-pago-web";
+import { despacharPedidoWeb } from "./servicio-despacho-web";
 import { avisosPedidosWeb, pendientesPagosWeb } from "./servicio-avisos-web";
 import { cancelarPedidoWeb, crearPedidoWeb, vencerPedidosWeb } from "./servicio-pedido-web";
 import { crearTokenServicio, desactivarTokenServicio } from "./servicio-tokens";
@@ -852,6 +855,51 @@ describe("pagos tardíos (PG-08, PG-09, PG-10, PG-11, PG-16)", () => {
         { pedido: otra.id, estado: "reservado", venta: null },
       ]),
     );
+  });
+});
+
+describe("la tienda de donde sale el pedido se desactiva (RC-27, RC-28)", () => {
+  /** Un pedido que sale de una tienda propia, la única que tiene el par. */
+  async function pedidoDeTiendaPropia(creado: Date) {
+    const tienda = await crearTiendaDePrueba(admin);
+    const skuId = await productoConUnSku("49.90");
+    await stock(skuId, tienda.codigo, 5, "20.00");
+    const p = await crearPedido([[skuId, 1, "49.90"]], { envio: "10.00", total: "59.90" }, creado);
+    return { p, tienda, almacenId: await almacenDeLocal(tienda.codigo) };
+  }
+
+  it("RC-27: con la reserva vigente se paga y se despacha desde esa tienda", async () => {
+    const creado = new Date();
+    const { p, tienda, almacenId } = await pedidoDeTiendaPropia(creado);
+    await cambiarEstadoLocal(admin, tienda.id, false, null);
+    expect((await pagar(p, en(creado, MIN))).resultado).toBe("pagado");
+    const pedido = await leerPedido(p.id);
+    expect(pedido).toMatchObject({ estado: "pagado", almacenOrigenId: almacenId });
+    const { kardex } = await ventaCompleta(pedido.ventaId ?? "");
+    expect(kardex.map((k) => k.almacenId)).toEqual([almacenId]);
+    await despacharPedidoWeb(admin, p.id, { courier: "Olva", guia: "RC-27" }, null);
+    expect(await leerPedido(p.id)).toMatchObject({ estado: "despachado" });
+  });
+
+  it("RC-28: con la reserva vencida se cancela y se devuelve todo, aunque el par siga ahí", async () => {
+    const creado = new Date();
+    const { p, tienda } = await pedidoDeTiendaPropia(creado);
+    await vencer(p, en(creado, 30 * MIN));
+    await cambiarEstadoLocal(admin, tienda.id, false, null);
+    const r = await pagar(p, en(creado, 30 * MIN + 5_000));
+    expect(r.resultado).toBe("tardio_sin_stock");
+    expect(await leerPedido(p.id)).toMatchObject({
+      estado: "cancelado",
+      motivoCancelacion: "pago_tardio_sin_stock",
+      ventaId: null,
+    });
+    expect((await cobrosDe(p.id)).find((c) => c.tipo === "devolucion")).toMatchObject({
+      estado: "pendiente",
+      monto: "59.90",
+      transaccionId: r.transaccionId,
+    });
+    expect((await reservasDe(p.id)).map((x) => x.estado)).toEqual(["vencida"]);
+    expect((await correosDe(p.id)).map((c) => c.tipo)).toEqual(["pedido_cancelado"]);
   });
 });
 

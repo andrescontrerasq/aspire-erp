@@ -36,8 +36,10 @@ import { confirmarImportacion } from "../catalogo/importacion-servicio";
 import { emitirProductoWeb, marcarEnLiquidacion, publicarEnWeb } from "../catalogo/publicacion-web";
 import { guardarEscalas, guardarEscalasEn, obtenerListaBase } from "../catalogo/servicio-precios";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
+import { cambiarEstadoLocal } from "../maestros";
 import { codigoDe } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
+import { crearTiendaDePrueba } from "../pruebas/tienda";
 import { registrarVenta } from "../ventas/servicio-venta";
 import { paginaInstantanea } from "./servicio-api";
 import { leerNivelWeb } from "./servicio-outbox";
@@ -1134,5 +1136,87 @@ describe("casilla «En liquidación» (cupones.md P1)", () => {
     if (!fila) throw new Error("No se creó el producto del Excel.");
     usar(fila.id);
     expect(fila.l).toBe(true);
+  });
+});
+
+// ── Un local desactivado no vende en la web (recojo-tienda.md, sección 7) ──────────────────
+
+describe("desactivar o reactivar un local recalcula el nivel web", () => {
+  const locales: string[] = [];
+
+  afterAll(async () => {
+    for (const id of locales) await cambiarEstadoLocal(admin, id, false, null);
+  });
+
+  /** Un local propio: el estado de TDA1, TDA2 y el central lo usan las pruebas que corren a la vez. */
+  async function localPropio(tipo: "tienda" | "almacen" = "tienda") {
+    const creado = await crearTiendaDePrueba(admin, tipo);
+    locales.push(creado.id);
+    return creado;
+  }
+
+  /** Un SKU publicado con ese stock por local. */
+  async function skuCon(stock: [codigoLocal: string, cantidad: number][]): Promise<string> {
+    const p = await crearProductoPublicado();
+    const skuId = p.skuIds[0] ?? "";
+    const [fila] = await db().select({ codigo: sku.codigoSku }).from(sku).where(eq(sku.id, skuId));
+    for (const [codigoLocal, cantidad] of stock) {
+      await cargarStockDePrueba({
+        codigoSku: fila?.codigo ?? "",
+        codigoLocal,
+        cantidad,
+        costo: "20.00",
+        creadoPor: "demo.operaciones",
+        aprobadoPor: "demo.admin",
+      });
+    }
+    return skuId;
+  }
+
+  const niveles = async (skuId: string) =>
+    deTipo(await eventosDe(skuId), "disponibilidad").map(
+      (e) => (e.datos.datos as { nivel: string }).nivel,
+    );
+
+  it("RC-24 y RC-26: al desactivarla baja a «últimas» y al reactivarla vuelve, con un evento cada vez", async () => {
+    const abierta = await localPropio();
+    const otra = await localPropio();
+    const skuId = await skuCon([
+      [abierta.codigo, 2],
+      [otra.codigo, 5],
+    ]);
+    const antes = await niveles(skuId);
+    expect(antes.at(-1)).toBe("disponible");
+
+    await cambiarEstadoLocal(admin, otra.id, false, null);
+    expect(await niveles(skuId)).toEqual([...antes, "ultimas"]);
+    expect(await leerNivelWeb(skuId)).toBe("ultimas");
+
+    await cambiarEstadoLocal(admin, otra.id, true, null);
+    expect(await niveles(skuId)).toEqual([...antes, "ultimas", "disponible"]);
+  });
+
+  it("RC-25: si el nivel no cambia, no sale ningún evento", async () => {
+    const otra = await localPropio();
+    const skuId = await skuCon([
+      ["CEN", 10],
+      [otra.codigo, 5],
+    ]);
+    const antes = await niveles(skuId);
+    await cambiarEstadoLocal(admin, otra.id, false, null);
+    expect(await niveles(skuId)).toEqual(antes);
+    expect(await leerNivelWeb(skuId)).toBe("disponible");
+  });
+
+  it("RC-29: un almacén central desactivado tampoco vende", async () => {
+    const almacenPropio = await localPropio("almacen");
+    const abierta = await localPropio();
+    const skuId = await skuCon([
+      [almacenPropio.codigo, 10],
+      [abierta.codigo, 2],
+    ]);
+    const antes = await niveles(skuId);
+    await cambiarEstadoLocal(admin, almacenPropio.id, false, null);
+    expect(await niveles(skuId)).toEqual([...antes, "ultimas"]);
   });
 });
