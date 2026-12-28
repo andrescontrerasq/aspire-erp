@@ -150,7 +150,7 @@ Se parte en dos entregas, cada una con su rama y su PR.
 7. **DNI desde S/ 700 en boleta** (lo aplicamos así; confirmar el umbral y qué documentos valen).
 8. **Notas de crédito:** motivos que usará (hoy `06` y `07`), el saldo que vence sin usarse y el cambio de talla con nota más venta nueva (pregunta 13 de `pos.md`).
 9. **Código de producto SUNAT** (opcional en Nubefact): ¿uno genérico para todo o por categoría?
-10. ¿Venden bolsas plásticas? (impuesto ICBPER).
+10. ¿Venden bolsas plásticas? (impuesto ICBPER). **Respondida (Andrés, 2026-12-26):** sí, de plástico y de papel; la propuesta está en `bolsas.md`.
 11. **Resumen diario de boletas** (Nubefact tiene el módulo «Resúmenes de Boletas»): cómo se envían las boletas a SUNAT, qué plazo corre desde la emisión y cómo se da de baja una boleta ya emitida.
 12. **Pendientes de `pos.md`** que también son suyos: texto de la política del ticket (hoy un borrador), plazo de la devolución por falla, si la lista de facturas de proveedor le sirve para el registro de compras y el costo de las compras sin factura.
 
