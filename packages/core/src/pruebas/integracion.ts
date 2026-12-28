@@ -2,9 +2,18 @@
 // Requieren `pnpm db:migrate`, `pnpm db:seed:demo` y `pnpm db:seed:usuarios`. No corren en la CI
 // (allí no hay base todavía) ni en `pnpm test`.
 import { obtenerDb } from "@aspire/db";
-import { almacen, categoria, local, outbox, producto, sku, usuario } from "@aspire/db/schema";
+import {
+  almacen,
+  categoria,
+  cliente,
+  local,
+  outbox,
+  producto,
+  sku,
+  usuario,
+} from "@aspire/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { obtenerActor, type ActorConDatos } from "../acceso/servicio";
 
 try {
@@ -75,6 +84,22 @@ export function rucAlAzar(): string {
   const suma = PESOS_RUC.reduce((acc, peso, i) => acc + Number(base[i]) * peso, 0);
   const resto = 11 - (suma % 11);
   return `${base}${resto === 10 ? 0 : resto === 11 ? 1 : resto}`;
+}
+
+/**
+ * Un DNI ficticio que ninguna ficha usa todavía. Los datos de prueba se acumulan y la base la
+ * comparten todos los archivos: uno al azar sin comprobar termina chocando (`CLIENTE_YA_EXISTE`).
+ */
+export async function dniLibre(): Promise<string> {
+  for (;;) {
+    const dni = String(randomInt(10_000_000, 100_000_000));
+    const [usado] = await obtenerDb()
+      .select({ id: cliente.id })
+      .from(cliente)
+      .where(eq(cliente.numeroDocumento, dni))
+      .limit(1);
+    if (!usado) return dni;
+  }
 }
 
 /** El código del error de negocio con que falló la promesa (o `undefined` si no falló). */

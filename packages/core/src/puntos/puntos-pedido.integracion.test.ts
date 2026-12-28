@@ -35,7 +35,7 @@ import {
   pedirCodigoCanjeEnPedido,
   puntosParaPedido,
 } from "../pedidos/servicio-puntos-pedido";
-import { codigoDe } from "../pruebas/integracion";
+import { codigoDe, dniLibre } from "../pruebas/integracion";
 import {
   numeroOperacionNuevo,
   pagarPedido,
@@ -50,7 +50,6 @@ import { ajustarPuntos, inscribirEnPuntos, leerPuntosCliente } from "./servicio"
 const claves = clavesCodigos("clave-de-las-pruebas-de-integracion-0047");
 const HORA_MS = 60 * 60 * 1000;
 const db = () => obtenerDb();
-const dni = () => String(10_000_000 + (randomBytes(3).readUIntBE(0, 3) % 89_999_999)).slice(0, 8);
 
 let ped: ContextoPedidos;
 
@@ -66,7 +65,7 @@ afterAll(async () => {
 async function inscrito(saldo: number): Promise<string> {
   const c = await crearCliente(ped.admin, {
     tipoDocumento: "1",
-    numeroDocumento: dni(),
+    numeroDocumento: await dniLibre(),
     nombre: "ROSA PRUEBA PUNTOS PEDIDO",
     telefono: null,
     email: `ptsped.${randomBytes(4).toString("hex")}@example.com`,
@@ -331,7 +330,7 @@ describe("lo que el pedido nuevo muestra de los puntos (7.1d-c)", () => {
   it("inscribe desde el pedido; muestra máximo, el código pendiente y luego el canje", async () => {
     const c = await crearCliente(ped.admin, {
       tipoDocumento: "1",
-      numeroDocumento: dni(),
+      numeroDocumento: await dniLibre(),
       nombre: "ROSA PRUEBA PUNTOS PEDIDO",
       telefono: null,
       email: `ptsped.${randomBytes(4).toString("hex")}@example.com`,

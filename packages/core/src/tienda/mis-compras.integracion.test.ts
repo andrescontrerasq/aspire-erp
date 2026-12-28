@@ -118,10 +118,11 @@ async function cambioCorreo(clienteId: string, c: Omit<CambioCorreo, "cambiadoEn
 }
 
 /** El código del último correo encolado para esa cuenta (lo que leería la clienta). */
-async function codigoEnviado(): Promise<{ para: string | null; codigo: string }> {
+async function codigoEnviado(cuenta: string): Promise<{ para: string | null; codigo: string }> {
   const [fila] = await dueno<{ para: string | null; codigo_cifrado: string }>(sql`
     select c.para, c.codigo_cifrado from erp.correo c
-    where c.tipo = 'codigo_verificacion'
+    join erp.cliente_codigo_web k on k.id = c.entidad_id
+    where c.tipo = 'codigo_verificacion' and k.cliente_web_id = ${cuenta}
     order by c.created_at desc, c.id desc limit 1`);
   if (!fila) throw new Error("No hay correo.");
   return { para: fila.para, codigo: descifrarCodigo(claves, fila.codigo_cifrado) };
@@ -140,7 +141,7 @@ async function confirmar(cuenta: string, codigo: string) {
 /** Pide y confirma: la cuenta queda vinculada a la ficha del documento. */
 async function vincular(cuenta: string, dni: string) {
   expect((await pedir(cuenta, dni)).tipo).toBe("enviado");
-  const { codigo } = await codigoEnviado();
+  const { codigo } = await codigoEnviado(cuenta);
   expect(await confirmar(cuenta, codigo)).toBe("vinculado");
 }
 
@@ -170,7 +171,7 @@ describe("pedir el código (reglas 2 a 5)", () => {
     const f = await ficha({ canalOrigen: "caja", email: "ana@x.pe" });
     const cuenta = randomUUID();
     expect(await pedir(cuenta, f.dni)).toEqual({ tipo: "enviado", correo: "a**@x.pe" });
-    const enviado = await codigoEnviado();
+    const enviado = await codigoEnviado(cuenta);
     expect(enviado.para).toBe("ana@x.pe");
     expect(enviado.codigo).toMatch(/^\d{6}$/);
     // Solo el hash: el código no está en ninguna columna en claro.
@@ -184,17 +185,24 @@ describe("pedir el código (reglas 2 a 5)", () => {
   it("MC-02: el correo se cambió desde la web: el código va al anterior, de origen erp", async () => {
     const f = await ficha({ canalOrigen: "caja", email: "ana@x.pe" });
     await cambioCorreo(f.id, { origen: "web", valorAnterior: "ana@x.pe", valorNuevo: "otro@y.pe" });
-    expect(await pedir(randomUUID(), f.dni)).toEqual({ tipo: "enviado", correo: "a**@x.pe" });
-    expect((await codigoEnviado()).para).toBe("ana@x.pe");
+    const cuenta = randomUUID();
+    expect(await pedir(cuenta, f.dni)).toEqual({ tipo: "enviado", correo: "a**@x.pe" });
+    expect((await codigoEnviado(cuenta)).para).toBe("ana@x.pe");
   });
 
   it("MC-03 y MC-04: ficha de la web sin cambios del ERP, o documento que no es cliente → sin_correo", async () => {
-    const web = await ficha({ canalOrigen: "web", email: "ana@x.pe" });
-    const [antes] = await dueno<{ n: number }>(sql`select count(*)::int as n from erp.correo`);
-    expect(await pedir(randomUUID(), web.dni)).toEqual({ tipo: "sin_correo" });
-    expect(await pedir(randomUUID(), dniAlAzar())).toEqual({ tipo: "sin_correo" });
-    const [despues] = await dueno<{ n: number }>(sql`select count(*)::int as n from erp.correo`);
-    expect(despues?.n).toBe(antes?.n);
+    // Un correo propio: la tabla es de toda la base y otros archivos encolan a la vez.
+    const email = `ana-${randomUUID()}@x.pe`;
+    const web = await ficha({ canalOrigen: "web", email });
+    const cuentas = [randomUUID(), randomUUID()] as const;
+    expect(await pedir(cuentas[0], web.dni)).toEqual({ tipo: "sin_correo" });
+    expect(await pedir(cuentas[1], dniAlAzar())).toEqual({ tipo: "sin_correo" });
+    const [encolados] = await dueno<{ correos: number; codigos: number }>(sql`
+      select
+        (select count(*)::int from erp.correo where para = ${email}) as correos,
+        (select count(*)::int from erp.cliente_codigo_web
+          where cliente_web_id in (${cuentas[0]}, ${cuentas[1]})) as codigos`);
+    expect(encolados).toEqual({ correos: 0, codigos: 0 });
   });
 
   it("MC-09: el 4.º código del mismo documento en una hora es `limite` (también en la base)", async () => {
@@ -237,7 +245,7 @@ describe("confirmar el código (reglas 2 y 6)", () => {
     const f = await ficha({ canalOrigen: "caja", email: "ana@x.pe" });
     const cuenta = randomUUID();
     await pedir(cuenta, f.dni);
-    const { codigo } = await codigoEnviado();
+    const { codigo } = await codigoEnviado(cuenta);
     const malo = codigo === "000000" ? "000001" : "000000";
     const resultados = [];
     for (let i = 0; i < 5; i++) resultados.push(await confirmar(cuenta, malo));
@@ -249,7 +257,7 @@ describe("confirmar el código (reglas 2 y 6)", () => {
     const f = await ficha({ canalOrigen: "caja", email: "ana@x.pe" });
     const cuenta = randomUUID();
     await pedir(cuenta, f.dni);
-    const { codigo } = await codigoEnviado();
+    const { codigo } = await codigoEnviado(cuenta);
     await dueno(sql`update erp.cliente_codigo_web
       set created_at = created_at - interval '11 minutes', vence_en = vence_en - interval '11 minutes'
       where cliente_web_id = ${cuenta}`);
@@ -260,7 +268,7 @@ describe("confirmar el código (reglas 2 y 6)", () => {
     const f = await ficha({ canalOrigen: "caja", email: "ana@x.pe" });
     const cuenta = randomUUID();
     await vincular(cuenta, f.dni);
-    const { codigo } = await codigoEnviado();
+    const { codigo } = await codigoEnviado(cuenta);
     expect(await confirmar(cuenta, codigo)).toBe("usado");
   });
 
@@ -269,9 +277,9 @@ describe("confirmar el código (reglas 2 y 6)", () => {
     const cuenta = randomUUID();
     expect(await confirmar(cuenta, "123456")).toBe("sin_codigo");
     await pedir(cuenta, f.dni);
-    const primero = (await codigoEnviado()).codigo;
+    const primero = (await codigoEnviado(cuenta)).codigo;
     await pedir(cuenta, f.dni);
-    const segundo = (await codigoEnviado()).codigo;
+    const segundo = (await codigoEnviado(cuenta)).codigo;
     if (primero !== segundo) expect(await confirmar(cuenta, primero)).toBe("incorrecto");
     expect(await confirmar(cuenta, segundo)).toBe("vinculado");
   });
@@ -475,8 +483,9 @@ describe("el correo del código (sección 4)", () => {
       set created_at = ${t.toISOString()}::timestamptz - interval '11 minutes',
         vence_en = ${t.toISOString()}::timestamptz - interval '1 minute'
       where id = ${delVencido?.codigo ?? ""}`);
-    await pedir(randomUUID(), f.dni);
-    const { codigo } = await codigoEnviado();
+    const cuenta = randomUUID();
+    await pedir(cuenta, f.dni);
+    const { codigo } = await codigoEnviado(cuenta);
     const [delVigente] = await dueno<{ id: string }>(sql`
       select c.id from erp.correo c
       join erp.cliente_codigo_web k on k.id = c.entidad_id
