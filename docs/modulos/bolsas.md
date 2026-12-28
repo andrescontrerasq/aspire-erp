@@ -1,6 +1,6 @@
 # Módulo: bolsas en la caja (ICBPER)
 
-**Estado:** aprobada por Andrés el 2026-12-28 (casos BO-01 a BO-12 y propuestas BO-P1 a BO-P4). **Construida:** B1 (reglas puras), B2 (migración 0061, servicios y Nubefact) y B3 (pantallas y reporte). Falta la prueba en la demo de Nubefact (sección 6).
+**Estado:** aprobada por Andrés el 2026-12-28 (casos BO-01 a BO-12 y propuestas BO-P1 a BO-P4). **Construida:** B1 (reglas puras), B2 (migración 0061, servicios y Nubefact) y B3 (pantallas y reporte). Probada en la demo de Nubefact el 2026-12-28 (sección 6).
 **Origen:** `facturacion.md` §11, pregunta 10. Andrés decidió el 2026-12-26 que las tiendas entregan **bolsas de plástico y de papel**.
 **Relacionadas:** `pos.md`, `facturacion.md`, `puntos.md`, `comisiones.md`, `inventario.md`.
 
@@ -66,7 +66,15 @@ La migración de la B2 es la **0061** (la 0060 la usó el recojo en tienda); con
 
 **Revisión manual:** sí, toca dinero, stock y comprobantes.
 
-**Por probar en la demo de Nubefact:** si `total` de la línea incluye el ICBPER. Su manual no lo dice. La B2 manda el total guardado, con el impuesto (S/ 0.70), para que las líneas sumen la cabecera (S/ 60.60). Si la demo pide S/ 0.20, se cambia solo en `armarItem`. **No se vende una bolsa plástica con comprobante real antes de esta prueba.**
+**Probado en la demo de Nubefact (2026-12-28):** el `total` de la línea lleva el ICBPER (S/ 0.70), como ya lo manda `armarItem`; no hubo que cambiar código. Tres facturas de prueba, aceptadas con código `0` por el SUNAT de pruebas:
+
+| Factura | Bolsas | `total` de la línea | Resultado |
+|---|---|---|---|
+| F001-6 | 1 | S/ 0.70 (con ICBPER, como el ERP) | Aceptada; en el PDF los importes suman S/ 60.60 |
+| F001-7 | 1 | S/ 0.20 (sin ICBPER) | Aceptada con el mismo XML; en el PDF los importes suman S/ 60.10 y el total dice S/ 60.60 |
+| F001-8 | 3 | S/ 2.10 (con ICBPER) | Aceptada; ICBPER S/ 1.50 (3 × S/ 0.50) y total S/ 62.00 |
+
+Ese campo no llega a SUNAT: el XML declara la base (S/ 0.17), el IGV (S/ 0.03) y el ICBPER (S/ 0.50, tributo 7152) por separado, y solo cambia el «Importe» del PDF. Falta ver una **boleta** con bolsa aceptada: depende del resumen diario, como las demás boletas (`facturacion.md` §12).
 
 ### Agregado al implementar la B3 (2026-12-28, sin migración ni permisos nuevos)
 - **Producto:** la ficha tiene la tarjeta «Bolsa plástica» para marcar o quitar «paga ICBPER» (`catalogo.gestionar`). No está en el alta ni en el Excel: son pocos productos.

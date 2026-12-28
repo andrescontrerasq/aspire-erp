@@ -367,7 +367,7 @@ Revisión de diseño del 2026-12-18 (informe en Claude Docs, capturas en la carp
 - **Pendientes, sin aprobar aún:** D2 inicio (pendientes con algo arriba, acción principal del rol), D4 caja (directo a vender, búsqueda agrupada por producto; la versión para celular depende de si la caja se usará en celular o tablet), D5 formularios (nuevo pedido con productos antes y resumen fijo, filtros plegables en celular, buscador general).
 
 ### 6.12 Bolsas en la caja · ICBPER (agregado 2026-12-28, fuera de las olas)
-Spec `bolsas.md` (aprobada 2026-12-28, casos BO-01 a BO-12 y decisiones BO-P1 a BO-P4). Va antes del primer comprobante real. **Construida el 2026-12-28 (#297 a #299); falta la prueba en la demo de Nubefact.** Entregas: B1 reglas puras (Opus), B2 migración **0061**, servicios y documento de Nubefact (Opus), B3 botón en la caja, ticket y reporte mensual (Sonnet, revisa Opus). Revisión manual: sí (dinero, stock y comprobantes).
+Spec `bolsas.md` (aprobada 2026-12-28, casos BO-01 a BO-12 y decisiones BO-P1 a BO-P4). Va antes del primer comprobante real. **Construida y probada en la demo de Nubefact el 2026-12-28 (#297 a #299).** Entregas: B1 reglas puras (Opus), B2 migración **0061**, servicios y documento de Nubefact (Opus), B3 botón en la caja, ticket y reporte mensual (Sonnet, revisa Opus). Revisión manual: sí (dinero, stock y comprobantes).
 
 ### Fase 3 (solo lista)
 
