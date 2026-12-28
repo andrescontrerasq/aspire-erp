@@ -73,7 +73,7 @@ Cada ola: hasta 3 agentes en paralelo, una migración a la vez. Una ola termina 
 | **6 · Reposición y seguridad** | 0042 stock mínimo · 0043 2FA · 0044 «Mis compras» (2026-12-13) · 0045 bloqueo del PIN por caja (2026-12-13) | Compras del cliente por la API · e2e en la CI · deuda técnica | «Mis compras» (W8) | La operación ve qué reponer; `admin` y `contador` entran con 2FA |
 | **7 · Puntos y CRM** | 0046 CRM (contactos y parámetros) · 0047 puntos (2026-12-15) · 0048 canje en el pedido por chat (2026-12-16) · 0049 puntos por la web (2026-12-16) | Puntos por la API · CRM: ficha con historial, segmentos y lista para contactar | Puntos (W9) | Una venta suma puntos y la nota de crédito los revierte; se lista a los dormidos de una tienda |
 | **8 · Clientes a fondo** | 0050 fusión de duplicados · 0051 retirar `aprobacion_id` · 0052 seguimiento del CRM | Derecho de cancelación (Ley 29733) | — | Dos fichas duplicadas se fusionan sin perder historial |
-| **9 · Contabilidad** | 0061+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
+| **9 · Contabilidad** | 0062+ asientos, cuentas por cobrar y pagar, conciliación, libros | — | — | El contador recibe asientos, registros y la conciliación de Izipay |
 | **10 · Operación ampliada** | una por módulo | — | — | Cada módulo con su spec aprobada y en uso |
 
 Los números de migración son **tentativos**: el coordinador confirma el número al abrir la entrega.
@@ -108,7 +108,8 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0054 a 0058 | Operación ampliada: personalización, trabajador, comisiones, importaciones y garantías | 10 |
 | 0059 | Guía de remisión electrónica de las transferencias (`facturacion.md` §13, aprobada por Andrés el 2026-12-25; se confirma al abrir la G3) | L9 |
 | 0060 | Recojo en tienda para la web: horario del local y lectura de `aspire_api` (`recojo-tienda.md`, aprobada por Andrés el 2026-12-27) | 5 |
-| 0061+ | Contabilidad (una por entrega) | 9 |
+| 0061 | Bolsas en la caja (ICBPER): impuesto en venta, línea y comprobante, marca en el producto y tarifa con vigencia (`bolsas.md`, aprobada por Andrés el 2026-12-28; corre la fila una posición) | Fuera de las olas |
+| 0062+ | Contabilidad (una por entrega) | 9 |
 | — | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13). Va en la 0051 (aprobado 2026-12-16) | 8 |
 
 ---
@@ -364,6 +365,9 @@ Revisión de diseño del 2026-12-18 (informe en Claude Docs, capturas en la carp
 - **D1 · Navegación:** menú por rol y plegado, pendientes en el menú, «Mi espacio», encabezado de una fila y panel lateral en celular, barra inferior para vendedora y ventas online (ADR 0018 actualizada).
 - **D3 · Stock por producto:** agrupado por producto, con grilla talla × color de la tienda propia en celular.
 - **Pendientes, sin aprobar aún:** D2 inicio (pendientes con algo arriba, acción principal del rol), D4 caja (directo a vender, búsqueda agrupada por producto; la versión para celular depende de si la caja se usará en celular o tablet), D5 formularios (nuevo pedido con productos antes y resumen fijo, filtros plegables en celular, buscador general).
+
+### 6.12 Bolsas en la caja · ICBPER (agregado 2026-12-28, fuera de las olas)
+Spec `bolsas.md` (aprobada 2026-12-28, casos BO-01 a BO-12 y decisiones BO-P1 a BO-P4). Va antes del primer comprobante real. Entregas: B1 reglas puras (Opus), B2 migración **0061**, servicios y documento de Nubefact (Opus), B3 botón en la caja, ticket y reporte mensual (Sonnet, revisa Opus). Revisión manual: sí (dinero, stock y comprobantes).
 
 ### Fase 3 (solo lista)
 

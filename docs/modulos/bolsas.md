@@ -1,6 +1,6 @@
 # Módulo: bolsas en la caja (ICBPER)
 
-**Estado:** BORRADOR, 2026-12-26. Espera la aprobación de Andrés (casos BO-01 a BO-12 y preguntas BO-P1 a BO-P4). No se programa nada antes.
+**Estado:** aprobada por Andrés el 2026-12-28 (casos BO-01 a BO-12 y propuestas BO-P1 a BO-P4). **En curso:** B1, reglas puras.
 **Origen:** `facturacion.md` §11, pregunta 10. Andrés decidió el 2026-12-26 que las tiendas entregan **bolsas de plástico y de papel**.
 **Relacionadas:** `pos.md`, `facturacion.md`, `puntos.md`, `comisiones.md`, `inventario.md`.
 
@@ -19,7 +19,7 @@
 
 La bolsa de papel no es de plástico: no paga este impuesto.
 
-## 3. Reglas propuestas
+## 3. Reglas
 1. La bolsa plástica es un **producto del catálogo** marcado «paga ICBPER». Tiene precio, costo y stock por kardex, como cualquier otro.
 2. En la caja hay un botón **«+ Bolsa plástica»**. La vendedora pregunta antes; nunca se agrega sola.
 3. Cada bolsa suma su precio (con IGV) **más S/ 0.50**. El impuesto va aparte del IGV en la línea, la venta y el comprobante: `total = base + IGV + ICBPER`.
@@ -31,7 +31,7 @@ La bolsa de papel no es de plástico: no paga este impuesto.
 9. Los pedidos por chat y web se empacan **sin bolsa plástica** (BO-P3).
 10. El ingreso por ICBPER no es venta: no entra en la venta neta ni en el margen.
 
-## 4. Casos de prueba (se aprueban con la spec)
+## 4. Casos de prueba (aprobados el 2026-12-28)
 Bolsa plástica a S/ 0.20 con IGV (BO-P1). Tarifa S/ 0.50.
 
 | Caso | Entrada | Resultado |
@@ -49,24 +49,26 @@ Bolsa plástica a S/ 0.20 con IGV (BO-P1). Tarifa S/ 0.50.
 | BO-11 | Un mes con 120 bolsas vendidas y 2 en ventas anuladas | Reporte: 118 bolsas, ICBPER **S/ 59.00** |
 | BO-12 | Documento de BO-01 hacia Nubefact | `impuesto_bolsas` 0.50 en la línea y `total_impuestos_bolsas` 0.50; el IGV sigue en 9.17 |
 
-## 5. Preguntas para Andrés
+## 5. Decisiones (Andrés aprobó las cuatro propuestas el 2026-12-28)
 - **BO-P1. ¿A cuánto se cobra la bolsa plástica, sin contar el impuesto?** Ejemplo: a S/ 0.20, el cliente paga S/ 0.70. *Propuesta:* S/ 0.20, si cubre lo que te cuesta.
 - **BO-P2. ¿La bolsa de papel se regala?** *Propuesta:* sí, sin línea en el comprobante. Su compra se registra como gasto de empaque.
 - **BO-P3. ¿Los pedidos por chat y web salen sin bolsa plástica?** *Propuesta:* sí, en caja o papel. Así el cambio queda solo en la caja.
 - **BO-P4. ¿Cuándo se programa?** *Propuesta:* antes del primer comprobante real si van a entregar plástico desde el primer día. Si abren solo con papel, puede esperar.
 
-## 6. Entregas (después de aprobar)
+## 6. Entregas
 | Entrega | Qué | Quién |
 |---|---|---|
 | B1 | Reglas puras en `core` con TDD (BO-01 a BO-11) | Opus |
 | B2 | Migración (columna de ICBPER en venta, línea y comprobante; marca en el producto; tarifa), servicios y documento de Nubefact (BO-12) | Opus |
 | B3 | Botón en la caja, ticket y reporte mensual para el formulario 1670 | Sonnet, revisa Opus |
 
-La migración toma el siguiente número libre al empezar; hoy la 0060 está reservada para contabilidad y habría que correrla. No está en el roadmap maestro: se agrega si se aprueba.
+La migración de la B2 es la **0061** (la 0060 la usó el recojo en tienda); contabilidad pasa a la 0062. Está en `roadmap-maestro.md` §4 y §6.12.
 
 **Revisión manual:** sí, toca dinero, stock y comprobantes.
 
 **Por probar en la demo de Nubefact:** si `total` de la línea incluye el ICBPER. Su manual no lo dice.
 
 ## 7. Revisión
-- **2026-12-26, Andrés:** «plástico y papel». Lo demás está sin aprobar.
+- **2026-12-26, Andrés:** «plástico y papel». Lo demás quedó por aprobar.
+- **2026-12-28, Andrés:** aprueba los casos BO-01 a BO-12 y las propuestas BO-P1 a BO-P4 (S/ 0.20 más el impuesto, papel regalado y fuera del comprobante, chat y web sin bolsa plástica, y programarlo antes del primer comprobante real).
+- **2026-12-28, B1:** el producto de S/ 699.29 de BO-07 no puede darse en la caja, porque sus precios son múltiplos de S/ 0.10 (`pos.md` §5). El caso se prueba sobre el total del comprobante, que es lo que decide si se pide documento.
