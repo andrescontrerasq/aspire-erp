@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { obtenerActor, prepararUsuarioDePrueba, type ActorConDatos } from "../acceso/servicio";
 import { crearCliente, editarCliente } from "../clientes/servicio-ficha";
-import { actorDemo, codigoDe } from "../pruebas/integracion";
+import { actorDemo, codigoDe, dniLibre } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { registrarVenta } from "../ventas/servicio-venta";
 import { PARAMETROS_CRM_POR_DEFECTO } from "./reglas";
@@ -23,7 +23,6 @@ import {
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 const dentroDe = (dias: number) => new Date(Date.now() + dias * DIA_MS);
-const dni = () => String(10_000_000 + (randomBytes(3).readUIntBE(0, 3) % 89_999_999)).slice(0, 8);
 
 let admin: ActorConDatos;
 let encargadaTda2: ActorConDatos;
@@ -49,7 +48,7 @@ async function clienteConCompras(
 ): Promise<string> {
   const c = await crearCliente(admin, {
     tipoDocumento: "1",
-    numeroDocumento: dni(),
+    numeroDocumento: await dniLibre(),
     nombre,
     telefono,
     email: null,

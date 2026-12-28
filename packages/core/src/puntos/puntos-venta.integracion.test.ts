@@ -19,7 +19,7 @@ import type { ActorConDatos } from "../acceso/servicio";
 import { crearCliente } from "../clientes/servicio-ficha";
 import { cancelarPedido } from "../pedidos/servicio-pedidos";
 import { cancelarPedidoPagado } from "../pedidos/servicio-cancelar-pagado";
-import { codigoDe } from "../pruebas/integracion";
+import { codigoDe, dniLibre } from "../pruebas/integracion";
 import {
   pagarPedido,
   pedidoEsperandoPago,
@@ -47,7 +47,6 @@ import {
 const claves = clavesCodigos("clave-de-las-pruebas-de-integracion-0047");
 const DIA_MS = 24 * 60 * 60 * 1000;
 const db = () => obtenerDb();
-const dni = () => String(10_000_000 + (randomBytes(3).readUIntBE(0, 3) % 89_999_999)).slice(0, 8);
 
 let admin: ActorConDatos;
 let encargada: ActorConDatos;
@@ -74,7 +73,7 @@ const enTienda = () => ({ localId: tienda });
 async function inscrito(saldo = 0, quien: ActorConDatos = vendedora): Promise<string> {
   const c = await crearCliente(admin, {
     tipoDocumento: "1",
-    numeroDocumento: dni(),
+    numeroDocumento: await dniLibre(),
     nombre: "ROSA PRUEBA PUNTOS VENTA",
     telefono: null,
     email: `ptsvta.${randomBytes(4).toString("hex")}@example.com`,
@@ -187,7 +186,7 @@ describe("ganar en caja (reglas 5 a 9)", () => {
   it("PT-06: con DNI no inscrito o a VARIOS no gana", async () => {
     const noInscrito = await crearCliente(admin, {
       tipoDocumento: "1",
-      numeroDocumento: dni(),
+      numeroDocumento: await dniLibre(),
       nombre: "SIN PROGRAMA PRUEBA",
       telefono: null,
       email: null,
