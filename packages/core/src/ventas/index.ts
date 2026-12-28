@@ -128,6 +128,8 @@ export {
   type VentaAnulada,
 } from "./servicio-anulacion";
 export {
+  listarBolsasParaVender,
+  type BolsasParaVender,
   buscarParaVender,
   cotizarVenta,
   listarQuienesAtienden,

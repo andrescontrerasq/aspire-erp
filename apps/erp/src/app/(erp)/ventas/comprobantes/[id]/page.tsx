@@ -94,6 +94,9 @@ export default async function PaginaComprobante({ params }: { params: Promise<{ 
           <Dato titulo="Total">{formatoSoles(c.total)}</Dato>
           <Dato titulo="Op. gravada">{formatoSoles(c.baseImponible)}</Dato>
           <Dato titulo="IGV">{formatoSoles(c.igv)}</Dato>
+          {c.impuestoBolsas !== "0.00" && (
+            <Dato titulo="ICBPER">{formatoSoles(c.impuestoBolsas)}</Dato>
+          )}
           <Dato titulo="Respuesta de SUNAT">
             {c.codigoRespuesta ? `${c.codigoRespuesta} · ` : ""}
             {c.descripcionRespuesta ?? "—"}

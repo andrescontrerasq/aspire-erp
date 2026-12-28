@@ -65,6 +65,11 @@ function AvisoSunat({ t }: { t: Ticket }) {
 function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string | null }) {
   const numero = numeroDe(t);
   const efectivo = t.pagos.find((p) => p.medio === "efectivo");
+  // La ley pide mostrar cuántas bolsas y cuánto impuesto (bolsas.md, sección 2).
+  const bolsas = t.lineas.reduce(
+    (suma, l) => (positivo(l.impuestoBolsas) ? suma + l.cantidad : suma),
+    0,
+  );
   return (
     <article className="ticket" data-testid="ticket">
       <div className="centro">
@@ -114,6 +119,9 @@ function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string 
           {positivo(l.descuento) && (
             <Fila izquierda="  Descuento" derecha={`−${formatoSoles(l.descuento)}`} />
           )}
+          {positivo(l.impuestoBolsas) && (
+            <p data-testid="ticket-linea-icbper">Incluye ICBPER {formatoSoles(l.impuestoBolsas)}</p>
+          )}
         </div>
       ))}
       <div className="separador" />
@@ -123,6 +131,13 @@ function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string 
       )}
       {positivo(t.inafecta) && <Fila izquierda="Op. inafecta" derecha={formatoSoles(t.inafecta)} />}
       <Fila izquierda="IGV 18 %" derecha={formatoSoles(t.igv)} />
+      {positivo(t.impuestoBolsas) && (
+        <Fila
+          izquierda={`ICBPER (${String(bolsas)} ${bolsas === 1 ? "bolsa" : "bolsas"})`}
+          derecha={formatoSoles(t.impuestoBolsas)}
+          testId="ticket-icbper"
+        />
+      )}
       {positivo(t.descuento) && (
         <Fila
           izquierda={t.cupon ? `Descuentos (cupón ${t.cupon})` : "Descuentos"}

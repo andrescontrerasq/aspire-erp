@@ -79,6 +79,7 @@ const MODULOS: ModuloMenu[] = [
       },
       { href: "/ventas/turnos", etiqueta: "Turnos de caja", accion: "reportes.ventas" },
       { href: "/ventas/saldos-notas", etiqueta: "Saldos de notas", accion: "reportes.ventas" },
+      { href: "/analisis/bolsas", etiqueta: "Bolsas (ICBPER)", accion: "reportes.ventas" },
       { href: "/inventario/valorizacion", etiqueta: "Valorización", accion: "costos.ver" },
       // Quien tiene `costos.ver` también tiene `compras.ver_documentos`; la página verifica ambos.
       { href: "/compras/diferencias", etiqueta: "Diferencias de costo", accion: "costos.ver" },

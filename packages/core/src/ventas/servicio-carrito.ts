@@ -4,7 +4,16 @@
 // `requisitosDeLinea`), así lo que ve la caja y lo que se cobra salen de la misma cuenta.
 // Nadie ve el costo en el POS: de la venta bajo costo solo se dice si hace falta aprobación.
 import { obtenerDb } from "@aspire/db";
-import { codigoBarras, existencia, sku, usuario, usuarioLocal } from "@aspire/db/schema";
+import {
+  codigoBarras,
+  color,
+  existencia,
+  producto,
+  sku,
+  talla,
+  usuario,
+  usuarioLocal,
+} from "@aspire/db/schema";
 import { and, asc, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
@@ -329,6 +338,57 @@ export async function buscarParaVender(
       precioBase: s.precioBase,
       stock: stock.get(s.id)?.cantidad ?? 0,
     })),
+  };
+}
+
+export interface BolsasParaVender {
+  /** Las bolsas plásticas a la venta, por nombre y talla. */
+  bolsas: SkuParaVender[];
+  /** El ICBPER de hoy por bolsa; `null` si no hay bolsas. */
+  icbper: string | null;
+}
+
+/**
+ * Para el botón «+ Bolsa plástica» de la caja (bolsas.md, regla 2): los SKU activos de productos
+ * que pagan ICBPER, con precio en la lista base.
+ */
+export async function listarBolsasParaVender(
+  actor: Actor,
+  tokenEquipo: string | null | undefined,
+): Promise<BolsasParaVender> {
+  const db = obtenerDb();
+  const ahora = new Date();
+  const { localId, almacenId } = await exigirCajaDelEquipo(db, tokenEquipo);
+  autorizar(actor, "ventas.vender", { localId, ahora });
+  const filas = await db
+    .select({
+      skuId: sku.id,
+      codigoSku: sku.codigoSku,
+      producto: producto.nombre,
+      talla: talla.nombre,
+      color: color.nombre,
+    })
+    .from(sku)
+    .innerJoin(producto, eq(producto.id, sku.productoId))
+    .leftJoin(talla, eq(talla.id, sku.tallaId))
+    .leftJoin(color, eq(color.id, sku.colorId))
+    .where(and(eq(producto.pagaIcbper, true), eq(producto.activo, true), eq(sku.activo, true)))
+    .orderBy(asc(producto.nombre), asc(talla.orden), asc(sku.codigoSku));
+  const ids = filas.map((f) => f.skuId);
+  const [precios, stock, skus] = await Promise.all([
+    leerPreciosVigentes(db, ids, null),
+    leerExistencias(db, almacenId, ids),
+    leerSkusParaVenta(db, ids),
+  ]);
+  const bolsas = filas.flatMap((f) => {
+    const p = precios.find(
+      (x) => x.skuId === f.skuId && x.cantidadMinima === 1 && x.vigenteDesde <= ahora,
+    );
+    return p ? [{ ...f, precioBase: p.precio, stock: stock.get(f.skuId)?.cantidad ?? 0 }] : [];
+  });
+  return {
+    bolsas,
+    icbper: bolsas.length > 0 ? await leerTarifaBolsas(db, skus, ahora) : null,
   };
 }
 

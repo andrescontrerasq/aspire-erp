@@ -16,6 +16,8 @@ import { and, desc, eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
+import { diaEnLima } from "../acceso/vigencia";
+import { hojasBolsas, reporteBolsas } from "../analisis/servicio-bolsas";
 import { reporteMargen } from "../analisis/servicio-reportes";
 import { marcarPagaIcbper } from "../catalogo/bolsas-servicio";
 import { publicarEnWeb } from "../catalogo/publicacion-web";
@@ -26,7 +28,7 @@ import type { DocumentoNubefact } from "../facturacion";
 import { procesarComprobante } from "../facturacion/servicio-envio";
 import { crearPedido } from "../pedidos";
 import { cotizarPedido } from "../pedidos/lecturas-formulario";
-import { codigoDe, dniLibre } from "../pruebas/integracion";
+import { actorDemo, codigoDe, dniLibre } from "../pruebas/integracion";
 import { pedidoBase, prepararPedidos } from "../pruebas/pedidos";
 import {
   bolsaConStock,
@@ -47,7 +49,7 @@ import {
 import { clavesCodigos, descifrarCodigo } from "../tienda/mis-compras";
 import { anularVenta } from "./servicio-anulacion";
 import { aprobarConPin } from "./servicio-aprobaciones";
-import { cotizarVenta } from "./servicio-carrito";
+import { cotizarVenta, listarBolsasParaVender } from "./servicio-carrito";
 import {
   buscarVentaParaDevolver,
   cotizarDevolucion,
@@ -544,6 +546,82 @@ describe("marca del producto y tarifa (reglas 1 y 4)", () => {
     expect(await codigoDe(marcarPagaIcbper(admin, conSerie.id, true, null))).toBe(
       "BOLSA_CON_SERIE",
     );
+  });
+});
+
+describe("reporte mensual (BO-11)", () => {
+  const mes = diaEnLima(new Date()).slice(0, 7);
+  const deTda2 = (r: Awaited<ReturnType<typeof reporteBolsas>>) =>
+    r.porTienda.find((t) => t.codigo === "TDA2") ?? {
+      bolsas: 0,
+      impuesto: "0.00",
+      ventaNeta: "0.00",
+      costo: "0.00",
+    };
+
+  it("118 bolsas y S/ 59.00: las 2 de una venta anulada no suman", async () => {
+    // Otras pruebas venden bolsas en la misma tienda: se mide lo que sube.
+    const antes = await reporteBolsas(admin, { mes });
+    const bolsaId = await bolsaConStock(130);
+    const { token } = await vender([[bolsaId, 118]], "82.60");
+    const { venta } = await vender([[bolsaId, 2]], "1.40", {}, token);
+    await anularVenta(
+      vendedora,
+      token,
+      { ventaId: venta.ventaId, aprobadorId: encargada.id, pin: PIN, motivo: "Error" },
+      null,
+    );
+    const despues = await reporteBolsas(admin, { mes });
+    const [a, d] = [deTda2(antes), deTda2(despues)];
+    const sube = (x: string | null, y: string | null) => (Number(y) - Number(x)).toFixed(2);
+    expect(d.bolsas - a.bolsas).toBe(118);
+    expect(sube(a.impuesto, d.impuesto)).toBe("59.00");
+    expect(sube(a.ventaNeta, d.ventaNeta)).toBe("20.00");
+    expect(sube(a.costo, d.costo)).toBe("11.80");
+    expect(despues.anuladas - antes.anuladas).toBe(2);
+    expect(despues).toMatchObject({ enCurso: true, todosLosLocales: true, conCostos: true });
+  });
+
+  it("el contador ve todo menos el costo; la encargada, su tienda; la vendedora, nada", async () => {
+    await vender([[await bolsaConStock(1), 1]], "0.70");
+    const contador = await reporteBolsas(await actorDemo("demo.contador"), { mes });
+    expect(contador).toMatchObject({ todosLosLocales: true, conCostos: false });
+    expect(contador.total).toMatchObject({ costo: null, margen: null });
+    expect(hojasBolsas(contador)[0]?.filas[1]).not.toContain("Costo");
+    const propia = await reporteBolsas(encargada, { mes });
+    expect(propia.todosLosLocales).toBe(false);
+    expect(propia.porTienda.map((t) => t.codigo)).toEqual(["TDA2"]);
+    expect(await codigoDe(reporteBolsas(vendedora, { mes }))).toBe("NO_AUTORIZADO");
+  });
+
+  it("sin mes, o con uno que no vale, muestra el mes pasado completo", async () => {
+    const ahora = new Date("2026-03-01T03:00:00Z"); // 28 de febrero, 22:00 en Lima.
+    expect(await reporteBolsas(admin, {}, ahora)).toMatchObject({
+      mes: "2026-01",
+      desde: "2026-01-01",
+      hasta: "2026-01-31",
+      enCurso: false,
+    });
+    expect((await reporteBolsas(admin, { mes: "2026-13" }, ahora)).mes).toBe("2026-01");
+    expect((await reporteBolsas(admin, { mes: "2028-02" }, ahora)).hasta).toBe("2028-02-29");
+  });
+});
+
+describe("botón «+ Bolsa plástica» (regla 2)", () => {
+  it("ofrece las bolsas activas con precio, su stock en la tienda y el ICBPER de hoy", async () => {
+    const bolsaId = await bolsaConStock(7);
+    const comun = await polo();
+    const { token } = await cajaLista();
+    const r = await listarBolsasParaVender(vendedora, token);
+    expect(r.icbper).toBe("0.50");
+    expect(r.bolsas.find((b) => b.skuId === bolsaId)).toMatchObject({
+      precioBase: "0.20",
+      stock: 7,
+    });
+    expect(r.bolsas.some((b) => b.skuId === comun)).toBe(false);
+    await db().update(sku).set({ activo: false }).where(eq(sku.id, bolsaId));
+    const sinElla = await listarBolsasParaVender(vendedora, token);
+    expect(sinElla.bolsas.some((b) => b.skuId === bolsaId)).toBe(false);
   });
 });
 

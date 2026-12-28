@@ -1,6 +1,6 @@
 # Módulo: bolsas en la caja (ICBPER)
 
-**Estado:** aprobada por Andrés el 2026-12-28 (casos BO-01 a BO-12 y propuestas BO-P1 a BO-P4). **B1 (reglas puras) y B2 (migración 0061, servicios y Nubefact) hechas; falta la B3** (botón, ticket y reporte): hasta entonces ninguna pantalla marca un producto como bolsa, así que la caja sigue igual.
+**Estado:** aprobada por Andrés el 2026-12-28 (casos BO-01 a BO-12 y propuestas BO-P1 a BO-P4). **Construida:** B1 (reglas puras), B2 (migración 0061, servicios y Nubefact) y B3 (pantallas y reporte). Falta la prueba en la demo de Nubefact (sección 6).
 **Origen:** `facturacion.md` §11, pregunta 10. Andrés decidió el 2026-12-26 que las tiendas entregan **bolsas de plástico y de papel**.
 **Relacionadas:** `pos.md`, `facturacion.md`, `puntos.md`, `comisiones.md`, `inventario.md`.
 
@@ -67,6 +67,13 @@ La migración de la B2 es la **0061** (la 0060 la usó el recojo en tienda); con
 **Revisión manual:** sí, toca dinero, stock y comprobantes.
 
 **Por probar en la demo de Nubefact:** si `total` de la línea incluye el ICBPER. Su manual no lo dice. La B2 manda el total guardado, con el impuesto (S/ 0.70), para que las líneas sumen la cabecera (S/ 60.60). Si la demo pide S/ 0.20, se cambia solo en `armarItem`. **No se vende una bolsa plástica con comprobante real antes de esta prueba.**
+
+### Agregado al implementar la B3 (2026-12-28, sin migración ni permisos nuevos)
+- **Producto:** la ficha tiene la tarjeta «Bolsa plástica» para marcar o quitar «paga ICBPER» (`catalogo.gestionar`). No está en el alta ni en el Excel: son pocos productos.
+- **Caja:** «+ Bolsa plástica», bajo el lector, dice el precio y el impuesto. Con una sola bolsa la agrega; con varios tamaños, muestra la lista. Sin bolsas marcadas, el botón no sale. La línea muestra «+ ICBPER» y no admite descuento, tampoco con F3.
+- **Ticket:** cada línea de bolsa dice «Incluye ICBPER», y los totales, «ICBPER (n bolsas)». El detalle del comprobante también lo muestra.
+- **Reporte:** Análisis → «Bolsas (ICBPER)», con Excel. Abre en el mes pasado, el que toca declarar. Lo ve quien tiene `reportes.ventas` (la encargada, solo su tienda); el costo y el margen, quien tiene `costos.ver`. El mes es el de la venta, en hora de Lima.
+- **Para usarlo:** crear la bolsa como producto nuevo a S/ 0.20, marcarla y cargarle stock.
 
 ### Agregado al implementar la B2 (2026-12-28, migración 0061)
 - **Tablas:** `impuesto_bolsas` en `venta`, `venta_linea`, `comprobante` y `comprobante_linea` (S/ 0.00 en lo ya emitido), con `total = base + IGV + ICBPER` en la base. `producto.paga_icbper`. `icbper_tarifa` con S/ 0.50 desde el 2023-01-01: la aplicación solo la lee; una tarifa nueva entra con otra migración.

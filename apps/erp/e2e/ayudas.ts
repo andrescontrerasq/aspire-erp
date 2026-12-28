@@ -462,6 +462,8 @@ export async function productoParaVender(datos: {
   precio: string;
   escala6?: string;
   stock: number;
+  /** Por unidad, sin IGV; S/ 20.00 si no se dice. */
+  costo?: string;
 }): Promise<{ id: string; nombre: string; skus: Record<string, SkuParaVenderE2E> }> {
   const { id, codigo } = await crearProductoConCore({
     tallas: datos.tallas,
@@ -480,7 +482,7 @@ export async function productoParaVender(datos: {
       codigoSku: s.codigoSku,
       codigoLocal: "TDA1",
       cantidad: datos.stock,
-      costo: "20.00",
+      costo: datos.costo ?? "20.00",
       creadoPor: USUARIOS_E2E.operaciones.usuario,
       aprobadoPor: USUARIOS_E2E.admin.usuario,
     });

@@ -112,6 +112,14 @@ export async function codigoDe(promesa: Promise<unknown>): Promise<string | unde
   }
 }
 
+/**
+ * Desde cuándo rige un precio de prueba: hace un minuto. Con el `now()` de la base, un reloj de
+ * Docker unos milisegundos adelantado deja el precio «sin regir» para lo que se vende enseguida.
+ */
+export function vigenteHaceUnMinuto(): Date {
+  return new Date(Date.now() - 60_000);
+}
+
 export function esperar(ms: number): Promise<void> {
   return new Promise((resolver) => setTimeout(resolver, ms));
 }

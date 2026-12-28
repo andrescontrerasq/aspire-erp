@@ -6,6 +6,7 @@ export * from "./rotacion";
 export * from "./servicio-inicio";
 export * from "./servicio-reportes";
 export * from "./excel-reportes";
+export * from "./servicio-bolsas";
 export * from "./servicio-rotacion";
 export * from "./servicio-importaciones";
 export * from "./servicio-garantias";

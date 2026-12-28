@@ -15,7 +15,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prepararUsuarioDePrueba, obtenerActor, type ActorConDatos } from "../acceso/servicio";
 import type { Rol } from "../acceso/permisos";
-import { actorDemo, codigoDe, rucAlAzar } from "../pruebas/integracion";
+import { actorDemo, codigoDe, rucAlAzar, vigenteHaceUnMinuto } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { registrarVenta } from "../ventas/servicio-venta";
 import { leerClienteParaVenta, leerPreciosVigentes } from "../ventas/servicio-lineas";
@@ -631,6 +631,7 @@ describe("lista de precios (casos 49 a 52)", () => {
       skuId,
       cantidadMinima: 1,
       precio: "95.00",
+      vigenteDesde: vigenteHaceUnMinuto(),
       createdBy: admin.id,
     });
     const creado = await crearCliente(admin, nuevo());

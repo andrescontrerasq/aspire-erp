@@ -32,6 +32,7 @@ import {
   accionEstadoProducto,
   accionEstadoSku,
   accionEnLiquidacion,
+  accionPagaIcbper,
   accionPublicarEnWeb,
   accionQuitarCodigo,
 } from "../../acciones";
@@ -300,6 +301,22 @@ export default async function PaginaProducto({
             variante={producto.enLiquidacion ? "outline" : "default"}
           >
             {producto.enLiquidacion ? "Quitar de liquidación" : "Marcar en liquidación"}
+          </BotonAccion>
+        )}
+      </Tarjeta>
+
+      <Tarjeta titulo="Bolsa plástica">
+        <p className="mb-4 max-w-2xl text-sm text-muted-foreground" data-testid="estado-icbper">
+          {producto.pagaIcbper
+            ? "Paga ICBPER: la caja suma el impuesto de cada bolsa, sin descuentos, cupones ni puntos. No se devuelve ni se vende por chat o web."
+            : "No es una bolsa plástica: su venta no paga ICBPER. Marca solo las bolsas de plástico; las de papel no pagan."}
+        </p>
+        {gestiona && (
+          <BotonAccion
+            accion={accionPagaIcbper.bind(null, producto.id, !producto.pagaIcbper)}
+            variante="outline"
+          >
+            {producto.pagaIcbper ? "Quitar «paga ICBPER»" : "Marcar «paga ICBPER»"}
           </BotonAccion>
         )}
       </Tarjeta>

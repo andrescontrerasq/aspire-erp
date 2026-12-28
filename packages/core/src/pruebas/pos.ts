@@ -21,7 +21,7 @@ import { abrirTurno } from "../caja/servicio-turnos";
 import { marcarPagaIcbper } from "../catalogo/bolsas-servicio";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
 import type { DatosVenta } from "../ventas/servicio-venta";
-import { almacenDeLocal, crearSkuDePrueba } from "./integracion";
+import { almacenDeLocal, crearSkuDePrueba, vigenteHaceUnMinuto } from "./integracion";
 
 export const PIN = "482915";
 const db = () => obtenerDb();
@@ -145,6 +145,7 @@ export async function skuConStock(datos: {
         skuId,
         cantidadMinima: 1,
         precio: datos.precio,
+        vigenteDesde: vigenteHaceUnMinuto(),
         createdBy: admin.id,
       },
       ...(datos.escala6
@@ -154,6 +155,7 @@ export async function skuConStock(datos: {
               skuId,
               cantidadMinima: 6,
               precio: datos.escala6,
+              vigenteDesde: vigenteHaceUnMinuto(),
               createdBy: admin.id,
             },
           ]

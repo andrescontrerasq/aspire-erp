@@ -285,6 +285,8 @@ export interface DetalleComprobante extends FilaComprobante {
   fechaEmision: string;
   baseImponible: string;
   igv: string;
+  /** ICBPER de las bolsas plásticas, incluido en `total`; "0.00" si no hay. */
+  impuestoBolsas: string;
   hash: string | null;
   codigoRespuesta: string | null;
   descripcionRespuesta: string | null;
@@ -372,6 +374,7 @@ export async function leerComprobante(
     fechaEmision: f.fechaEmision,
     baseImponible: f.baseImponible,
     igv: f.igv,
+    impuestoBolsas: f.impuestoBolsas,
     hash: f.hash,
     codigoRespuesta: f.codigoRespuesta,
     descripcionRespuesta: f.descripcionRespuesta,
