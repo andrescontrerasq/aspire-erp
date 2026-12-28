@@ -16,7 +16,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
 import { crearCliente } from "../clientes/servicio-ficha";
-import { codigoDe } from "../pruebas/integracion";
+import { codigoDe, dniLibre } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { clavesCodigos, hashCodigo } from "../tienda/mis-compras";
 import { enviarCorreosPendientes } from "../tienda/servicio-correo";
@@ -41,7 +41,6 @@ import {
 const claves = clavesCodigos("clave-de-las-pruebas-de-integracion-0047");
 const DIA_MS = 24 * 60 * 60 * 1000;
 const db = () => obtenerDb();
-const dni = () => String(10_000_000 + (randomBytes(3).readUIntBE(0, 3) % 89_999_999)).slice(0, 8);
 
 let admin: ActorConDatos;
 let encargada: ActorConDatos;
@@ -61,7 +60,7 @@ async function clienteConPuntos(saldo: number, conCorreo = true) {
   const email = conCorreo ? `puntos.${randomBytes(4).toString("hex")}@example.com` : null;
   const c = await crearCliente(admin, {
     tipoDocumento: "1",
-    numeroDocumento: dni(),
+    numeroDocumento: await dniLibre(),
     nombre: "ROSA PRUEBA PUNTOS",
     telefono: null,
     email,
@@ -77,24 +76,24 @@ async function clienteConPuntos(saldo: number, conCorreo = true) {
   return { id: c.id, email };
 }
 
-/** Manda los correos pendientes y devuelve el código que llegó a `para`. */
+/** Manda los correos pendientes de `para` y devuelve el código que llegó. */
 async function codigoQueLlego(para: string): Promise<string> {
   const enviados: { para: string; texto: string }[] = [];
-  // Otras pruebas que corren a la vez también encolan correos: se manda por tandas hasta que
-  // llegue el de `para` o no quede nada pendiente.
-  for (let tanda = 0; tanda < 20 && !enviados.some((e) => e.para === para); tanda++) {
-    const antes = enviados.length;
-    await enviarCorreosPendientes(
-      {
-        enviar: (c) => {
-          enviados.push({ para: c.para, texto: c.texto });
-          return Promise.resolve({ proveedorId: `prov-${randomBytes(3).toString("hex")}` });
-        },
+  // Solo los suyos: la cola es de toda la base, y al enviar un código se borra su texto cifrado, que
+  // otras pruebas que corren a la vez todavía tienen que leer.
+  const suyos = await db()
+    .select({ id: correo.id })
+    .from(correo)
+    .where(and(eq(correo.para, para), eq(correo.estado, "pendiente")));
+  await enviarCorreosPendientes(
+    {
+      enviar: (c) => {
+        enviados.push({ para: c.para, texto: c.texto });
+        return Promise.resolve({ proveedorId: `prov-${randomBytes(3).toString("hex")}` });
       },
-      { clavesCodigos: claves, limite: 50 },
-    );
-    if (enviados.length === antes) break;
-  }
+    },
+    { clavesCodigos: claves, soloCorreos: suyos.map((c) => c.id) },
+  );
   const mio = enviados.filter((e) => e.para === para).at(-1);
   const codigo = /\b(\d{6})\b/.exec(mio?.texto ?? "")?.[1];
   if (!codigo) throw new Error("No llegó el código.");
@@ -130,7 +129,7 @@ describe("inscribir (reglas 1 a 3; PT-37, PT-38 y PP-2)", () => {
   it("PT-37: con pasaporte se rechaza; PT-38: sin términos se rechaza", async () => {
     const pasaporte = await crearCliente(admin, {
       tipoDocumento: "7",
-      numeroDocumento: `P${dni()}`,
+      numeroDocumento: `P${await dniLibre()}`,
       nombre: "TURISTA PRUEBA PUNTOS",
       telefono: null,
       email: null,
@@ -148,7 +147,7 @@ describe("inscribir (reglas 1 a 3; PT-37, PT-38 y PP-2)", () => {
     ).toBe("PUNTOS_DOCUMENTO");
     const conDni = await crearCliente(admin, {
       tipoDocumento: "1",
-      numeroDocumento: dni(),
+      numeroDocumento: await dniLibre(),
       nombre: "SIN TERMINOS PRUEBA",
       telefono: null,
       email: null,
@@ -185,7 +184,7 @@ describe("inscribir (reglas 1 a 3; PT-37, PT-38 y PP-2)", () => {
   it("la vendedora no inscribe en una tienda que no es suya", async () => {
     const c = await crearCliente(admin, {
       tipoDocumento: "1",
-      numeroDocumento: dni(),
+      numeroDocumento: await dniLibre(),
       nombre: "OTRA TIENDA PRUEBA",
       telefono: null,
       email: null,
@@ -205,10 +204,16 @@ describe("ajuste (regla 27; PT-36)", () => {
     const c = await clienteConPuntos(0);
     await ajustarPuntos(admin, c.id, { puntos: 500, motivo: "Reclamo atendido" });
     expect((await leerPuntosCliente(admin, c.id)).saldo.disponible).toBe(500);
+    const [cuenta] = await db().select().from(puntosCuenta).where(eq(puntosCuenta.clienteId, c.id));
     const [aud] = await db()
       .select({ despues: registroAuditoria.despues })
       .from(registroAuditoria)
-      .where(eq(registroAuditoria.entidad, "puntos_cuenta"))
+      .where(
+        and(
+          eq(registroAuditoria.entidad, "puntos_cuenta"),
+          eq(registroAuditoria.entidadId, cuenta?.id ?? ""),
+        ),
+      )
       .orderBy(desc(registroAuditoria.fecha))
       .limit(1);
     expect(aud?.despues).toMatchObject({ ajuste: 500, motivo: "Reclamo atendido" });

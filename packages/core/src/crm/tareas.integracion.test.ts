@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { obtenerActor, prepararUsuarioDePrueba, type ActorConDatos } from "../acceso/servicio";
 import { crearCliente } from "../clientes/servicio-ficha";
 import { fusionarClientes } from "../clientes/servicio-fusion";
-import { codigoDe } from "../pruebas/integracion";
+import { codigoDe, dniLibre } from "../pruebas/integracion";
 import { prepararPos } from "../pruebas/pos";
 import {
   cerrarTarea,
@@ -20,7 +20,6 @@ import {
 } from "./servicio-tareas";
 
 const db = () => obtenerDb();
-const dni = () => String(10_000_000 + (randomBytes(3).readUIntBE(0, 3) % 89_999_999)).slice(0, 8);
 const MANANA = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 let admin: ActorConDatos;
@@ -56,7 +55,7 @@ beforeAll(async () => {
 async function ficha(datos: { marketing?: boolean; telefono?: string } = {}) {
   const c = await crearCliente(admin, {
     tipoDocumento: "1",
-    numeroDocumento: dni(),
+    numeroDocumento: await dniLibre(),
     nombre: `IT TAREA ${randomBytes(3).toString("hex")}`,
     telefono: datos.telefono ?? "987654321",
     email: null,

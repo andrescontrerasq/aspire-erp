@@ -348,7 +348,9 @@ describe("vínculo web (F12)", () => {
     );
     expect(r.tipo).toBe("enviado");
     const [fila] = await dueno<{ codigo_cifrado: string }>(sql`
-      select c.codigo_cifrado from erp.correo c where c.tipo = 'codigo_verificacion'
+      select c.codigo_cifrado from erp.correo c
+      join erp.cliente_codigo_web k on k.id = c.entidad_id
+      where c.tipo = 'codigo_verificacion' and k.cliente_web_id = ${cuenta}
       order by c.created_at desc, c.id desc limit 1`);
     const codigo = descifrarCodigo(claves, fila!.codigo_cifrado);
     expect(
