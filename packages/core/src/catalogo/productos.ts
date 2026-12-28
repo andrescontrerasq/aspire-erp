@@ -705,6 +705,8 @@ export interface ProductoDetalle {
   publicadoWeb: boolean;
   publicadoDesde: Date | null;
   enLiquidacion: boolean;
+  /** Bolsa plástica: su venta paga el ICBPER (bolsas.md). */
+  pagaIcbper: boolean;
   skus: SkuDetalle[];
 }
 
@@ -742,6 +744,7 @@ export async function obtenerProducto(actor: Actor, id: string): Promise<Product
       publicadoWeb: producto.publicadoWeb,
       publicadoDesde: producto.publicadoDesde,
       enLiquidacion: producto.enLiquidacion,
+      pagaIcbper: producto.pagaIcbper,
     })
     .from(producto)
     .where(eq(producto.id, id));

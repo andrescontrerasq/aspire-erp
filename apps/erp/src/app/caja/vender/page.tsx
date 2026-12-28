@@ -1,4 +1,4 @@
-import { listarQuienesAtienden } from "@aspire/core";
+import { listarBolsasParaVender, listarQuienesAtienden } from "@aspire/core";
 import { variantesBoton } from "@aspire/ui/button";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -40,12 +40,16 @@ export default async function PaginaVender({
     );
   }
 
-  const atienden = await listarQuienesAtienden(actor, token);
+  const [atienden, bolsas] = await Promise.all([
+    listarQuienesAtienden(actor, token),
+    listarBolsasParaVender(actor, token),
+  ]);
   const { nota } = await searchParams;
   return (
     <div data-pantalla="venta">
       <PantallaVenta
         atienden={atienden}
+        bolsas={bolsas}
         usuarioId={actor.id}
         cajaId={estado.caja.cajaId}
         notaInicial={typeof nota === "string" ? nota.slice(0, 20) : null}

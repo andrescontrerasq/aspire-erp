@@ -19,6 +19,7 @@ import {
   editarProducto,
   marcarCodigoPrincipal,
   marcarEnLiquidacion,
+  marcarPagaIcbper,
   publicarEnWeb,
   quitarCodigoBarras,
 } from "@aspire/core";
@@ -169,6 +170,19 @@ export async function accionEnLiquidacion(
   );
   revalidatePath(`/catalogo/productos/${productoId}`);
   revalidatePath("/catalogo/productos");
+  return resultado;
+}
+
+export async function accionPagaIcbper(
+  productoId: string,
+  pagaIcbper: boolean,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => marcarPagaIcbper(actor, id.parse(productoId), z.boolean().parse(pagaIcbper), ip),
+    pagaIcbper ? "Producto marcado como bolsa plástica." : "Producto ya no es bolsa plástica.",
+  );
+  revalidatePath(`/catalogo/productos/${productoId}`);
   return resultado;
 }
 

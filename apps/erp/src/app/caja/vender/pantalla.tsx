@@ -6,6 +6,7 @@ import type {
   Cotizacion,
   LineaCotizada,
   QuienAtiende,
+  BolsasParaVender,
   SkuParaVender,
 } from "@aspire/core";
 import {
@@ -304,6 +305,8 @@ const sinSuscripcion = () => () => undefined;
 
 interface Props {
   atienden: QuienAtiende[];
+  /** Para «+ Bolsa plástica»; sin bolsas en el catálogo, el botón no sale. */
+  bolsas: BolsasParaVender;
   usuarioId: string;
   cajaId: string;
   /** El número de una nota de crédito para pagar con ella (viene de la devolución: «B001-15»). */
@@ -329,6 +332,7 @@ export function PantallaVenta(props: Props) {
 
 function Carrito({
   atienden,
+  bolsas,
   usuarioId,
   notaInicial,
   clave,
@@ -561,6 +565,17 @@ function Carrito({
     [enfocarLector, cambiarLineas],
   );
 
+  /** Con un solo tipo de bolsa se agrega directo; con varios, se elige como en la búsqueda. */
+  const [primeraBolsa] = bolsas.bolsas;
+  function agregarBolsa() {
+    if (primeraBolsa && bolsas.bolsas.length === 1) {
+      agregar(primeraBolsa);
+      return;
+    }
+    setAviso(null);
+    setResultados(bolsas.bolsas);
+  }
+
   /**
    * Busca la nota de crédito y la deja para el cobro (sección 6). Devuelve el error si no se
    * puede usar; `null` si quedó puesta (o si venció la sesión).
@@ -756,6 +771,10 @@ function Carrito({
       // Una línea con el descuento del cupón no lleva además uno manual (cupones.md P9).
       if (cotizadas.get(skuId)?.conCupon) {
         setAviso("Esta línea ya tiene el descuento del cupón");
+        return;
+      }
+      if (cotizadas.get(skuId)?.esBolsa) {
+        setAviso("La bolsa plástica no lleva descuento.");
         return;
       }
       setDialogo({ tipo: "descuento", skuId });
@@ -954,7 +973,9 @@ function Carrito({
 
   const sinDescuento =
     cotizacion && cotizacion.lineas.length > 0
-      ? aTexto(sumar(...cotizacion.lineas.map((l) => monto(l.bruto))))
+      ? aTexto(
+          sumar(...cotizacion.lineas.flatMap((l) => [monto(l.bruto), monto(l.impuestoBolsas)])),
+        )
       : null;
   const hayDescuento = cotizacion !== null && comparar(monto(cotizacion.descuento), monto("0")) > 0;
   const lineaDialogo =
@@ -989,6 +1010,19 @@ function Carrito({
               Buscar
             </Button>
           </div>
+          {primeraBolsa && bolsas.icbper && (
+            // La vendedora pregunta antes: nunca se agrega sola (bolsas.md, regla 2).
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button type="button" variant="outline" onClick={agregarBolsa}>
+                + Bolsa plástica
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                {bolsas.bolsas.length === 1 && primeraBolsa.precioBase
+                  ? `${formatoSoles(primeraBolsa.precioBase)} más ${formatoSoles(bolsas.icbper)} de impuesto por bolsa`
+                  : `Más ${formatoSoles(bolsas.icbper)} de impuesto por bolsa`}
+              </span>
+            </div>
+          )}
           {aviso && (
             <p
               role="alert"
@@ -1137,6 +1171,14 @@ function Carrito({
                       <td className="px-2 py-3 text-right whitespace-nowrap max-md:col-start-1 max-md:row-start-3 max-md:p-0 max-md:text-left max-md:text-xs max-md:text-muted-foreground">
                         {c ? formatoSoles(c.precioUnitario) : "…"}
                         <span className="md:hidden"> c/u</span>
+                        {c?.esBolsa && (
+                          <span
+                            className="block text-xs text-muted-foreground"
+                            data-testid="icbper-linea"
+                          >
+                            + ICBPER {formatoSoles(c.impuestoBolsas)}
+                          </span>
+                        )}
                         {c?.origenPrecio === "escala" && (
                           <span className="block text-xs text-aspire-indigo" data-testid="escala">
                             Por volumen (antes {formatoSoles(c.precioLista)})
@@ -1151,13 +1193,15 @@ function Carrito({
                             setSeleccion(l.skuId);
                             abrirDescuento(l.skuId);
                           }}
-                          disabled={!!descuentoTotal || !!c?.conCupon}
+                          disabled={!!descuentoTotal || !!c?.conCupon || !!c?.esBolsa}
                           title={
                             descuentoTotal
                               ? "Hay un descuento sobre el total: quítalo para descontar por línea."
                               : c?.conCupon
                                 ? "Esta línea ya tiene el descuento del cupón"
-                                : "Descuento de la línea (F3)"
+                                : c?.esBolsa
+                                  ? "La bolsa plástica no lleva descuento"
+                                  : "Descuento de la línea (F3)"
                           }
                           className="rounded px-2 py-1 text-right hover:bg-secondary disabled:cursor-default disabled:hover:bg-transparent"
                           data-testid="descuento-linea"
@@ -1174,7 +1218,7 @@ function Carrito({
                             </>
                           ) : (
                             <span className="text-muted-foreground">
-                              {descuentoTotal ? "—" : "+ Descuento"}
+                              {descuentoTotal || c?.esBolsa ? "—" : "+ Descuento"}
                             </span>
                           )}
                         </button>
@@ -1355,6 +1399,12 @@ function Carrito({
               <dt className="text-muted-foreground">IGV 18 %</dt>
               <dd>{cotizacion ? formatoSoles(cotizacion.igv) : "—"}</dd>
             </div>
+            {cotizacion && comparar(monto(cotizacion.impuestoBolsas), monto("0")) > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">ICBPER (bolsas plásticas)</dt>
+                <dd data-testid="icbper-venta">{formatoSoles(cotizacion.impuestoBolsas)}</dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between border-t pt-3">
               <dt className="font-semibold">Total</dt>
               <dd
