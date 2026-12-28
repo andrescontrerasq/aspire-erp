@@ -106,3 +106,8 @@ Un PR (Opus: migración, API y contrato), con **Revisión manual** por la API p�
 ## Revisión
 
 - 2026-12-27: borrador. **Andrés aprueba** la spec, el horario como texto libre (R1) y el aviso por tienda (R2), que cambia la regla de `tienda.md` 5.2 y 7.
+- 2026-12-27 (implementado, migración 0060):
+  - El horario de un almacén o de un local virtual se rechaza (`HORARIO_SOLO_TIENDA` y un `CHECK` en la base). Al crear una tienda no se pide: se llena después, en la pantalla del local.
+  - El correo `pedido_confirmado` de un recojo también muestra el horario.
+  - Las tiendas de `recojo` y de `GET /v1/locales` y las que acepta `POST /v1/pedidos` salen de la misma condición (`servicio-locales.ts`): no pueden contradecirse.
+  - **Pendiente, por decidir:** para un **despacho**, el stock de una tienda desactivada todavía cuenta como disponible en la web (`almacenesWeb`). No es de esta entrega.
