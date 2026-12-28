@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
 import { diaEnLima } from "../acceso/vigencia";
 import { crearCliente } from "../clientes/servicio-ficha";
-import { codigoDe } from "../pruebas/integracion";
+import { codigoDe, dniLibre } from "../pruebas/integracion";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { registrarDevolucion } from "../ventas/servicio-devolucion";
 import { registrarVenta } from "../ventas/servicio-venta";
@@ -21,7 +21,6 @@ import {
 } from "./servicio-recordatorios";
 
 const db = () => obtenerDb();
-const dni = () => String(10_000_000 + (randomBytes(3).readUIntBE(0, 3) % 89_999_999)).slice(0, 8);
 
 let admin: ActorConDatos;
 let encargada: ActorConDatos;
@@ -56,7 +55,7 @@ beforeAll(async () => {
 async function clienteQueCompro(datos: { marketing?: boolean } = {}) {
   const c = await crearCliente(admin, {
     tipoDocumento: "1",
-    numeroDocumento: dni(),
+    numeroDocumento: await dniLibre(),
     nombre: `ROSA IT REC ${randomBytes(2).toString("hex")}`,
     telefono: "987654321",
     email: null,
