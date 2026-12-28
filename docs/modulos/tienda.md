@@ -142,6 +142,8 @@ Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas
 ### 5.2 `POST /v1/disponibilidad` (consulta, no reserva)
 Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, cantidad }` (máximo 50 líneas); sale por línea el precio vigente que cobraría el ERP (desde 1 unidad), su nivel (sección 4.6) y si el pedido completo **cabe en un solo almacén** (sección 5.3). Nunca devuelve cantidades ni de qué almacén saldría. No reserva nada.
 
+**Cambio aprobado el 2026-12-27 (`recojo-tienda.md`, R2):** para el recojo, sí dice por cada tienda activa si tiene el carrito completo (sí o no, sin cantidades).
+
 ### 5.3 `POST /v1/pedidos` (crea el pedido y reserva)
 **Casos de prueba, migración 0039 y cambios al contrato:** `pedido-web.md` (entregas 4.1 y 4.2, 2026-12-12).
 - Cabecera **`Idempotency-Key`** (UUID que la tienda genera por intento de compra) obligatoria.
@@ -185,7 +187,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Solo se envían al ERP los datos necesarios (Ley 29733): documento, nombre, correo y teléfono, y la dirección solo en despacho. La tienda envía también si la cliente dio su consentimiento y cuándo.
 
 ## 7. Costos y márgenes nunca salen
-- Ningún evento ni respuesta de la API contiene costo, costo promedio, valor unitario de compra, margen, proveedor ni stock por almacén.
+- Ningún evento ni respuesta de la API contiene costo, costo promedio, valor unitario de compra, margen, proveedor ni stock por almacén. Única salvedad (2026-12-27, `recojo-tienda.md` R2): el sí o no por tienda para el recojo.
 - Las respuestas se arman con **tipos propios de `packages/contratos`** (esquemas Zod `.strict()`), nunca devolviendo filas de la base ni objetos de `core` completos.
 - **Pruebas:** (1) cada esquema de salida rechaza un campo de más; (2) una prueba recorre todos los esquemas de salida y falla si alguna clave contiene `costo`, `margen`, `valor_unitario` o `proveedor`; (3) prueba de la API: un SKU con costo cargado no lo devuelve en ninguna ruta.
 - Una venta web bajo costo (por ejemplo con un cupón grande) se detecta **dentro del ERP**; la respuesta a la tienda nunca dice el costo (sección 14, punto 19).
@@ -279,6 +281,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Desde el central lo despacha logística (`operaciones`); desde una tienda física, la propia tienda (sección 5.3).
 
 ### 10.4 Recojo en tienda (punto 23)
+- Cómo recibe la web los locales, su horario y en cuál alcanza el pedido: `recojo-tienda.md` (aprobada 2026-12-27).
 - Se puede recoger en **las dos tiendas físicas**; sin costo de envío. La reserva se hace en el almacén de esa tienda, como en la E5b.
 - El pedido pagado se guarda **7 días**. Al **día 5** sin recoger se le recuerda a la clienta (por correo, cuando exista el correo transaccional). Al **día 7** se cancela y se devuelve el dinero; como la venta y el comprobante se emitieron al pagar, la devolución usa la **nota de crédito** de siempre (`pos.md`) y el reembolso por la pasarela (W6). Si la clienta avisa, se puede coordinar fuera del ERP antes del día 7.
 
