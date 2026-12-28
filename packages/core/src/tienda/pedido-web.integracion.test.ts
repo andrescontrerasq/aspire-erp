@@ -45,6 +45,8 @@ const usadas = new Set<string>();
 let A = "";
 let B = "";
 let C = "";
+let F = ""; // solo en tiendas propias: una abierta con 1 y la cerrada con 5 (RC-22)
+let tiendaAbierta = "";
 let D = ""; // un solo par en el central
 let E = ""; // un solo par en el central, para el límite de 30 minutos
 let sinPublicar = "";
@@ -202,12 +204,18 @@ beforeAll(async () => {
   const cerrada = await crearTiendaDePrueba(admin);
   tiendaCerrada = cerrada.id;
   await stock(B, cerrada.codigo, 5, "40.00");
+  const abierta = await crearTiendaDePrueba(admin);
+  tiendaAbierta = abierta.id;
+  F = await productoConUnSku("49.90");
+  await stock(F, abierta.codigo, 1, "20.00");
+  await stock(F, cerrada.codigo, 5, "20.00");
   await cambiarEstadoLocal(admin, tiendaCerrada, false, null);
   await comoApi();
 });
 
 afterAll(async () => {
   await comoApp();
+  if (tiendaAbierta) await cambiarEstadoLocal(admin, tiendaAbierta, false, null);
   if (usadas.size > 0) {
     await obtenerDb()
       .update(outbox)
@@ -461,6 +469,24 @@ describe("respuestas de negocio", () => {
         .where(eq(pedidoWeb.pedidoTiendaId, s.pedido_tienda_id));
       expect(pedidos).toEqual([]);
     }
+  });
+
+  it("RC-22 y RC-23: el stock de una tienda desactivada no se vende ni se anuncia", async () => {
+    const consulta = await consultarDisponibilidad([{ skuId: F, cantidad: 1 }]);
+    expect(consulta.lineas).toMatchObject([{ skuId: F, nivel: "agotado" }]);
+    expect(consulta.cabeEnUnAlmacen).toBe(false);
+
+    const s = solicitud([[F, 1, "49.90"]], { envio: "10.00", total: "59.90" });
+    expect(await crearPedidoWeb(tokenId, randomUUID(), s)).toMatchObject({
+      estado: 409,
+      cuerpo: { error: "sin_stock" },
+    });
+    // Ni pedido ni, por lo tanto, reserva: la reserva cuelga del pedido.
+    const pedidos = await obtenerDb()
+      .select({ id: pedidoWeb.id })
+      .from(pedidoWeb)
+      .where(eq(pedidoWeb.pedidoTiendaId, s.pedido_tienda_id));
+    expect(pedidos).toEqual([]);
   });
 
   it("PW-11b: 2 A + 1 B: nadie tiene todo: sin_almacen_unico", async () => {

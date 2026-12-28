@@ -1,13 +1,14 @@
 // Disponibilidad que ve la tienda web (docs/modulos/tienda.md, sección 4.6).
 //
-// Con cada movimiento del kardex, de los SKU publicados en la web se recalcula el disponible web
-// (el central completo + lo que cada tienda tiene por encima de la unidad que se guarda) y su
-// nivel («Disponible», «Últimas unidades», «Agotado»). El evento `disponibilidad` solo sale la
-// primera vez o cuando cambia el nivel, en la misma transacción que el movimiento. El nivel
-// depende de las existencias de todos los almacenes y de las reservas, así que se serializa por
-// SKU con un candado de la transacción: dos movimientos casi simultáneos no emiten un nivel viejo.
+// Con cada movimiento del kardex, y al desactivar o reactivar un local, se recalcula el disponible
+// web de los SKU publicados (el central completo + lo que cada tienda tiene por encima de la unidad
+// que se guarda) y su nivel («Disponible», «Últimas unidades», «Agotado»). El evento
+// `disponibilidad` solo sale la primera vez o cuando cambia el nivel, en la misma transacción que
+// el cambio. El nivel depende de las existencias de todos los almacenes y de las reservas, así que
+// se serializa por SKU con un candado de la transacción: dos cambios casi simultáneos no emiten un
+// nivel viejo.
 import { existencia, almacen, local } from "@aspire/db/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { skusPublicadosEnWeb } from "../catalogo/web-lectura";
 import type { Tx } from "../catalogo/productos";
 import { unidadesGuardadasWeb } from "../maestros/servicio";
@@ -19,6 +20,7 @@ import {
   guardarNivelWeb,
   leerNivelWebEn,
   nivelDeDisponible,
+  vendeEnWeb,
   type DisponibleDeAlmacen,
 } from "../tienda";
 
@@ -53,14 +55,7 @@ export async function actualizarDisponibilidadWeb(
       .from(existencia)
       .innerJoin(almacen, eq(almacen.id, existencia.almacenId))
       .innerJoin(local, eq(local.id, almacen.localId))
-      // El almacén de tránsito y el local virtual no venden por la web.
-      .where(
-        and(
-          inArray(existencia.skuId, publicados),
-          eq(almacen.tipo, "normal"),
-          inArray(local.tipo, ["almacen", "tienda"]),
-        ),
-      ),
+      .where(and(inArray(existencia.skuId, publicados), vendeEnWeb)),
   ]);
 
   const porSku = new Map<string, DisponibleDeAlmacen[]>();
@@ -81,4 +76,22 @@ export async function actualizarDisponibilidadWeb(
     await guardarNivelWeb(tx, skuId, nivel);
     await encolarEvento(tx, { tipo: "disponibilidad", entidadId: skuId, datos: { nivel } });
   }
+}
+
+/**
+ * Al desactivar o reactivar un local, su stock deja de venderse o vuelve a la web
+ * (recojo-tienda.md, sección 7): recalcula los SKU con existencia ahí, en la misma transacción.
+ */
+export async function actualizarDisponibilidadDeLocal(tx: Tx, localId: string): Promise<void> {
+  const filas = await tx
+    .selectDistinct({ skuId: existencia.skuId })
+    .from(existencia)
+    .innerJoin(almacen, eq(almacen.id, existencia.almacenId))
+    .where(
+      and(eq(almacen.localId, localId), eq(almacen.tipo, "normal"), gt(existencia.cantidad, 0)),
+    );
+  await actualizarDisponibilidadWeb(
+    tx,
+    filas.map((f) => f.skuId),
+  );
 }

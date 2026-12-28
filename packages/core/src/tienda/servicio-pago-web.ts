@@ -68,6 +68,7 @@ import {
   type ResultadoPagoPasarela,
 } from "./pago-web";
 import { DURACION_RESERVA_WEB_MS } from "./pedido-web";
+import { almacenesWeb } from "./servicio-api";
 import { encolarCorreoPedido } from "./servicio-correo";
 
 /** Intentos de devolución por la pasarela antes de quedar `fallida` (regla 9, P14). */
@@ -307,7 +308,8 @@ export async function procesarAvisosPendientes(
 /**
  * La reserva venció (o la tienda canceló por abandono) y el pago llegó. Se intenta reservar el
  * mismo stock en el mismo almacén, sin contar la reserva vieja. Si alcanza, se confirma (el cupón
- * se respeta aunque ya no tenga usos libres, P7); si no, se cancela con `pago_tardio_sin_stock`
+ * se respeta aunque ya no tenga usos libres, P7); si no, o si su local ya está desactivado y no
+ * vende en la web (recojo-tienda.md, RC-28), se cancela con `pago_tardio_sin_stock`
  * y se pide devolver todo por la pasarela (PG-08, PG-09, PG-11).
  */
 async function pagoTardio(
@@ -338,12 +340,15 @@ async function pagoTardio(
     lineas.map((l) => l.skuId),
     ahora,
   );
-  const alcanza = lineas.every(
-    (l) =>
-      (existencias.get(clave(p.almacenOrigenId, l.skuId))?.cantidad ?? 0) -
-        (apartado.get(`${p.almacenOrigenId}:${l.skuId}`) ?? 0) >=
-      l.cantidad,
-  );
+  const sigueVendiendo = (await almacenesWeb(tx)).some((a) => a.almacenId === p.almacenOrigenId);
+  const alcanza =
+    sigueVendiendo &&
+    lineas.every(
+      (l) =>
+        (existencias.get(clave(p.almacenOrigenId, l.skuId))?.cantidad ?? 0) -
+          (apartado.get(`${p.almacenOrigenId}:${l.skuId}`) ?? 0) >=
+        l.cantidad,
+    );
   if (!alcanza) {
     await liberarUsoDePedidoWeb(tx, [p.id], ahora);
     await liberarCanjesDelPedido(tx, { pedidoWebId: p.id }, ahora);

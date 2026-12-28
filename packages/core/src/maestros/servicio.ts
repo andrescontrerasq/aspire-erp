@@ -7,6 +7,7 @@ import { autorizar, ROLES_CON_LOCAL, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
+import { actualizarDisponibilidadDeLocal } from "../inventario/disponibilidad-web";
 import {
   esquemaCaja,
   esquemaCuentasDePago,
@@ -311,6 +312,7 @@ export async function cambiarEstadoLocal(
     const antes = await leerLocal(tx, id);
     if (antes.activo === activo) return;
     await tx.update(local).set({ activo }).where(eq(local.id, id));
+    await actualizarDisponibilidadDeLocal(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: activo ? "reactivar" : "desactivar",
