@@ -504,6 +504,7 @@ C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona
 **CA-P6. Migración.** Necesita una (tabla de solicitudes y la función). **Propuesta:** la **0053**, después del seguimiento del CRM; la contabilidad pasa a la **0054+**.
 
 ### 14.6 Revisión
+- **2026-12-29:** Andrés aprueba la sección 14.8 («Apruebo todo»): propuestas CA-P7 a CA-P13 tal como están y casos CA-19 a CA-43, incluidos los de dinero (CA-26 a CA-30, pago tardío de un pedido anonimizado). CA-P12 cambia CA-P5 y C10: solo se manda borrar una cuenta web verificada, o la que el admin marque. La migración es la 0064 y la contabilidad pasa a la 0065+. Los plazos de 30 días y 12 meses quedan por confirmar con un abogado.
 - **2026-12-29:** Andrés aprueba la migración 0063 con los casos CA-15 a CA-18 («Apruebo la 0063»): la cuenta web del pedido queda vacía solo si se anonimizó, y los correos se vacían por lo que los originó (14.7). No cubre lo que 14.7 deja fuera.
 - **2026-12-16 (tarjeta, «Sí, todas juntas»):** al anonimizar se anonimizan también las fichas unidas a la que se anonimiza (C15).
 - **2026-12-16:** Andrés aprueba la sección 14 con las propuestas CA-P1 a CA-P6 tal como están (plazo provisional de 10 días hábiles como parámetro) y los casos CA-01 a CA-14 («ok», tras la recomendación). La migración es la 0053 y la contabilidad pasa a la 0054+.
@@ -522,10 +523,10 @@ C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona
 | CA-17 | Compró dos veces con correos distintos | Ningún correo de los dos pedidos conserva destinatario; los pendientes no salen |
 | CA-18 | La app intenta vaciar la cuenta web de un pedido sin anonimizar | La base lo rechaza |
 
-**Queda fuera (otra entrega, con sus propios casos):** pedidos web que nunca se pagaron (no tienen ficha y conservan nombre, documento, correo, teléfono y dirección), el documento en `cupon_uso`, el contacto en `garantia_caso`, y avisar a la tienda de la cuenta usada en un pedido cuando la ficha ya existía de antes. La propuesta está en 14.8.
+**Queda fuera (otra entrega, con sus propios casos):** pedidos web que nunca se pagaron (no tienen ficha y conservan nombre, documento, correo, teléfono y dirección), el documento en `cupon_uso`, el contacto en `garantia_caso`, y avisar a la tienda de la cuenta usada en un pedido cuando la ficha ya existía de antes. Se resuelve en 14.8.
 
-### 14.8 Lo que faltó borrar (propuesta del 2026-12-29)
-**Estado:** **propuesta, falta que Andrés apruebe** las preguntas CA-P7 a CA-P13 y los casos CA-19 a CA-43. No se programa nada antes. Un abogado debe confirmar los plazos y lo que se conserva, junto con CA-P2.
+### 14.8 Lo que faltó borrar (aprobada por Andrés el 2026-12-29)
+**Estado:** **aprobada por Andrés el 2026-12-29**: reglas C16 a C30, propuestas CA-P7 a CA-P13 tal como están y casos CA-19 a CA-43. Pendiente: que un abogado confirme los plazos y lo que se conserva, junto con CA-P2.
 
 **Qué registra y qué decisión ayuda a tomar (ADR 0018).** Registra también las solicitudes de quien nunca llegó a tener ficha y cuántos pedidos y casos se vaciaron. Mantiene en cero las «solicitudes vencidas sin atender» sin dejar datos olvidados. Los totales, productos, distritos y estados se conservan, así que Análisis no cambia.
 
@@ -538,7 +539,7 @@ C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona
 3. **Garantías.** `garantia_caso` guarda **siempre** un teléfono, también si la venta tiene ficha, y además el nombre si la venta fue sin cliente. Anonimizar no lo toca, y un caso abierto tampoco lo frena. La base impide cambiar un caso cerrado o anulado, y exige un teléfono de 6 a 20 caracteres.
 4. **Aviso a la tienda.** `cliente_anonimizado` sale para la cuenta guardada en la ficha y para las que se vincularon con el código de «Mis compras». La cuenta usada en un pedido no recibe aviso si la ficha ya existía. Al revés hay un **riesgo actual**: si la ficha **nació** de un pedido web, guarda la cuenta de ese pedido sin que nadie la haya verificado, y anonimizar manda borrar esa cuenta aunque sea de otra persona.
 
-#### Reglas propuestas
+#### Reglas
 **Solicitud sin ficha**
 C16. **Se puede registrar una solicitud sin ficha**, con el documento o el correo de la persona (o el número del caso de garantía). Esos datos se guardan solo mientras está pendiente; al atenderla se vacían y quedan la fecha, el canal, quién la atendió y cuántas filas se vaciaron. Mismo permiso (C1), plazo y aviso (C2, C3) que hoy. Si el documento sí tiene ficha, la solicitud va a la ficha.
 
@@ -632,5 +633,5 @@ Lucía tiene el DNI 45678912 y el correo lucia@example.com. Las fechas y horas s
 #### También visto, sin propuesta todavía
 **Pedidos por chat sin ficha.** Un pedido por chat puede armarse con nombre y teléfono antes de elegir a la clienta (`pedido_mensaje.cliente_id` se exige recién al enviarlo a pago). Si se cancela así, conserva esos datos y anonimizar no lo encuentra. No tiene documento, así que habría que buscarlo por teléfono. Si Andrés quiere, entra en esta entrega con sus propios casos.
 
-#### Entregas (si se aprueba)
+#### Entregas
 1. Reglas puras con TDD y contrato del evento (Opus). 2. Aspire-Shop procesa `pedido_anonimizado` (sesión de ese repo). 3. Migración y servicios, con la tarea del worker (Opus). 4. Pantallas (Sonnet, revisa Opus). Se actualizan también `cupones.md` (P8: el uso puede quedar sin documento), `garantias.md` 11.3, `pago-web.md` (regla 6) y `tienda.md` (evento). Todo es **revisión manual**: datos personales y dinero.
