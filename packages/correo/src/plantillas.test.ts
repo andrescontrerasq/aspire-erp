@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { armarCorreo, pedidoConfirmado, type DatosPedidoConfirmado } from "./plantillas";
+import {
+  armarCorreo,
+  armarCorreoCobro,
+  pedidoConfirmado,
+  type DatosPedidoConfirmado,
+} from "./plantillas";
 
 // Datos de PW-01 (docs/modulos/pedido-web.md): A 199.90, B 89.90, envío 0.00, total 289.80.
 const pw01: DatosPedidoConfirmado = {
@@ -210,6 +215,61 @@ describe("plantillas", () => {
     expect(asunto).toContain("15 dic. 2026");
     expect(texto).toContain("800 puntos");
     expect(texto).toContain("S/ 16.00");
+  });
+
+  // Cobro «a revisar» (pago-web.md, sección 12): Rosa pagó 289.70 por un pedido de 289.80.
+  const cobroRosa = { nombre: "Rosa", numero: "PW-000001", monto: "289.70", moneda: "PEN" };
+
+  it("RV-12: pago en revisión dice cuánto llegó y que no pague otra vez, sin prometer un plazo", () => {
+    const { asunto, texto, html } = armarCorreoCobro({
+      tipo: "pago_en_revision",
+      datos: cobroRosa,
+    });
+    expect(asunto).toContain("PW-000001");
+    for (const version of [texto, html]) {
+      expect(version).toContain("Rosa");
+      expect(version).toContain("PW-000001");
+      expect(version).toContain("S/ 289.70");
+      expect(version).toContain("no pagues otra vez");
+      expect(version).toContain("Te avisaremos por este correo");
+      expect(version).not.toMatch(/hábil|\bhoras?\b|\bdías?\b|mañana|transacción|tarjeta/i);
+    }
+  });
+
+  it("RV-13: un cobro en otra moneda no se muestra en soles", () => {
+    const datos = { ...cobroRosa, monto: "289.80", moneda: "USD" };
+    for (const { texto, html } of [
+      armarCorreoCobro({ tipo: "pago_en_revision", datos }),
+      armarCorreoCobro({
+        tipo: "pago_resuelto",
+        datos: { ...datos, resolucion: "devuelto", diasDevolucion: 15 },
+      }),
+    ]) {
+      expect(texto).toContain("USD 289.80");
+      expect(`${texto}${html}`).not.toContain("S/");
+    }
+  });
+
+  it("RV-14: devuelto dice el monto y hasta 15 días", () => {
+    const { texto, html } = armarCorreoCobro({
+      tipo: "pago_resuelto",
+      datos: { ...cobroRosa, resolucion: "devuelto", diasDevolucion: 15 },
+    });
+    for (const version of [texto, html]) {
+      expect(version).toContain("Te devolvimos S/ 289.70");
+      expect(version).toContain("PW-000001");
+      expect(version).toContain("hasta 15 días");
+    }
+  });
+
+  it("RV-15: atendido no dice que se devolvió dinero", () => {
+    const { asunto, texto, html } = armarCorreoCobro({
+      tipo: "pago_resuelto",
+      datos: { ...cobroRosa, resolucion: "atendido", diasDevolucion: 15 },
+    });
+    expect(texto).toContain("S/ 289.70");
+    expect(texto).toContain("PW-000001");
+    expect(`${asunto}${texto}${html}`).not.toMatch(/devol|devuel|15 días/i);
   });
 
   it("el asunto no admite saltos de línea", () => {

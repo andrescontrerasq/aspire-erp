@@ -867,8 +867,8 @@ describe("POST /v1/pedidos/{id}/pago (PG-01, PG-02)", () => {
     expect(await r.json()).toMatchObject({ monto: "289.80" });
   });
 
-  it.each(["pedido_vencido", "pedido_cancelado", "pedido_pagado"] as const)(
-    "PG-02: %s responde 409 y no pide formulario",
+  it.each(["pedido_vencido", "pedido_cancelado", "pedido_pagado", "pago_recibido"] as const)(
+    "PG-02, RV-01 y RV-02: %s responde 409 y no pide formulario",
     async (error) => {
       const { app, sim } = dependencias({
         pedidoParaPago: vi.fn(() => Promise.resolve({ tipo: "rechazar" as const, error })),

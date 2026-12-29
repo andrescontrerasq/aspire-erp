@@ -303,7 +303,7 @@ La fila corre una posición: contabilidad empieza en la 0063. Solo agrega: no bo
 - **`pago_pasarela.resolucion`** (`devuelto` | `atendido`, nulo). Solo en un cobro ya resuelto. `operacion_devolucion` pasa a admitirse en un cobro `devuelto`, donde es obligatoria.
 - **Cobros ya resueltos antes de la migración:** quedan con `resolucion` nula, porque no se puede saber cómo terminaron, y la API no manda `pago` por ellos. No hay ninguno en producción. En los nuevos la exige `core`.
 - **`correo`:** tipos `pago_en_revision` y `pago_resuelto`, entidad `pago_pasarela` (el id del cobro) y un único por tipo y cobro.
-- **`aspire_api`:** una función `SECURITY DEFINER` estrecha, `erp.pedido_web_pago(numero)`, que devuelve solo `procesando`, `en_revision`, `devuelto`, `atendido` o nada. La API sigue sin leer montos, motivos ni transacciones. `rol-api.integracion.test.ts` la agrega a su lista.
+- **`aspire_api`:** una función `SECURITY DEFINER` estrecha, `erp.pedido_web_pago(numero)`, que devuelve de cada cobro solo `estado`, `resultado`, `resolucion` y `resuelto_en`; con eso decide `core` (12.10). La API sigue sin leer montos, motivos ni transacciones. `rol-api.integracion.test.ts` la agrega a su lista.
 
 ### 12.6 Contrato y orden de publicación
 - `respuestaEstadoPedido` agrega `pago?: { estado }`; los errores agregan `pago_recibido`.
@@ -335,3 +335,8 @@ La pantalla va con la RV2 porque resolver sin resultado deja de ser válido. **R
 ### 12.10 Revisión
 - 2026-12-29: borrador con casos RV-01 a RV-26 y propuestas RV-P1 a RV-P7, para aprobar.
 - 2026-12-29: **Andrés aprueba** los casos y las propuestas tal cual («Apruebo, sin plazo»): en RV-P2, la opción (b).
+- 2026-12-29 (entrega RV1, **decidido al implementar**):
+  - **El bloqueo mira todos los cobros, no el que se muestra.** Con uno `atendido` a las 10:20 y otro `devuelto` a las 10:22, la web muestra `devuelto`, pero `POST /pago` sigue en `409 pago_recibido`: el dinero del primero no se devolvió.
+  - **La función de la 0062 no decide el estado:** devuelve las cuatro columnas de cada cobro y la prioridad vive en `core` (`estadoPagoParaTienda`, regla de oro 1), en vez de repetirla en SQL.
+  - **Los dos correos quedan escritos, pero fuera de la cola** hasta la 0062: la lista de plantillas debe ser la misma que admite la base (`listas-db.test.ts`). La RV2 los conecta.
+  - `atendido` con un número de devolución se rechaza por validación: serían dos respuestas distintas.

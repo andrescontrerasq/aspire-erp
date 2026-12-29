@@ -218,6 +218,7 @@ type CodigoError =
   | "pedido_pagado"
   | "pedido_vencido"
   | "pedido_cancelado"
+  | "pago_recibido"
   | "firma_invalida"
   | "error_interno";
 
@@ -269,6 +270,7 @@ const MENSAJE_PAGO = {
   pedido_vencido: "La reserva del pedido venció: vuelve a armar el carrito.",
   pedido_cancelado: "Este pedido se canceló.",
   pedido_pagado: "Este pedido ya se pagó.",
+  pago_recibido: "Ya recibimos un pago de este pedido: no pagues otra vez.",
 } as const;
 
 /** Lo que la tienda muestra tras reenviar la respuesta del navegador. */

@@ -45,7 +45,8 @@ export async function pedidoParaPago(
   const [p] = [...filas];
   if (!p) throw new ErrorDeNegocio("PEDIDO_NO_EXISTE", "Ese pedido no existe.");
   const decision = decidirFormularioPago(
-    { estado: aEstado(p.estado), venceEn: new Date(p.vence_en) },
+    // Los cobros del pedido se leen desde la entrega RV2 (migración 0062, pago-web.md sección 12).
+    { estado: aEstado(p.estado), venceEn: new Date(p.vence_en), cobros: [] },
     ahora,
   );
   if (decision.tipo === "rechazar") return decision;
