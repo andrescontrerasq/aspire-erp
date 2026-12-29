@@ -115,6 +115,7 @@ function dependencias(extra: Partial<Dependencias> = {}) {
         estado: "esperando_pago" as const,
         comprobante: null,
         despacho: null,
+        pago: null,
       }),
     ),
     pedirCodigo: vi.fn(() => Promise.resolve({ tipo: "enviado" as const, correo: "a**@x.pe" })),
@@ -943,6 +944,7 @@ describe("POST /v1/pedidos/{id}/pago/confirmar (respaldo del navegador)", () => 
           estado: "pagado" as const,
           comprobante: "B004-00000001",
           despacho: null,
+          pago: null,
         }),
       ),
     });
@@ -1124,6 +1126,7 @@ describe("GET /v1/pedidos/{id} (PG-15)", () => {
           estado: "pagado" as const,
           comprobante: "B004-00000001",
           despacho: null,
+          pago: null,
         }),
       ),
     });
@@ -1144,6 +1147,7 @@ describe("GET /v1/pedidos/{id} (PG-15)", () => {
           estado: "despachado" as const,
           comprobante: "B004-00000001",
           despacho: { courier: "Olva Courier", guia: "OL-000123" },
+          pago: null,
         }),
       ),
     });
@@ -1153,6 +1157,26 @@ describe("GET /v1/pedidos/{id} (PG-15)", () => {
       estado: "despachado",
       comprobante: "B004-00000001",
       despacho: { courier: "Olva Courier", guia: "OL-000123" },
+    });
+  });
+
+  it("RV-23: el pago en curso, solo con su estado", async () => {
+    const { app } = dependencias({
+      estadoPedido: vi.fn((numero: string) =>
+        Promise.resolve({
+          numero,
+          estado: "vencido" as const,
+          comprobante: null,
+          despacho: null,
+          pago: "en_revision" as const,
+        }),
+      ),
+    });
+    const r = await app.request("/v1/pedidos/PW-000001", { headers: cabeceras });
+    expect(await r.json()).toEqual({
+      numero: "PW-000001",
+      estado: "vencido",
+      pago: { estado: "en_revision" },
     });
   });
 

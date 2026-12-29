@@ -2,7 +2,7 @@
 // dice a la tienda, cuándo se bloquea un segundo pago, con qué resultado se cierra y qué correo
 // recibe la clienta. Reglas puras, sin base de datos.
 import type { RespuestaEstadoPedido } from "@aspire/contratos";
-import type { DatosCorreoCobro } from "@aspire/correo";
+import type { DatosCorreo } from "@aspire/correo";
 import { z } from "zod";
 import { ErrorDeNegocio } from "../errores";
 import { DIAS_DEVOLUCION_PASARELA } from "./correo";
@@ -56,10 +56,14 @@ export function estadoPagoParaTienda(cobros: readonly CobroDePedidoWeb[]): Estad
 /** Largo máximo del número de devolución que dio la pasarela (el de una devolución a mano). */
 const LARGO_OPERACION = 60;
 
-const esquemaResolucion = z.discriminatedUnion("resolucion", [
-  z.strictObject({ resolucion: z.literal("devuelto"), operacion: z.string().optional() }),
-  z.strictObject({ resolucion: z.literal("atendido") }),
-]);
+const esquemaResolucion = z.discriminatedUnion(
+  "resolucion",
+  [
+    z.strictObject({ resolucion: z.literal("devuelto"), operacion: z.string().nullish() }),
+    z.strictObject({ resolucion: z.literal("atendido"), operacion: z.null().optional() }),
+  ],
+  "Elige si ya devolviste el dinero o si lo atendiste de otra forma.",
+);
 
 export type ResolucionLeida =
   { resolucion: "devuelto"; operacion: string } | { resolucion: "atendido"; operacion: null };
@@ -88,7 +92,7 @@ export function leerResolucionCobro(entrada: unknown): ResolucionLeida {
 export function datosCorreoCobro(
   pedido: { nombre: string; numero: string },
   cobro: { monto: string; moneda: string; resolucion: ResolucionCobro | null },
-): DatosCorreoCobro {
+): DatosCorreo {
   const datos = {
     nombre: pedido.nombre,
     numero: pedido.numero,

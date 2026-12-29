@@ -333,6 +333,9 @@ export const RESULTADOS_PAGO_PASARELA = [
   "rechazado",
 ] as const;
 
+/** Cómo cerró el `admin` un cobro «a revisar» (pago-web.md, sección 12; migración 0062). */
+export const RESOLUCIONES_COBRO = ["devuelto", "atendido"] as const;
+
 /**
  * Un cobro que avisó la pasarela (con firma válida) o una devolución que el ERP le pide. Genérica
  * para cualquier pasarela (P16). Sin datos personales: ni correo, ni nombre, ni número de tarjeta
@@ -366,7 +369,7 @@ export const pagoPasarela = erp.table(
     resultado: text("resultado", { enum: RESULTADOS_PAGO_PASARELA }),
     /**
      * El número de la devolución en la pasarela: el que devolvió al pedirla o el que anotó el admin
-     * al hacerla a mano (P14).
+     * al hacerla a mano (P14). En un cobro, solo si el admin lo cerró como `devuelto` (0062).
      */
     operacionDevolucion: text("operacion_devolucion"),
     recibidoEn: marcaTiempo("recibido_en").notNull().defaultNow(),
@@ -376,12 +379,17 @@ export const pagoPasarela = erp.table(
     ultimoError: text("ultimo_error"),
     /**
      * La devolución de una devolución: el admin que la hizo a mano (P14). En un cobro «a revisar»:
-     * el admin que lo cerró sin devolver (0041), con `resuelto_en` y `motivo_resolucion`.
+     * el admin que lo cerró (0041), con `resuelto_en` y `motivo_resolucion`.
      */
     resueltoPor: uuid("resuelto_por").references(() => usuario.id),
     resueltoEn: marcaTiempo("resuelto_en"),
-    /** Por qué se cerró un cobro «a revisar» sin devolver (0041). Sin datos personales. */
+    /** Por qué se cerró un cobro «a revisar» (0041). Sin datos personales. */
     motivoResolucion: text("motivo_resolucion"),
+    /**
+     * Cómo terminó un cobro «a revisar» (0062): se devolvió el dinero o se atendió de otra forma.
+     * Nula si sigue abierto o si se cerró antes de la 0062; en los nuevos la exige `core`.
+     */
+    resolucion: text("resolucion", { enum: RESOLUCIONES_COBRO }),
     /**
      * La devolución (nota de crédito) que origina esta devolución por la pasarela: la devolución en
      * tienda (DW-11) o la cancelación del pedido (DW-06, DW-08). Nula en la devolución completa de un
@@ -409,7 +417,7 @@ export const pagoPasarela = erp.table(
       "pago_pasarela_estado_segun_tipo",
       sql`CASE ${t.tipo}
         WHEN 'cobro' THEN ${t.estado} IN ('aprobado', 'rechazado')
-          AND ${t.operacionDevolucion} IS NULL AND ${t.devolucionId} IS NULL
+          AND ${t.devolucionId} IS NULL
           AND (${t.resueltoPor} IS NULL OR ${t.resultado} = 'a_revisar')
         ELSE ${t.estado} IN ('pendiente', 'enviada', 'fallida', 'hecha_a_mano')
           AND ${t.resultado} IS NULL AND ${t.motivoResolucion} IS NULL
@@ -433,13 +441,28 @@ export const pagoPasarela = erp.table(
       sql`${t.tipo} = 'cobro' OR ((${t.estado} = 'hecha_a_mano') = (${t.resueltoPor} IS NOT NULL)
         AND (${t.estado} <> 'hecha_a_mano' OR ${lleno("operacion_devolucion")}))`,
     ),
-    // Quién resolvió va con cuándo; el cobro «a revisar» cerrado sin devolver, con su motivo.
+    // Quién resolvió va con cuándo; el cobro «a revisar» cerrado, con su motivo.
     check(
       "pago_pasarela_resolucion_completa",
       sql`(${t.resueltoPor} IS NULL) = (${t.resueltoEn} IS NULL)
         AND (${t.tipo} = 'devolucion' OR (${t.resueltoPor} IS NULL) = (${t.motivoResolucion} IS NULL))
         AND (${t.motivoResolucion} IS NULL
           OR (${lleno("motivo_resolucion")} AND char_length(${t.motivoResolucion}) <= 300))`,
+    ),
+    check(
+      "pago_pasarela_resolucion_valida",
+      sql`${t.resolucion} IS NULL OR ${enLista("resolucion", RESOLUCIONES_COBRO)}`,
+    ),
+    // Cómo terminó un cobro va con quién lo cerró; «devuelto», con el número de la devolución.
+    check(
+      "pago_pasarela_resolucion_cobro",
+      sql`CASE ${t.tipo}
+        WHEN 'cobro' THEN (${t.resolucion} IS NULL OR ${t.resueltoPor} IS NOT NULL)
+          AND (coalesce(${t.resolucion}, '') = 'devuelto') = (${t.operacionDevolucion} IS NOT NULL)
+          AND (${t.operacionDevolucion} IS NULL
+            OR (${lleno("operacion_devolucion")} AND char_length(${t.operacionDevolucion}) <= 60))
+        ELSE ${t.resolucion} IS NULL
+      END`,
     ),
     check("pago_pasarela_monto_positivo", sql`${t.monto} > 0`),
     check("pago_pasarela_moneda_formato", sql`${t.moneda} ~ '^[A-Z]{3}$'`),

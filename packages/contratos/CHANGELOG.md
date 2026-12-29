@@ -5,7 +5,7 @@ Regla: mientras la tienda **no esté publicada**, los cambios se hacen sobre `es
 otro significado) sube el número de `esquema`** y la tienda acepta los dos durante la transición.
 
 ## 2026-12-29 · `esquema: 1` (sin publicar)
-- Cobro «a revisar» (`pago-web.md`, sección 12): `respuestaEstadoPedido.pago` (`{ estado: procesando | en_revision | devuelto | atendido }`, opcional) y el error `pago_recibido` (`409` al pedir otro formulario con un cobro aprobado sin devolver). El ERP aún no los envía: llegan con la migración 0062. **`Aspire-Shop` se publica primero** (`pnpm contrato:sincronizar`): su copia estricta rechaza el campo y el error nuevos hasta sincronizar.
+- Cobro «a revisar» (`pago-web.md`, sección 12): `respuestaEstadoPedido.pago` (`{ estado: procesando | en_revision | devuelto | atendido }`, opcional) y el error `pago_recibido` (`409` al pedir otro formulario con un cobro aprobado sin devolver). El ERP los envía desde la migración 0062. **`Aspire-Shop` se publica primero** (`pnpm contrato:sincronizar`): su copia estricta rechaza el campo y el error nuevos hasta sincronizar.
 
 ## 2026-12-27 · `esquema: 1` (sin publicar)
 - Recojo en tienda (`recojo-tienda.md`): `respuestaLocales` (`GET /v1/locales` → `{ locales: [{ id, nombre, direccion, ubigeo, horario }] }`, solo tiendas activas, `horario` texto o `null`) y `respuestaDisponibilidad.recojo` (`[{ local_id, disponible }]`, un sí o no por tienda activa para el carrito completo). `POST /v1/pedidos` responde `422` a un recojo en una tienda desactivada. **Avisar en `Aspire-Shop`** (`pnpm contrato:sincronizar`): su copia estricta rechaza el campo nuevo hasta sincronizar.

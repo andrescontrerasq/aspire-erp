@@ -9,6 +9,7 @@ import { formatoFechaHora } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { accionMarcarDevolucionHecha, accionResolverPagoARevisar } from "./acciones";
+import { CamposCierre } from "./campos-cierre";
 
 export const metadata: Metadata = { title: "Pagos web pendientes" };
 
@@ -104,22 +105,16 @@ export default async function PaginaPagosWebPendientes() {
                   </div>
                 </dl>
                 <p className="text-sm text-muted-foreground">
-                  Si hay que devolverlo, hazlo en el panel de la pasarela. Ciérralo aquí cuando ya
-                  esté devuelto o si el cobro era correcto y lo conciliaste a mano.
+                  Si hay que devolver el dinero, hazlo en el panel de la pasarela: desde el ERP no
+                  se devuelve nada. Ciérralo aquí cuando ya esté resuelto.
                 </p>
                 <FormularioAccion
                   accion={accionResolverPagoARevisar.bind(null, p.cobroId)}
-                  boton="Cerrar sin devolver"
+                  boton="Cerrar pago"
                   variante="outline"
-                  confirmar="¿Cerrar este pago? Desde el ERP no se devuelve nada: queda solo la constancia."
+                  confirmar="¿Cerrar este pago? Le enviaremos un correo a la clienta. No se puede volver a abrir."
                 >
-                  <Campo
-                    id={`motivo-${p.cobroId}`}
-                    etiqueta="Qué se hizo"
-                    ayuda="Sin datos de la clienta. Ejemplo: devuelto en el panel, operación 123456."
-                  >
-                    <Input id={`motivo-${p.cobroId}`} name="motivo" maxLength={300} />
-                  </Campo>
+                  <CamposCierre cobroId={p.cobroId} />
                 </FormularioAccion>
               </div>
             </Tarjeta>

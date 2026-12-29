@@ -18,6 +18,8 @@ El ERP avisa por correo a la clienta de la web (pedido confirmado, comprobante, 
 | `listo_para_recoger` | Correo del pedido | Al pagarse un recojo | Local, dirección, horario, fecha límite (día 7) |
 | `recordatorio_recojo` | Correo del pedido | Día 5, 10:00 | Lo mismo y «quedan 2 días» |
 | `pedido_cancelado` | Correo del pedido | Recojo vencido, pago tardío sin stock o cancelado desde el ERP | Motivo en palabras simples, monto devuelto y en cuántos días lo ve la clienta |
+| `pago_en_revision` | Correo del pedido | Un cobro queda «a revisar» (`pago-web.md` §12) | Monto cobrado y «no pagues otra vez»; sin la causa ni un plazo |
+| `pago_resuelto` | Correo del pedido | El `admin` cierra ese cobro | Devuelto: monto y hasta 15 días; atendido: que el pago se atendió |
 | `alerta_tienda` | `admin` y `operaciones` activos | Eventos `fallido`, evento rechazado por esquema, reconciliación con diferencias o que no corrió | Resumen y enlace al ERP; nunca datos de clientes (C4) |
 
 Ningún correo lleva costos, márgenes, almacén, ni el documento completo de la clienta (se muestra `DNI ****8912`).
@@ -52,7 +54,7 @@ Ningún correo lleva costos, márgenes, almacén, ni el documento completo de la
 Sin permisos nuevos de usuario. La lista de correos fallidos y reenviar uno: `admin` (acción nueva `correos.gestionar`). El rol `aspire_api` no lee ni escribe `correo`.
 
 ## 6. Tabla `correo` (en la migración 0040; **revisión manual**)
-`id`, `tipo`, `entidad` (`pedido_web` | `alerta`), `entidad_id`, `para` (nulo tras 180 días), `usuario_id` (alertas), `estado` (`pendiente` | `enviado` | `fallido`), `intentos`, `proximo_intento_en`, `proveedor_id`, `ultimo_error` (sin datos personales), `enviado_en`, `created_at`, `updated_at`. Único parcial (`tipo`, `entidad_id`) para los de cliente.
+`id`, `tipo`, `entidad` (`pedido_web` | `alerta`), `entidad_id`, `para` (nulo tras 180 días), `usuario_id` (alertas), `estado` (`pendiente` | `enviado` | `fallido`), `intentos`, `proximo_intento_en`, `proveedor_id`, `ultimo_error` (sin datos personales), `enviado_en`, `created_at`, `updated_at`. Único parcial (`tipo`, `entidad_id`) para los de cliente. Desde la 0062, `entidad` admite `pago_pasarela` (el cobro «a revisar»): uno por tipo y cobro.
 
 ## 7. Propuestas para Andrés (se responden en «Revisión»)
 1. **C1. Resend por HTTP, sin su paquete.** **Propuesta: sí.** Es una sola llamada `POST` con su clave; el paquete agrega dependencias sin ganar nada. Descartado: SMTP con `nodemailer` (otra dependencia y peor manejo de reintentos idempotentes).

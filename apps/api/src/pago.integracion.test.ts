@@ -20,6 +20,8 @@ import {
   prepararUsuarioDePrueba,
   procesarAvisoPago,
   publicarEnWeb,
+  resolverPagoARevisar,
+  vencerPedidosWeb,
 } from "@aspire/core";
 import { cerrarDb, leerUrlApi, obtenerDb } from "@aspire/db";
 import { local, pagoPasarela, pedidoWeb, sku } from "@aspire/db/schema";
@@ -269,6 +271,118 @@ describe("PG-02: el formulario de un pedido que ya no espera el pago es 409", ()
 
   it("un pedido que no existe es 404", async () => {
     expect((await pedirPago("PW-999999")).status).toBe(404);
+  });
+});
+
+// Sección 12: un cobro aprobado que no es la venta del pedido (migración 0062).
+describe("cobro a revisar: bloqueo del segundo pago y `pago` en el estado (RV)", () => {
+  /** Pide el formulario con su propio simulador, para ver si se llamó a la pasarela. */
+  async function formulario(numero: string, ahoraMs: () => number = () => Date.now()) {
+    const simulador = crearSimulador();
+    const a = crearApp({ ...dependenciasReales, ahoraMs, pasarela: () => simulador.pasarela });
+    const r = await pedirPago(numero, a);
+    return {
+      estado: r.status,
+      cuerpo: (await r.json()) as { error?: string },
+      pedidos: simulador.formularios.map((f) => f.montoCentimos),
+    };
+  }
+  const BLOQUEADO = { estado: 409, cuerpo: { error: "pago_recibido" }, pedidos: [] };
+  const consultar = async (numero: string) =>
+    await (await app.request(`/v1/pedidos/${numero}`, { headers: conToken() })).json();
+  async function cobrar(
+    numero: string,
+    opciones: { montoCentimos?: number; estado?: "UNPAID" } = {},
+  ): Promise<string> {
+    const transaccionId = randomUUID().replaceAll("-", "");
+    const campos = sim.avisoDe(numero, {
+      origen: "ipn",
+      montoCentimos: CENTIMOS - 10,
+      transaccionId,
+      ...opciones,
+    });
+    expect((await ipn(campos)).status).toBe(200);
+    const cobro = (await cobrosDe(numero)).find((c) => c.transaccionId === transaccionId);
+    return cobro?.id ?? "";
+  }
+  async function comoWorker<T>(trabajo: () => Promise<T>): Promise<T> {
+    await comoApp();
+    try {
+      return await trabajo();
+    } finally {
+      await comoApi();
+    }
+  }
+  const resolver = (cobroId: string, resolucion: "devuelto" | "atendido") =>
+    comoWorker(async () => {
+      const admin = await obtenerActor(adminId);
+      if (!admin) throw new Error("Falta el admin de prueba.");
+      const operacion = resolucion === "devuelto" ? "123456" : null;
+      await resolverPagoARevisar(admin, cobroId, { motivo: "Prueba", resolucion, operacion }, null);
+    });
+
+  it("RV-01 y RV-22: recibido y sin procesar: 409 pago_recibido y «procesando»", async () => {
+    const numero = await crearPedido();
+    await cobrar(numero, { montoCentimos: CENTIMOS });
+    expect(await formulario(numero)).toMatchObject(BLOQUEADO);
+    expect(await consultar(numero)).toEqual({
+      numero,
+      estado: "esperando_pago",
+      pago: { estado: "procesando" },
+    });
+  });
+
+  it("RV-02, RV-05 y RV-23: a revisar bloquea, también con el pedido vencido", async () => {
+    const numero = await crearPedido();
+    const cobroId = await cobrar(numero);
+    expect(await comoWorker(() => procesarAvisoPago(cobroId))).toBe("a_revisar");
+    expect(await formulario(numero)).toMatchObject(BLOQUEADO);
+    // La reserva llegó a su hora y la tarea aún no corre; luego, ya vencido.
+    const despues = Date.now() + 40 * 60_000;
+    expect(await formulario(numero, () => despues)).toMatchObject(BLOQUEADO);
+    await comoWorker(async () => {
+      const [p] = await obtenerDb()
+        .select({ id: pedidoWeb.id })
+        .from(pedidoWeb)
+        .where(eq(pedidoWeb.numero, numero));
+      await vencerPedidosWeb({ ahora: new Date(despues), soloPedidos: [p?.id ?? ""] });
+    });
+    expect(await formulario(numero, () => despues)).toMatchObject(BLOQUEADO);
+    expect(await consultar(numero)).toEqual({
+      numero,
+      estado: "vencido",
+      pago: { estado: "en_revision" },
+    });
+  });
+
+  it("RV-03 y RV-26: rechazado no bloquea ni se dice", async () => {
+    const numero = await crearPedido();
+    const cobroId = await cobrar(numero, { montoCentimos: CENTIMOS, estado: "UNPAID" });
+    for (const procesar of [false, true]) {
+      if (procesar) {
+        expect(await comoWorker(() => procesarAvisoPago(cobroId))).toBe("rechazado");
+      }
+      expect(await formulario(numero)).toMatchObject({ estado: 200, pedidos: [CENTIMOS] });
+      expect(await consultar(numero)).toEqual({ numero, estado: "esperando_pago" });
+    }
+  });
+
+  it("RV-04 y RV-24: devuelto deja pagar otra vez y se dice", async () => {
+    const numero = await crearPedido();
+    const cobroId = await cobrar(numero);
+    await comoWorker(() => procesarAvisoPago(cobroId));
+    await resolver(cobroId, "devuelto");
+    expect(await formulario(numero)).toMatchObject({ estado: 200, pedidos: [CENTIMOS] });
+    expect(await consultar(numero)).toMatchObject({ pago: { estado: "devuelto" } });
+  });
+
+  it("RV-06 y RV-24: atendido sigue bloqueado y se dice", async () => {
+    const numero = await crearPedido();
+    const cobroId = await cobrar(numero);
+    await comoWorker(() => procesarAvisoPago(cobroId));
+    await resolver(cobroId, "atendido");
+    expect(await formulario(numero)).toMatchObject(BLOQUEADO);
+    expect(await consultar(numero)).toMatchObject({ pago: { estado: "atendido" } });
   });
 });
 

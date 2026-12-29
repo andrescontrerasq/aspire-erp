@@ -109,7 +109,7 @@ export async function avisosPedidosWeb(
   let devolucionesFallidas: number | null = null;
   if (resolver) {
     // Un cobro «a revisar» deja de avisar cuando se pide su devolución (misma transacción) o
-    // cuando el admin lo cierra sin devolver (0041, `resuelto_por`).
+    // cuando el admin lo cierra (0041, `resuelto_por`).
     const [revisar] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(pagoPasarela)

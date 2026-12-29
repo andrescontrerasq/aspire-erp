@@ -435,6 +435,13 @@
       "when": 1798474429167,
       "tag": "0061_bolsas_icbper",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798569494978,
+      "tag": "0062_cobro_web_a_revisar",
+      "breakpoints": true
     }
   ]
 }

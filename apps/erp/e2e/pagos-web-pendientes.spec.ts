@@ -1,5 +1,5 @@
-// Pagos web pendientes del admin (docs/modulos/pago-web.md, P5, P14, P18; migración 0041): cierra
-// un cobro «a revisar» sin devolverlo y marca hecha a mano una devolución que la pasarela no
+// Pagos web pendientes del admin (docs/modulos/pago-web.md, P5, P14, P18; migraciones 0041 y 0062):
+// cierra un cobro «a revisar» con cómo terminó y marca hecha a mano una devolución que la pasarela no
 // aceptó. Quien no es admin no entra a la pantalla.
 import { cancelarPedidoWebPagado, cerrarConexion } from "@aspire/core";
 import { expect, test } from "@playwright/test";
@@ -23,7 +23,7 @@ test.afterAll(async () => {
   await cerrarConexion();
 });
 
-test("el admin cierra un pago a revisar sin devolverlo", async ({ page }) => {
+test("el admin cierra un pago a revisar que ya devolvió en el panel", async ({ page }) => {
   const p = await pedidoWebCobroARevisar(tokenId);
   await ingresarComo(page, "admin");
   await page.goto("/");
@@ -33,13 +33,38 @@ test("el admin cierra un pago a revisar sin devolverlo", async ({ page }) => {
   const fila = page.getByTestId("pago-a-revisar").filter({ hasText: p.numero });
   await expect(fila).toContainText("S/ 100.90");
   await expect(fila).toContainText("no coincide con el total");
-  // Sin motivo no se cierra.
+  const cerrar = async () => {
+    page.once("dialog", (d) => {
+      expect(d.message()).toContain("Le enviaremos un correo a la clienta");
+      void d.accept();
+    });
+    await fila.getByRole("button", { name: "Cerrar pago" }).click();
+  };
+  // Sin decir cómo terminó, sin el número de la devolución o sin la nota, no se cierra.
+  await expect(fila.getByLabel("Número de la devolución")).toHaveCount(0);
+  await cerrar();
+  await expect(fila.getByText("Elige si ya devolviste el dinero")).toBeVisible();
+  await fila.getByLabel("Ya devolví el dinero").check();
+  await cerrar();
+  await expect(fila.getByText("Escribe el número de la devolución")).toBeVisible();
+  await fila.getByLabel("Número de la devolución").fill("445566");
+  await cerrar();
+  await expect(fila.getByText("Escribe qué se hizo con el pago")).toBeVisible();
+  await fila.getByLabel("Qué se hizo").fill("Devuelto en el panel");
+  await cerrar();
+  await expect(page.getByTestId("pago-a-revisar").filter({ hasText: p.numero })).toHaveCount(0);
+});
+
+test("el admin cierra un pago a revisar que atendió de otra forma", async ({ page }) => {
+  const p = await pedidoWebCobroARevisar(tokenId);
+  await ingresarComo(page, "admin");
+  await page.goto("/ventas/pedidos/web/pagos");
+  const fila = page.getByTestId("pago-a-revisar").filter({ hasText: p.numero });
+  await fila.getByLabel("Lo atendí de otra forma").check();
+  await expect(fila.getByLabel("Número de la devolución")).toHaveCount(0);
+  await fila.getByLabel("Qué se hizo").fill("Recogió su pedido en la tienda");
   page.once("dialog", (d) => void d.accept());
-  await fila.getByRole("button", { name: "Cerrar sin devolver" }).click();
-  await expect(fila.getByText("Escribe por qué se cierra el pago")).toBeVisible();
-  await fila.getByLabel("Qué se hizo").fill("Devuelto en el panel, operación 445566");
-  page.once("dialog", (d) => void d.accept());
-  await fila.getByRole("button", { name: "Cerrar sin devolver" }).click();
+  await fila.getByRole("button", { name: "Cerrar pago" }).click();
   await expect(page.getByTestId("pago-a-revisar").filter({ hasText: p.numero })).toHaveCount(0);
 });
 

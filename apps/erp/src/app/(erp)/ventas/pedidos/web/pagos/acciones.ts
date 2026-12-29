@@ -7,7 +7,7 @@ import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
 import { obtenerIp, requerirSesion } from "@/servidor/sesion";
 
 // Acciones del admin sobre los pagos web pendientes (docs/modulos/pago-web.md, P5, P14, P18 y
-// sección 11, migración 0041). `core` verifica `pagos_web.resolver` en el servidor y registra la
+// secciones 11 y 12, migraciones 0041 y 0062). `core` verifica `pagos_web.resolver` en el servidor y registra la
 // auditoría; ninguna mueve dinero: solo dejan constancia de lo que el admin hizo en la pasarela.
 const id = z.uuid();
 
@@ -21,7 +21,7 @@ function refrescar(): void {
   revalidatePath("/", "layout");
 }
 
-/** Cierra un cobro «a revisar» sin devolverlo, con su motivo. */
+/** Cierra un cobro «a revisar»: ya devuelto (con su número) o atendido de otra forma. */
 export async function accionResolverPagoARevisar(
   cobroId: string,
   _previo: ResultadoAccion,
@@ -29,8 +29,18 @@ export async function accionResolverPagoARevisar(
 ): Promise<ResultadoAccion> {
   const { actor, ip } = await contexto();
   const resultado = await ejecutar(
-    () => resolverPagoARevisar(actor, id.parse(cobroId), texto(f, "motivo") ?? "", ip),
-    "Pago cerrado sin devolver.",
+    () =>
+      resolverPagoARevisar(
+        actor,
+        id.parse(cobroId),
+        {
+          motivo: texto(f, "motivo") ?? "",
+          resolucion: texto(f, "resolucion"),
+          operacion: texto(f, "operacion"),
+        },
+        ip,
+      ),
+    "Pago cerrado.",
   );
   refrescar();
   return resultado;

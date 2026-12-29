@@ -340,3 +340,8 @@ La pantalla va con la RV2 porque resolver sin resultado deja de ser válido. **R
   - **La función de la 0062 no decide el estado:** devuelve las cuatro columnas de cada cobro y la prioridad vive en `core` (`estadoPagoParaTienda`, regla de oro 1), en vez de repetirla en SQL.
   - **Los dos correos quedan escritos, pero fuera de la cola** hasta la 0062: la lista de plantillas debe ser la misma que admite la base (`listas-db.test.ts`). La RV2 los conecta.
   - `atendido` con un número de devolución se rechaza por validación: serían dos respuestas distintas.
+- 2026-12-29 (entrega RV2, **decidido al implementar**):
+  - **Un «en revisión» atrasado ya no sale.** Si el correo no llegó a enviarse (proveedor caído) y el cobro ya se resolvió, queda `fallido` con el motivo y sale solo `pago_resuelto`: así la clienta no lee «lo estamos revisando» después de «te devolvimos».
+  - **La base también exige el número** en un cobro `devuelto` (hasta 60 caracteres) y lo rechaza en cualquier otro.
+  - **Un solo botón, «Cerrar pago»**, con las dos opciones de 12.4 encima; el número de la devolución aparece solo con «Ya devolví el dinero».
+  - **RV-16 se prueba sin llamar a `erp.anonimizar_cliente`:** esa función (0053) falla con una clienta que tenga un pedido web, porque vacía `pedido_web.cliente_web_id`, que es obligatorio. Es un error anterior a esta entrega y pide su propia migración.

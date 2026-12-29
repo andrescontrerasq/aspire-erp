@@ -8,11 +8,13 @@ import {
   ESTADOS_PEDIDO_WEB as ESTADOS_PEDIDO_DB,
   MOTIVOS_CANCELACION_WEB as MOTIVOS_DB,
   PROVEEDORES_PASARELA as PROVEEDORES_DB,
+  RESOLUCIONES_COBRO as RESOLUCIONES_DB,
   RESULTADOS_PAGO_PASARELA as RESULTADOS_DB,
   TIPOS_CORREO as TIPOS_CORREO_DB,
   TIPOS_PAGO_PASARELA as TIPOS_PAGO_DB,
 } from "@aspire/db/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { RESOLUCIONES_COBRO } from "./cobro-a-revisar";
 import { ESTADOS_CORREO, TIPOS_CORREO } from "./correo";
 import {
   ESTADOS_PAGO_PASARELA,
@@ -33,6 +35,7 @@ describe("listas del pedido web, del pago y del correo en la base y en core", ()
     expect([...TIPOS_PAGO_DB]).toEqual([...TIPOS_PAGO_PASARELA]);
     expect([...ESTADOS_PAGO_DB]).toEqual([...ESTADOS_PAGO_PASARELA]);
     expect([...RESULTADOS_DB]).toEqual([...RESULTADOS_PAGO_PASARELA]);
+    expect([...RESOLUCIONES_DB]).toEqual([...RESOLUCIONES_COBRO]);
     expectTypeOf<(typeof PROVEEDORES_PASARELA)[number]>().toEqualTypeOf<Proveedor>();
   });
 
