@@ -77,6 +77,7 @@ export {
   type ResultadoRegistroAviso,
 } from "./servicio-pago-web";
 export * from "./pago-api";
+export * from "./cobro-a-revisar";
 export {
   estadoPedidoWeb,
   pedidoParaPago,

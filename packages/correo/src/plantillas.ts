@@ -10,6 +10,7 @@ import {
   escapar,
   esCero,
   fechaCorta,
+  importe,
   limpiarAsunto,
   soles,
 } from "./formato";
@@ -88,6 +89,21 @@ export interface DatosPedidoCancelado {
   diasDevolucion: number;
 }
 
+/** Un cobro web que quedó «a revisar» (pago-web.md, sección 12). Sin la causa ni la transacción. */
+export interface DatosPagoEnRevision {
+  nombre: string;
+  numero: string;
+  /** Lo que cobró la pasarela, que puede no ser el total del pedido. */
+  monto: string;
+  moneda: string;
+}
+
+export interface DatosPagoResuelto extends DatosPagoEnRevision {
+  resolucion: "devuelto" | "atendido";
+  /** Hasta en cuántos días la clienta ve la devolución. */
+  diasDevolucion: number;
+}
+
 export interface DatosAlertaTienda {
   /** Resumen operativo. Nunca datos de clientes (C4). */
   resumen: string;
@@ -146,6 +162,14 @@ export type DatosCorreo =
   | { tipo: "aviso_vencimiento_puntos"; datos: DatosAvisoVencimientoPuntos };
 
 export type TipoCorreo = DatosCorreo["tipo"];
+
+/**
+ * Los correos del cobro «a revisar». Van aparte hasta que la cola los admita (migración 0062): la
+ * lista de `DatosCorreo` es la misma que la de la base.
+ */
+export type DatosCorreoCobro =
+  | { tipo: "pago_en_revision"; datos: DatosPagoEnRevision }
+  | { tipo: "pago_resuelto"; datos: DatosPagoResuelto };
 
 const AZUL = "#000970";
 const VERDE = "#90EFC1";
@@ -353,6 +377,41 @@ export function pedidoCancelado(d: DatosPedidoCancelado): CorreoArmado {
       `Te devolvemos ${soles(d.montoDevuelto)}. Lo verás en tu medio de pago en unos ${dias}.`,
     ),
   ]);
+}
+
+/** No promete un plazo de respuesta (RV-P2). */
+export function pagoEnRevision(d: DatosPagoEnRevision): CorreoArmado {
+  return armar("Estamos revisando tu pago", `Estamos revisando el pago de tu pedido ${d.numero}`, [
+    saludo(d.nombre),
+    parrafo(
+      `Recibimos un pago de ${importe(d.monto, d.moneda)} por tu pedido ${d.numero}, pero todavía no podemos confirmarlo. Lo estamos revisando.`,
+    ),
+    parrafo("Por favor, no pagues otra vez. Te avisaremos por este correo cuando esté resuelto."),
+  ]);
+}
+
+export function pagoResuelto(d: DatosPagoResuelto): CorreoArmado {
+  const monto = importe(d.monto, d.moneda);
+  if (d.resolucion === "atendido") {
+    return armar("Ya atendimos tu pago", `Ya atendimos el pago de tu pedido ${d.numero}`, [
+      saludo(d.nombre),
+      parrafo(`Terminamos de revisar tu pago de ${monto} por el pedido ${d.numero}.`),
+    ]);
+  }
+  return armar("Devolvimos tu pago", `Devolvimos el pago de tu pedido ${d.numero}`, [
+    saludo(d.nombre),
+    parrafo(`Te devolvimos ${monto} del pago de tu pedido ${d.numero}.`),
+    parrafo(
+      `Puede tardar hasta ${String(d.diasDevolucion)} días en verse en tu medio de pago: depende de tu banco.`,
+    ),
+  ]);
+}
+
+/** Arma el correo de un cobro «a revisar» según su tipo. */
+export function armarCorreoCobro(entrada: DatosCorreoCobro): CorreoArmado {
+  return entrada.tipo === "pago_en_revision"
+    ? pagoEnRevision(entrada.datos)
+    : pagoResuelto(entrada.datos);
 }
 
 export function alertaTienda(d: DatosAlertaTienda): CorreoArmado {

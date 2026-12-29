@@ -273,6 +273,8 @@ export const errorApi = z.discriminatedUnion("error", [
   // Pago (pago-web.md, sección 8): el formulario de un pedido que ya no espera el pago (PG-02).
   z.strictObject({ error: z.literal("pedido_vencido"), mensaje }),
   z.strictObject({ error: z.literal("pedido_cancelado"), mensaje }),
+  // Hay un cobro aprobado sin devolver: no se entrega otro formulario (pago-web.md, sección 12).
+  z.strictObject({ error: z.literal("pago_recibido"), mensaje }),
   // La respuesta del navegador que reenvió la tienda no tiene la firma de la pasarela (PG-05).
   z.strictObject({ error: z.literal("firma_invalida"), mensaje }),
   // «Mis compras» (mis-compras.md, regla 2): el código no sirve. `agotado` (5 intentos),
@@ -393,6 +395,13 @@ export const respuestaEstadoPedido = z.strictObject({
   /** Cuando el pedido salió con courier o motorizado. */
   despacho: z
     .strictObject({ courier: z.string().min(1).max(100), guia: z.string().min(1).max(100) })
+    .optional(),
+  /**
+   * Un cobro que no es (o aún no es) la venta del pedido (pago-web.md, sección 12). Falta si no hay
+   * nada que decir. Sin monto, motivo ni transacción.
+   */
+  pago: z
+    .strictObject({ estado: z.enum(["procesando", "en_revision", "devuelto", "atendido"]) })
     .optional(),
 });
 

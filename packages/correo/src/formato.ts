@@ -15,6 +15,12 @@ export function soles(monto: string): string {
   return `S/ ${m[1]}.${(m[2] ?? "").padEnd(2, "0")}`;
 }
 
+/** "S/ 289.70", o "USD 289.70" si la pasarela cobró en otra moneda. */
+export function importe(monto: string, moneda: string): string {
+  const enSoles = soles(monto);
+  return moneda === "PEN" ? enSoles : enSoles.replace("S/", moneda);
+}
+
 export function esCero(monto: string): boolean {
   return /^0+(\.0+)?$/.test(monto.trim());
 }

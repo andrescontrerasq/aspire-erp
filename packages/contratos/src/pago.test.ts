@@ -67,6 +67,23 @@ describe("GET /v1/pedidos/{id} (PG-15)", () => {
     ).toBe(true);
   });
 
+  it("RV-22 a RV-24: el pago en curso, solo con su estado", () => {
+    const base = { numero: "PW-000001", estado: "vencido" };
+    for (const estado of ["procesando", "en_revision", "devuelto", "atendido"]) {
+      const con = { ...base, pago: { estado } };
+      expect(respuestaEstadoPedido.parse(con)).toEqual(con);
+    }
+    for (const pago of [
+      {},
+      { estado: "a_revisar" },
+      { estado: "en_revision", monto: "289.70" },
+      { estado: "en_revision", motivo: "monto" },
+      { estado: "en_revision", transaccion: "x" },
+    ]) {
+      expect(respuestaEstadoPedido.safeParse({ ...base, pago }).success).toBe(false);
+    }
+  });
+
   it("no admite cliente, total ni almacén", () => {
     const base = { numero: "PW-000001", estado: "pagado" };
     for (const extra of [{ cliente: "x" }, { total: "289.80" }, { almacen: "CEN" }]) {
@@ -86,11 +103,14 @@ describe("GET /v1/pedidos/{id} (PG-15)", () => {
 });
 
 describe("errores del pago", () => {
-  it.each(["pedido_vencido", "pedido_cancelado", "pedido_pagado", "firma_invalida"])(
-    "%s es un error del contrato, sin detalle",
-    (error) => {
-      expect(errorApi.safeParse({ error, mensaje: "m" }).success).toBe(true);
-      expect(errorApi.safeParse({ error, mensaje: "m", detalle: {} }).success).toBe(false);
-    },
-  );
+  it.each([
+    "pedido_vencido",
+    "pedido_cancelado",
+    "pedido_pagado",
+    "pago_recibido",
+    "firma_invalida",
+  ])("%s es un error del contrato, sin detalle", (error) => {
+    expect(errorApi.safeParse({ error, mensaje: "m" }).success).toBe(true);
+    expect(errorApi.safeParse({ error, mensaje: "m", detalle: {} }).success).toBe(false);
+  });
 });

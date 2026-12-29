@@ -11,7 +11,7 @@ describe("decidirFormularioPago (PG-01, PG-02)", () => {
   it("PG-01: un pedido esperando el pago con la reserva vigente pide el formulario", () => {
     expect(
       decidirFormularioPago(
-        { estado: "esperando_pago", venceEn: VENCE },
+        { estado: "esperando_pago", venceEn: VENCE, cobros: [] },
         lima("2026-12-14T10:29:59"),
       ),
     ).toEqual({ tipo: "pedir" });
@@ -20,7 +20,7 @@ describe("decidirFormularioPago (PG-01, PG-02)", () => {
   it("PG-02: la reserva vence a las 10:30:00 exactas, aunque la tarea aún no lo marcó", () => {
     expect(
       decidirFormularioPago(
-        { estado: "esperando_pago", venceEn: VENCE },
+        { estado: "esperando_pago", venceEn: VENCE, cobros: [] },
         lima("2026-12-14T10:30:00"),
       ),
     ).toEqual({ tipo: "rechazar", error: "pedido_vencido" });
@@ -32,7 +32,9 @@ describe("decidirFormularioPago (PG-01, PG-02)", () => {
     ["pagado", "pedido_pagado"],
     ["despachado", "pedido_pagado"],
   ] as const)("PG-02: un pedido %s responde %s", (estado, error) => {
-    expect(decidirFormularioPago({ estado, venceEn: VENCE }, lima("2026-12-14T10:00:00"))).toEqual({
+    expect(
+      decidirFormularioPago({ estado, venceEn: VENCE, cobros: [] }, lima("2026-12-14T10:00:00")),
+    ).toEqual({
       tipo: "rechazar",
       error,
     });
