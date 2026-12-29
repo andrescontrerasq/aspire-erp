@@ -20,6 +20,8 @@ import {
   cancelarPedido,
   confirmarPago,
   crearPedido,
+  despacharPedido,
+  disponiblePorAlmacen,
   editarPedido,
   entregarRecojo,
   enviarAPago,
@@ -27,6 +29,7 @@ import {
   reabrirYConfirmar,
   type DatosPago,
   type DatosPedido,
+  vencerReservas,
 } from ".";
 
 const HORA = 3_600_000;
@@ -164,6 +167,34 @@ describe("pedidos por mensaje con el local de origen desactivado", () => {
     await t.activar(false);
     await entregarRecojo(ctx.admin, id, null);
     expect((await estadoDe(id))?.estado).toBe("despachado");
+  });
+
+  it("LD-06: también cuando la tarea ya lo había vencido", async () => {
+    const t = await tiendaConStock();
+    const antes = new Date(Date.now() - 4 * HORA);
+    const id = await pedidoEsperandoPago(ctx, [[t.skuId, 1]], t.despacho, antes);
+    await vencerReservas({ soloPedidos: [id] });
+    await t.activar(false);
+    const r = await reabrirYConfirmar(ctx.gerente, id, await pagoDe(id), null);
+    expect(r).toEqual({ resultado: "cancelado", motivo: "pago tardío en tienda desactivada" });
+  });
+
+  it("LD-07: un pedido ya pagado se despacha igual", async () => {
+    const t = await tiendaConStock();
+    const id = await pedidoEsperandoPago(ctx, [[t.skuId, 1]], t.despacho);
+    await confirmarPago(ctx.gerente, id, await pagoDe(id), null);
+    await t.activar(false);
+    await despacharPedido(ctx.operaciones, id, { courier: "Olva", guia: "IT-1" }, null);
+    expect((await estadoDe(id))?.estado).toBe("despachado");
+  });
+
+  it("el disponible por almacén ya no muestra el de un local desactivado", async () => {
+    const t = await tiendaConStock();
+    const almacenes = async () =>
+      (await disponiblePorAlmacen(ctx.admin, [t.skuId])).map((f) => f.almacenId);
+    expect(await almacenes()).toContain(t.almacenId);
+    await t.activar(false);
+    expect(await almacenes()).not.toContain(t.almacenId);
   });
 
   it("LD-08: al reactivar el local vuelve a aceptar pedidos", async () => {

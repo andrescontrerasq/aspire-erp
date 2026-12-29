@@ -98,12 +98,16 @@ export function FormularioPedido({
     inicial?.tipoComprobante ?? "03",
   );
   const [entrega, setEntrega] = useState<"despacho" | "recojo">(inicial?.entrega ?? "despacho");
-  const [almacenOrigenId, setAlmacenOrigenId] = useState(
-    inicial?.almacenOrigenId ?? central?.id ?? "",
-  );
-  const [localRecojoId, setLocalRecojoId] = useState(
-    inicial?.localRecojoId ?? tiendas[0]?.localId ?? "",
-  );
+  // Si el pedido que se edita sale de un almacén que ya no se ofrece (local desactivado), no se
+  // elige otro por la vendedora: el selector mostraría uno y se enviaría el anterior.
+  const [almacenOrigenId, setAlmacenOrigenId] = useState(() => {
+    if (!inicial) return central?.id ?? "";
+    return origenes.some((o) => o.id === inicial.almacenOrigenId) ? inicial.almacenOrigenId : "";
+  });
+  const [localRecojoId, setLocalRecojoId] = useState(() => {
+    if (!inicial?.localRecojoId) return tiendas[0]?.localId ?? "";
+    return tiendas.some((t) => t.localId === inicial.localRecojoId) ? inicial.localRecojoId : "";
+  });
   const [nombre, setNombre] = useState(inicial?.nombre ?? "");
   const [telefono, setTelefono] = useState(inicial?.telefono ?? "");
   const [direccion, setDireccion] = useState(inicial?.direccion ?? "");
@@ -671,6 +675,11 @@ export function FormularioPedido({
                         setAlmacenOrigenId(e.currentTarget.value);
                       }}
                     >
+                      {almacenOrigenId === "" && (
+                        <option value="" disabled>
+                          Elige un almacén (el anterior ya no está disponible)
+                        </option>
+                      )}
                       {origenes.map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.local} · {o.nombre}
@@ -692,6 +701,11 @@ export function FormularioPedido({
                       setLocalRecojoId(e.currentTarget.value);
                     }}
                   >
+                    {localRecojoId === "" && (
+                      <option value="" disabled>
+                        Elige una tienda (la anterior ya no está disponible)
+                      </option>
+                    )}
                     {tiendas.map((t) => (
                       <option key={t.localId} value={t.localId}>
                         {t.nombre}
@@ -801,7 +815,7 @@ export function FormularioPedido({
               name="modo"
               value="guardar"
               variant="outline"
-              disabled={!lista || enviando}
+              disabled={!lista || enviando || origenEfectivo === ""}
               data-testid="guardar-pedido"
             >
               {enviando ? "Guardando…" : "Guardar"}
@@ -810,7 +824,7 @@ export function FormularioPedido({
               type="submit"
               name="modo"
               value="enviar"
-              disabled={!lista || enviando || !puedeEnviar}
+              disabled={!lista || enviando || !puedeEnviar || origenEfectivo === ""}
               data-testid="enviar-pedido"
             >
               Reservar y enviar a pago
