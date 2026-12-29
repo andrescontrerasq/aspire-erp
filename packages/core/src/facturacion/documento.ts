@@ -289,9 +289,9 @@ interface ItemCalculado {
  * Descuento por línea (revisión 2026-11-27): valor_unitario = precio ÷ 1.18 con 10 decimales;
  * descuento = redondeo(valor_unitario × cantidad) − base guardada; subtotal = base guardada.
  *
- * El ICBPER va en `impuesto_bolsas` y dentro de `total`, no en el precio. El manual de Nubefact no
- * dice si `total` lo incluye: se transcribe el total guardado, para que las líneas sumen la
- * cabecera. Se confirma en la demo antes del primer comprobante real (bolsas.md, sección 6).
+ * El ICBPER va en `impuesto_bolsas` y dentro de `total`, no en el precio. Nubefact no usa
+ * ese `total` en el XML, solo en el importe del PDF: con el impuesto, las líneas suman la cabecera
+ * (probado en la demo el 2026-12-28; bolsas.md, sección 6).
  */
 function armarItem(linea: LineaParaEmitir): ItemCalculado {
   validarCantidadVenta(linea.cantidad);
