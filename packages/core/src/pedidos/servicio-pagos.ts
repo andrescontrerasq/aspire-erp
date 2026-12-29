@@ -61,6 +61,7 @@ import {
 import { esBajoCosto } from "../ventas/aprobaciones";
 import {
   bloquearPedido,
+  localDeOrigenActivo,
   registrarEstado,
   reservarUsoDelPedido,
   revalidarCuponDelPedido,
@@ -88,6 +89,8 @@ export type ResultadoPagoTardio =
   ({ resultado: "pagado" } & PagoConfirmado) | { resultado: "cancelado"; motivo: string };
 
 export const MOTIVO_PAGO_TARDIO_SIN_STOCK = "pago tardío sin stock";
+/** Sección 16: el local de origen se desactivó antes de que llegara el pago tardío. */
+export const MOTIVO_PAGO_TARDIO_TIENDA_DESACTIVADA = "pago tardío en tienda desactivada";
 /** PP-7: los puntos del canje ya no estaban disponibles al llegar el pago tardío. */
 export const MOTIVO_PAGO_TARDIO_SIN_PUNTOS = "pago tardío sin puntos";
 const TOLERANCIA_RELOJ_MS = 60_000;
@@ -630,6 +633,29 @@ export async function reabrirYConfirmar(
     // Su uso del cupón vuelve, y el cupón se valida de nuevo antes de reservar (CU-68).
     await liberarUsoDePedido(tx, pedidoId, ahora);
     await liberarCanjesDelPedido(tx, { pedidoMensajeId: pedidoId }, ahora);
+    // Tienda cerrada, sin stock o sin puntos: no se confirma. Se cancela con motivo y se devuelve (no se lanza)
+    // para que quede; el dinero se devuelve fuera del ERP.
+    const cancelar = async (motivo: string): Promise<ResultadoPagoTardio> => {
+      await tx
+        .update(pedidoMensaje)
+        .set({ estado: "cancelado", motivoCancelacion: motivo, updatedAt: ahora })
+        .where(eq(pedidoMensaje.id, pedidoId));
+      await registrarEstado(tx, pedidoId, "cancelado", actor.id, ahora);
+      await registrarAuditoria(tx, {
+        usuarioId: actor.id,
+        accion: "cancelar",
+        entidad: "pedido_mensaje",
+        entidadId: pedidoId,
+        antes: { estado: "vencido" },
+        despues: { motivo, operacion: pago.numeroOperacion.trim(), monto: pago.monto },
+        ip,
+      });
+      return { resultado: "cancelado", motivo };
+    };
+    // Sección 16 (LD-06): antes del cupón y del stock, para que nada de eso impida registrarlo.
+    if (!(await localDeOrigenActivo(tx, p.almacenOrigenId))) {
+      return cancelar(MOTIVO_PAGO_TARDIO_TIENDA_DESACTIVADA);
+    }
     const cuponDelPedido = p.cuponId
       ? await revalidarCuponDelPedido(tx, p, lineas, ahora, {
           mensaje: "El descuento del cupón cambió: cancela el pedido y arma uno nuevo.",
@@ -655,25 +681,6 @@ export async function reabrirYConfirmar(
           (apartado.get(`${p.almacenOrigenId}:${l.skuId}`) ?? 0),
       ),
     }));
-    // Sin stock o sin puntos: no se confirma. Se cancela con motivo y se devuelve (no se lanza)
-    // para que quede; el dinero se devuelve fuera del ERP.
-    const cancelar = async (motivo: string): Promise<ResultadoPagoTardio> => {
-      await tx
-        .update(pedidoMensaje)
-        .set({ estado: "cancelado", motivoCancelacion: motivo, updatedAt: ahora })
-        .where(eq(pedidoMensaje.id, pedidoId));
-      await registrarEstado(tx, pedidoId, "cancelado", actor.id, ahora);
-      await registrarAuditoria(tx, {
-        usuarioId: actor.id,
-        accion: "cancelar",
-        entidad: "pedido_mensaje",
-        entidadId: pedidoId,
-        antes: { estado: "vencido" },
-        despues: { motivo, operacion: pago.numeroOperacion.trim(), monto: pago.monto },
-        ip,
-      });
-      return { resultado: "cancelado", motivo };
-    };
     try {
       validarDisponibilidad(conDisponible);
     } catch {

@@ -154,13 +154,33 @@ async function leerAlmacenDeOrigen(tx: Tx, almacenId: string) {
       localId: almacen.localId,
       tipo: almacen.tipo,
       activo: almacen.activo,
+      localActivo: local.activo,
     })
     .from(almacen)
+    .leftJoin(local, eq(local.id, almacen.localId))
     .where(eq(almacen.id, almacenId));
   if (!fila || !fila.activo || fila.tipo !== "normal" || !fila.localId) {
     throw new ErrorDeNegocio("ALMACEN_INVALIDO", "El almacén de origen no existe o no sirve.");
   }
+  if (!fila.localActivo) throw errorLocalDesactivado();
   return { id: fila.id, localId: fila.localId };
+}
+
+const errorLocalDesactivado = () =>
+  new ErrorDeNegocio("LOCAL_DESACTIVADO", "El local de origen está desactivado: elige otro.");
+
+/** Sección 16: un local desactivado no toma ventas nuevas por chat. */
+export async function localDeOrigenActivo(tx: Tx, almacenId: string): Promise<boolean> {
+  const [fila] = await tx
+    .select({ activo: local.activo })
+    .from(almacen)
+    .innerJoin(local, eq(local.id, almacen.localId))
+    .where(eq(almacen.id, almacenId));
+  return fila?.activo === true;
+}
+
+export async function exigirLocalDeOrigenActivo(tx: Tx, almacenId: string): Promise<void> {
+  if (!(await localDeOrigenActivo(tx, almacenId))) throw errorLocalDesactivado();
 }
 
 /** Bloquea el pedido (primer candado de todo servicio que lo cambia). */
@@ -491,6 +511,7 @@ export async function enviarAPago(
       // Un pedido vencido se reabre con el pago tardío (B2b), no se reenvía.
       throw new ErrorDeNegocio("TRANSICION_INVALIDA", `Un pedido ${p.estado} no se envía a pago.`);
     }
+    await exigirLocalDeOrigenActivo(tx, p.almacenOrigenId);
     if (!p.clienteId) {
       throw new ErrorDeNegocio("CLIENTE_REQUERIDO", "Elige la cliente antes de enviar a pago.");
     }

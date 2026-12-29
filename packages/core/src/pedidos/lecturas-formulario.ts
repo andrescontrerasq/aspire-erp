@@ -60,7 +60,7 @@ export async function disponiblePorAlmacen(
     .select({ id: almacen.id, nombre: almacen.nombre, localCodigo: local.codigo })
     .from(almacen)
     .innerJoin(local, eq(local.id, almacen.localId))
-    .where(and(eq(almacen.activo, true), eq(almacen.tipo, "normal")))
+    .where(and(eq(almacen.activo, true), eq(almacen.tipo, "normal"), eq(local.activo, true)))
     .orderBy(asc(local.codigo), asc(almacen.nombre));
   const filas = await db
     .select({

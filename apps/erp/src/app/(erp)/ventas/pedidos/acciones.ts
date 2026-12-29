@@ -19,7 +19,6 @@ import {
   esErrorDeNegocio,
   esquemaPedido,
   marcarAprobacionesPedidoVistas,
-  MOTIVO_PAGO_TARDIO_SIN_STOCK,
   pedirAprobacionesPedido,
   puedeEnAlgunLocal,
   reabrirYConfirmar,
@@ -337,8 +336,8 @@ export async function accionConfirmarPago(
 }
 
 /**
- * Pago que llegó después de las 3 horas: reserva de nuevo y confirma, o cancela si ya no alcanza
- * el stock (el dinero se devuelve fuera del ERP).
+ * Pago que llegó después de las 3 horas: reserva de nuevo y confirma, o cancela si ya no se puede
+ * (el dinero se devuelve fuera del ERP).
  */
 export async function accionReabrirYConfirmar(
   pedidoId: string,
@@ -350,7 +349,8 @@ export async function accionReabrirYConfirmar(
   const resultado = await ejecutar(async () => {
     const r = await reabrirYConfirmar(actor, id.parse(pedidoId), datosDelPago(f), ip);
     if (r.resultado === "cancelado") {
-      mensaje = `El stock ya no alcanzaba: el pedido se canceló (${MOTIVO_PAGO_TARDIO_SIN_STOCK}). Devuelve el dinero a la cliente fuera del ERP.`;
+      // El motivo dice por qué: stock, puntos o tienda desactivada.
+      mensaje = `El pedido se canceló (${r.motivo}). Devuelve el dinero a la cliente fuera del ERP.`;
     }
   }, mensaje);
   refrescar(pedidoId);
