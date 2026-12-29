@@ -522,4 +522,115 @@ C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona
 | CA-17 | Compró dos veces con correos distintos | Ningún correo de los dos pedidos conserva destinatario; los pendientes no salen |
 | CA-18 | La app intenta vaciar la cuenta web de un pedido sin anonimizar | La base lo rechaza |
 
-**Queda fuera (otra entrega, con sus propios casos):** pedidos web que nunca se pagaron (no tienen ficha y conservan nombre, documento, correo, teléfono y dirección), el documento en `cupon_uso`, el contacto en `garantia_caso`, y avisar a la tienda de la cuenta usada en un pedido cuando la ficha ya existía de antes.
+**Queda fuera (otra entrega, con sus propios casos):** pedidos web que nunca se pagaron (no tienen ficha y conservan nombre, documento, correo, teléfono y dirección), el documento en `cupon_uso`, el contacto en `garantia_caso`, y avisar a la tienda de la cuenta usada en un pedido cuando la ficha ya existía de antes. La propuesta está en 14.8.
+
+### 14.8 Lo que faltó borrar (propuesta del 2026-12-29)
+**Estado:** **propuesta, falta que Andrés apruebe** las preguntas CA-P7 a CA-P13 y los casos CA-19 a CA-43. No se programa nada antes. Un abogado debe confirmar los plazos y lo que se conserva, junto con CA-P2.
+
+**Qué registra y qué decisión ayuda a tomar (ADR 0018).** Registra también las solicitudes de quien nunca llegó a tener ficha y cuántos pedidos y casos se vaciaron. Mantiene en cero las «solicitudes vencidas sin atender» sin dejar datos olvidados. Los totales, productos, distritos y estados se conservan, así que Análisis no cambia.
+
+#### Lo que pasa hoy (verificado en el código)
+1. **Pedidos web sin ficha.** `pedido_web.cliente_id` se llena recién al confirmar el pago, y la función de anonimizar busca los pedidos por esa columna. Un pedido vencido o cancelado sin venta conserva nombre, documento, correo, teléfono y dirección, sin plazo. Además:
+   - La solicitud exige una ficha (`cliente_solicitud_cancelacion.cliente_id` es obligatorio): quien nunca pagó **no puede ni registrarse** como solicitante.
+   - **Un pedido web esperando pago no frena la anonimización**, aunque C4 lo pide: se busca por ficha y todavía no la tiene. Si la clienta paga minutos después, se crea otra ficha con todos sus datos.
+   - Si solo se vaciaran esos pedidos, un **pago tardío** (regla 6 de `pago-web.md`) con stock crearía la ficha «Cliente anonimizado» con DNI 00000000 y emitiría una **boleta real a SUNAT con ese DNI**. Una factura no saldría: su RUC en ceros no es válido y el cobro quedaría «a revisar».
+2. **Cupones.** `cupon_uso` guarda tipo y número de documento de cada uso, en caja, chat y web. El límite por documento se cuenta con ese dato. Anonimizar no toca la tabla.
+3. **Garantías.** `garantia_caso` guarda **siempre** un teléfono, también si la venta tiene ficha, y además el nombre si la venta fue sin cliente. Anonimizar no lo toca, y un caso abierto tampoco lo frena. La base impide cambiar un caso cerrado o anulado, y exige un teléfono de 6 a 20 caracteres.
+4. **Aviso a la tienda.** `cliente_anonimizado` sale para la cuenta guardada en la ficha y para las que se vincularon con el código de «Mis compras». La cuenta usada en un pedido no recibe aviso si la ficha ya existía. Al revés hay un **riesgo actual**: si la ficha **nació** de un pedido web, guarda la cuenta de ese pedido sin que nadie la haya verificado, y anonimizar manda borrar esa cuenta aunque sea de otra persona.
+
+#### Reglas propuestas
+**Solicitud sin ficha**
+C16. **Se puede registrar una solicitud sin ficha**, con el documento o el correo de la persona (o el número del caso de garantía). Esos datos se guardan solo mientras está pendiente; al atenderla se vacían y quedan la fecha, el canal, quién la atendió y cuántas filas se vaciaron. Mismo permiso (C1), plazo y aviso (C2, C3) que hoy. Si el documento sí tiene ficha, la solicitud va a la ficha.
+
+**Pedidos web sin ficha**
+C17. **Se buscan por documento** (tipo y número, exactos): todos los pedidos web sin ficha con ese documento se vacían junto con la ficha y sus fichas unidas. No importa qué cuenta los hizo. Los pedidos con **el mismo correo y otro documento** se muestran aparte, sin marcar: el admin los marca solo si comprobó que son de la misma persona.
+C18. **Se frena** (`CLIENTE_CON_PENDIENTES`) si alguno de esos pedidos sigue esperando el pago, o si un pedido web de la persona, con o sin ficha, tiene un cobro sin procesar, un cobro «a revisar» sin resolver o una devolución que aún no se hizo (`pendiente` o `fallida`). Primero se cierra el dinero, mientras todavía hay a quién escribirle.
+C19. **Se vacía lo mismo que en un pedido pagado** (14.7), incluidos sus correos y su cuenta web. Quedan número, productos, montos, distrito, estado y fechas.
+C20. **Borrado automático.** Una tarea diaria vacía los pedidos vencidos o cancelados que **nunca tuvieron un cobro aprobado**, a los 30 días calendario (Lima) de vencer o cancelarse (CA-P8). Los que tuvieron un cobro aprobado y terminaron sin venta se vacían a los 12 meses de cerrado su último cobro o devolución. La tarea respeta C18 y deja en la auditoría solo cuántos vació.
+C21. **Pago tardío de un pedido anonimizado:** el cobro queda **«a revisar»** con el motivo `anonimizado`. No crea ficha, venta ni comprobante, no reserva ni mueve stock y no manda correo. El admin devuelve el dinero en el panel de la pasarela y lo cierra como `devuelto` (`pago-web.md`, sección 12). Las reglas anteriores siguen primero: el aviso repetido, el rechazado y el monto o la moneda distintos. Un segundo cobro de un pedido que sí se pagó se sigue devolviendo solo, como hoy. Se reconoce un pedido anonimizado porque no tiene cuenta web (0063).
+
+**Cupones**
+C22. **El documento del uso se borra**; la fila queda con el cupón, el canal, el descuento y las fechas. El límite **total** de usos y el costo del cupón no cambian. El límite **por documento** vuelve a cero para esa persona (CA-P10). Se buscan los usos por ficha, por documento y por los pedidos que se vacían.
+C23. Antes de confirmar, la pantalla lista los cupones vigentes con límite por documento que la persona podría volver a usar.
+
+**Garantías**
+C24. **Un caso abierto frena la anonimización** (`recibido`, `en_proveedor` o `respondido`): la tienda tiene su producto y necesita el teléfono para avisarle. Se cierra el caso, o se anula si fue un error de registro, y luego se anonimiza.
+C25. **Con el caso cerrado o anulado se borran** el nombre y el teléfono. Quedan la venta, el producto, la serie, la falla, la resolución y los costos. La unidad fallada que sigue con el proveedor **no** frena: ese trámite no necesita a la clienta.
+C26. **Borrado automático:** a los 30 días calendario de cerrar o anular el caso, aunque nadie lo pida (CA-P11).
+C27. **La garantía del producto sigue valiendo.** Si la persona vuelve con su boleta o la serie, se abre un caso nuevo como en una venta sin cliente: nombre, teléfono y consentimiento, sin volver a llenar la ficha anonimizada.
+
+**Aviso a la tienda** (cambia CA-P5 y C10)
+C28. **Solo se manda borrar una cuenta verificada:** la que se vinculó con el código de «Mis compras», salvo que hoy esté vinculada a la ficha de otra persona. La cuenta guardada al crear la ficha desde un pedido deja de contar como verificada.
+C29. **Las demás cuentas** usadas en sus pedidos se muestran al admin («1 cuenta web sin verificar»), sin marcar. Las marca solo si comprobó que la cuenta es de quien pide el borrado, por ejemplo porque escribió desde el correo de esa cuenta. Cada una muestra si también compró con otro documento.
+C30. **Evento nuevo `pedido_anonimizado`**, uno por pedido web vaciado a pedido de la persona, con el id del pedido en la tienda y la fecha. La tienda borra de su copia el nombre, documento, correo, teléfono y dirección, y **no toca la cuenta**. Así el DNI de la madre desaparece y la cuenta de la hija sigue viva. El borrado automático (C20) no lo manda: el plazo de la copia de la tienda se decide en la spec de la tienda.
+
+**Todo o nada:** la anonimización a pedido sigue siendo una sola transacción y no se deshace (C13).
+
+#### Casos de prueba
+Lucía tiene el DNI 45678912 y el correo lucia@example.com. Las fechas y horas son de Lima.
+
+**Pedidos web sin ficha**
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| CA-19 | Lucía no tiene ficha y tiene un pedido web vencido; el admin registra su solicitud con su DNI y la atiende | El pedido queda como en CA-15, sin ficha ni venta; la solicitud queda atendida y ya no guarda el DNI |
+| CA-20 | Lucía tiene ficha por una compra en tienda y un pedido web cancelado por abandono | Una sola confirmación vacía la ficha y el pedido |
+| CA-21 | Su pedido web espera el pago hasta las 10:30; se anonimiza a las 10:10 | `CLIENTE_CON_PENDIENTES`; no cambia nada. A las 10:31, ya vencido, sí se puede |
+| CA-22 | Su pedido vencido tiene un cobro aprobado sin procesar, o uno «a revisar» sin resolver | `CLIENTE_CON_PENDIENTES` en los dos casos |
+| CA-23 | Su pago tardío no tuvo stock y la devolución de S/ 99.90 está `pendiente`; luego pasa a `enviada` | Primero `CLIENTE_CON_PENDIENTES`; después se anonimiza y la devolución conserva monto y transacción |
+| CA-24 | Hay un pedido vencido con el correo de Lucía y el DNI de su mamá | Se muestra sin marcar; si el admin no lo marca, queda igual |
+| CA-25 | Dos pedidos con el DNI de Lucía hechos desde dos cuentas distintas | Se vacían los dos |
+
+**Pago tardío y borrado automático**
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| CA-26 | Pedido vencido y anonimizado por S/ 99.90, con stock; llega un cobro aprobado de 9990 céntimos | Cobro «a revisar» con motivo `anonimizado`; sin ficha, venta, comprobante, reserva, kardex ni correo; el pedido sigue vencido |
+| CA-27 | Igual que CA-26, pero cancelado por abandono y sin stock | Igual que CA-26: no se cancela otra vez ni se pide la devolución automática |
+| CA-28 | El admin devuelve los S/ 99.90 de CA-26 y cierra el cobro como `devuelto` con la operación 123456 | Se cierra; no se manda correo y no hay error |
+| CA-29 | Llega dos veces el aviso de CA-26 | Un solo cobro «a revisar» |
+| CA-30 | Pedido **pagado**, despachado y anonimizado; llega un segundo cobro con otra transacción | `doble`: se pide su devolución completa, como hoy; la venta no cambia |
+| CA-31 | Pedido vencido el 2027-01-10 a las 15:00, sin cobros; la tarea corre el 2027-02-08 y el 2027-02-09 | El 8 (día 29) sigue igual; el 9 (día 30) se vacía |
+| CA-32 | Igual que CA-31, con un cobro **rechazado** / con un cobro aprobado y devuelto el 2027-01-10 | El primero se vacía el 2027-02-09 / el segundo, el 2028-01-10 |
+| CA-33 | La tarea corre dos veces el mismo día | La segunda no cambia nada |
+
+**Cupones**
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| CA-34 | Lucía usó UNOXDNI (1 uso por documento) en la caja, con S/ 10.00 de descuento; se anonimiza | El uso queda `consumido`, sin documento y con S/ 10.00; la pantalla avisó que podría volver a usarlo |
+| CA-35 | Después de CA-34, Lucía vuelve con su DNI y usa UNOXDNI | Aplica: para el ERP es una clienta nueva |
+| CA-36 | Cupón con 100 usos en total, los 100 usados, uno de Lucía; se anonimiza | Otra persona lo intenta: `CUPON_AGOTADO` |
+
+**Garantías**
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| CA-37 | Lucía tiene ficha y un caso de garantía `en_proveedor` | `CLIENTE_CON_PENDIENTES` con el número del caso |
+| CA-38 | El caso se cerró como reparado; se anonimiza | Sin teléfono; falla, resolución, costos y serie iguales |
+| CA-39 | Compró sin cliente y su caso GR-000012 está cerrado; pide el borrado con ese número | Solicitud sin ficha; el caso queda sin nombre ni teléfono |
+| CA-40 | Caso cerrado el 2027-01-10; la tarea corre el 2027-02-08 y el 2027-02-09 | El 8 sigue igual; el 9 queda sin nombre ni teléfono. Un caso abierto no se toca nunca |
+| CA-41 | Lucía, ya anonimizada, vuelve con su boleta dentro del plazo de garantía | Se abre el caso con nombre, teléfono y consentimiento; la ficha anonimizada no cambia |
+
+**Aviso a la tienda**
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| CA-42 | La hija compró con su cuenta y el DNI de su mamá; la mamá pide el borrado. Dos variantes: la ficha ya existía / la ficha nació de ese pedido | En las dos: la cuenta de la hija no recibe `cliente_anonimizado`; sale `pedido_anonimizado` por el pedido |
+| CA-43 | Lucía tiene una cuenta vinculada con código y otra sin verificar, que el admin marca / no marca | Sale `cliente_anonimizado` para las dos / solo para la vinculada. Si la vinculada hoy es de otra ficha, no sale para ella |
+
+#### Preguntas para Andrés
+**CA-P7. ¿Cómo encontramos los pedidos que nunca se pagaron?** Ejemplo: Lucía llenó el carrito, puso su DNI y dirección y no pagó. Hoy no aparece en Clientes. **Propuesta:** se buscan por su DNI, y el admin puede registrar su solicitud aunque no tenga ficha (C16, C17). Los que tengan su correo pero el DNI de otra persona solo se borran si el admin los marca. Buscar por la cuenta web sería peor: una hija puede comprar para su mamá desde la misma cuenta.
+
+**CA-P8. ¿Se borran solos después de un tiempo?** Ejemplo: Lucía abandonó su pedido el 10 de enero y nunca escribe. **Propuesta:** sí, a los **30 días** si nunca se cobró nada. Si hubo un cobro que se devolvió, a los **12 meses**, por si reclama ese cargo de su tarjeta. Lo que se pierde: después de 30 días no se sabe quién abandonó, aunque sí cuánto, qué productos y de qué distrito. La alternativa es borrarlos solo si lo piden, y guardar sin límite datos de personas que nunca compraron.
+
+**CA-P9. ¿Y si paga un pedido ya anonimizado?** Ejemplo: el pedido de Lucía venció, se borraron sus datos y llega el cobro de S/ 99.90. No sabemos a quién vender ni adónde enviar. **Propuesta:** queda «a revisar» y **tú lo devuelves en el panel de Izipay** (C21). Debería ser rarísimo, y es lo que ya aprobaste para un caso parecido (RV-16). La alternativa es que el ERP pida la devolución solo: más rápido para la clienta, pero es dinero que sale sin que nadie lo mire. **Toca dinero: pide tu aprobación expresa de CA-26 a CA-30.**
+
+**CA-P10. ¿Aceptamos que un cupón se pueda volver a usar?** Ejemplo: Lucía usó un cupón de «uno por DNI» que le descontó S/ 10.00, pide el borrado y vuelve a comprar con el mismo cupón. **Propuesta:** sí, se acepta. Cada repetición cuesta un descuento, ella pierde sus puntos, el cupón vence y el total de usos se respeta. Es coherente con CA-P3: vuelve como clienta nueva. Alternativas: (b) conservar el DNI hasta que venza el cupón, que es guardar justo lo que pidió borrar, y sin límite si el cupón no vence; (c) guardar una huella cifrada del DNI, que mantiene el límite pero agrega una clave secreta que cuidar y sigue siendo un dato de ella.
+
+**CA-P11. ¿Qué hacemos con los datos de una garantía?** Ejemplo: Lucía dejó un reloj fallado, está con el proveedor y pide que la borren. Si borramos su teléfono, no podemos avisarle que ya está listo. **Propuesta:** con el caso abierto no se anonimiza y se le explica por qué; al cerrarlo, sí. Y en todos los casos, el nombre y el teléfono se borran solos **30 días** después de cerrar, porque el permiso que dio era solo para avisarle de su garantía. Ese margen sirve si vuelve porque la reparación no quedó bien. La alternativa es borrarlos el mismo día del cierre.
+
+**CA-P12. ¿A qué cuentas de la tienda les avisamos?** Ejemplo: la hija compró desde su cuenta con el DNI de su mamá, y la mamá pide el borrado. Hoy, si la ficha de la mamá nació de ese pedido, **se borraría la cuenta de la hija**. **Propuesta:** solo se borran las cuentas verificadas con el código; las demás, solo si tú las marcas (C28, C29). Los datos de la mamá se borran del pedido con el evento nuevo, sin tocar la cuenta (C30). Cambia lo que aprobaste en CA-P5. El evento nuevo se programa en los dos repos, **primero en Aspire-Shop**: una tienda con la copia anterior del contrato puede rechazar el lote entero de eventos (`tienda.md` 4.5b).
+
+**CA-P13. Migración.** Necesita una: solicitudes sin ficha, buscar los pedidos por documento, vaciar cupones y garantías, y los permisos de la tarea diaria. **Propuesta:** la siguiente libre (hoy, la **0064**) y la contabilidad pasa a la **0065+**. No borra columnas. La primera corrida de la tarea vaciaría de una vez todo lo que ya pasó su plazo, así que antes de activarla se muestra cuántas filas son.
+
+#### También visto, sin propuesta todavía
+**Pedidos por chat sin ficha.** Un pedido por chat puede armarse con nombre y teléfono antes de elegir a la clienta (`pedido_mensaje.cliente_id` se exige recién al enviarlo a pago). Si se cancela así, conserva esos datos y anonimizar no lo encuentra. No tiene documento, así que habría que buscarlo por teléfono. Si Andrés quiere, entra en esta entrega con sus propios casos.
+
+#### Entregas (si se aprueba)
+1. Reglas puras con TDD y contrato del evento (Opus). 2. Aspire-Shop procesa `pedido_anonimizado` (sesión de ese repo). 3. Migración y servicios, con la tarea del worker (Opus). 4. Pantallas (Sonnet, revisa Opus). Se actualizan también `cupones.md` (P8: el uso puede quedar sin documento), `garantias.md` 11.3, `pago-web.md` (regla 6) y `tienda.md` (evento). Todo es **revisión manual**: datos personales y dinero.
