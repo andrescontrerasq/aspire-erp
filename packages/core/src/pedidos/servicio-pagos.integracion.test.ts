@@ -570,3 +570,49 @@ describe("pago tardío: «Reabrir» (sección 7)", () => {
     expect((await reservasDe(id)).map((x) => x.estado)).toEqual(["vencida"]);
   });
 });
+
+describe("pago tardío con un número de operación ya usado (sección 7, OP-01 y OP-02)", () => {
+  /** Un pago ya confirmado: su número de operación queda usado. */
+  async function numeroYaUsado() {
+    const skuId = await skuConStock(ctx, { centro: 5 });
+    const id = await pedidoEsperandoPago(ctx, [[skuId, 1]]);
+    const pago = await pagoDe(id);
+    await confirmarPago(ctx.gerente, id, pago, null);
+    return pago.numeroOperacion;
+  }
+
+  it("OP-01: sin stock, se rechaza el número y el pedido no se cancela", async () => {
+    const usado = await numeroYaUsado();
+    const skuId = await skuConStock(ctx, { centro: 1 });
+    const antes = new Date(Date.now() - 4 * HORA);
+    const id = await pedidoEsperandoPago(ctx, [[skuId, 1]], {}, antes);
+    await pedidoEsperandoPago(ctx, [[skuId, 1]]);
+
+    const pago = await pagoDe(id, { numeroOperacion: ` ${usado} ` });
+    await expect(reabrirYConfirmar(ctx.gerente, id, pago, null)).rejects.toMatchObject({
+      codigo: "OPERACION_REPETIDA",
+    });
+    expect((await pedidoDe(id))?.estado).not.toBe("cancelado");
+
+    // Con el número correcto, el pedido sigue su camino (aquí, cancelado por falta de stock).
+    const r = await reabrirYConfirmar(ctx.gerente, id, await pagoDe(id), null);
+    expect(r.resultado).toBe("cancelado");
+  });
+
+  it("OP-02: con stock, también se rechaza y no queda venta ni reserva activa", async () => {
+    const usado = await numeroYaUsado();
+    const skuId = await skuConStock(ctx, { centro: 3 });
+    const antes = new Date(Date.now() - 4 * HORA);
+    const id = await pedidoEsperandoPago(ctx, [[skuId, 1]], {}, antes);
+
+    const pago = await pagoDe(id, { numeroOperacion: usado });
+    await expect(reabrirYConfirmar(ctx.gerente, id, pago, null)).rejects.toMatchObject({
+      codigo: "OPERACION_REPETIDA",
+    });
+    expect((await pedidoDe(id))?.ventaId).toBeNull();
+    const vivas = (await reservasDe(id)).filter(
+      (r) => r.estado === "activa" && r.venceEn.getTime() > Date.now(),
+    );
+    expect(vivas).toEqual([]);
+  });
+});
