@@ -73,6 +73,14 @@ Si la cliente paga después de las 3 h:
 - Quien confirma pulsa **«Reabrir»**: el sistema intenta reservar de nuevo el mismo stock. Si alcanza, el pedido vuelve a `esperando_pago` y se confirma de inmediato.
 - Si **no alcanza** (otro lo compró), no se confirma. La cliente recibe su dinero de vuelta **fuera del ERP** y el pedido se cancela con motivo «pago tardío sin stock». Queda registrado para contabilidad.
 - Reabrir exige `pedidos.confirmar_pago` y queda en auditoría.
+- **Número de operación ya usado (aprobado 2026-12-29):** se rechaza con «Ese número de operación ya confirmó otro pedido.» **antes** de cualquier salida; el pedido no se cancela.
+
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| OP-01 | Pago tardío sin stock, con un número de operación que ya confirmó otro pedido **(int)** | Rechazado, el pedido no se cancela. Con el número correcto, sigue su camino |
+| OP-02 | Igual, habiendo stock **(int)** | Rechazado, sin venta ni reserva vigente |
+
+La misma regla vale para «pago tardío sin puntos» y «en tienda desactivada» (sección 16): la comprobación es una sola.
 
 ## 8. Entrega y de dónde sale el stock (decisión 2026-11-28)
 - **Despacho:** sale del **almacén central** (preferido). Lo prepara y lo marca `despachado` el área de **logística** (decisión 2026-11-28). Logística hoy es parte de Supply chain y la cubre `operaciones`; cuando haya un almacenero o jefe de logística se agrega su rol por migración y se le pasa `pedidos.despachar`, igual que en compras.

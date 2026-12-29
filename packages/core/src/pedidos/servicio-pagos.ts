@@ -95,6 +95,21 @@ export const MOTIVO_PAGO_TARDIO_TIENDA_DESACTIVADA = "pago tardío en tienda des
 export const MOTIVO_PAGO_TARDIO_SIN_PUNTOS = "pago tardío sin puntos";
 const TOLERANCIA_RELOJ_MS = 60_000;
 
+const errorOperacionRepetida = () =>
+  new ErrorDeNegocio("OPERACION_REPETIDA", "Ese número de operación ya confirmó otro pedido.");
+
+/**
+ * OP-01: antes de cancelar un pago tardío, el número no puede ser el de otro pedido. Si no, un
+ * error de digitación cancelaría este pedido y mandaría devolver un dinero ajeno.
+ */
+async function exigirOperacionSinUsar(tx: Tx, numeroOperacion: string): Promise<void> {
+  const [usado] = await tx
+    .select({ pedidoId: pedidoMensajePago.pedidoId })
+    .from(pedidoMensajePago)
+    .where(eq(pedidoMensajePago.numeroOperacion, numeroOperacion.trim()));
+  if (usado) throw errorOperacionRepetida();
+}
+
 type PedidoBloqueado = Awaited<ReturnType<typeof bloquearPedido>>;
 type LineaDePedido = typeof pedidoMensajeLinea.$inferSelect;
 
@@ -279,10 +294,7 @@ async function registrarPagoDelPedido(
     });
   } catch (error) {
     if (esUnicoDuplicado(error, "pedido_mensaje_pago_numero_operacion_unique")) {
-      throw new ErrorDeNegocio(
-        "OPERACION_REPETIDA",
-        "Ese número de operación ya confirmó otro pedido.",
-      );
+      throw errorOperacionRepetida();
     }
     throw error;
   }
@@ -611,6 +623,7 @@ export async function reabrirYConfirmar(
       actor,
       ahora,
     );
+    await exigirOperacionSinUsar(tx, pago.numeroOperacion);
 
     // Una reserva cuya hora pasó, aunque la tarea no haya corrido, se marca vencida ahora.
     if (p.estado === "esperando_pago") {
