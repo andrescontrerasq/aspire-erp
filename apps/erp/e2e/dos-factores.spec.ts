@@ -24,6 +24,28 @@ async function conClave(page: Page, quien: ClaveUsuarioE2E) {
   await page.getByRole("button", { name: "Ingresar" }).click();
 }
 
+test("«Salir» cierra la sesión en los dos pasos de la configuración del 2FA", async ({ page }) => {
+  test.slow();
+  const salir = async () => {
+    await page.getByRole("button", { name: "Salir" }).click();
+    await expect(page).toHaveURL(/\/ingresar/);
+    await page.goto("/configurar-2fa");
+    await expect(page).toHaveURL(/\/ingresar/);
+  };
+
+  // Paso 1: la página llega armada del servidor.
+  await conClave(page, "dosfa");
+  await expect(page).toHaveURL(/\/configurar-2fa/);
+  await salir();
+
+  // Pasos 2 y 3: el código QR ya está en pantalla.
+  await conClave(page, "dosfa");
+  await page.getByLabel("Tu contraseña").fill(claveDe("dosfa"));
+  await page.getByRole("button", { name: "Mostrar el código QR" }).click();
+  await expect(page.getByTestId("qr-2fa").locator("svg")).toBeVisible();
+  await salir();
+});
+
 test("2F-01 y 2F-02: el contador configura su app, guarda sus códigos y luego entra con código", async ({
   page,
 }) => {
