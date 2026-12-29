@@ -42,6 +42,7 @@ import type { ActorConDatos } from "../acceso/servicio";
 import { listarCategorias, listarColores, listarGruposTalla } from "../catalogo/maestros";
 import { crearProducto } from "../catalogo/productos";
 import { publicarEnWeb } from "../catalogo/publicacion-web";
+import { anonimizarCliente } from "../clientes/servicio-cancelacion";
 import { crearCliente } from "../clientes/servicio-ficha";
 import { crearCupon, type EntradaCupon } from "../cupones";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
@@ -978,12 +979,15 @@ describe("cobro a revisar: correos y cierre con resultado (RV, 0062)", () => {
     const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
     expect((await pagar(p, en(creado, MIN))).resultado).toBe("pagado");
     await cancelarPedidoWebPagado(admin, p.id, { motivo: "Prueba RV-16" }, null);
-    // Como lo deja `erp.anonimizar_cliente` (0053). No se llama a la función: hoy falla con un pedido
-    // web, porque vacía `cliente_web_id`, que es obligatorio.
-    await obtenerDb()
-      .update(pedidoWeb)
-      .set({ nombre: "Cliente anonimizado", correo: "—", telefono: "—" })
-      .where(eq(pedidoWeb.id, p.id));
+    await anonimizarCliente(
+      admin,
+      {
+        clienteId: (await leerPedido(p.id)).clienteId ?? "",
+        confirmacion: "ANONIMIZAR",
+        saldoInformado: true,
+      },
+      null,
+    );
     expect((await leerPedido(p.id)).correo).toBe("—");
     const r = await pagar(p, en(creado, 9 * MIN));
     expect(r.resultado).toBe("a_revisar");

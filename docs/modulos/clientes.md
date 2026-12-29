@@ -504,5 +504,22 @@ C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona
 **CA-P6. Migración.** Necesita una (tabla de solicitudes y la función). **Propuesta:** la **0053**, después del seguimiento del CRM; la contabilidad pasa a la **0054+**.
 
 ### 14.6 Revisión
+- **2026-12-29:** Andrés aprueba la migración 0063 con los casos CA-15 a CA-18 («Apruebo la 0063»): la cuenta web del pedido queda vacía solo si se anonimizó, y los correos se vacían por lo que los originó (14.7). No cubre lo que 14.7 deja fuera.
 - **2026-12-16 (tarjeta, «Sí, todas juntas»):** al anonimizar se anonimizan también las fichas unidas a la que se anonimiza (C15).
 - **2026-12-16:** Andrés aprueba la sección 14 con las propuestas CA-P1 a CA-P6 tal como están (plazo provisional de 10 días hábiles como parámetro) y los casos CA-01 a CA-14 («ok», tras la recomendación). La migración es la 0053 y la contabilidad pasa a la 0054+.
+
+### 14.7 Clientas de la tienda web (aprobada por Andrés el 2026-12-29)
+**El error.** Anonimizar fallaba con cualquier clienta que tenga un pedido web pagado alguna vez: la función de la 0053 vacía `pedido_web.cliente_web_id`, que es obligatorio. No se borra nada (la transacción se revierte) y la solicitud no se puede completar.
+
+**Qué cambia (migración 0063):**
+1. **La cuenta web del pedido queda vacía**, y la base solo lo permite en un pedido anonimizado. Se descarta poner un uuid al azar: parecería una cuenta real. Quien busca por esa columna (los puntos por la web) no encuentra el pedido, que es lo que se quiere.
+2. **Los correos se vacían por lo que los originó** (sus pedidos web, sus cobros, sus códigos y su cuenta de puntos), además de por el correo de la ficha. Antes, si cambió de correo entre dos pedidos, los correos del primero conservaban la dirección anterior y, si estaban pendientes, seguían en la cola.
+
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| CA-15 | Lucía tiene un pedido web despachado | Se anonimiza: el pedido queda sin nombre, documento, contacto, dirección ni cuenta web; estado, total y venta iguales |
+| CA-16 | Su pedido web se pagó y luego se canceló | Igual que CA-15 |
+| CA-17 | Compró dos veces con correos distintos | Ningún correo de los dos pedidos conserva destinatario; los pendientes no salen |
+| CA-18 | La app intenta vaciar la cuenta web de un pedido sin anonimizar | La base lo rechaza |
+
+**Queda fuera (otra entrega, con sus propios casos):** pedidos web que nunca se pagaron (no tienen ficha y conservan nombre, documento, correo, teléfono y dirección), el documento en `cupon_uso`, el contacto en `garantia_caso`, y avisar a la tienda de la cuenta usada en un pedido cuando la ficha ya existía de antes.
