@@ -979,15 +979,20 @@ describe("cobro a revisar: correos y cierre con resultado (RV, 0062)", () => {
     const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
     expect((await pagar(p, en(creado, MIN))).resultado).toBe("pagado");
     await cancelarPedidoWebPagado(admin, p.id, { motivo: "Prueba RV-16" }, null);
-    await anonimizarCliente(
-      admin,
-      {
-        clienteId: (await leerPedido(p.id)).clienteId ?? "",
-        confirmacion: "ANONIMIZAR",
-        saldoInformado: true,
-      },
-      null,
-    );
+    const clienteId = (await leerPedido(p.id)).clienteId ?? "";
+    const anonimizar = () =>
+      anonimizarCliente(
+        admin,
+        { clienteId, confirmacion: "ANONIMIZAR", saldoInformado: true },
+        null,
+      );
+    // Con la devolución sin enviar no se anonimiza (clientes.md 14.8, C18).
+    expect(await codigoDe(anonimizar())).toBe("CLIENTE_CON_PENDIENTES");
+    await obtenerDb()
+      .update(pagoPasarela)
+      .set({ estado: "enviada", operacionDevolucion: "DEV-RV16", procesadoEn: new Date() })
+      .where(and(eq(pagoPasarela.pedidoWebId, p.id), eq(pagoPasarela.tipo, "devolucion")));
+    await anonimizar();
     expect((await leerPedido(p.id)).correo).toBe("—");
     const r = await pagar(p, en(creado, 9 * MIN));
     expect(r.resultado).toBe("a_revisar");

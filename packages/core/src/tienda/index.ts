@@ -52,6 +52,7 @@ export {
 } from "./servicio-reconciliacion";
 export * from "./servicio-bandeja-web";
 export * from "./pago-web";
+export { borrarPedidosWebVencidos } from "./servicio-cancelacion-web";
 export * from "./correo";
 export {
   borrarDestinatariosVencidos,

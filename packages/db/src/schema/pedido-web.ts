@@ -234,6 +234,10 @@ export const pedidoWeb = erp.table(
     index("pedido_web_local_recojo").on(t.localRecojoId),
     index("pedido_web_cupon").on(t.cuponId),
     index("pedido_web_cliente").on(t.clienteId),
+    // Los pedidos sin ficha de quien pide borrar sus datos (clientes.md 14.8, C17).
+    index("pedido_web_documento_sin_ficha")
+      .on(t.tipoDocumento, sql`upper(${t.numeroDocumento})`)
+      .where(sql`${t.clienteId} IS NULL AND ${t.clienteWebId} IS NOT NULL`),
     index("pedido_web_venta").on(t.ventaId),
     index("pedido_web_despachado_por").on(t.despachadoPor),
     index("pedido_web_cancelado_por").on(t.canceladoPor),

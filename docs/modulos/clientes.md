@@ -528,6 +528,12 @@ C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona
 ### 14.8 Lo que faltó borrar (aprobada por Andrés el 2026-12-29)
 **Estado:** **aprobada por Andrés el 2026-12-29**: reglas C16 a C30, propuestas CA-P7 a CA-P13 tal como están y casos CA-19 a CA-43. Pendiente: que un abogado confirme los plazos y lo que se conserva, junto con CA-P2.
 
+**Construido:** reglas y contrato (PR 311) y base, servicios y tarea diaria (migración 0064, 2026-12-29). Faltan las pantallas: registrar y atender solicitudes sin ficha, y marcar pedidos y cuentas al anonimizar. Mientras tanto, la pantalla actual anonimiza sin marcar nada.
+- **El borrado automático sale apagado.** El worker cuenta cada día (5 a. m. de Lima) lo que ya cumplió su plazo y lo escribe en su registro; solo borra con `BORRADO_DATOS_AUTOMATICO=si`. Se enciende cuando el abogado confirme los plazos y se haya mirado ese número (CA-P13).
+- **CA-16 cambia por C18:** un pedido pagado y cancelado se anonimiza cuando su devolución ya se envió, no antes.
+- **La verificación** que escribe el admin en la solicitud se conserva al atenderla, como prueba de que se comprobó quién la pidió. No debe llevar el DNI ni el correo.
+- **Orden al publicar:** primero `Aspire-Shop` con el contrato nuevo y después el ERP, que ya envía `pedido_anonimizado`.
+
 **Qué registra y qué decisión ayuda a tomar (ADR 0018).** Registra también las solicitudes de quien nunca llegó a tener ficha y cuántos pedidos y casos se vaciaron. Mantiene en cero las «solicitudes vencidas sin atender» sin dejar datos olvidados. Los totales, productos, distritos y estados se conservan, así que Análisis no cambia.
 
 #### Lo que pasa hoy (verificado en el código)

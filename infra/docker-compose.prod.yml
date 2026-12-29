@@ -123,6 +123,7 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       CORREO_REMITENTE: ${CORREO_REMITENTE:-}
       CORREO_RESPONDER_A: ${CORREO_RESPONDER_A:-}
+      BORRADO_DATOS_AUTOMATICO: ${BORRADO_DATOS_AUTOMATICO:-}
       CODIGOS_WEB_CLAVE: ${CODIGOS_WEB_CLAVE:?}
     volumes: [fotos:/datos/fotos, correos:/datos/correos]
     tmpfs: [/tmp]

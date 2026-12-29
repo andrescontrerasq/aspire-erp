@@ -165,9 +165,15 @@ export const clienteSolicitudCancelacion = erp.table(
   "cliente_solicitud_cancelacion",
   {
     id: idPrimario(),
-    clienteId: uuid("cliente_id")
-      .notNull()
-      .references(() => cliente.id),
+    /** Nula si quien pide no tiene ficha (14.8, C16; migración 0064). */
+    clienteId: uuid("cliente_id").references(() => cliente.id),
+    /** Con qué se busca a quien no tiene ficha. Se vacían al atender la solicitud (C16). */
+    tipoDocumento: char("tipo_documento", { length: 1 }),
+    numeroDocumento: text("numero_documento"),
+    correo: text("correo"),
+    casoNumero: text("caso_numero"),
+    /** Cuántos pedidos y casos se vaciaron al atender una solicitud sin ficha. */
+    filasVaciadas: integer("filas_vaciadas"),
     recibidaEl: date("recibida_el", { mode: "string" }).notNull(),
     canal: text("canal", { enum: CANALES_SOLICITUD_CANCELACION }).notNull(),
     verificacion: text("verificacion").notNull(),
@@ -190,6 +196,17 @@ export const clienteSolicitudCancelacion = erp.table(
     check(
       "cliente_solicitud_cancelacion_atendida",
       sql`(${t.atendidaEn} IS NULL) = (${t.atendidaPor} IS NULL)`,
+    ),
+    // C16: con ficha no se guarda nada más; sin ficha, al menos un dato mientras está pendiente y
+    // ninguno después de atenderla.
+    check(
+      "cliente_solicitud_cancelacion_sin_ficha",
+      sql`(${t.tipoDocumento} IS NULL) = (${t.numeroDocumento} IS NULL)
+        AND CASE WHEN ${t.clienteId} IS NOT NULL OR ${t.atendidaEn} IS NOT NULL
+          THEN num_nonnulls(${t.numeroDocumento}, ${t.correo}, ${t.casoNumero}) = 0
+          ELSE num_nonnulls(${t.numeroDocumento}, ${t.correo}, ${t.casoNumero}) > 0 END
+        AND (${t.filasVaciadas} IS NOT NULL) = (${t.clienteId} IS NULL AND ${t.atendidaEn} IS NOT NULL)
+        AND (${t.filasVaciadas} IS NULL OR ${t.filasVaciadas} >= 0)`,
     ),
     index("cliente_solicitud_cancelacion_cliente_idx").on(t.clienteId),
     index("cliente_solicitud_cancelacion_pendientes")

@@ -2,7 +2,9 @@ import {
   cerrarCampanasVencidas,
   correrRecordatorios,
   actualizarNivelesDePedidosWeb,
+  borrarContactosVencidos,
   borrarDestinatariosVencidos,
+  borrarPedidosWebVencidos,
   cancelarRecojosVencidos,
   depurar,
   enviarCorreosPendientes,
@@ -54,6 +56,7 @@ import {
   type DatosGuia,
   type DependenciasGuias,
 } from "./guias";
+import { COLAS_BORRADO_DATOS, leerBorradoAutomatico, manejarBorradoDatos } from "./borrado-datos";
 import { COLAS_CRM, manejarCrmDiario } from "./crm";
 import { COLAS_PUNTOS, manejarVencerPuntos } from "./puntos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
@@ -114,6 +117,9 @@ const configTienda = leerConfigTienda(process.env);
 const { pasarela, proveedor: proveedorPasarela } = pasarelaDelWorkerDesdeEntorno(process.env);
 const { proveedor: proveedorCorreo, modo: modoCorreo } = proveedorCorreoDesdeEntorno(process.env);
 
+// Borrado automático de datos (clientes.md, 14.8): apagado, solo cuenta. Mal escrito, no arranca.
+const borradoActivo = leerBorradoAutomatico(process.env);
+
 // Fotos de producto: falla al arrancar si falta su almacenamiento (en producción, R2).
 obtenerAlmacenFotos();
 
@@ -129,6 +135,7 @@ await asegurarCola(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.vencer.options);
 await asegurarCola(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.limpiar.options);
 await asegurarCola(COLAS_PUNTOS.vencer.name, COLAS_PUNTOS.vencer.options);
 await asegurarCola(COLAS_CRM.recordatorios.name, COLAS_CRM.recordatorios.options);
+await asegurarCola(COLAS_BORRADO_DATOS.borrar.name, COLAS_BORRADO_DATOS.borrar.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.minuto.name, COLAS_PEDIDOS_WEB.minuto.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.limpiarClaves.name, COLAS_PEDIDOS_WEB.limpiarClaves.options);
 await asegurarCola(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.devoluciones.options);
@@ -366,6 +373,23 @@ await boss.work(
 );
 await boss.schedule(COLAS_CRM.recordatorios.name, COLAS_CRM.cron, undefined, {
   tz: COLAS_CRM.zonaHoraria,
+});
+
+// Datos personales: cada día vacía los pedidos web sin venta y el contacto de las garantías cerradas
+// que cumplieron su plazo (clientes.md, C20 y C26).
+await boss.work(
+  COLAS_BORRADO_DATOS.borrar.name,
+  seguro(() =>
+    manejarBorradoDatos({
+      activo: borradoActivo,
+      pedidos: borrarPedidosWebVencidos,
+      casos: borrarContactosVencidos,
+      registro: registroInfo,
+    }),
+  ),
+);
+await boss.schedule(COLAS_BORRADO_DATOS.borrar.name, COLAS_BORRADO_DATOS.cron, undefined, {
+  tz: COLAS_BORRADO_DATOS.zonaHoraria,
 });
 
 // Avisos de la pasarela: cada pocos segundos, fuera de pg-boss (como el publicador de la tienda),

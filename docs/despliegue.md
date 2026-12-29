@@ -223,6 +223,8 @@ Las ventas posteriores al respaldo ya no están en la base, pero **sus comproban
 | Token de la tienda | `aspire run --rm app-tarea pnpm --filter @aspire/core token-tienda crear <nombre>`, se cambia en la tienda y se desactiva el anterior |
 | `TIENDA_SECRETO_FIRMA` | El mismo valor en el ERP y en la tienda, a la vez. Entre un cambio y otro, los eventos fallan y se reintentan |
 
+**Borrado automático de datos personales** (`docs/modulos/clientes.md`, 14.8). Sale apagado: el worker solo escribe cuántos pedidos web y casos de garantía ya cumplieron su plazo (`aspire logs worker | grep "borrado automático"`). Para encenderlo, con los plazos confirmados por el abogado y ese número revisado: `BORRADO_DATOS_AUTOMATICO=si` y `aspire up -d worker`. **No se puede deshacer.**
+
 **Abrir la tienda web** (cuando pase su puerta de control): `PASARELA=izipay` con sus credenciales, `SITIO_TIENDA=tienda`, `API_HOST`, `TIENDA_IPS` y `TIENDA_EVENTOS_URL` con su secreto. Luego `aspire --profile tienda build` y `aspire --profile tienda up -d --wait`. Si la tienda corre en el mismo VPS, sus visitas a la API pueden llegar con una IP interna de Docker: se comprueba en el registro de Caddy antes de llenar `TIENDA_IPS`.
 
 ## 9. Lo que falta comprobar o decidir

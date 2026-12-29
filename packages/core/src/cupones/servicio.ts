@@ -78,7 +78,7 @@ function aDatos(entrada: EntradaCupon): DatosCupon {
   });
 }
 
-function filaACupon(fila: typeof cupon.$inferSelect): CuponParaUso {
+export function filaACupon(fila: typeof cupon.$inferSelect): CuponParaUso {
   return {
     id: fila.id,
     codigo: fila.codigo,

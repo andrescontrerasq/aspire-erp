@@ -217,7 +217,7 @@ Dinero en `numeric(14,2)`; claves UUID; fechas `timestamptz`. Se detalla en la s
 
 **`cupon_uso`**
 - `id`, `cupon_id`; `canal` (`web` | `tienda` | `chat`).
-- `tipo_documento` y `numero_documento` (nulos solo si el cupón no limita por documento y la venta es a «VARIOS», P8); `cliente_id` opcional.
+- `tipo_documento` y `numero_documento` (nulos si el cupón no limita por documento y la venta es a «VARIOS», P8, o si se borraron a pedido de la persona, `clientes.md` 14.8, C22; el descuento y el uso se conservan); `cliente_id` opcional.
 - `venta_id` y `pedido_mensaje_id` (opcionales). El `pedido_web_id` lo agrega la migración del pedido web (W5).
 - `estado` (`reservado` | `consumido` | `liberado`), `vence_en` (obligatorio si está reservado), `consumido_en`, `liberado_en`.
 - `descuento_total` `numeric(14,2)`: lo que costó ese uso (para el reporte del cupón).

@@ -255,6 +255,7 @@ Para admin y gerente (y operaciones, que negocia con los proveedores; sin costos
 - Ven el nombre y el teléfono quien tiene `garantias.recibir` o `garantias.resolver` en esa tienda, y el admin. Operaciones y compras ven el caso **sin** nombre ni teléfono (no los necesitan para tratar con el proveedor). La hoja que va al proveedor no lleva datos del cliente.
 - La **falla** se describe sin datos personales; el formulario avisa que no se escriban contraseñas ni datos del equipo del cliente (por ejemplo, el PIN de un reloj).
 - Nada de esto va a logs, a la API de la tienda ni a analytics.
+- **Se borran** (nombre y teléfono; el caso queda) a pedido de la persona o, con el borrado automático encendido, a los 30 días de cerrar o anular el caso (`clientes.md` 14.8, C24 a C27; migración 0064). Un caso abierto frena el borrado. Un caso nuevo de una venta con ficha anonimizada se registra como venta sin cliente.
 
 ## 12. Decisiones para Andrés (recomendación primero)
 

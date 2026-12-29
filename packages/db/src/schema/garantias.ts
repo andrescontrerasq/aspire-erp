@@ -257,7 +257,9 @@ export const garantiaCaso = erp.table(
     clienteId: uuid("cliente_id").references(() => cliente.id),
     /** Solo si la venta no tenía cliente: para avisarle de su garantía (11.3). */
     contactoNombre: text("contacto_nombre"),
-    contactoTelefono: text("contacto_telefono").notNull(),
+    /** Nulo solo si ya se borró el contacto (clientes.md 14.8, C25 y C26; migración 0064). */
+    contactoTelefono: text("contacto_telefono"),
+    contactoBorradoEn: marcaTiempo("contacto_borrado_en"),
     consentimientoContacto: boolean("consentimiento_contacto").notNull().default(false),
     ventaId: uuid("venta_id")
       .notNull()
@@ -324,12 +326,17 @@ export const garantiaCaso = erp.table(
       "garantia_caso_textos",
       sql`char_length(btrim(${t.falla})) BETWEEN 3 AND 500
         AND char_length(${t.accesorios}) <= 500
-        AND char_length(btrim(${t.contactoTelefono})) BETWEEN 6 AND 20`,
+        AND (${t.contactoTelefono} IS NULL
+          OR char_length(btrim(${t.contactoTelefono})) BETWEEN 6 AND 20)`,
     ),
     // 11.3: nombre de contacto solo cuando la venta no tenía cliente, con el consentimiento.
     check(
       "garantia_caso_contacto",
-      sql`(${t.clienteId} IS NULL) = (${t.contactoNombre} IS NOT NULL)
+      sql`CASE WHEN ${t.contactoBorradoEn} IS NULL
+          THEN (${t.clienteId} IS NULL) = (${t.contactoNombre} IS NOT NULL)
+            AND ${t.contactoTelefono} IS NOT NULL
+          ELSE ${t.contactoNombre} IS NULL AND ${t.contactoTelefono} IS NULL
+            AND ${t.estado} IN ('cerrado', 'anulado') END
         AND (${t.contactoNombre} IS NULL OR ${t.consentimientoContacto})`,
     ),
     check(

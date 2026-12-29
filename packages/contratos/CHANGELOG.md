@@ -5,7 +5,7 @@ Regla: mientras la tienda **no esté publicada**, los cambios se hacen sobre `es
 otro significado) sube el número de `esquema`** y la tienda acepta los dos durante la transición.
 
 ## 2026-12-29 · `esquema: 1` (sin publicar)
-- Evento nuevo `pedido_anonimizado` (`clientes.md` 14.8, C30): `entidad_id` es el `pedido_tienda_id` y `datos` solo lleva `anonimizado_en`. La tienda borra de su copia del pedido el nombre, documento, correo, teléfono y dirección, sin tocar la cuenta. **El ERP aún no lo envía** (lo hará con la migración 0064): **`Aspire-Shop` se publica primero** (`pnpm contrato:sincronizar`), porque su copia anterior rechaza el tipo nuevo.
+- Evento nuevo `pedido_anonimizado` (`clientes.md` 14.8, C30): `entidad_id` es el `pedido_tienda_id` y `datos` solo lleva `anonimizado_en`. La tienda borra de su copia del pedido el nombre, documento, correo, teléfono y dirección, sin tocar la cuenta. El ERP lo envía desde la migración 0064: **`Aspire-Shop` se publica primero** (`pnpm contrato:sincronizar`), porque su copia anterior rechaza el tipo nuevo.
 - Cobro «a revisar» (`pago-web.md`, sección 12): `respuestaEstadoPedido.pago` (`{ estado: procesando | en_revision | devuelto | atendido }`, opcional) y el error `pago_recibido` (`409` al pedir otro formulario con un cobro aprobado sin devolver). El ERP los envía desde la migración 0062. **`Aspire-Shop` se publica primero** (`pnpm contrato:sincronizar`): su copia estricta rechaza el campo y el error nuevos hasta sincronizar.
 
 ## 2026-12-27 · `esquema: 1` (sin publicar)
