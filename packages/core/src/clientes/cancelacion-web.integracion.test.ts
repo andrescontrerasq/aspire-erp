@@ -207,4 +207,13 @@ describe("anonimizar a una clienta de la web", () => {
     expect(correos.length).toBeGreaterThanOrEqual(4);
     for (const x of correos) expect(x).toEqual({ para: null, estado: "fallido" });
   });
+
+  it("CA-18: la app no vacía la cuenta web de un pedido sin anonimizar", async () => {
+    const { id } = await pedir(await clienta());
+    await expect(
+      db().update(pedidoWeb).set({ clienteWebId: null }).where(eq(pedidoWeb.id, id)),
+    ).rejects.toMatchObject({
+      cause: { constraint_name: "pedido_web_cuenta_salvo_anonimizado" },
+    });
+  });
 });

@@ -80,8 +80,8 @@ export const pedidoWeb = erp.table(
     nombre: text("nombre").notNull(),
     correo: text("correo").notNull(),
     telefono: text("telefono").notNull(),
-    /** La cuenta de la clienta en la tienda. */
-    clienteWebId: uuid("cliente_web_id").notNull(),
+    /** La cuenta de la clienta en la tienda. Nula solo si se anonimizó (clientes.md 14.7; 0063). */
+    clienteWebId: uuid("cliente_web_id"),
     /** Cuándo aceptó el tratamiento de sus datos en la tienda (Ley 29733). */
     consentimientoEn: marcaTiempo("consentimiento_en").notNull(),
     tipoComprobante: char("tipo_comprobante", {
@@ -151,6 +151,12 @@ export const pedidoWeb = erp.table(
     check(
       "pedido_web_contacto",
       sql`btrim(${t.nombre}) <> '' AND btrim(${t.correo}) <> '' AND btrim(${t.telefono}) <> ''`,
+    ),
+    // Solo un pedido anonimizado se queda sin la cuenta web (CA-18).
+    check(
+      "pedido_web_cuenta_salvo_anonimizado",
+      sql`${t.clienteWebId} IS NOT NULL OR (${t.nombre} = 'Cliente anonimizado'
+        AND ${t.correo} = '—' AND ${t.telefono} = '—' AND ${t.numeroDocumento} ~ '^0+$')`,
     ),
     // Factura: RUC y razón social. Boleta: sin razón social.
     check(
