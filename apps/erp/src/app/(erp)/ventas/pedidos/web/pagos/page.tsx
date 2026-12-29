@@ -19,6 +19,8 @@ const MOTIVO_A_REVISAR: Record<string, string> = {
   monto: "lo cobrado no coincide con el total del pedido",
   moneda: "la pasarela cobró en otra moneda",
   estado: "el pedido ya estaba cancelado cuando llegó el pago",
+  anonimizado:
+    "los datos del pedido ya se borraron: no se puede vender ni enviar, hay que devolver el dinero",
 };
 
 function motivoARevisar(codigo: string | null): string {
@@ -112,7 +114,11 @@ export default async function PaginaPagosWebPendientes() {
                   accion={accionResolverPagoARevisar.bind(null, p.cobroId)}
                   boton="Cerrar pago"
                   variante="outline"
-                  confirmar="¿Cerrar este pago? Le enviaremos un correo a la clienta. No se puede volver a abrir."
+                  confirmar={
+                    p.motivo === "anonimizado"
+                      ? "¿Cerrar este pago? No se puede volver a abrir."
+                      : "¿Cerrar este pago? Le enviaremos un correo a la clienta. No se puede volver a abrir."
+                  }
                 >
                   <CamposCierre cobroId={p.cobroId} />
                 </FormularioAccion>

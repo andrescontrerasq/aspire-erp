@@ -5,6 +5,7 @@ import { solicitudPedido } from "@aspire/contratos";
 import { cerrarDb, leerUrlApi } from "@aspire/db";
 import { crearSimulador } from "@aspire/pasarela/simulador";
 import {
+  cancelarPedidoWeb,
   cargarStockDePrueba,
   crearPedidoWeb,
   crearTokenServicio,
@@ -91,14 +92,36 @@ export async function fallarDevolucionesPendientes(): Promise<void> {
   for (let i = 0; i < 3; i++) await mandarDevolucionesPendientes(pasarela, { limite: 100 });
 }
 
-async function pedidoWebConAviso(
+interface OpcionesPedido {
+  desde: "TDA1" | "TDA2" | "CEN";
+  entrega: "despacho" | "recojo";
+  dni?: string;
+  correo?: string;
+}
+
+/** Un pedido web que la clienta abandonó sin pagar: queda cancelado y sin ficha. */
+export async function pedidoWebAbandonado(
   tokenId: string,
-  opciones: {
-    desde: "TDA1" | "TDA2" | "CEN";
-    entrega: "despacho" | "recojo";
-    centimosDeMas?: number;
-  },
-): Promise<PedidoWebPagado & { resultado: string }> {
+  clienta: { dni: string; correo: string },
+): Promise<PedidoWebPagado> {
+  const { numero } = await crearPedido(tokenId, { desde: "TDA1", entrega: "despacho", ...clienta });
+  await comoApi();
+  await cancelarPedidoWeb(numero, "abandono");
+  await comoApp();
+  return buscarPedido(numero);
+}
+
+async function buscarPedido(numero: string): Promise<PedidoWebPagado> {
+  const p = (await listarPedidosWeb(await actorDe("admin"))).find((x) => x.numero === numero);
+  if (!p) throw new Error("Falta el pedido.");
+  return { id: p.id, numero };
+}
+
+/** Lo crea la API: queda esperando el pago. */
+async function crearPedido(
+  tokenId: string,
+  opciones: OpcionesPedido,
+): Promise<{ numero: string; total: string; creado: Date }> {
   const admin = await actorDe("admin");
   const { id: productoId, codigo } = await crearProductoConCore({
     tallas: ["M"],
@@ -122,15 +145,14 @@ async function pedidoWebConAviso(
   const envio = recojo ? "0.00" : "10.00";
   const total = recojo ? "89.90" : "99.90";
   const creado = new Date();
-  const pagadoEn = new Date(creado.getTime() + 60_000);
   const s = solicitudPedido.parse({
     pedido_tienda_id: randomUUID(),
     lineas: [{ sku_id: skuProducto.id, cantidad: 1, precio_unitario_esperado: "89.90" }],
     cliente: {
       tipo_documento: "dni",
-      numero_documento: String(randomInt(10_000_000, 99_999_999)),
+      numero_documento: opciones.dni ?? String(randomInt(10_000_000, 99_999_999)),
       nombre: `Rosa ${codigo}`,
-      correo: "rosa@example.com",
+      correo: opciones.correo ?? "rosa@example.com",
       telefono: "987654321",
       cliente_web_id: randomUUID(),
       consentimiento: { aceptado: true, en: "2026-12-01T15:00:00.000Z" },
@@ -146,7 +168,15 @@ async function pedidoWebConAviso(
   const r = await crearPedidoWeb(tokenId, randomUUID(), s, { ahora: creado });
   await comoApp();
   if (r.estado !== 201) throw new Error(`No se creó el pedido: ${JSON.stringify(r)}`);
-  const numero = r.cuerpo.pedido_id;
+  return { numero: r.cuerpo.pedido_id, total, creado };
+}
+
+async function pedidoWebConAviso(
+  tokenId: string,
+  opciones: OpcionesPedido & { centimosDeMas?: number },
+): Promise<PedidoWebPagado & { resultado: string }> {
+  const { numero, total, creado } = await crearPedido(tokenId, opciones);
+  const pagadoEn = new Date(creado.getTime() + 60_000);
   const campos = sim.avisoDe(numero, {
     origen: "ipn",
     montoCentimos: Math.round(Number(total) * 100) + (opciones.centimosDeMas ?? 0),
@@ -159,7 +189,5 @@ async function pedidoWebConAviso(
   await comoApp();
   if (aviso.tipo !== "registrado") throw new Error("El aviso no se guardó.");
   const resultado = await procesarAvisoPago(aviso.id, { ahora: pagadoEn });
-  const p = (await listarPedidosWeb(admin)).find((x) => x.numero === numero);
-  if (!p) throw new Error("Falta el pedido.");
-  return { id: p.id, numero, resultado };
+  return { ...(await buscarPedido(numero)), resultado };
 }

@@ -25,6 +25,7 @@ import { z } from "zod";
 import { NOMBRE_TIPO_DOCUMENTO_IDENTIDAD } from "@/componentes/nombres";
 import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
 import { obtenerIp, requerirSesion } from "@/servidor/sesion";
+import { marcasDeCancelacion } from "./marcas-cancelacion";
 
 // El id llega ligado desde el servidor (`.bind`), pero viaja por el cliente: se valida igual.
 const esquemaId = z.uuid();
@@ -347,6 +348,7 @@ export async function accionAnonimizarCliente(
         clienteId,
         confirmacion: texto(formulario, "confirmacion") ?? "",
         saldoInformado: formulario.get("saldoInformado") === "on",
+        ...marcasDeCancelacion(formulario),
       },
       ip,
     ),

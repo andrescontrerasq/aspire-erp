@@ -29,14 +29,16 @@ export function AvisoCancelacionDatos({ aviso }: { aviso: AvisoSolicitudesCancel
           ` (${aviso.vencidas === 1 ? "1 ya pasó" : `${String(aviso.vencidas)} ya pasaron`} el plazo)`}
         . La ley obliga a responder a tiempo.
       </p>
-      {aviso.primeraClienteId && (
-        <Link
-          href={`/clientes/${aviso.primeraClienteId}#cancelacion`}
-          className="font-semibold underline underline-offset-2"
-        >
-          Ver la que vence antes
-        </Link>
-      )}
+      <Link
+        href={
+          aviso.primeraClienteId
+            ? `/clientes/${aviso.primeraClienteId}#cancelacion`
+            : "/clientes/borrado-datos"
+        }
+        className="font-semibold underline underline-offset-2"
+      >
+        Ver la que vence antes
+      </Link>
     </div>
   );
 }

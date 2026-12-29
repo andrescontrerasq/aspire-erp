@@ -528,7 +528,9 @@ C14. **Después:** la ficha no aparece en búsquedas ni en el CRM. Si la persona
 ### 14.8 Lo que faltó borrar (aprobada por Andrés el 2026-12-29)
 **Estado:** **aprobada por Andrés el 2026-12-29**: reglas C16 a C30, propuestas CA-P7 a CA-P13 tal como están y casos CA-19 a CA-43. Pendiente: que un abogado confirme los plazos y lo que se conserva, junto con CA-P2.
 
-**Construido:** reglas y contrato (PR 311) y base, servicios y tarea diaria (migración 0064, 2026-12-29). Faltan las pantallas: registrar y atender solicitudes sin ficha, y marcar pedidos y cuentas al anonimizar. Mientras tanto, la pantalla actual anonimiza sin marcar nada.
+**Construido:** reglas y contrato (PR 311), base, servicios y tarea diaria (PR 312, migración 0064) y pantallas (2026-12-29).
+- **Pantallas (solo admin):** «Borrado de datos», en Ventas y caja, registra y atiende las solicitudes de quien no tiene ficha. La ficha del cliente muestra ahora qué más se borra, los cupones que podría volver a usar, y los pedidos y cuentas por marcar; nada llega marcado.
+- **Una cuenta que solo aparece en un pedido por marcar** se ofrece junto con él y no se acepta sola: después de borrar el pedido ya no habría cómo encontrarla.
 - **El borrado automático sale apagado.** El worker cuenta cada día (5 a. m. de Lima) lo que ya cumplió su plazo y lo escribe en su registro; solo borra con `BORRADO_DATOS_AUTOMATICO=si`. Se enciende cuando el abogado confirme los plazos y se haya mirado ese número (CA-P13).
 - **CA-16 cambia por C18:** un pedido pagado y cancelado se anonimiza cuando su devolución ya se envió, no antes.
 - **La verificación** que escribe el admin en la solicitud se conserva al atenderla, como prueba de que se comprobó quién la pidió. No debe llevar el DNI ni el correo.
