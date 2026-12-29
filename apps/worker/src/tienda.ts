@@ -15,6 +15,7 @@ import {
   solicitudEventos,
 } from "@aspire/contratos";
 import type { EventoParaEnviar } from "@aspire/core";
+import { leerSiNo } from "./entorno";
 
 export interface ConfigTienda {
   url: string;
@@ -86,6 +87,16 @@ export function leerConfigTienda(
     intervaloMs: enteroEnRango(env, "TIENDA_INTERVALO_SEGUNDOS", 5, 1, 60) * 1000,
     timeoutMs: enteroEnRango(env, "TIENDA_TIMEOUT_SEGUNDOS", 10, 1, 30) * 1000,
   };
+}
+
+const ACEPTA_PEDIDO_ANONIMIZADO = "TIENDA_ACEPTA_PEDIDO_ANONIMIZADO";
+
+/**
+ * Los tipos de evento que no se envían todavía (docs/modulos/clientes.md, 14.8). Una tienda sin el
+ * contrato nuevo rechazaría `pedido_anonimizado`: por defecto se retiene, pendiente en el `outbox`.
+ */
+export function leerTiposRetenidos(env: Readonly<Record<string, string | undefined>>): string[] {
+  return leerSiNo(env, ACEPTA_PEDIDO_ANONIMIZADO) ? [] : ["pedido_anonimizado"];
 }
 
 /** Lo que usa el publicador; así se prueba sin base ni red. */
@@ -276,19 +287,20 @@ export function iniciarPublicador(deps: DependenciasTienda): () => void {
   };
 }
 
-/** Depura lo enviado con más de 30 días: al arrancar y después una vez al día. */
-export function iniciarDepuracion(
-  depurar: () => Promise<number>,
+/** Corre al arrancar y después una vez al día; un error solo deja su tipo en el registro. */
+function cadaDia(
+  tarea: () => Promise<number>,
   registro: (linea: string) => void,
+  textos: { hay: (n: number) => string; error: string },
 ): () => void {
   const correr = () => {
-    depurar().then(
+    tarea().then(
       (n) => {
-        if (n > 0) registro(`[worker] tienda: ${String(n)} evento(s) viejo(s) depurado(s).`);
+        if (n > 0) registro(`[worker] tienda: ${textos.hay(n)}`);
       },
       (error: unknown) => {
         registro(
-          `[worker] tienda: no se pudo depurar (${error instanceof Error ? error.name : "desconocido"}).`,
+          `[worker] tienda: ${textos.error} (${error instanceof Error ? error.name : "desconocido"}).`,
         );
       },
     );
@@ -297,4 +309,27 @@ export function iniciarDepuracion(
   const intervalo = setInterval(correr, UN_DIA_MS);
   intervalo.unref();
   return () => clearInterval(intervalo);
+}
+
+/** Depura lo enviado con más de 30 días: al arrancar y después una vez al día. */
+export function iniciarDepuracion(
+  depurar: () => Promise<number>,
+  registro: (linea: string) => void,
+): () => void {
+  return cadaDia(depurar, registro, {
+    hay: (n) => `${String(n)} evento(s) viejo(s) depurado(s).`,
+    error: "no se pudo depurar",
+  });
+}
+
+/** Cuántos eventos siguen retenidos, para que quien despliega sepa que faltan por salir. */
+export function iniciarAvisoRetenidos(
+  contar: () => Promise<number>,
+  registro: (linea: string) => void,
+): () => void {
+  return cadaDia(contar, registro, {
+    hay: (n) =>
+      `${String(n)} evento(s) «pedido_anonimizado» retenido(s); salen con ${ACEPTA_PEDIDO_ANONIMIZADO}=si.`,
+    error: "no se pudo contar lo retenido",
+  });
 }

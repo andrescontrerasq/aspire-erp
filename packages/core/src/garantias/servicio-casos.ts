@@ -105,6 +105,7 @@ async function leerLinea(tx: Tx, ventaLineaId: string): Promise<LineaConPlazo> {
       localId: venta.localId,
       clienteId: venta.clienteId,
       tipoDocumentoCliente: cliente.tipoDocumento,
+      clienteAnonimizadoEn: cliente.anonimizadaEn,
       skuId: ventaLinea.skuId,
       productoId: sku.productoId,
       controlaSerie: producto.controlaSerie,
@@ -129,7 +130,8 @@ async function leerLinea(tx: Tx, ventaLineaId: string): Promise<LineaConPlazo> {
   return {
     ...l,
     skuId: l.skuId,
-    clienteVarios: l.tipoDocumentoCliente === "0",
+    // Con la ficha anonimizada, el caso se abre como en una venta sin cliente (clientes.md, C27).
+    clienteVarios: l.tipoDocumentoCliente === "0" || l.clienteAnonimizadoEn !== null,
     mesesGarantia: plazoDeGarantia({ marcaMeses: l.marcaMeses, productoMeses: l.productoMeses }),
   };
 }

@@ -5,14 +5,21 @@
 // El `outbox` es de toda la base: cada prueba usa entidades nuevas y el publicador solo toma esas
 // (`entidades`), así nunca manda a la tienda falsa lo de otras pruebas ni lo de un desarrollo. Al
 // terminar, lo que quedó pendiente se deja como `enviado`.
-import { encolarEvento, marcarEnviado, registrarFalloDeEnvio, tomarLote } from "@aspire/core";
+import {
+  contarEventosRetenidos,
+  encolarEvento,
+  marcarEnviado,
+  paginaInstantanea,
+  registrarFalloDeEnvio,
+  tomarLote,
+} from "@aspire/core";
 import { cerrarDb, obtenerDb } from "@aspire/db";
 import { outbox } from "@aspire/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { levantarTiendaFalsa, type TiendaFalsa } from "./pruebas/tienda-falsa";
-import { publicarPendientes, type DependenciasTienda } from "./tienda";
+import { leerTiposRetenidos, publicarPendientes, type DependenciasTienda } from "./tienda";
 
 try {
   process.loadEnvFile("../../.env");
@@ -157,6 +164,58 @@ describe("un cambio llega a la tienda firmado", () => {
     expect(r.enviados).toBe(7);
     expect(tienda.solicitudes).toBe(3); // 3 + 3 + 1
     expect(tienda.ordenDeLlegada).toHaveLength(7);
+  });
+});
+
+describe("`pedido_anonimizado` retenido hasta que la tienda lo reconozca (clientes.md 14.8)", () => {
+  const anonimizar = (tipo: "pedido_anonimizado" | "cliente_anonimizado", entidadId: string) =>
+    obtenerDb().transaction((tx) =>
+      encolarEvento(tx, {
+        tipo,
+        entidadId,
+        datos: { anonimizado_en: new Date().toISOString() },
+      }),
+    );
+  const con = (env: Record<string, string>) =>
+    dependencias({
+      tomar: (o) => tomarLote({ ...o, entidades, retener: leerTiposRetenidos(env) }),
+      // Con un lote de uno, un retenido que ocupara sitio taparía a los demás.
+      limiteLote: 1,
+    });
+  /** ¿Lo entrega la reconciliación nocturna? */
+  const enInstantanea = async (id: string, version: string) =>
+    (
+      await paginaInstantanea({
+        cursor: String(BigInt(version) - 1n),
+        limite: 1,
+      })
+    ).items.some((e) => e.id === id);
+
+  it("apagado no sale por ningún lado ni gasta intentos; los demás sí; encendido, sale", async () => {
+    nuevaPrueba();
+    const [pedido, cuenta, sku] = [entidadNueva(), entidadNueva(), entidadNueva()];
+    // Más retenidos que los que lee un lote de uno: no deben tapar a los siguientes.
+    const otros = Array.from({ length: 6 }, entidadNueva);
+    const retenido = await anonimizar("pedido_anonimizado", pedido);
+    for (const id of otros) await anonimizar("pedido_anonimizado", id);
+    const deCuenta = await anonimizar("cliente_anonimizado", cuenta);
+    const dePrecio = await cambiarPrecio(sku);
+    const [antes] = await filaDe(pedido);
+
+    const r = await publicarPendientes(con({}), { maxLotes: 20 });
+    expect(r).toMatchObject({ enviados: 2, reintentos: 0, fallidos: 0 });
+    expect(tienda.ordenDeLlegada).toEqual([deCuenta.id, dePrecio.id]);
+    expect((await filaDe(pedido))[0]).toEqual(antes);
+    expect(antes).toMatchObject({ estado: "pendiente", intentos: 0, ultimoError: null });
+    expect(await enInstantanea(retenido.id, retenido.version)).toBe(false);
+    expect(await enInstantanea(deCuenta.id, deCuenta.version)).toBe(true);
+    expect(await contarEventosRetenidos(leerTiposRetenidos({}))).toBeGreaterThanOrEqual(7);
+
+    // Al encenderlo, sale todo lo guardado.
+    const encendido = con({ TIENDA_ACEPTA_PEDIDO_ANONIMIZADO: "si" });
+    expect((await publicarPendientes(encendido, { maxLotes: 20 })).enviados).toBe(7);
+    expect((await filaDe(pedido))[0]).toMatchObject({ estado: "enviado", intentos: 1 });
+    expect(await enInstantanea(retenido.id, retenido.version)).toBe(true);
   });
 });
 

@@ -449,6 +449,13 @@
       "when": 1798574222785,
       "tag": "0063_anonimizar_pedido_web",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798582795075,
+      "tag": "0064_cancelacion_completa",
+      "breakpoints": true
     }
   ]
 }

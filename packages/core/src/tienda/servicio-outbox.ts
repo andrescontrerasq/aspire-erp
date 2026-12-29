@@ -12,7 +12,7 @@
 import { esquemaEvento, type Evento } from "@aspire/contratos";
 import { obtenerDb } from "@aspire/db";
 import { disponibilidadWebNivel, outbox } from "@aspire/db/schema";
-import { and, asc, eq, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, lte, notInArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
   armarLote,
@@ -93,12 +93,14 @@ export interface EventoParaEnviar {
 /**
  * Toma hasta `limite` eventos listos para enviar, en orden de `version`, y los deja arrendados.
  * De varios cambios de la misma entidad solo sale el último; los demás pasan a `reemplazado`.
- * `entidades` limita el lote a esas entidades (pruebas y reprocesos).
+ * `entidades` limita el lote a esas entidades (pruebas y reprocesos). Los tipos de `retener` ni se
+ * leen: siguen pendientes, sin gastar intentos ni ocupar lugar, hasta que la tienda los reconozca.
  */
 export async function tomarLote(opciones: {
   ahora?: Date;
   limite?: number;
   entidades?: readonly string[];
+  retener?: readonly string[];
 }): Promise<EventoParaEnviar[]> {
   const ahora = opciones.ahora ?? new Date();
   const limite = opciones.limite ?? TAMANO_LOTE;
@@ -111,6 +113,10 @@ export async function tomarLote(opciones: {
       : lte(outbox.proximoIntentoEn, sql`now()`);
     const filtros = [eq(outbox.estado, "pendiente"), listo];
     if (opciones.entidades) filtros.push(inArray(outbox.entidadId, [...opciones.entidades]));
+
+    if (opciones.retener && opciones.retener.length > 0) {
+      filtros.push(notInArray(outbox.tipo, [...opciones.retener]));
+    }
 
     // SKIP LOCKED: dos workers a la vez toman eventos distintos.
     const leidos = await tx
@@ -167,6 +173,15 @@ export async function tomarLote(opciones: {
     }
     return lote;
   });
+}
+
+/** Cuántos eventos de esos tipos esperan en el `outbox` sin haberse enviado. */
+export async function contarEventosRetenidos(tipos: readonly string[]): Promise<number> {
+  if (tipos.length === 0) return 0;
+  return obtenerDb().$count(
+    outbox,
+    and(eq(outbox.estado, "pendiente"), inArray(outbox.tipo, [...tipos])),
+  );
 }
 
 /** La tienda aceptó el evento. */

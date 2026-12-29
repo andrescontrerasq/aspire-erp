@@ -2,7 +2,10 @@ import {
   cerrarCampanasVencidas,
   correrRecordatorios,
   actualizarNivelesDePedidosWeb,
+  borrarContactosVencidos,
   borrarDestinatariosVencidos,
+  borrarPedidosWebVencidos,
+  contarEventosRetenidos,
   cancelarRecojosVencidos,
   depurar,
   enviarCorreosPendientes,
@@ -54,13 +57,20 @@ import {
   type DatosGuia,
   type DependenciasGuias,
 } from "./guias";
+import { COLAS_BORRADO_DATOS, leerBorradoAutomatico, manejarBorradoDatos } from "./borrado-datos";
 import { COLAS_CRM, manejarCrmDiario } from "./crm";
 import { COLAS_PUNTOS, manejarVencerPuntos } from "./puntos";
 import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
 import { COLAS_PAGOS_WEB, INTERVALO_AVISOS_MS, manejarAvisos, repetirCada } from "./pagos-web";
 import { COLAS_PEDIDOS_WEB, manejarPedidosWeb } from "./pedidos-web";
 import { COLAS_RECOJOS_WEB, manejarRecojosWeb } from "./recojos-web";
-import { iniciarDepuracion, iniciarPublicador, leerConfigTienda } from "./tienda";
+import {
+  iniciarAvisoRetenidos,
+  iniciarDepuracion,
+  iniciarPublicador,
+  leerConfigTienda,
+  leerTiposRetenidos,
+} from "./tienda";
 
 // Procesa trabajos en segundo plano: envío a SUNAT, guías de remisión y correos.
 
@@ -107,12 +117,17 @@ const guiasActivas = guiaActiva(new Date());
 // La tienda virtual (W1b3b): sin `TIENDA_EVENTOS_URL` no se conecta y los eventos quedan pendientes
 // en el `outbox`. Con URL pero sin un secreto válido, falla al arrancar (nunca envía sin firmar).
 const configTienda = leerConfigTienda(process.env);
+// Lo que la tienda aún no reconoce se queda en el `outbox` (clientes.md, 14.8).
+const tiposRetenidos = leerTiposRetenidos(process.env);
 
 // Pago web y correo (5.1b): falla al arrancar si la configuración no sirve. Sin `PASARELA`, el
 // simulador (prohibido en producción); con `ninguna`, sin pagos web (el piloto). Sin `CORREO`, la
 // carpeta local.
 const { pasarela, proveedor: proveedorPasarela } = pasarelaDelWorkerDesdeEntorno(process.env);
 const { proveedor: proveedorCorreo, modo: modoCorreo } = proveedorCorreoDesdeEntorno(process.env);
+
+// Borrado automático de datos (clientes.md, 14.8): apagado, solo cuenta. Mal escrito, no arranca.
+const borradoActivo = leerBorradoAutomatico(process.env);
 
 // Fotos de producto: falla al arrancar si falta su almacenamiento (en producción, R2).
 obtenerAlmacenFotos();
@@ -129,6 +144,7 @@ await asegurarCola(COLAS_PEDIDOS.vencer.name, COLAS_PEDIDOS.vencer.options);
 await asegurarCola(COLAS_FOTOS.limpiar.name, COLAS_FOTOS.limpiar.options);
 await asegurarCola(COLAS_PUNTOS.vencer.name, COLAS_PUNTOS.vencer.options);
 await asegurarCola(COLAS_CRM.recordatorios.name, COLAS_CRM.recordatorios.options);
+await asegurarCola(COLAS_BORRADO_DATOS.borrar.name, COLAS_BORRADO_DATOS.borrar.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.minuto.name, COLAS_PEDIDOS_WEB.minuto.options);
 await asegurarCola(COLAS_PEDIDOS_WEB.limpiarClaves.name, COLAS_PEDIDOS_WEB.limpiarClaves.options);
 await asegurarCola(COLAS_PAGOS_WEB.devoluciones.name, COLAS_PAGOS_WEB.devoluciones.options);
@@ -368,6 +384,23 @@ await boss.schedule(COLAS_CRM.recordatorios.name, COLAS_CRM.cron, undefined, {
   tz: COLAS_CRM.zonaHoraria,
 });
 
+// Datos personales: cada día vacía los pedidos web sin venta y el contacto de las garantías cerradas
+// que cumplieron su plazo (clientes.md, C20 y C26).
+await boss.work(
+  COLAS_BORRADO_DATOS.borrar.name,
+  seguro(() =>
+    manejarBorradoDatos({
+      activo: borradoActivo,
+      pedidos: borrarPedidosWebVencidos,
+      casos: borrarContactosVencidos,
+      registro: registroInfo,
+    }),
+  ),
+);
+await boss.schedule(COLAS_BORRADO_DATOS.borrar.name, COLAS_BORRADO_DATOS.cron, undefined, {
+  tz: COLAS_BORRADO_DATOS.zonaHoraria,
+});
+
 // Avisos de la pasarela: cada pocos segundos, fuera de pg-boss (como el publicador de la tienda),
 // para que el pago se confirme en segundos y no en la revisión del minuto.
 const avisos = pasarela
@@ -421,12 +454,13 @@ if (configTienda) {
   };
   iniciarPublicador({
     config: configTienda,
-    tomar: (entrada) => tomarLote(entrada),
+    tomar: (entrada) => tomarLote({ ...entrada, retener: tiposRetenidos }),
     marcarEnviado: (id) => marcarEnviado(id),
     registrarFallo: (entrada) => registrarFalloDeEnvio(entrada),
     registro,
   });
   iniciarDepuracion(() => depurar({}), registro);
+  iniciarAvisoRetenidos(() => contarEventosRetenidos(tiposRetenidos), registro);
   console.info("[worker] tienda: publicador de eventos encendido.");
 } else {
   console.info(

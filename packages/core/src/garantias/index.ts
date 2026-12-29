@@ -4,3 +4,4 @@ export * from "./almacen";
 export * from "./servicio-casos";
 export * from "./servicio-unidad";
 export * from "./servicio-lecturas";
+export { borrarContactosVencidos } from "./servicio-cancelacion";
