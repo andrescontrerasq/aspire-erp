@@ -1,6 +1,6 @@
 # Módulo: pago, comprobante y despacho del pedido web (entregas 5.1 y 5.2)
 
-**Estado:** **aprobada por Andrés el 2026-12-12** (casos de la sección 5 y propuestas P1 a P17 tal cual).
+**Estado:** **aprobada por Andrés el 2026-12-12** (casos de la sección 5 y propuestas P1 a P17 tal cual). La sección 12 (cobro a revisar) la **aprobó Andrés el 2026-12-29**.
 **Roadmap:** `roadmap-maestro.md`, sección 6.5, entregas 5.1 y 5.2. **Terminado cuando:** un pedido web se paga (primero con el simulador; luego en el modo de pruebas de Izipay, carril local), emite su boleta o factura con la serie de la tienda web, entra al despacho del almacén que lo reservó y un recojo no retirado se cancela solo al día 7 con nota de crédito y devolución por la pasarela.
 **Relacionadas:** `tienda.md` (5.5 pago, 6 cliente, 10.3 y 10.4 entrega, 11b permisos), `pedido-web.md` (crear, cancelar, PW2), `pedidos-mensaje.md` (secciones 7, 9 y 14: pago tardío, venta del local virtual, cancelar pagado), `facturacion.md` (cola del comprobante), `correo.md` (5.3, los correos que salen de aquí).
 
@@ -207,3 +207,131 @@ Orden: 5.1a y 5.3 (paquete y plantillas) en paralelo → 5.1b (única migración
   3. **Cerrar un «pago a revisar» sin devolver.** `resolverPagoARevisar` (`pagos_web.resolver`, solo `admin`) marca resuelto un cobro `a_revisar` sin devolución pedida, con **motivo obligatorio** (1 a 300 caracteres; por ejemplo «lo devolví en el panel de Izipay» o «era un cobro válido conciliado a mano»; sin datos personales). Guarda `resuelto_por`, `resuelto_en` y `motivo_resolucion`, con auditoría; el cobro (monto, transacción, resultado) no cambia y no se mueve dinero. El aviso «pago a revisar» deja de contarlo. Los CHECK `pago_pasarela_estado_segun_tipo` y `pago_pasarela_hecha_a_mano` se ajustan (en un cobro, `resuelto_por` solo si es `a_revisar`) y `pago_pasarela_resolucion_completa` exige quién con cuándo y, en el cobro, el motivo. La devolución hecha a mano (P14) también guarda `resuelto_en`. La pantalla queda para la 5.2b.
   - **Lectura para la pantalla de la 5.2b:** `pendientesPagosWeb(actor)` (`core/tienda/servicio-avisos-web.ts`, solo `pagos_web.resolver`, verificado en el servidor) lista los cobros «a revisar» sin resolver (la misma condición que cuenta el aviso) y las devoluciones `fallida`, los más antiguos primero: número del pedido, monto, moneda, transacción, fecha (aviso recibido o último intento fallido) y motivo o resultado (el código corto de `ultimo_error`). Sin datos personales ni de tarjeta (ni marca ni dígitos).
 - 2026-12-24 (**aprobado por Andrés** con el plan de despliegue): **`PASARELA=ninguna`** para el piloto, que sale antes que la tienda web. El worker arranca en producción sin credenciales de Izipay: no procesa avisos ni pide devoluciones, y lo pendiente se queda como está en la base. Se pide a mano (sin `PASARELA` sigue el simulador, prohibido en producción) y la API de la tienda no arranca con ella.
+
+## 12. Cobro a revisar: que la clienta se entere
+
+**Estado:** **aprobada por Andrés el 2026-12-29** (casos RV-01 a RV-26 y propuestas RV-P1 a RV-P7; en RV-P2, la opción (b): el correo no promete plazo).
+**Origen:** `Aspire-Shop/docs/pendientes-erp.md`, «Puntos en la web», punto 4.
+**Terminado cuando:** una clienta con un cobro «a revisar» recibe un correo al quedar en revisión y otro al resolverse, la web le muestra lo mismo aunque haya cerrado la página, y no puede pagar otra vez mientras tanto.
+
+### 12.1 El problema
+Un cobro queda «a revisar» cuando la pasarela cobró pero el ERP no puede armar la venta: otro monto o moneda (P5), el pedido ya estaba cancelado (P18), los puntos del canje ya se usaron (PP-11), el cliente está desactivado o falta la serie (CW-10). Hoy:
+
+1. **La clienta no recibe ningún correo**, ni al quedar en revisión ni cuando el `admin` lo resuelve.
+2. **La tienda no lo sabe.** `GET /v1/pedidos/{id}` sigue respondiendo `esperando_pago` o `vencido`. La web muestra «Tu pago está en revisión» solo si alcanzó a reenviar la respuesta del navegador y pasaron 45 segundos: lo deduce por el tiempo. Si la clienta cerró la página antes, ve «Tu pedido espera el pago» o «La reserva venció».
+3. **La web nunca sabe cómo terminó**: lo que deduce como «en revisión» se queda así aunque el dinero ya se haya devuelto.
+4. **Se puede cobrar dos veces.** `POST /v1/pedidos/{id}/pago` solo mira el estado del pedido. Con un cobro aprobado sin confirmar y la reserva vigente, entrega otro formulario. La tienda lo evita solo si ella misma reenvió el primer pago.
+
+**Ejemplo.** Rosa paga S/ 289.80 por PW-000001 a las 10:05 y cierra la página. El ERP no puede armar la venta. A las 10:10 vuelve, lee «Tu pedido espera el pago», paga otra vez y tiene dos cargos en su tarjeta.
+
+**Qué registra y qué decisión ayuda a tomar (ADR 0018).** Registra cómo terminó cada cobro en revisión, con una lista fija en vez de solo texto libre. Ayuda a ver cuántos cobros caen en revisión, por qué y cuánto se tarda en resolverlos: si uno de los motivos se repite, se corrige la causa.
+
+### 12.2 Reglas
+1. **Bloqueo del segundo cobro.** Si hay un cobro aprobado cuyo dinero sigue con nosotros, `POST /v1/pedidos/{id}/pago` responde `409 pago_recibido` y no pide formulario. Son tres casos: recibido y aún sin procesar por el worker, «a revisar» sin resolver, y resuelto como `atendido`. No bloquean un cobro rechazado (P4) ni uno `devuelto`. Un pedido ya `pagado` o `despachado` sigue respondiendo `pedido_pagado`. La regla vive en el ERP; la tienda conserva la suya.
+2. **Límite conocido.** Un formulario que ya estaba abierto en otra pestaña no se puede retirar. Si se paga, sigue la regla de siempre (sección 4): puede confirmar el pedido, y el primer cobro sigue «a revisar» para devolverlo.
+3. **Correo al quedar en revisión** (`pago_en_revision`), en la misma transacción que marca el cobro «a revisar». Uno por **cobro**, no por pedido: dos cobros en revisión son dos correos.
+4. **Resolver pide un resultado**, además del motivo interno que ya existe:
+   - **`devuelto`**: el `admin` devolvió el dinero en el panel de la pasarela. Pide el **número de la devolución** (obligatorio, hasta 60 caracteres).
+   - **`atendido`**: no se devuelve porque se arregló con la clienta de otra forma (por ejemplo, se le entregó su pedido con una venta hecha a mano).
+5. **Correo al resolver** (`pago_resuelto`), en la misma transacción. Con `devuelto` dice el monto y que puede tardar hasta 15 días en verse (`DIAS_DEVOLUCION_PASARELA`). Con `atendido` dice que el pago quedó atendido y que responda al correo si tiene dudas.
+6. **Qué dicen los correos.** Nombre, número de pedido, el monto **cobrado** (del cobro, no el total del pedido) y, en el primero, «no pagues otra vez» y «te avisaremos por este correo», sin prometer un plazo (RV-P2). **Nunca** la causa interna, el motivo que escribió el `admin`, el número de transacción ni datos de la tarjeta.
+7. **El correo no frena la operación.** Si el pedido ya no tiene un correo válido (datos anonimizados, `clientes.md` §14: queda «—»), no se encola nada y el cobro se cierra igual.
+8. **La API dice qué pasa con el pago.** `GET /v1/pedidos/{id}` agrega `pago`, opcional, con `estado`:
+
+   | `pago.estado` | Cuándo |
+   |---|---|
+   | `procesando` | Hay un cobro aprobado que el worker aún no procesa |
+   | `en_revision` | Hay un cobro «a revisar» sin resolver |
+   | `devuelto` | El último cobro revisado se resolvió como `devuelto` |
+   | `atendido` | El último cobro revisado se resolvió como `atendido` |
+
+   Con varios cobros gana el primero de la tabla que se cumpla; entre los ya resueltos, el resuelto más tarde. Sin nada de esto, `pago` no viaja. No lleva monto, motivo ni transacción (PG-15).
+9. **El `estado` del pedido no cambia.** Un cobro en revisión no alarga la reserva ni evita que el pedido venza: vence a su hora y el stock se libera, como hoy.
+10. **Nada mueve dinero ni crea ventas.** El ERP no devuelve solo un cobro «a revisar» (P5 y P18 siguen igual).
+11. **El cierre es definitivo**, como hoy: un cobro resuelto no se vuelve a abrir (`COBRO_YA_RESUELTO`).
+
+### 12.3 Casos de prueba
+PW-000001 es de Rosa: total S/ 289.80, creado a las 10:00, reserva hasta las 10:30. **(int)** = integración; **(API)** = prueba de la ruta; el resto, funciones puras.
+
+**Segundo cobro**
+| N.º | Caso | Resultado |
+|---|---|---|
+| RV-01 | Aviso aprobado a las 10:05, aún sin procesar; a las 10:05:01 se pide el formulario **(API)** | `409 pago_recibido`; no se llama a la pasarela |
+| RV-02 | El cobro quedó «a revisar»; a las 10:10 se pide el formulario **(API)** | `409 pago_recibido`; no se llama a la pasarela |
+| RV-03 | El cobro fue rechazado; a las 10:10 se pide el formulario **(API)** | Entrega el formulario por 28980 céntimos (P4, sin cambio) |
+| RV-04 | Cobro «a revisar» resuelto como `devuelto` a las 10:20; a las 10:25 se pide el formulario **(API)** | Entrega el formulario: la reserva sigue vigente y ya no hay dinero retenido |
+| RV-05 | Cobro «a revisar» y pedido ya `vencido` **(API)** | `409 pago_recibido`, no `pedido_vencido`: lo que importa es que no pague otra vez |
+| RV-06 | Cobro resuelto como `atendido` a las 10:20; a las 10:25 se pide el formulario **(API)** | `409 pago_recibido`: su dinero no se devolvió |
+| RV-07 | Un formulario abierto en otra pestaña se paga con el primer cobro (de 28970 céntimos) «a revisar» **(int)** | El segundo cobro, de 28980, confirma el pedido; el primero sigue «a revisar» |
+
+**Correos**
+| N.º | Caso | Resultado |
+|---|---|---|
+| RV-08 | Aviso aprobado de 28970 céntimos **(int)** | Cobro «a revisar» y una fila `pago_en_revision` `pendiente` con el correo del pedido, en la misma transacción |
+| RV-09 | El mismo aviso llega otra vez **(int)** | Un solo correo |
+| RV-10 | La venta no se puede armar (cliente desactivado) **(int)** | Se deshace la venta, el cobro queda «a revisar» y el correo sale; no hay correo `pedido_confirmado` |
+| RV-11 | Segundo cobro «a revisar» del mismo pedido, otra transacción **(int)** | Un segundo `pago_en_revision`, con su propio monto |
+| RV-12 | Texto del correo de RV-08 | Dice «Rosa», «PW-000001», «S/ 289.70» y «no pagues otra vez»; no dice 289.80, ni la causa, ni la transacción, ni la tarjeta, ni un plazo de respuesta |
+| RV-13 | Cobro de 28980 en `USD` | El correo dice «USD 289.80», nunca «S/» |
+| RV-14 | Resuelto como `devuelto`, operación 123456 **(int)** | Una fila `pago_resuelto`; el texto dice que se devolvieron S/ 289.70 y «hasta 15 días»; no lleva el motivo interno |
+| RV-15 | Resuelto como `atendido` **(int)** | Una fila `pago_resuelto`; el texto no dice que se devolvió dinero |
+| RV-16 | Cobro nuevo de un pedido cancelado cuyos datos ya se anonimizaron **(int)** | Queda «a revisar», sin correo y sin error; se puede resolver igual |
+
+**Resolver**
+| N.º | Caso | Resultado |
+|---|---|---|
+| RV-17 | `devuelto` sin número de devolución, o con 61 caracteres | `OPERACION_INVALIDA`; el cobro sigue abierto y no sale correo |
+| RV-18 | Sin resultado, o con uno fuera de la lista | Rechazado por validación; nada cambia |
+| RV-19 | `gerente`, `encargada` u `operaciones` intentan resolver **(int)** | «No autorizado» en el servidor (sin cambio) |
+| RV-20 | Dos `admin` resuelven el mismo cobro a la vez **(int)** | Uno gana; el otro recibe `COBRO_YA_RESUELTO`; un solo correo |
+| RV-21 | Auditoría de RV-14 **(int)** | Quién, cuándo, resultado, número de devolución y motivo; sin datos de la clienta |
+
+**Lo que lee la tienda**
+| N.º | Caso | Resultado |
+|---|---|---|
+| RV-22 | `GET` tras RV-01, antes de que corra el worker **(API)** | `estado: "esperando_pago"`, `pago: { estado: "procesando" }` |
+| RV-23 | `GET` a las 10:40, cobro «a revisar» y pedido vencido **(API)** | `estado: "vencido"`, `pago: { estado: "en_revision" }`; sin monto, motivo ni transacción |
+| RV-24 | `GET` después de resolver, `devuelto` y `atendido` **(API)** | `pago.estado` es `devuelto` o `atendido` |
+| RV-25 | Un cobro resuelto como `devuelto` y otro «a revisar» abierto | `en_revision` (gana lo abierto) |
+| RV-26 | `GET` de un pedido pagado normal, y de uno con un cobro rechazado **(API)** | Sin `pago`: la respuesta es idéntica a la de hoy |
+
+### 12.4 Pantalla del `admin` («Pagos web pendientes»)
+La tarjeta del cobro cambia el botón «Cerrar sin devolver» por dos opciones: **«Ya devolví el dinero»**, que pide el número de la devolución, y **«Lo atendí de otra forma»**. El motivo interno sigue siendo obligatorio en las dos. Antes de confirmar avisa: «Le enviaremos un correo a la clienta».
+
+### 12.5 Migración 0062 (**revisión manual**)
+La fila corre una posición: contabilidad empieza en la 0063. Solo agrega: no borra ni renombra columnas.
+- **`pago_pasarela.resolucion`** (`devuelto` | `atendido`, nulo). Solo en un cobro ya resuelto. `operacion_devolucion` pasa a admitirse en un cobro `devuelto`, donde es obligatoria.
+- **Cobros ya resueltos antes de la migración:** quedan con `resolucion` nula, porque no se puede saber cómo terminaron, y la API no manda `pago` por ellos. No hay ninguno en producción. En los nuevos la exige `core`.
+- **`correo`:** tipos `pago_en_revision` y `pago_resuelto`, entidad `pago_pasarela` (el id del cobro) y un único por tipo y cobro.
+- **`aspire_api`:** una función `SECURITY DEFINER` estrecha, `erp.pedido_web_pago(numero)`, que devuelve solo `procesando`, `en_revision`, `devuelto`, `atendido` o nada. La API sigue sin leer montos, motivos ni transacciones. `rol-api.integracion.test.ts` la agrega a su lista.
+
+### 12.6 Contrato y orden de publicación
+- `respuestaEstadoPedido` agrega `pago?: { estado }`; los errores agregan `pago_recibido`.
+- **La tienda se actualiza primero.** El contrato rechaza campos que no conoce: si el ERP manda `pago` a una tienda sin actualizar, ella lo toma como falla y muestra «No pudimos consultar tu pedido». Orden: `pnpm contrato:sincronizar` y publicar `Aspire-Shop`, y después la API del ERP.
+- **En `Aspire-Shop`** (otra sesión y otro PR): usar `pago.estado` en vez de los 45 segundos, textos para `devuelto` y `atendido`, y tratar `pago_recibido` como «estamos procesando tu pago».
+
+### 12.7 Propuestas para Andrés
+1. **RV-P1. Bloquear en el ERP el segundo pago** mientras haya un cobro aprobado sin cerrar. **Propuesta: sí.** Es lo que evita los dos cargos de Rosa.
+2. **RV-P2. ¿El primer correo promete un plazo?** Opciones: (a) «Te escribiremos a más tardar el siguiente día hábil»; (b) sin plazo: «Te avisaremos por este correo». **Propuesta: (a)**, solo si alguien con rol `admin` revisa el ERP todos los días hábiles. Si no es seguro, (b): es peor prometer y no cumplir.
+3. **RV-P3. Correo cuando el resultado es `atendido`.** Ejemplo: Rosa ya habló con ustedes y recogió su pedido. **Propuesta: sí, uno corto y neutro**, para que quede por escrito. La alternativa es no mandarlo y confiar en que ya se habló con ella.
+4. **RV-P4. ¿Un botón que devuelva por la pasarela desde el ERP?** **Propuesta: no en esta entrega.** La devolución real de Izipay aún no se prueba (faltan las credenciales). Por ahora se devuelve en su panel y se anota el número; el botón se propone después de la 5.1d.
+5. **RV-P5. ¿Un botón «Reintentar» que arme la venta** cuando se corrigió la causa (por ejemplo, reactivar al cliente)? Hoy no existe: el cobro solo se devuelve o se atiende a mano. **Propuesta: no en esta entrega**; es útil, pero toca stock y comprobantes y pide sus propios casos.
+6. **RV-P6. ¿Guardar el stock mientras se revisa?** Ejemplo: Rosa pagó la última camiseta M y su reserva vence a las 10:30. **Propuesta: no**; el stock se libera como hoy. Guardarlo podría dejar prendas apartadas varios días por un cobro que casi siempre termina devuelto.
+7. **RV-P7. Resolver como `devuelto` exige el número de la devolución.** **Propuesta: sí.** El correo le dice a la clienta que su dinero va en camino: debe haber una operación real detrás.
+
+### 12.8 Fuera de alcance
+- **Pago doble** (PG-12): el ERP devuelve solo el segundo cobro, pero tampoco se lo avisa por correo a la clienta.
+- **Alerta por correo al `admin`**: sigue viendo el aviso solo en el encabezado del ERP; las alertas al equipo (`alerta_tienda`) aún no se arman.
+
+### 12.9 Entregas y revisión manual
+| Entrega | Qué | Modelo |
+|---|---|---|
+| RV1 | Reglas puras con pruebas primero (qué bloquea, `pago.estado`, textos de los correos) y contrato | Opus |
+| RV2 | Migración, correos en la transacción, resolver con resultado, función y rutas de la API, y la pantalla del `admin` | Opus |
+| RV3 | `Aspire-Shop`: lo de 12.6. Se **publica antes** que la RV2 | Opus |
+
+La pantalla va con la RV2 porque resolver sin resultado deja de ser válido. **Revisión manual:** dinero (bloqueo del segundo cobro), datos personales (correos a la clienta), permisos (`aspire_api`) y migración.
+
+### 12.10 Revisión
+- 2026-12-29: borrador con casos RV-01 a RV-26 y propuestas RV-P1 a RV-P7, para aprobar.
+- 2026-12-29: **Andrés aprueba** los casos y las propuestas tal cual («Apruebo, sin plazo»): en RV-P2, la opción (b).

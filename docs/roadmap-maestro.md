@@ -109,7 +109,8 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0059 | Guía de remisión electrónica de las transferencias (`facturacion.md` §13, aprobada por Andrés el 2026-12-25; se confirma al abrir la G3) | L9 |
 | 0060 | Recojo en tienda para la web: horario del local y lectura de `aspire_api` (`recojo-tienda.md`, aprobada por Andrés el 2026-12-27) | 5 |
 | 0061 | Bolsas en la caja (ICBPER): impuesto en venta, línea y comprobante, marca en el producto y tarifa con vigencia (`bolsas.md`, aprobada por Andrés el 2026-12-28; corre la fila una posición) | Fuera de las olas |
-| 0062+ | Contabilidad (una por entrega) | 9 |
+| 0062 | Cobro web a revisar: resultado del cierre, correos a la clienta y lectura de `aspire_api` (`pago-web.md` §12, aprobada por Andrés el 2026-12-29; corre la fila una posición) | 5 |
+| 0063+ | Contabilidad (una por entrega) | 9 |
 | — | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13). Va en la 0051 (aprobado 2026-12-16) | 8 |
 
 ---
