@@ -289,7 +289,8 @@ export interface PaginaInstantanea {
  * Página de la reconciliación nocturna: el último evento de cada entidad (el estado vigente y su
  * `version`), en orden de `version`. Sale del outbox porque es lo único con el contrato completo;
  * por eso `depurar` conserva el último evento de cada entidad. Un evento que ya no pasa el esquema
- * vigente se omite.
+ * vigente se omite. Tampoco sale un `pedido_anonimizado` pendiente: puede estar retenido porque la
+ * tienda aún no lo reconoce (`clientes.md` 14.8), y el publicador lo envía al encenderlo.
  */
 export async function paginaInstantanea(
   opciones: { cursor?: string | null; limite?: number } = {},
@@ -316,6 +317,7 @@ export async function paginaInstantanea(
       order by tipo, entidad_id, version desc
     ) vigentes
     where vigentes.version > ${desde}::bigint
+      and not (vigentes.tipo = 'pedido_anonimizado' and vigentes.estado = 'pendiente')
     order by vigentes.version
     limit ${limite + 1}
   `);

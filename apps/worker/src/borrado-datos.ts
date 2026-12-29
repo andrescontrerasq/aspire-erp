@@ -5,17 +5,14 @@
 // Apagado por defecto (CA-P13): mientras `BORRADO_DATOS_AUTOMATICO` no sea `si`, la tarea solo cuenta
 // lo que borraría y lo escribe en el registro. No se puede deshacer, así que se mira ese número antes
 // de encenderlo. La regla vive en `core`; los registros llevan cuántos, nunca datos.
+import { leerSiNo } from "./entorno";
 
 export const COLA_BORRADO_DATOS = "borrar_datos_vencidos";
 /** Cada día a las 5 a. m. de Lima, después de las otras limpiezas. */
 export const CRON_BORRADO_DATOS = "0 5 * * *";
 
-/** Lee el interruptor. Un valor que no es `si`, `no` ni vacío no arranca: no se adivina. */
 export function leerBorradoAutomatico(entorno: Record<string, string | undefined>): boolean {
-  const valor = entorno.BORRADO_DATOS_AUTOMATICO?.trim() ?? "";
-  if (valor === "si") return true;
-  if (valor === "" || valor === "no") return false;
-  throw new Error("BORRADO_DATOS_AUTOMATICO debe ser «si» o «no».");
+  return leerSiNo(entorno, "BORRADO_DATOS_AUTOMATICO");
 }
 
 type Opciones = { soloContar: boolean };

@@ -5,6 +5,7 @@ import {
   borrarContactosVencidos,
   borrarDestinatariosVencidos,
   borrarPedidosWebVencidos,
+  contarEventosRetenidos,
   cancelarRecojosVencidos,
   depurar,
   enviarCorreosPendientes,
@@ -63,7 +64,13 @@ import { COLAS_PEDIDOS, manejarVencerReservas } from "./pedidos";
 import { COLAS_PAGOS_WEB, INTERVALO_AVISOS_MS, manejarAvisos, repetirCada } from "./pagos-web";
 import { COLAS_PEDIDOS_WEB, manejarPedidosWeb } from "./pedidos-web";
 import { COLAS_RECOJOS_WEB, manejarRecojosWeb } from "./recojos-web";
-import { iniciarDepuracion, iniciarPublicador, leerConfigTienda } from "./tienda";
+import {
+  iniciarAvisoRetenidos,
+  iniciarDepuracion,
+  iniciarPublicador,
+  leerConfigTienda,
+  leerTiposRetenidos,
+} from "./tienda";
 
 // Procesa trabajos en segundo plano: envío a SUNAT, guías de remisión y correos.
 
@@ -110,6 +117,8 @@ const guiasActivas = guiaActiva(new Date());
 // La tienda virtual (W1b3b): sin `TIENDA_EVENTOS_URL` no se conecta y los eventos quedan pendientes
 // en el `outbox`. Con URL pero sin un secreto válido, falla al arrancar (nunca envía sin firmar).
 const configTienda = leerConfigTienda(process.env);
+// Lo que la tienda aún no reconoce se queda en el `outbox` (clientes.md, 14.8).
+const tiposRetenidos = leerTiposRetenidos(process.env);
 
 // Pago web y correo (5.1b): falla al arrancar si la configuración no sirve. Sin `PASARELA`, el
 // simulador (prohibido en producción); con `ninguna`, sin pagos web (el piloto). Sin `CORREO`, la
@@ -445,12 +454,13 @@ if (configTienda) {
   };
   iniciarPublicador({
     config: configTienda,
-    tomar: (entrada) => tomarLote(entrada),
+    tomar: (entrada) => tomarLote({ ...entrada, retener: tiposRetenidos }),
     marcarEnviado: (id) => marcarEnviado(id),
     registrarFallo: (entrada) => registrarFalloDeEnvio(entrada),
     registro,
   });
   iniciarDepuracion(() => depurar({}), registro);
+  iniciarAvisoRetenidos(() => contarEventosRetenidos(tiposRetenidos), registro);
   console.info("[worker] tienda: publicador de eventos encendido.");
 } else {
   console.info(

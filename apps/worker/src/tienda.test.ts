@@ -3,7 +3,9 @@ import type { EventoParaEnviar } from "@aspire/core";
 import { describe, expect, it, vi, type Mock } from "vitest";
 import {
   enviarLote,
+  iniciarAvisoRetenidos,
   leerConfigTienda,
+  leerTiposRetenidos,
   publicarPendientes,
   type ConfigTienda,
   type DependenciasTienda,
@@ -453,5 +455,33 @@ describe("publicarPendientes: vaciar lo atrasado sin acaparar el worker", () => 
     await expect(publicarPendientes(m.deps, { maxLotes: 3 })).rejects.toThrow(
       "la base no responde",
     );
+  });
+});
+
+describe("leerTiposRetenidos (clientes.md 14.8)", () => {
+  const V = "TIENDA_ACEPTA_PEDIDO_ANONIMIZADO";
+  it("retiene por defecto; solo «si» lo suelta; otro valor no arranca", () => {
+    for (const env of [{}, { [V]: "" }, { [V]: "no" }]) {
+      expect(leerTiposRetenidos(env)).toEqual(["pedido_anonimizado"]);
+    }
+    expect(leerTiposRetenidos({ [V]: "si" })).toEqual([]);
+    expect(() => leerTiposRetenidos({ [V]: "true" })).toThrow(V);
+  });
+});
+
+describe("iniciarAvisoRetenidos", () => {
+  it("dice cuántos hay, sin datos; con cero no escribe", async () => {
+    const lineas: string[] = [];
+    const avisar = (n: number) =>
+      iniciarAvisoRetenidos(
+        () => Promise.resolve(n),
+        (l) => lineas.push(l),
+      );
+    avisar(0)();
+    avisar(3)();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(lineas).toEqual([
+      "[worker] tienda: 3 evento(s) «pedido_anonimizado» retenido(s); salen con TIENDA_ACEPTA_PEDIDO_ANONIMIZADO=si.",
+    ]);
   });
 });

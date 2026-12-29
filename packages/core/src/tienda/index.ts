@@ -14,6 +14,7 @@ export {
 } from "./servicio-api";
 export {
   ARRENDAMIENTO_MS,
+  contarEventosRetenidos,
   depurar,
   encolarEvento,
   EventoInvalido,
