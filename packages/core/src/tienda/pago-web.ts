@@ -70,6 +70,8 @@ export interface PedidoParaAviso {
   /** Total con IGV que guardó el pedido, "289.80". */
   total: string;
   venceEn: Date;
+  /** Sus datos personales ya se borraron (clientes.md 14.8, C21). */
+  anonimizado: boolean;
   /** Transacciones de cobro de este pedido ya registradas en `pago_pasarela`. */
   transaccionesRegistradas: readonly string[];
 }
@@ -90,7 +92,7 @@ export type DecisionAviso =
   /** Regla 5: se guarda; el pedido sigue esperando el pago (P4). */
   | { accion: "rechazado" }
   /** Regla 3 (P5): no se confirma ni se devuelve solo; lo mira el `admin`. */
-  | { accion: "a_revisar"; motivo: "monto" | "moneda" | "estado" }
+  | { accion: "a_revisar"; motivo: "monto" | "moneda" | "estado" | "anonimizado" }
   /** Regla 6: intentar reservar de nuevo; si no alcanza, devolver todo y cancelar. */
   | { accion: "tardio" }
   /** Regla 8 (P6): otra transacción para un pedido ya pagado: se devuelve completa. */
@@ -105,7 +107,8 @@ const CANCELADO_SIN_COBRO: readonly string[] = [
 /**
  * Qué hacer con un aviso de pago verificado (sección 4). El orden importa: repetido primero
  * (idempotencia), luego el rechazo, luego monto y moneda (P5: con una diferencia no se mueve
- * dinero solo, ni siquiera para un pago doble o tardío), y por último el estado del pedido.
+ * dinero solo, ni siquiera para un pago doble o tardío), y por último el estado del pedido. Un
+ * pedido anonimizado no se confirma (clientes.md, C21): crearía una ficha y un comprobante falsos.
  * `ahora` decide si la reserva sigue vigente: vence en el instante `venceEn`, como
  * `vencerPedidosWeb` (`vence_en <= ahora`), aunque la tarea aún no lo haya marcado.
  */
@@ -124,13 +127,16 @@ export function decidirAviso(
     return { accion: "a_revisar", motivo: "monto" };
   }
 
+  const tardio: DecisionAviso = pedido.anonimizado
+    ? { accion: "a_revisar", motivo: "anonimizado" }
+    : { accion: "tardio" };
+
   switch (pedido.estado) {
     case "esperando_pago":
-      return ahora.getTime() < pedido.venceEn.getTime()
-        ? { accion: "pagar" }
-        : { accion: "tardio" };
+      if (pedido.anonimizado) return tardio;
+      return ahora.getTime() < pedido.venceEn.getTime() ? { accion: "pagar" } : tardio;
     case "vencido":
-      return { accion: "tardio" };
+      return tardio;
     case "pagado":
     case "despachado":
       return { accion: "doble", devolverCentimos: aviso.montoCentimos };
@@ -139,7 +145,7 @@ export function decidirAviso(
       // y su devolución: la spec no dice qué hacer con un segundo cobro, así que lo mira el admin.
       return pedido.motivoCancelacion !== null &&
         CANCELADO_SIN_COBRO.includes(pedido.motivoCancelacion)
-        ? { accion: "tardio" }
+        ? tardio
         : { accion: "a_revisar", motivo: "estado" };
   }
 }

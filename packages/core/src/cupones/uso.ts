@@ -87,6 +87,31 @@ export function validarUsoCupon(datos: {
   }
 }
 
+/**
+ * Los códigos que la persona podría volver a usar si se borra su documento (clientes.md 14.8, C23):
+ * activos, sin vencer, con límite por documento, con usos libres y con algún uso suyo que cuenta.
+ */
+export function cuponesReutilizables(
+  cupones: readonly {
+    cupon: CuponParaUso;
+    usosDeLaPersona: readonly UsoCupon[];
+    /** Los usos no liberados del cupón, de todas las personas. */
+    usosVivos: number;
+  }[],
+  ahora: Date,
+): string[] {
+  return cupones
+    .filter(
+      ({ cupon, usosDeLaPersona, usosVivos }) =>
+        cupon.estado === "activo" &&
+        cupon.usosPorDocumento !== null &&
+        (cupon.vigenteHasta === null || ahora < cupon.vigenteHasta) &&
+        (cupon.usosMaximos === null || usosVivos < cupon.usosMaximos) &&
+        usosDeLaPersona.some((u) => estadoUso(u, ahora) !== "liberado"),
+    )
+    .map(({ cupon }) => cupon.codigo);
+}
+
 /** La compra mínima se mide sobre el bruto de lo que recibe el descuento (CU-26, P10). */
 export function validarCompraMinima(brutoAlcance: string, compraMinima: string | null): void {
   if (compraMinima === null) return;

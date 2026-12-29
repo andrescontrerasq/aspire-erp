@@ -139,6 +139,13 @@ export const datosTarifaEnvio = z
  */
 export const datosClienteAnonimizado = z.strictObject({ anonimizado_en: FechaHora });
 
+/**
+ * Un pedido web cuyos datos personales se borraron a pedido del titular (clientes.md 14.8, C30).
+ * `entidad_id` es el `pedido_tienda_id`: la tienda borra de su copia el nombre, documento, correo,
+ * teléfono y dirección, y no toca la cuenta. No viaja ningún dato personal.
+ */
+export const datosPedidoAnonimizado = z.strictObject({ anonimizado_en: FechaHora });
+
 export const eventoCategoria = sobre("categoria", datosCategoria);
 export const eventoMarca = sobre("marca", datosMarca);
 export const eventoProducto = sobre("producto", datosProducto);
@@ -146,6 +153,7 @@ export const eventoPrecio = sobre("precio", datosPrecio);
 export const eventoDisponibilidad = sobre("disponibilidad", datosDisponibilidad);
 export const eventoTarifaEnvio = sobre("tarifa_envio", datosTarifaEnvio);
 export const eventoClienteAnonimizado = sobre("cliente_anonimizado", datosClienteAnonimizado);
+export const eventoPedidoAnonimizado = sobre("pedido_anonimizado", datosPedidoAnonimizado);
 
 export const esquemaEvento = z.discriminatedUnion("tipo", [
   eventoCategoria,
@@ -155,6 +163,7 @@ export const esquemaEvento = z.discriminatedUnion("tipo", [
   eventoDisponibilidad,
   eventoTarifaEnvio,
   eventoClienteAnonimizado,
+  eventoPedidoAnonimizado,
 ]);
 
 export type Evento = z.infer<typeof esquemaEvento>;

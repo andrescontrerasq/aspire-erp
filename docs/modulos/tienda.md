@@ -51,6 +51,7 @@ Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): 
 | `disponibilidad` | SKU | cambia el disponible web (sección 4.6) por kardex, reserva o vencimiento | **nivel**: `disponible` \| `ultimas` \| `agotado` (punto 6); nunca la cantidad |
 | `tarifa_envio` | zona de envío | cambio del tarifario | sección 10 |
 | `cliente_anonimizado` | cuenta de la tienda (`cliente_web_id`) | el admin anonimiza al titular (derecho de cancelación, `clientes.md` sección 14, CA-P5; 2026-12-16) | solo `anonimizado_en`; la tienda borra la cuenta y sus datos |
+| `pedido_anonimizado` | pedido de la tienda (`pedido_tienda_id`) | el admin borra los datos de un pedido web a pedido del titular (`clientes.md` 14.8, C30; 2026-12-29; se envía desde la 0064) | solo `anonimizado_en`; la tienda vacía los datos personales de ese pedido y no toca la cuenta |
 
 - **No viajan** el código de barras, el costo, los proveedores, el stock por almacén ni datos de clientes (`cliente_anonimizado` lleva solo el id de la cuenta de la tienda y la fecha).
 - **Qué se publica (punto 2):** el producto tiene la casilla **«Publicar en la web»**, desmarcada por defecto (un uniforme hecho para un colegio no sale). Solo un producto marcado, activo y con precio base emite eventos de precio y disponibilidad. Al desmarcarlo se envía una vez con `publicado = false` (la tienda lo oculta) y deja de emitir.

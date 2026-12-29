@@ -19,8 +19,9 @@ export const CONFIRMACION_CANCELACION = "ANONIMIZAR";
 /** C7: el nombre que queda en la ficha. */
 export const NOMBRE_ANONIMIZADO = "Cliente anonimizado";
 
-/** C4: lo abierto que impide anonimizar (los mismos que la fusión, F6). */
-export type PendienteDeCancelacion = PendienteDeFusion;
+/** C4: lo abierto que impide anonimizar: lo de la fusión (F6), el dinero de un pedido web y las garantías (C18, C24). */
+export type PendienteDeCancelacion =
+  PendienteDeFusion | { tipo: "pago_web" | "garantia"; referencia: string };
 
 /** C2: la solicitud se registra con fecha, canal y cómo se verificó al titular. */
 export function validarSolicitudCancelacion(

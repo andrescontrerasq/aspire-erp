@@ -23,6 +23,7 @@ const pedido = (extra: Partial<PedidoParaAviso> = {}): PedidoParaAviso => ({
   motivoCancelacion: null,
   total: "289.80",
   venceEn: VENCE,
+  anonimizado: false,
   transaccionesRegistradas: [],
   ...extra,
 });
@@ -206,6 +207,57 @@ describe("decidirAviso (sección 4 y casos PG)", () => {
     expect(decidirAviso(despachado, aviso({ transaccionId: "tx-2" }), ANTES)).toEqual({
       accion: "doble",
       devolverCentimos: 28980,
+    });
+  });
+
+  // clientes.md 14.8, C21 (aprobada el 2026-12-29).
+  describe("pago de un pedido anonimizado", () => {
+    const A_REVISAR = { accion: "a_revisar", motivo: "anonimizado" };
+
+    it("CA-26: vencido y anonimizado: a revisar, no tardío", () => {
+      const p = pedido({ estado: "vencido", anonimizado: true });
+      expect(decidirAviso(p, aviso(), ANTES)).toEqual(A_REVISAR);
+    });
+
+    it("CA-27: cancelado por la tienda y anonimizado: a revisar", () => {
+      for (const motivoCancelacion of ["abandono", "pago_rechazado"]) {
+        const p = pedido({ estado: "cancelado", motivoCancelacion, anonimizado: true });
+        expect(decidirAviso(p, aviso(), ANTES)).toEqual(A_REVISAR);
+      }
+    });
+
+    it("aún «esperando pago» en la base, con o sin la hora vencida: tampoco se confirma", () => {
+      const p = pedido({ anonimizado: true });
+      expect(decidirAviso(p, aviso(), ANTES)).toEqual(A_REVISAR);
+      expect(decidirAviso(p, aviso(), VENCE)).toEqual(A_REVISAR);
+    });
+
+    it("CA-29: el mismo aviso otra vez es repetido; uno rechazado, rechazado", () => {
+      const p = pedido({ estado: "vencido", anonimizado: true });
+      expect(decidirAviso({ ...p, transaccionesRegistradas: ["tx-1"] }, aviso(), ANTES)).toEqual({
+        accion: "repetido",
+      });
+      expect(decidirAviso(p, aviso({ estado: "rechazado" }), ANTES)).toEqual({
+        accion: "rechazado",
+      });
+    });
+
+    it("el monto y la moneda se miran antes", () => {
+      const p = pedido({ estado: "vencido", anonimizado: true });
+      expect(decidirAviso(p, aviso({ montoCentimos: 1 }), ANTES)).toMatchObject({
+        motivo: "monto",
+      });
+      expect(decidirAviso(p, aviso({ moneda: "USD" }), ANTES)).toMatchObject({ motivo: "moneda" });
+    });
+
+    it("CA-30: un segundo cobro de un pedido pagado se devuelve, como hoy", () => {
+      for (const estado of ["pagado", "despachado"] as const) {
+        const p = pedido({ estado, anonimizado: true, transaccionesRegistradas: ["tx-1"] });
+        expect(decidirAviso(p, aviso({ transaccionId: "tx-2" }), ANTES)).toEqual({
+          accion: "doble",
+          devolverCentimos: 28980,
+        });
+      }
     });
   });
 
