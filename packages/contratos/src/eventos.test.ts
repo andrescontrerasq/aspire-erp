@@ -5,6 +5,7 @@ import {
   datosClienteAnonimizado,
   datosDisponibilidad,
   datosMarca,
+  datosPedidoAnonimizado,
   datosPrecio,
   datosProducto,
   datosTarifaEnvio,
@@ -20,11 +21,20 @@ const ejemplos = {
   disponibilidad: datosDisponibilidad,
   tarifa_envio: datosTarifaEnvio,
   cliente_anonimizado: datosClienteAnonimizado,
+  pedido_anonimizado: datosPedidoAnonimizado,
 } as const;
 
 describe("sobre del evento (sección 4.2)", () => {
   it.each(Object.entries(ejemplos))("acepta un ejemplo válido de %s", (tipo, datos) => {
     expect(esquemaEvento.safeParse(sobre(tipo, datos)).success).toBe(true);
+  });
+
+  it("pedido_anonimizado no admite datos personales ni otro campo (clientes.md, C30)", () => {
+    for (const extra of [{ nombre: "Lucía" }, { cliente_web_id: datosPrecio }]) {
+      const datos = { ...datosPedidoAnonimizado, ...extra };
+      expect(esquemaEvento.safeParse(sobre("pedido_anonimizado", datos)).success).toBe(false);
+    }
+    expect(esquemaEvento.safeParse(sobre("pedido_anonimizado", {})).success).toBe(false);
   });
 
   it("rechaza un tipo que no existe", () => {

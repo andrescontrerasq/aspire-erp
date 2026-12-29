@@ -252,6 +252,8 @@ export async function procesarAvisoPago(
         motivoCancelacion: p.motivoCancelacion,
         total: canje ? aTexto(restar(monto(p.total), monto(canje.monto))) : p.total,
         venceEn: p.venceEn,
+        // La base solo deja sin cuenta web a un pedido anonimizado (0063).
+        anonimizado: p.clienteWebId === null,
         transaccionesRegistradas: otros.map((o) => o.transaccionId),
       },
       {

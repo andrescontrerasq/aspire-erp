@@ -113,6 +113,21 @@ export {
   type PendienteDeCancelacion,
 } from "./cancelacion";
 export {
+  cuentasParaAvisar,
+  DIAS_BORRADO_CASO_GARANTIA,
+  DIAS_BORRADO_PEDIDO_SIN_COBRO,
+  fechaBorradoCaso,
+  fechaBorradoPedidoWeb,
+  MESES_BORRADO_PEDIDO_CON_COBRO,
+  normalizarSolicitudSinFicha,
+  pedidosWebSinFicha,
+  pendienteDeCasoGarantia,
+  pendientesDePedidoWeb,
+  tocaBorrar,
+  type DatosSolicitudSinFicha,
+  type PedidoWebParaCancelar,
+} from "./cancelacion-web";
+export {
   anonimizarCliente,
   avisoSolicitudesCancelacion,
   esquemaAnonimizar,

@@ -30,6 +30,7 @@ import {
   eventoProducto,
   eventoTarifaEnvio,
   eventoClienteAnonimizado,
+  eventoPedidoAnonimizado,
 } from "./eventos";
 
 export * from "./comunes";
@@ -50,6 +51,7 @@ export const esquemasDeSalida = {
   eventoDisponibilidad,
   eventoTarifaEnvio,
   eventoClienteAnonimizado,
+  eventoPedidoAnonimizado,
   respuestaDisponibilidad,
   respuestaLocales,
   respuestaPedidoCreado,
