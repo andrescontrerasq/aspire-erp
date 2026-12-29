@@ -273,3 +273,19 @@ Registra quién pidió y quién aprobó cada descuento sobre el tope o venta baj
 **En la misma migración (propuesta):** borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (ADR 0003). Su check `usuario_intentos_no_negativos` se rehace solo con `intentos_fallidos`. Antes de borrarlas no se copia nada: eran contadores de bloqueo temporal, sin valor de historial. Ahorra una migración destructiva aparte.
 
 **Pruebas:** integración del pago de un pedido con aprobaciones (paso 1), las de `pedidos` y `acceso` completas, y una e2e de pedido con descuento aprobado.
+
+## 16. Local desactivado (aprobado 2026-12-29)
+
+Un local desactivado **no toma ventas nuevas por chat**, sea tienda o el central. Lo que ya tiene reserva vigente o está pagado sigue su curso, como en la web (`recojo-tienda.md`, sección 7). El stock no se mueve.
+
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| LD-01 | Crear un despacho que sale de un local desactivado **(int)** | Rechazado: «El local de origen está desactivado: elige otro.» No se crea el pedido |
+| LD-02 | Crear un recojo en un local desactivado **(int)** | Igual que LD-01 |
+| LD-03 | Editar un pedido nuevo cuyo origen se desactivó **(int)** | Sin cambiar el origen, se rechaza; cambiando al central, se guarda |
+| LD-04 | Pedido nuevo; se desactiva el local y se envía a pago **(int)** | Rechazado, sin reserva ni uso de cupón |
+| LD-05 | Con reserva vigente; se desactiva y luego paga **(int)** | Pagado, con su venta |
+| LD-06 | Reserva vencida; se desactiva y llega el pago **(int)** | Cancelado con «pago tardío en tienda desactivada», sin venta ni kardex. El dinero se devuelve fuera del ERP |
+| LD-07 | Ya pagado; se desactiva **(int)** | Se despacha o se entrega normalmente |
+| LD-08 | Se reactiva el local **(int)** | Vuelve a aceptar pedidos |
+| LD-09 | Cancelar un pedido sin pagar de un local desactivado **(int)** | Se cancela normalmente |

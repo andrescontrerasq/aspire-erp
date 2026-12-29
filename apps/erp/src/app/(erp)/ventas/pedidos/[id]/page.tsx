@@ -5,6 +5,7 @@ import {
   listarAprobacionesPedido,
   MOTIVO_PAGO_TARDIO_SIN_PUNTOS,
   MOTIVO_PAGO_TARDIO_SIN_STOCK,
+  MOTIVO_PAGO_TARDIO_TIENDA_DESACTIVADA,
   obtenerPedido,
   puedeEnAlgunLocal,
   puntosParaPedido,
@@ -289,6 +290,8 @@ export default async function PaginaPedido({
           Cancelado: {pedido.motivoCancelacion}
           {pedido.motivoCancelacion === MOTIVO_PAGO_TARDIO_SIN_STOCK &&
             ". La cliente pagó tarde y el stock ya no alcanzaba: devuélvele el dinero fuera del ERP."}
+          {pedido.motivoCancelacion === MOTIVO_PAGO_TARDIO_TIENDA_DESACTIVADA &&
+            ". La cliente pagó tarde y la tienda ya estaba desactivada: devuélvele el dinero fuera del ERP."}
           {pedido.motivoCancelacion === MOTIVO_PAGO_TARDIO_SIN_PUNTOS &&
             ". La cliente pagó tarde y sus puntos ya no alcanzaban para el canje: devuélvele el dinero fuera del ERP."}
         </p>
