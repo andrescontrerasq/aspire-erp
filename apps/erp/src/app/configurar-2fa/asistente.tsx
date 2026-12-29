@@ -28,13 +28,12 @@ function Paso({ numero, titulo }: { numero: number; titulo: string }) {
   );
 }
 
-function Salir({ texto = "Salir" }: { texto?: string }) {
+/** Va dentro de los formularios del asistente: usa `formAction` porque HTML no permite anidar `<form>`. */
+function Salir() {
   return (
-    <form action={cerrarSesion}>
-      <Button type="submit" variant="ghost" size="sm">
-        {texto}
-      </Button>
-    </form>
+    <Button type="submit" formAction={cerrarSesion} variant="ghost" size="sm">
+      Salir
+    </Button>
   );
 }
 
