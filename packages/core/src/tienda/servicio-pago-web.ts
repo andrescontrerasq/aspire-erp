@@ -9,8 +9,9 @@
 //   tardío sin stock) o solo registra (rechazado, a revisar).
 // - `mandarDevolucionesPendientes`: el worker pide a la pasarela las devoluciones `pendiente`,
 //   3 intentos y luego `fallida` (regla 9, DW-09). El admin marca hecha a mano (P14).
-// - `resolverPagoARevisar`: el admin cierra un cobro «a revisar» sin devolverlo, con su motivo
-//   (migración 0041).
+// - `resolverPagoARevisar`: el admin cierra un cobro «a revisar» con su motivo (0041) y cómo terminó:
+//   devuelto en el panel de la pasarela o atendido de otra forma (sección 12, 0062). El ERP no
+//   mueve dinero. La clienta recibe un correo al quedar en revisión y otro al resolverse.
 //
 // Orden de los candados, como el chat (ADR 0010): pedido → cupón → existencias → serie.
 import { obtenerDb } from "@aspire/db";
@@ -59,6 +60,7 @@ import { validarClienteComprobante } from "../ventas/comprobante";
 import { desglosarTotal } from "../ventas/montos";
 import { tomarCorrelativoDeLocal } from "../ventas/servicio-correlativo";
 import { leerSkusParaVenta } from "../ventas/servicio-lineas";
+import { leerResolucionCobro } from "./cobro-a-revisar";
 import {
   aCentimos,
   decidirAviso,
@@ -69,7 +71,7 @@ import {
 } from "./pago-web";
 import { DURACION_RESERVA_WEB_MS } from "./pedido-web";
 import { almacenesWeb } from "./servicio-api";
-import { encolarCorreoPedido } from "./servicio-correo";
+import { encolarCorreoCobro, encolarCorreoPedido } from "./servicio-correo";
 
 /** Intentos de devolución por la pasarela antes de quedar `fallida` (regla 9, P14). */
 export const INTENTOS_DEVOLUCION = 3;
@@ -187,6 +189,23 @@ async function cerrarCobro(
   return resultado;
 }
 
+/** Deja el cobro «a revisar» y se lo avisa a la clienta en la misma transacción (sección 12). */
+async function dejarARevisar(
+  tx: Tx,
+  pedido: PedidoBloqueado,
+  cobroId: string,
+  ahora: Date,
+  causa: string,
+): Promise<ResultadoPagoPasarela> {
+  await encolarCorreoCobro(tx, {
+    tipo: "pago_en_revision",
+    cobroId,
+    para: pedido.correo,
+    ahora,
+  });
+  return cerrarCobro(tx, cobroId, "a_revisar", ahora, causa);
+}
+
 /**
  * Procesa un cobro guardado. Idempotente: un cobro ya procesado devuelve su resultado sin hacer
  * nada. Un error de negocio al confirmar (sin local web ni serie, CW-10; la ficha o el comprobante
@@ -252,7 +271,7 @@ export async function procesarAvisoPago(
         return cerrarCobro(tx, cobro.id, "rechazado", ahora);
       case "a_revisar":
         // P5 y P18: no se confirma ni se devuelve solo; lo mira el admin.
-        return cerrarCobro(tx, cobro.id, "a_revisar", ahora, decision.motivo);
+        return dejarARevisar(tx, p, cobro.id, ahora, decision.motivo);
       case "doble":
         // P6: la segunda transacción se devuelve completa; la venta no cambia.
         await pedirDevolucion(tx, cobro, ahora);
@@ -280,7 +299,7 @@ export async function procesarAvisoPago(
       return cerrarCobro(tx, cobro.id, resultado, ahora);
     } catch (error) {
       if (!esErrorDeNegocio(error)) throw error;
-      return cerrarCobro(tx, cobro.id, "a_revisar", ahora, error.codigo);
+      return dejarARevisar(tx, p, cobro.id, ahora, error.codigo);
     }
   });
 }
@@ -1068,27 +1087,41 @@ export async function marcarDevolucionHechaAMano(
 /** Largo máximo del motivo con que se cierra un cobro «a revisar» (CHECK de la 0041). */
 export const LARGO_MOTIVO_RESOLUCION = 300;
 
+/** Lo que el admin anota al cerrar un cobro. Sale de un formulario: `core` valida el resultado. */
+export interface CierreDeCobro {
+  /** Nota interna, sin datos personales: nunca va en el correo. */
+  motivo: string;
+  /** `devuelto` o `atendido` (`RESOLUCIONES_COBRO`). */
+  resolucion: string | null;
+  /** El número de la devolución; obligatorio en `devuelto` y ausente en `atendido`. */
+  operacion: string | null;
+}
+
 /**
- * Migración 0041 (pago-web.md, sección 11, 2026-12-12): el admin cierra un cobro «a revisar» (P5,
- * P18, CW-10) **sin devolverlo**, por ejemplo porque ya lo devolvió en el panel de la pasarela o
- * porque era un cobro válido que concilió a mano. El motivo es obligatorio y no debe llevar datos
- * personales. El cobro no cambia (monto, transacción, resultado): solo queda quién, cuándo y por
- * qué, con auditoría, y el aviso de «pago a revisar» deja de contarlo. No mueve dinero ni crea venta.
+ * El admin cierra un cobro «a revisar» (P5, P18, CW-10; pago-web.md, secciones 11 y 12): ya devolvió
+ * el dinero en el panel de la pasarela (`devuelto`, con su número) o lo arregló con la clienta de
+ * otra forma (`atendido`). **No mueve dinero ni crea venta.** El cobro no cambia (monto, transacción,
+ * resultado): queda quién, cuándo, cómo y por qué, con auditoría; el aviso de «pago a revisar» deja
+ * de contarlo y la clienta recibe el correo `pago_resuelto` en la misma transacción.
  */
 export async function resolverPagoARevisar(
   actor: Actor,
   cobroId: string,
-  motivo: string,
+  entrada: CierreDeCobro,
   ip: string | null,
   opciones: { ahora?: Date } = {},
 ): Promise<void> {
   const ahora = opciones.ahora ?? new Date();
   autorizar(actor, "pagos_web.resolver", { ahora });
-  const texto = motivo.trim();
+  const { resolucion, operacion } = leerResolucionCobro({
+    resolucion: entrada.resolucion,
+    operacion: entrada.operacion,
+  });
+  const texto = entrada.motivo.trim();
   if (texto === "" || texto.length > LARGO_MOTIVO_RESOLUCION) {
     throw new ErrorDeNegocio(
       "MOTIVO_RESOLUCION_INVALIDO",
-      `Escribe por qué se cierra el pago sin devolverlo (hasta ${String(LARGO_MOTIVO_RESOLUCION)} caracteres).`,
+      `Escribe qué se hizo con el pago (hasta ${String(LARGO_MOTIVO_RESOLUCION)} caracteres).`,
     );
   }
   await obtenerDb().transaction(async (tx) => {
@@ -1098,7 +1131,7 @@ export async function resolverPagoARevisar(
       .where(and(eq(pagoPasarela.id, cobroId), eq(pagoPasarela.tipo, "cobro")));
     if (!previo) throw new ErrorDeNegocio("COBRO_NO_EXISTE", "Ese cobro no existe.");
     // Primero el pedido, luego el cobro (como `procesarAvisoPago`).
-    await bloquearPedidoWeb(tx, previo.pedidoWebId);
+    const pedido = await bloquearPedidoWeb(tx, previo.pedidoWebId);
     const [cobro] = await tx
       .select()
       .from(pagoPasarela)
@@ -1125,20 +1158,39 @@ export async function resolverPagoARevisar(
     if (devolucionPedida) {
       throw new ErrorDeNegocio(
         "COBRO_YA_RESUELTO",
-        "Ese pago ya tiene una devolución pedida: no se cierra sin devolver.",
+        "Ese pago ya tiene una devolución pedida: no se cierra a mano.",
       );
     }
     await tx
       .update(pagoPasarela)
-      .set({ resueltoPor: actor.id, resueltoEn: ahora, motivoResolucion: texto, updatedAt: ahora })
+      .set({
+        resueltoPor: actor.id,
+        resueltoEn: ahora,
+        motivoResolucion: texto,
+        resolucion,
+        operacionDevolucion: operacion,
+        updatedAt: ahora,
+      })
       .where(eq(pagoPasarela.id, cobro.id));
+    await encolarCorreoCobro(tx, {
+      tipo: "pago_resuelto",
+      cobroId: cobro.id,
+      para: pedido.correo,
+      ahora,
+    });
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
       accion: "modificar",
       entidad: "pago_pasarela",
       entidadId: cobro.id,
       antes: { resultado: "a_revisar", resuelto: false },
-      despues: { resultado: "a_revisar", resuelto: true, motivo: texto },
+      despues: {
+        resultado: "a_revisar",
+        resuelto: true,
+        resolucion,
+        ...(operacion ? { operacion } : {}),
+        motivo: texto,
+      },
       ip,
     });
   });

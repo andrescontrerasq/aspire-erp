@@ -351,12 +351,15 @@ describe("solo lee lo que necesita: ni costos, ni clientes, ni usuarios", () => 
 /**
  * Lo único que la API lee del pedido fuera de sus columnas, por funciones `SECURITY DEFINER` de la
  * migración 0041 (pago-web.md, sección 11, 2026-12-12): el total y el correo de UN pedido que
- * espera el pago (P17) y el courier y la guía de UN pedido despachado. No abren la tabla.
+ * espera el pago (P17) y el courier y la guía de UN pedido despachado. No abren la tabla. Desde la
+ * 0062, también cómo va cada cobro de UN pedido (pago-web.md, sección 12), sin monto ni motivo.
  */
 const FUNCIONES_API = {
   "erp.pedido_web_para_pago(text)":
     "TABLE(estado text, vence_en timestamp with time zone, total numeric, correo text)",
   "erp.pedido_web_despacho(text)": "TABLE(courier text, guia text)",
+  "erp.pedido_web_pago(text)":
+    "TABLE(estado text, resultado text, resolucion text, resuelto_en timestamp with time zone)",
   // «Mis compras» (mis-compras.md, regla 1 y MC-17; migración 0044): la API no lee cliente, venta
   // ni correo; pide el código, lo confirma, lee las compras de la ficha vinculada y desvincula.
   "erp.cliente_web_pedir_codigo(uuid,text,text,text,text,integer,integer,integer)":

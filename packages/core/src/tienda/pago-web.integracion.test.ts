@@ -70,6 +70,7 @@ import {
 import { despacharPedidoWeb } from "./servicio-despacho-web";
 import { avisosPedidosWeb, pendientesPagosWeb } from "./servicio-avisos-web";
 import { cancelarPedidoWeb, crearPedidoWeb, vencerPedidosWeb } from "./servicio-pedido-web";
+import { cancelarPedidoWebPagado } from "./servicio-despacho-web";
 import { crearTokenServicio, desactivarTokenServicio } from "./servicio-tokens";
 
 try {
@@ -310,6 +311,22 @@ async function correosDe(pedidoId: string) {
     .from(correo)
     .where(and(eq(correo.entidad, "pedido_web"), eq(correo.entidadId, pedidoId)));
 }
+
+/** Los correos de un cobro «a revisar» (sección 12), del más antiguo al más nuevo. */
+async function correosDelCobro(cobroId: string) {
+  return obtenerDb()
+    .select()
+    .from(correo)
+    .where(and(eq(correo.entidad, "pago_pasarela"), eq(correo.entidadId, cobroId)))
+    .orderBy(asc(correo.createdAt), asc(correo.id));
+}
+
+const atendido = (motivo: string) => ({ motivo, resolucion: "atendido", operacion: null });
+const devuelto = (motivo: string, operacion: string | null) => ({
+  motivo,
+  resolucion: "devuelto",
+  operacion,
+});
 
 async function ventaCompleta(ventaId: string) {
   const db = obtenerDb();
@@ -627,8 +644,8 @@ async function codigoPg(promesa: Promise<unknown>): Promise<string | undefined> 
 }
 
 // Migración 0041, ajuste 3 (pago-web.md, sección 11, 2026-12-12): el admin cierra un cobro «a
-// revisar» sin devolverlo, con un motivo obligatorio.
-describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
+// revisar» con un motivo obligatorio. Desde la 0062, también con cómo terminó.
+describe("cerrar un pago «a revisar» (0041 y 0062)", () => {
   it("el admin lo cierra con motivo: quién, cuándo y por qué, auditoría, y deja de avisar", async () => {
     const creado = new Date();
     const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
@@ -655,19 +672,20 @@ describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
 
     const gerente = await actorDemo("demo.gerente");
     await expect(
-      resolverPagoARevisar(gerente, cobroId, "Conciliado a mano", null),
+      resolverPagoARevisar(gerente, cobroId, atendido("Conciliado a mano"), null),
     ).rejects.toBeInstanceOf(ErrorNoAutorizado);
     for (const motivo of ["", "   ", "x".repeat(301)]) {
-      expect(await codigoDe(resolverPagoARevisar(admin, cobroId, motivo, null)), motivo).toBe(
-        "MOTIVO_RESOLUCION_INVALIDO",
-      );
+      expect(
+        await codigoDe(resolverPagoARevisar(admin, cobroId, atendido(motivo), null)),
+        motivo,
+      ).toBe("MOTIVO_RESOLUCION_INVALIDO");
     }
 
     const ahora = en(creado, 5 * MIN);
     await resolverPagoARevisar(
       admin,
       cobroId,
-      "  Era un cobro válido conciliado a mano  ",
+      atendido("  Era un cobro válido conciliado a mano  "),
       "127.0.0.1",
       { ahora },
     );
@@ -683,6 +701,8 @@ describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
         resueltoPor: admin.id,
         resueltoEn: ahora,
         motivoResolucion: "Era un cobro válido conciliado a mano",
+        resolucion: "atendido",
+        operacionDevolucion: null,
       }),
     ]);
     const auditorias = await obtenerDb()
@@ -695,7 +715,7 @@ describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
       false,
     );
 
-    expect(await codigoDe(resolverPagoARevisar(admin, cobroId, "Otra vez", null))).toBe(
+    expect(await codigoDe(resolverPagoARevisar(admin, cobroId, atendido("Otra vez"), null))).toBe(
       "COBRO_YA_RESUELTO",
     );
   });
@@ -705,15 +725,17 @@ describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
     const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
     const pagado = await pagar(p, en(creado, MIN));
     expect(pagado.resultado).toBe("pagado");
-    expect(await codigoDe(resolverPagoARevisar(admin, pagado.id ?? "", "No va", null))).toBe(
-      "COBRO_NO_A_REVISAR",
-    );
+    expect(
+      await codigoDe(resolverPagoARevisar(admin, pagado.id ?? "", atendido("No va"), null)),
+    ).toBe("COBRO_NO_A_REVISAR");
     expect((await pagar(p, en(creado, 2 * MIN))).resultado).toBe("doble");
     const devolucionDoble = (await cobrosDe(p.id)).find((c) => c.tipo === "devolucion");
     expect(
-      await codigoDe(resolverPagoARevisar(admin, devolucionDoble?.id ?? "", "No va", null)),
+      await codigoDe(
+        resolverPagoARevisar(admin, devolucionDoble?.id ?? "", atendido("No va"), null),
+      ),
     ).toBe("COBRO_NO_EXISTE");
-    expect(await codigoDe(resolverPagoARevisar(admin, randomUUID(), "No va", null))).toBe(
+    expect(await codigoDe(resolverPagoARevisar(admin, randomUUID(), atendido("No va"), null))).toBe(
       "COBRO_NO_EXISTE",
     );
   });
@@ -733,10 +755,17 @@ describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
           .where(eq(pagoPasarela.id, pagado.id ?? "")),
       ),
     ).toBe(CHECK);
+    const cierre = { resueltoPor: admin.id, resueltoEn: new Date(), motivoResolucion: "Cierre" };
     for (const cambios of [
       { resueltoPor: admin.id, resueltoEn: new Date() },
       { resueltoPor: admin.id, motivoResolucion: "Sin fecha" },
       { resueltoPor: admin.id, resueltoEn: new Date(), motivoResolucion: "  " },
+      // 0062: el resultado va con quién lo cerró; «devuelto», con su número, y solo «devuelto».
+      { resolucion: "atendido" as const },
+      { ...cierre, resolucion: "devuelto" as const },
+      { ...cierre, resolucion: "devuelto" as const, operacionDevolucion: "9".repeat(61) },
+      { ...cierre, resolucion: "atendido" as const, operacionDevolucion: "123456" },
+      { ...cierre, operacionDevolucion: "123456" },
     ]) {
       expect(
         await codigoPg(
@@ -757,6 +786,248 @@ describe("cerrar un pago «a revisar» sin devolver (0041)", () => {
           .where(eq(pagoPasarela.id, revisar.id ?? "")),
       ),
     ).toBe("42501");
+  });
+});
+
+// Sección 12 (aprobada el 2026-12-29): la clienta se entera de un cobro «a revisar».
+describe("cobro a revisar: correos y cierre con resultado (RV, 0062)", () => {
+  /** El pedido de Rosa, de S/ 289.80. */
+  const pedidoDeRosa = (creado: Date) =>
+    crearPedido(
+      [
+        [A, 1, "199.90"],
+        [B, 1, "89.90"],
+      ],
+      { envio: "0.00", total: "289.80" },
+      creado,
+      { cliente: { nombre: "Rosa", correo: "rosa@example.com" } },
+    );
+  async function cobroARevisar(creado: Date, opciones: Partial<OpcionesAviso> = {}) {
+    const p = await pedidoDeRosa(creado);
+    const r = await pagar(p, en(creado, 5 * MIN), { montoCentimos: 28970, ...opciones });
+    expect(r.resultado).toBe("a_revisar");
+    return { p, cobroId: r.id ?? "", transaccionId: r.transaccionId };
+  }
+  /** Manda solo esos correos y devuelve lo que recibió el proveedor. */
+  async function mandar(cobroId: string, ahora: Date) {
+    const anota = proveedorQueAnota();
+    const r = await enviarCorreosPendientes(anota.proveedor, {
+      ahora,
+      soloCorreos: (await correosDelCobro(cobroId)).map((c) => c.id),
+    });
+    return { r, llamadas: anota.llamadas };
+  }
+
+  it("RV-07: el formulario que quedó abierto confirma el pedido; el primer cobro sigue a revisar", async () => {
+    const creado = new Date();
+    const { p, cobroId } = await cobroARevisar(creado);
+    expect((await pagar(p, en(creado, 6 * MIN))).resultado).toBe("pagado");
+    expect(await leerPedido(p.id)).toMatchObject({ estado: "pagado" });
+    expect((await cobrosDe(p.id)).find((c) => c.id === cobroId)).toMatchObject({
+      resultado: "a_revisar",
+      resueltoPor: null,
+    });
+  });
+
+  it("RV-08 y RV-09: un correo pendiente a la clienta, con el cierre del cobro, y uno solo", async () => {
+    const creado = new Date();
+    const { p, cobroId, transaccionId } = await cobroARevisar(creado);
+    const correos = await correosDelCobro(cobroId);
+    expect(correos).toEqual([
+      expect.objectContaining({
+        tipo: "pago_en_revision",
+        estado: "pendiente",
+        para: "rosa@example.com",
+      }),
+    ]);
+    const [cobro] = await cobrosDe(p.id);
+    expect(correos[0]?.createdAt).toEqual(cobro?.procesadoEn);
+
+    expect(
+      (await avisar(p, en(creado, 7 * MIN), { transaccionId, montoCentimos: 28970 })).tipo,
+    ).toBe("repetido");
+    expect(await procesarAvisoPago(cobroId, { ahora: en(creado, 7 * MIN) })).toBe("a_revisar");
+    expect(await correosDelCobro(cobroId)).toHaveLength(1);
+
+    const { r, llamadas } = await mandar(cobroId, en(creado, 8 * MIN));
+    expect(r.enviados).toBe(1);
+    expect(llamadas[0]?.texto).toContain("S/ 289.70");
+    expect(llamadas[0]?.texto).toContain("no pagues otra vez");
+    expect(JSON.stringify(llamadas)).not.toMatch(new RegExp(`289\\.80|${transaccionId}|VISA`));
+  });
+
+  it("si el pago se revierte después de encolar, no queda el correo (como CO-02)", async () => {
+    const creado = new Date();
+    const p = await pedidoDeRosa(creado);
+    const aviso = await avisar(p, en(creado, MIN), { montoCentimos: 28970 });
+    const base = obtenerDb();
+    const transaccion = base.transaction.bind(base);
+    const espia = vi.spyOn(base, "transaction").mockImplementationOnce((trabajo, config) =>
+      transaccion(async (tx) => {
+        await trabajo(tx);
+        throw new Error("se cae antes de confirmar");
+      }, config),
+    );
+    try {
+      await expect(procesarAvisoPago(aviso.id ?? "", { ahora: en(creado, MIN) })).rejects.toThrow(
+        "se cae antes",
+      );
+    } finally {
+      espia.mockRestore();
+    }
+    expect(await correosDelCobro(aviso.id ?? "")).toHaveLength(0);
+    expect((await cobrosDe(p.id))[0]).toMatchObject({ resultado: null });
+  });
+
+  it("RV-10: la clienta está desactivada: sin venta ni confirmación, y el correo sale", async () => {
+    const creado = new Date();
+    const primero = await crearPedido(
+      [[B, 1, "89.90"]],
+      { envio: "10.00", total: "99.90" },
+      creado,
+    );
+    expect((await pagar(primero, en(creado, MIN))).resultado).toBe("pagado");
+    const ficha = (await leerPedido(primero.id)).clienteId ?? "";
+    await obtenerDb().update(cliente).set({ activo: false }).where(eq(cliente.id, ficha));
+    const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado, {
+      cliente: { numero_documento: primero.documento },
+    });
+    const r = await pagar(p, en(creado, 2 * MIN));
+    expect(r.resultado).toBe("a_revisar");
+    expect(await leerPedido(p.id)).toMatchObject({ estado: "esperando_pago", ventaId: null });
+    expect(await correosDe(p.id)).toHaveLength(0);
+    expect((await correosDelCobro(r.id ?? "")).map((c) => c.tipo)).toEqual(["pago_en_revision"]);
+  });
+
+  it("RV-11: dos cobros a revisar son dos correos, cada uno con su monto", async () => {
+    const creado = new Date();
+    const { p, cobroId } = await cobroARevisar(creado);
+    const otro = await pagar(p, en(creado, 6 * MIN), { moneda: "USD" });
+    expect(otro.resultado).toBe("a_revisar");
+    const ahora = en(creado, 7 * MIN);
+    expect((await mandar(cobroId, ahora)).llamadas[0]?.texto).toContain("S/ 289.70");
+    expect((await mandar(otro.id ?? "", ahora)).llamadas[0]?.texto).toContain("USD 289.80");
+  });
+
+  it("RV-14 y RV-21: devuelto con su número: correo con el monto y 15 días, y auditoría", async () => {
+    const creado = new Date();
+    const { p, cobroId } = await cobroARevisar(creado);
+    await mandar(cobroId, en(creado, 6 * MIN));
+    const ahora = en(creado, 20 * MIN);
+    await resolverPagoARevisar(
+      admin,
+      cobroId,
+      devuelto("Motivo interno del caso", " 123456 "),
+      "127.0.0.1",
+      { ahora },
+    );
+    expect((await cobrosDe(p.id))[0]).toMatchObject({
+      resolucion: "devuelto",
+      operacionDevolucion: "123456",
+      motivoResolucion: "Motivo interno del caso",
+      resueltoPor: admin.id,
+      resueltoEn: ahora,
+    });
+    expect((await correosDelCobro(cobroId)).map((c) => [c.tipo, c.estado])).toEqual([
+      ["pago_en_revision", "enviado"],
+      ["pago_resuelto", "pendiente"],
+    ]);
+    const { llamadas } = await mandar(cobroId, ahora);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0]?.texto).toContain("Te devolvimos S/ 289.70");
+    expect(llamadas[0]?.texto).toContain("hasta 15 días");
+    expect(JSON.stringify(llamadas)).not.toMatch(/Motivo interno|123456/);
+
+    const [aud] = await obtenerDb()
+      .select()
+      .from(auditoria)
+      .where(and(eq(auditoria.entidad, "pago_pasarela"), eq(auditoria.entidadId, cobroId)));
+    expect(aud).toMatchObject({
+      usuarioId: admin.id,
+      despues: { resolucion: "devuelto", operacion: "123456", motivo: "Motivo interno del caso" },
+    });
+    expect(JSON.stringify(aud)).not.toMatch(/Rosa|rosa@example\.com/);
+  });
+
+  it("RV-15: atendido: su correo no dice que se devolvió dinero", async () => {
+    const creado = new Date();
+    const { cobroId } = await cobroARevisar(creado);
+    await mandar(cobroId, en(creado, 6 * MIN));
+    const ahora = en(creado, 20 * MIN);
+    await resolverPagoARevisar(admin, cobroId, atendido("Recogió en tienda"), null, { ahora });
+    const { llamadas } = await mandar(cobroId, ahora);
+    expect(llamadas.map((c) => c.tipo)).toEqual(["pago_resuelto"]);
+    expect(JSON.stringify(llamadas)).not.toMatch(/devol|devuel|Recogió/i);
+  });
+
+  it("un «en revisión» que no llegó a salir ya no se manda si el cobro se resolvió", async () => {
+    const creado = new Date();
+    const { cobroId } = await cobroARevisar(creado);
+    const ahora = en(creado, 20 * MIN);
+    await resolverPagoARevisar(admin, cobroId, devuelto("Devuelto", "77"), null, { ahora });
+    const { llamadas } = await mandar(cobroId, ahora);
+    expect(llamadas.map((c) => c.tipo)).toEqual(["pago_resuelto"]);
+    expect((await correosDelCobro(cobroId)).map((c) => [c.tipo, c.estado])).toEqual([
+      ["pago_en_revision", "fallido"],
+      ["pago_resuelto", "enviado"],
+    ]);
+  });
+
+  it("RV-16: con los datos ya anonimizados queda a revisar y se resuelve, sin correos ni error", async () => {
+    const creado = new Date();
+    const p = await crearPedido([[B, 1, "89.90"]], { envio: "10.00", total: "99.90" }, creado);
+    expect((await pagar(p, en(creado, MIN))).resultado).toBe("pagado");
+    await cancelarPedidoWebPagado(admin, p.id, { motivo: "Prueba RV-16" }, null);
+    // Como lo deja `erp.anonimizar_cliente` (0053). No se llama a la función: hoy falla con un pedido
+    // web, porque vacía `cliente_web_id`, que es obligatorio.
+    await obtenerDb()
+      .update(pedidoWeb)
+      .set({ nombre: "Cliente anonimizado", correo: "—", telefono: "—" })
+      .where(eq(pedidoWeb.id, p.id));
+    expect((await leerPedido(p.id)).correo).toBe("—");
+    const r = await pagar(p, en(creado, 9 * MIN));
+    expect(r.resultado).toBe("a_revisar");
+    await resolverPagoARevisar(admin, r.id ?? "", devuelto("Devuelto", "88"), null);
+    expect(await correosDelCobro(r.id ?? "")).toEqual([]);
+  });
+
+  it("RV-17 y RV-18: sin número, con 61 caracteres o sin resultado, el cobro sigue abierto", async () => {
+    const creado = new Date();
+    const { p, cobroId } = await cobroARevisar(creado);
+    for (const operacion of [null, "  ", "9".repeat(61)]) {
+      expect(
+        await codigoDe(resolverPagoARevisar(admin, cobroId, devuelto("Motivo", operacion), null)),
+      ).toBe("OPERACION_INVALIDA");
+    }
+    for (const resolucion of [null, "conciliado"]) {
+      await expect(
+        resolverPagoARevisar(admin, cobroId, { motivo: "x", resolucion, operacion: null }, null),
+      ).rejects.toThrow();
+    }
+    expect((await cobrosDe(p.id))[0]).toMatchObject({ resueltoPor: null, resolucion: null });
+    expect((await correosDelCobro(cobroId)).map((c) => c.tipo)).toEqual(["pago_en_revision"]);
+  });
+
+  it("RV-19: gerente, encargada y operaciones no resuelven", async () => {
+    const { p, cobroId } = await cobroARevisar(new Date());
+    for (const usuario of ["demo.gerente", "demo.encargada", "demo.operaciones"]) {
+      await expect(
+        resolverPagoARevisar(await actorDemo(usuario), cobroId, devuelto("x", "1"), null),
+        usuario,
+      ).rejects.toBeInstanceOf(ErrorNoAutorizado);
+    }
+    expect((await cobrosDe(p.id))[0]?.resueltoPor).toBeNull();
+  });
+
+  it("RV-20: dos admin a la vez: uno gana y sale un solo correo", async () => {
+    const { cobroId } = await cobroARevisar(new Date());
+    const codigos = await Promise.all([
+      codigoDe(resolverPagoARevisar(admin, cobroId, devuelto("Uno", "1"), null)),
+      codigoDe(resolverPagoARevisar(admin, cobroId, atendido("Dos"), null)),
+    ]);
+    expect(codigos.filter((c) => c === "COBRO_YA_RESUELTO")).toHaveLength(1);
+    const resueltos = (await correosDelCobro(cobroId)).filter((c) => c.tipo === "pago_resuelto");
+    expect(resueltos).toHaveLength(1);
   });
 });
 

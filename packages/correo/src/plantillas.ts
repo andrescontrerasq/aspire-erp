@@ -155,6 +155,8 @@ export type DatosCorreo =
   | { tipo: "listo_para_recoger"; datos: DatosRecojo }
   | { tipo: "recordatorio_recojo"; datos: DatosRecordatorioRecojo }
   | { tipo: "pedido_cancelado"; datos: DatosPedidoCancelado }
+  | { tipo: "pago_en_revision"; datos: DatosPagoEnRevision }
+  | { tipo: "pago_resuelto"; datos: DatosPagoResuelto }
   | { tipo: "alerta_tienda"; datos: DatosAlertaTienda }
   | { tipo: "codigo_verificacion"; datos: DatosCodigoVerificacion }
   | { tipo: "codigo_puntos"; datos: DatosCodigoPuntos }
@@ -162,14 +164,6 @@ export type DatosCorreo =
   | { tipo: "aviso_vencimiento_puntos"; datos: DatosAvisoVencimientoPuntos };
 
 export type TipoCorreo = DatosCorreo["tipo"];
-
-/**
- * Los correos del cobro «a revisar». Van aparte hasta que la cola los admita (migración 0062): la
- * lista de `DatosCorreo` es la misma que la de la base.
- */
-export type DatosCorreoCobro =
-  | { tipo: "pago_en_revision"; datos: DatosPagoEnRevision }
-  | { tipo: "pago_resuelto"; datos: DatosPagoResuelto };
 
 const AZUL = "#000970";
 const VERDE = "#90EFC1";
@@ -407,13 +401,6 @@ export function pagoResuelto(d: DatosPagoResuelto): CorreoArmado {
   ]);
 }
 
-/** Arma el correo de un cobro «a revisar» según su tipo. */
-export function armarCorreoCobro(entrada: DatosCorreoCobro): CorreoArmado {
-  return entrada.tipo === "pago_en_revision"
-    ? pagoEnRevision(entrada.datos)
-    : pagoResuelto(entrada.datos);
-}
-
 export function alertaTienda(d: DatosAlertaTienda): CorreoArmado {
   return armar("Alerta de la tienda virtual", "Alerta de la tienda virtual", [
     parrafo(d.resumen),
@@ -482,6 +469,10 @@ export function armarCorreo(entrada: DatosCorreo): CorreoArmado {
       return recordatorioRecojo(entrada.datos);
     case "pedido_cancelado":
       return pedidoCancelado(entrada.datos);
+    case "pago_en_revision":
+      return pagoEnRevision(entrada.datos);
+    case "pago_resuelto":
+      return pagoResuelto(entrada.datos);
     case "alerta_tienda":
       return alertaTienda(entrada.datos);
     case "codigo_verificacion":

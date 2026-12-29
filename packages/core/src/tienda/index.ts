@@ -73,6 +73,7 @@ export {
   registrarAvisoPasarela,
   resolverPagoARevisar,
   type PagoWebConfirmado,
+  type CierreDeCobro,
   type ResultadoDevoluciones,
   type ResultadoRegistroAviso,
 } from "./servicio-pago-web";

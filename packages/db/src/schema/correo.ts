@@ -19,6 +19,9 @@ export const TIPOS_CORREO = [
   "codigo_puntos",
   "terminos_puntos",
   "aviso_vencimiento_puntos",
+  // Cobro web «a revisar» (pago-web.md, sección 12; migración 0062).
+  "pago_en_revision",
+  "pago_resuelto",
 ] as const;
 export const ENTIDADES_CORREO = [
   "pedido_web",
@@ -26,6 +29,7 @@ export const ENTIDADES_CORREO = [
   "cliente_codigo_web",
   "puntos_canje",
   "puntos_cuenta",
+  "pago_pasarela",
 ] as const;
 export const ESTADOS_CORREO = ["pendiente", "enviado", "fallido"] as const;
 
@@ -40,7 +44,10 @@ export const correo = erp.table(
     id: idPrimario(),
     tipo: text("tipo", { enum: TIPOS_CORREO }).notNull(),
     entidad: text("entidad", { enum: ENTIDADES_CORREO }).notNull(),
-    /** El pedido web; en una alerta, lo que la originó; en un código, el `cliente_codigo_web`. */
+    /**
+     * El pedido web; en una alerta, lo que la originó; en un código, el `cliente_codigo_web`; en
+     * un cobro «a revisar», el cobro.
+     */
     entidadId: uuid("entidad_id").notNull(),
     /** Dato personal (Ley 29733): nulo tras 180 días. */
     para: text("para"),
@@ -105,6 +112,15 @@ export const correo = erp.table(
       "correo_puntos_cuenta",
       sql`(${t.entidad} = 'puntos_cuenta')
         = (${t.tipo} IN ('terminos_puntos', 'aviso_vencimiento_puntos'))`,
+    ),
+    // Un cobro «a revisar» avisa una vez al quedar en revisión y otra al resolverse (0062).
+    uniqueIndex("correo_uno_por_tipo_y_cobro")
+      .on(t.tipo, t.entidadId)
+      .where(sql`${t.entidad} = 'pago_pasarela'`),
+    check(
+      "correo_pago_pasarela",
+      sql`(${t.entidad} = 'pago_pasarela')
+        = (${t.tipo} IN ('pago_en_revision', 'pago_resuelto'))`,
     ),
     index("correo_pendientes")
       .on(t.proximoIntentoEn, t.id)

@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  armarCorreo,
-  armarCorreoCobro,
-  pedidoConfirmado,
-  type DatosPedidoConfirmado,
-} from "./plantillas";
+import { armarCorreo, pedidoConfirmado, type DatosPedidoConfirmado } from "./plantillas";
 
 // Datos de PW-01 (docs/modulos/pedido-web.md): A 199.90, B 89.90, envío 0.00, total 289.80.
 const pw01: DatosPedidoConfirmado = {
@@ -221,7 +216,7 @@ describe("plantillas", () => {
   const cobroRosa = { nombre: "Rosa", numero: "PW-000001", monto: "289.70", moneda: "PEN" };
 
   it("RV-12: pago en revisión dice cuánto llegó y que no pague otra vez, sin prometer un plazo", () => {
-    const { asunto, texto, html } = armarCorreoCobro({
+    const { asunto, texto, html } = armarCorreo({
       tipo: "pago_en_revision",
       datos: cobroRosa,
     });
@@ -239,8 +234,8 @@ describe("plantillas", () => {
   it("RV-13: un cobro en otra moneda no se muestra en soles", () => {
     const datos = { ...cobroRosa, monto: "289.80", moneda: "USD" };
     for (const { texto, html } of [
-      armarCorreoCobro({ tipo: "pago_en_revision", datos }),
-      armarCorreoCobro({
+      armarCorreo({ tipo: "pago_en_revision", datos }),
+      armarCorreo({
         tipo: "pago_resuelto",
         datos: { ...datos, resolucion: "devuelto", diasDevolucion: 15 },
       }),
@@ -251,7 +246,7 @@ describe("plantillas", () => {
   });
 
   it("RV-14: devuelto dice el monto y hasta 15 días", () => {
-    const { texto, html } = armarCorreoCobro({
+    const { texto, html } = armarCorreo({
       tipo: "pago_resuelto",
       datos: { ...cobroRosa, resolucion: "devuelto", diasDevolucion: 15 },
     });
@@ -263,7 +258,7 @@ describe("plantillas", () => {
   });
 
   it("RV-15: atendido no dice que se devolvió dinero", () => {
-    const { asunto, texto, html } = armarCorreoCobro({
+    const { asunto, texto, html } = armarCorreo({
       tipo: "pago_resuelto",
       datos: { ...cobroRosa, resolucion: "atendido", diasDevolucion: 15 },
     });

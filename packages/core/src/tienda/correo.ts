@@ -18,14 +18,19 @@ export const TIPOS_CORREO = [
   "codigo_puntos",
   "terminos_puntos",
   "aviso_vencimiento_puntos",
+  "pago_en_revision",
+  "pago_resuelto",
 ] as const;
 export type TipoCorreoCola = (typeof TIPOS_CORREO)[number];
 export const ESTADOS_CORREO = ["pendiente", "enviado", "fallido"] as const;
 export type EstadoCorreo = (typeof ESTADOS_CORREO)[number];
 
+/** Los correos de un cobro «a revisar» (pago-web.md, sección 12): uno de cada uno por cobro. */
+export type TipoCorreoCobro = Extract<TipoCorreoCola, "pago_en_revision" | "pago_resuelto">;
+
 /**
  * Los correos a la clienta del pedido web (las alertas van al equipo; el código de «Mis compras»
- * no es de un pedido).
+ * no es de un pedido; los de un cobro «a revisar» son del cobro).
  */
 export type TipoCorreoPedido = Exclude<
   TipoCorreoCola,
@@ -34,6 +39,7 @@ export type TipoCorreoPedido = Exclude<
   | "codigo_puntos"
   | "terminos_puntos"
   | "aviso_vencimiento_puntos"
+  | TipoCorreoCobro
 >;
 
 /**

@@ -1,13 +1,23 @@
 // Lo que leen las rutas de pago de `apps/api` con el rol `aspire_api` (docs/modulos/pago-web.md,
-// secciones 3 y 8; entrega 5.1c). Solo lo que la base le da a ese rol (`rol-api.integracion.test.ts`
+// secciones 3, 8 y 12; entrega 5.1c). Solo lo que la base le da a ese rol (`rol-api.integracion.test.ts`
 // lo fija): el estado y el comprobante por columna (0040), y el total, el correo y el despacho de UN
-// pedido por las funciones `SECURITY DEFINER` de la 0041. Nada de cliente, costos ni almacén.
+// pedido por las funciones `SECURITY DEFINER` de la 0041, y cómo va cada uno de sus cobros por la de
+// la 0062. Nada de cliente, costos ni almacén.
 import { obtenerDb } from "@aspire/db";
 import { comprobante, pedidoWeb } from "@aspire/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { ErrorDeNegocio } from "../errores";
+import {
+  estadoPagoParaTienda,
+  RESOLUCIONES_COBRO,
+  type CobroDePedidoWeb,
+  type EstadoPagoTienda,
+} from "./cobro-a-revisar";
 import { decidirFormularioPago, numeroComprobanteWeb, type ErrorFormularioPago } from "./pago-api";
+import { RESULTADOS_PAGO_PASARELA } from "./pago-web";
 import { ESTADOS_PEDIDO_WEB, type EstadoPedidoWeb } from "./pedido-web";
+
 export type PedidoParaPago =
   | {
       tipo: "pedir";
@@ -23,6 +33,29 @@ function aEstado(texto: string): EstadoPedidoWeb {
   const estado = ESTADOS_PEDIDO_WEB.find((e) => e === texto);
   if (!estado) throw new Error(`Estado de pedido web desconocido: ${texto}`);
   return estado;
+}
+
+const FilaCobro = z.object({
+  estado: z.enum(["aprobado", "rechazado"]),
+  resultado: z.enum(RESULTADOS_PAGO_PASARELA).nullable(),
+  resolucion: z.enum(RESOLUCIONES_COBRO).nullable(),
+  resuelto_en: z.coerce.date().nullable(),
+});
+
+/** Cómo va cada cobro del pedido (`erp.pedido_web_pago`, 0062): sin monto, motivo ni transacción. */
+async function cobrosDelPedido(numero: string): Promise<CobroDePedidoWeb[]> {
+  const filas = await obtenerDb().execute(
+    sql`select estado, resultado, resolucion, resuelto_en from "erp"."pedido_web_pago"(${numero})`,
+  );
+  return [...filas].map((f) => {
+    const c = FilaCobro.parse(f);
+    return {
+      estado: c.estado,
+      resultado: c.resultado,
+      resolucion: c.resolucion,
+      resueltoEn: c.resuelto_en,
+    };
+  });
 }
 
 /**
@@ -45,8 +78,11 @@ export async function pedidoParaPago(
   const [p] = [...filas];
   if (!p) throw new ErrorDeNegocio("PEDIDO_NO_EXISTE", "Ese pedido no existe.");
   const decision = decidirFormularioPago(
-    // Los cobros del pedido se leen desde la entrega RV2 (migración 0062, pago-web.md sección 12).
-    { estado: aEstado(p.estado), venceEn: new Date(p.vence_en), cobros: [] },
+    {
+      estado: aEstado(p.estado),
+      venceEn: new Date(p.vence_en),
+      cobros: await cobrosDelPedido(numero),
+    },
     ahora,
   );
   if (decision.tipo === "rechazar") return decision;
@@ -62,6 +98,8 @@ export interface EstadoPedidoParaTienda {
   comprobante: string | null;
   /** Courier y guía, solo de un pedido despachado a domicilio. */
   despacho: { courier: string; guia: string } | null;
+  /** Un cobro que no es (o aún no es) la venta del pedido (sección 12); nulo si no hay. */
+  pago: EstadoPagoTienda | null;
 }
 
 /** Courier y guía de un pedido despachado a domicilio (`erp.pedido_web_despacho`, 0041). */
@@ -75,7 +113,8 @@ async function despachoDe(numero: string): Promise<{ courier: string; guia: stri
 
 /**
  * Estado del pedido para la tienda (PG-15): el estado, el número del comprobante y, si salió a
- * domicilio, el courier y la guía. Sin cliente, montos, costos ni almacén.
+ * domicilio, el courier y la guía; y cómo va un cobro «a revisar» (sección 12). Sin cliente,
+ * montos, costos ni almacén.
  */
 export async function estadoPedidoWeb(numero: string): Promise<EstadoPedidoParaTienda> {
   const db = obtenerDb();
@@ -84,7 +123,8 @@ export async function estadoPedidoWeb(numero: string): Promise<EstadoPedidoParaT
     .from(pedidoWeb)
     .where(eq(pedidoWeb.numero, numero));
   if (!p) throw new ErrorDeNegocio("PEDIDO_NO_EXISTE", "Ese pedido no existe.");
-  if (!p.ventaId) return { numero, estado: p.estado, comprobante: null, despacho: null };
+  const pago = estadoPagoParaTienda(await cobrosDelPedido(numero));
+  if (!p.ventaId) return { numero, estado: p.estado, comprobante: null, despacho: null, pago };
   // Una venta tiene una sola boleta o factura; la nota de crédito no lleva `venta_id`.
   const [cpe] = await db
     .select({ serie: comprobante.serie, correlativo: comprobante.correlativo })
@@ -95,5 +135,6 @@ export async function estadoPedidoWeb(numero: string): Promise<EstadoPedidoParaT
     estado: p.estado,
     comprobante: cpe ? numeroComprobanteWeb(cpe.serie, cpe.correlativo) : null,
     despacho: p.estado === "despachado" ? await despachoDe(numero) : null,
+    pago,
   };
 }

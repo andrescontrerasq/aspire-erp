@@ -1,4 +1,4 @@
-import { armarCorreoCobro } from "@aspire/correo";
+import { armarCorreo } from "@aspire/correo";
 import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 import { ErrorDeNegocio } from "../errores";
@@ -164,7 +164,7 @@ describe("resolver (regla 4)", () => {
 describe("correos a la clienta (reglas 3, 5 y 6)", () => {
   const pedido = { nombre: "Rosa", numero: "PW-000001" };
   const texto = (...d: Parameters<typeof datosCorreoCobro>) => {
-    const c = armarCorreoCobro(datosCorreoCobro(...d));
+    const c = armarCorreo(datosCorreoCobro(...d));
     return `${c.asunto}\n${c.html}\n${c.texto}`;
   };
 

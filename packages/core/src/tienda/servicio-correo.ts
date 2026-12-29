@@ -11,6 +11,7 @@ import {
   color,
   correo,
   local,
+  pagoPasarela,
   pedidoWeb,
   pedidoWebLinea,
   producto,
@@ -18,12 +19,19 @@ import {
   talla,
 } from "@aspire/db/schema";
 import { and, asc, eq, inArray, isNotNull, lte } from "drizzle-orm";
+import { z } from "zod";
 import type { Tx } from "../catalogo/productos";
 import { cotizarEnvioActual } from "../envios/servicio";
 import { ErrorDeNegocio } from "../errores";
 import { armarCorreoPuntos, esCorreoPuntos } from "../puntos/correo";
 import { errorRegistrable } from "../errores/registro";
-import { datosCorreoPedido, type PedidoParaCorreo, type TipoCorreoPedido } from "./correo";
+import { datosCorreoCobro } from "./cobro-a-revisar";
+import {
+  datosCorreoPedido,
+  type PedidoParaCorreo,
+  type TipoCorreoCobro,
+  type TipoCorreoPedido,
+} from "./correo";
 import { CODIGO_WEB, descifrarCodigo, type ClavesCodigos } from "./mis-compras";
 import { clavesCodigosDelEntorno } from "./servicio-mis-compras";
 
@@ -54,6 +62,60 @@ export async function encolarCorreoPedido(
     .onConflictDoNothing()
     .returning({ id: correo.id });
   return filas.length > 0;
+}
+
+/**
+ * Encola un correo de un cobro «a revisar», en la transacción que lo deja en revisión o lo cierra
+ * (pago-web.md, sección 12, reglas 3 y 5). Uno por tipo y cobro. Si el pedido ya no tiene un correo
+ * válido (datos anonimizados: «—») no encola nada, y no falla (regla 7). Devuelve si entró.
+ */
+export async function encolarCorreoCobro(
+  tx: Tx,
+  entrada: { tipo: TipoCorreoCobro; cobroId: string; para: string; ahora: Date },
+): Promise<boolean> {
+  const para = z.email().safeParse(entrada.para.trim());
+  if (!para.success) return false;
+  const filas = await tx
+    .insert(correo)
+    .values({
+      tipo: entrada.tipo,
+      entidad: "pago_pasarela",
+      entidadId: entrada.cobroId,
+      para: para.data,
+      proximoIntentoEn: entrada.ahora,
+      createdAt: entrada.ahora,
+      updatedAt: entrada.ahora,
+    })
+    .onConflictDoNothing()
+    .returning({ id: correo.id });
+  return filas.length > 0;
+}
+
+/** El correo de un cobro «a revisar», o por qué ya no se manda. */
+async function armarCorreoDelCobro(
+  tx: Tx,
+  tipo: TipoCorreoCobro,
+  cobroId: string,
+): Promise<{ armado: ReturnType<typeof armarCorreo> } | { fallo: string }> {
+  const [c] = await tx
+    .select({
+      nombre: pedidoWeb.nombre,
+      numero: pedidoWeb.numero,
+      monto: pagoPasarela.monto,
+      moneda: pagoPasarela.moneda,
+      resolucion: pagoPasarela.resolucion,
+      resueltoEn: pagoPasarela.resueltoEn,
+    })
+    .from(pagoPasarela)
+    .innerJoin(pedidoWeb, eq(pedidoWeb.id, pagoPasarela.pedidoWebId))
+    .where(eq(pagoPasarela.id, cobroId));
+  if (!c) return { fallo: "El cobro del correo no existe." };
+  // Un aviso atrasado diría «lo estamos revisando» después del correo que dice cómo terminó.
+  if (tipo === "pago_en_revision" && c.resueltoEn) {
+    return { fallo: "El cobro se resolvió antes de enviarse." };
+  }
+  if (tipo === "pago_resuelto" && !c.resolucion) return { fallo: "El cobro no tiene resultado." };
+  return { armado: armarCorreo(datosCorreoCobro(c, c)) };
 }
 
 /** El pedido con lo que necesita una plantilla: líneas con nombre, talla y color; el local. */
@@ -251,6 +313,10 @@ export async function enviarCorreosPendientes(
           ahora,
           () => opciones.clavesCodigos ?? clavesCodigosDelEntorno(),
         );
+        if ("fallo" in r) return fallar(r.fallo);
+        armado = r.armado;
+      } else if (fila.tipo === "pago_en_revision" || fila.tipo === "pago_resuelto") {
+        const r = await armarCorreoDelCobro(tx, fila.tipo, fila.entidadId);
         if ("fallo" in r) return fallar(r.fallo);
         armado = r.armado;
       } else if (
