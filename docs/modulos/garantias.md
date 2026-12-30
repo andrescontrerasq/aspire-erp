@@ -386,6 +386,21 @@ Pantallas y e2e en `apps/erp` (sin migración ni reglas nuevas). Sin pantallas d
 - **Pendiente para la coordinadora:** las tarjetas de pendientes del inicio (D2) las arma `pendientesInicio` en `core`; aquí los avisos de 60 y 90 días salen en la insignia del menú, en la bandeja y en el almacén. Falta sumarlos a esa lectura.
 - **Límites que quedan:** quien tiene `garantias.gestionar` pero no `proveedores.gestionar` (la encargada) no ve la lista de proveedores para enviar un caso: lo envía operaciones. La unidad de una devolución por falla no muestra su serie (la tabla `garantia_unidad` no la guarda; sigue en el kardex).
 
+## 13e. Agregado al implementar la 10.5e (2026-12-30)
+
+**Cambio de lo aprobado en GS-P1:** el 2026-12-30 Andrés pidió «empieza a terminar lo que falta» tras la reunión con el contador; la coordinación eligió construir ya la 10.5e (en vez de esperar al primer producto tecnológico) y se le avisó en el chat del proyecto. Sin migración. Se entrega en partes, cada una con su PR.
+
+**Parte 1 (recepciones, importación, transferencias, ajustes y ficha del producto):**
+- **Ficha del producto:** tarjeta «Número de serie» con el estado, el aviso de descuadre y, para el admin (`series.activar`), «Activar» (con el registro de series existentes por SKU y almacén, sección 4.6) o «Desactivar» (con motivo). No se ofrece si el producto paga ICBPER.
+- **Campo de series** (`componentes/campo-series.tsx`): se escanea o escribe y Enter agrega; se guarda sin espacios ni guiones en los bordes y en mayúsculas; no repite; muestra «n de m series».
+- **Recepción contra orden e importación:** al escanear un SKU con serie aparece su fila de series y la cantidad es el número de series escaneadas (sección 4.3).
+- **Compra sin orden — regla nueva:** las series se exigen completas **al registrar** la compra (una por unidad de la línea, `SERIES_INCOMPLETAS`), no recién al liberar. Antes se guardaba con las que hubiera y la liberación fallaba sin poder corregir la línea. La serie repetida se sigue detectando al liberar (`SERIE_DUPLICADA`), como dice la sección 4.3.
+- **Ajustes:** cada línea de un SKU con serie pide las series que entran o salen.
+- **Transferencias:** al enviar se escanean las series que salen; al recibir (ciega), las que llegan.
+- **Guía electrónica:** una transferencia con serie **todavía no emite guía desde el ERP** (`GUIA_CON_SERIE`, `facturacion.md` 13.6): SUNAT pide la serie en la descripción y esas series se capturarían al emitir. Mientras tanto se usa «Registrar guía hecha en SUNAT». Queda como parte 5.
+
+**Siguen:** parte 2 tomas, parte 3 caja (venta, devolución, anulación y serie en el ticket, GS-P5), parte 4 despacho y recojo de pedidos, parte 5 guía electrónica con series. La personalización de un producto con serie sigue sin soportarse (13c).
+
 ## 14. Revisión
 
 - **2026-12-19:** spec escrita (Opus, 10.5a).

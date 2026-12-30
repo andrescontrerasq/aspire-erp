@@ -59,6 +59,7 @@ export default async function PaginaRecibir({ params }: { params: Promise<{ id: 
         className="space-y-5"
       >
         <ListaEscaneo
+          nombreSeries="series"
           buscar={accionBuscarParaTransferencia}
           nombreCampo="lecturas"
           etiqueta="Escanear lo recibido"

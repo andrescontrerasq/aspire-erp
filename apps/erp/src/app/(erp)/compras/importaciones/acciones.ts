@@ -27,6 +27,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
+import { seriesPorSku } from "@/servidor/series";
 import { obtenerIp, requerirSesion } from "@/servidor/sesion";
 
 const RUTA = "/compras/importaciones";
@@ -340,6 +341,7 @@ export async function accionRecibirImportacion(
         guiaProveedor: texto(f, "guiaProveedor") ?? "",
         observacion: texto(f, "observacion") ?? "",
         lecturas: leerLecturas(texto(f, "lecturas")),
+        series: seriesPorSku(f),
       },
       ip,
     );

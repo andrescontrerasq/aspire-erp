@@ -4,6 +4,7 @@ import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
 import { useEffect, useState, useTransition } from "react";
 import { Campo, Selector } from "@/componentes/campos";
+import { CampoSeries } from "@/componentes/campo-series";
 import { EscanerCamara } from "@/componentes/escaner-camara";
 import { accionBuscarSkuCompra, accionCalcularOrden } from "./acciones";
 import type { AfectacionIgv, CalculoOrden, LineaDigitada, LineaInicial, TipoPrecio } from "./tipos";
@@ -14,11 +15,14 @@ interface Encontrado {
   producto: string;
   talla: string | null;
   color: string | null;
+  controlaSerie?: boolean;
 }
 
 /** En el formulario la cantidad y el monto se guardan como texto, tal como se escriben. */
 interface LineaFormulario extends Omit<LineaInicial, "cantidad"> {
   cantidad: string;
+  /** Solo en la compra sin orden: pide sus series (garantias.md 4.3). */
+  controlaSerie?: boolean;
 }
 
 export interface CabeceraOrden {
@@ -134,6 +138,7 @@ export function CamposOrden({
               cantidad: "1",
               afectacionIgv: "10",
               precio: { tipo: tipoPorDefecto, monto: "" },
+              controlaSerie: sinOrden && Boolean(e.controlaSerie),
             },
           ],
     );
@@ -167,6 +172,8 @@ export function CamposOrden({
   }
 
   const json = JSON.stringify(digitadas.map(({ clave: _clave, ...resto }) => resto));
+  const [series, setSeries] = useState<Record<string, string[]>>({});
+  const conSerie = lineas.filter((l) => l.controlaSerie);
 
   return (
     <div className="grid min-w-0 gap-5">
@@ -452,6 +459,32 @@ export function CamposOrden({
           costo unitario sale solo (por ejemplo, 12 al precio de 11).
         </p>
       </section>
+      {conSerie.length > 0 && (
+        <section className="space-y-3 rounded-xl border p-4" aria-label="Números de serie">
+          <h3 className="font-semibold">Números de serie</h3>
+          <p className="text-sm text-muted-foreground">
+            Escanea la serie de cada unidad: se crean cuando la compra se libere y entre al stock.
+          </p>
+          {conSerie.map((l) => (
+            <div key={l.clave} className="space-y-1">
+              <p className="text-sm font-semibold">{l.codigoSku}</p>
+              <CampoSeries
+                etiqueta={`Series de ${l.codigoSku}`}
+                series={series[l.skuId] ?? []}
+                esperadas={cantidadDe(l.cantidad) || 0}
+                alCambiar={(s) => setSeries((actual) => ({ ...actual, [l.skuId]: s }))}
+              />
+            </div>
+          ))}
+          <input
+            type="hidden"
+            name="series"
+            value={JSON.stringify(
+              Object.fromEntries(conSerie.map((l) => [l.skuId, series[l.skuId] ?? []])),
+            )}
+          />
+        </section>
+      )}
       <input type="hidden" name="lineas" value={json} />
     </div>
   );

@@ -94,6 +94,7 @@ export interface LineaImportacionVista {
   producto: string;
   talla: string | null;
   color: string | null;
+  controlaSerie: boolean;
   cantidad: number;
   cantidadRecibida: number;
   fobUnitario: string;
@@ -163,6 +164,7 @@ async function lineasVista(importacionId: string): Promise<LineaImportacionVista
       producto: producto.nombre,
       talla: talla.nombre,
       color: color.nombre,
+      controlaSerie: producto.controlaSerie,
       cantidad: importacionLinea.cantidad,
       cantidadRecibida: importacionLinea.cantidadRecibida,
       fobUnitario: importacionLinea.fobUnitario,
@@ -371,6 +373,7 @@ export interface ImportacionParaRecibir {
     producto: string;
     talla: string | null;
     color: string | null;
+    controlaSerie: boolean;
   }[];
 }
 
@@ -399,6 +402,7 @@ export async function obtenerImportacionParaRecibir(
     producto: l.producto,
     talla: l.talla,
     color: l.color,
+    controlaSerie: l.controlaSerie,
   }));
   return { id: exp.id, numero: exp.numero, proveedor: exp.proveedor, productos };
 }

@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
+import { seriesPorSku } from "@/servidor/series";
 import { obtenerIp, requerirSesion } from "@/servidor/sesion";
 
 // Los ids llegan ligados desde el servidor (`.bind`), pero viajan por el cliente: se validan.
@@ -75,12 +76,18 @@ function refrescar(id: string) {
   revalidatePath("/inventario/transferencias");
 }
 
-export async function accionEnviarTransferencia(transferenciaId: string): Promise<ResultadoAccion> {
+/** Con un SKU que controla serie, el formulario trae las series que salen (garantias.md 4.3). */
+export async function accionEnviarTransferencia(
+  transferenciaId: string,
+  _previo: ResultadoAccion,
+  formulario?: FormData,
+): Promise<ResultadoAccion> {
   const { actor } = await requerirSesion();
   const ip = await obtenerIp();
   const id = esquemaId.parse(transferenciaId);
+  const series = formulario ? seriesPorSku(formulario) : {};
   const resultado = await ejecutar(
-    () => enviarTransferencia(actor, id, ip),
+    () => enviarTransferencia(actor, id, ip, new Date(), series),
     "Transferencia enviada: la mercadería ya está en tránsito.",
   );
   refrescar(id);
@@ -110,7 +117,12 @@ export async function accionRecibirTransferencia(
   const resultado = await ejecutar(() =>
     recibirTransferencia(
       actor,
-      { transferenciaId: id, lecturas: leerLineas(texto(formulario, "lecturas")) },
+      {
+        transferenciaId: id,
+        lecturas: leerLineas(texto(formulario, "lecturas")),
+        // En un SKU con serie cuentan las series escaneadas, no la cantidad.
+        series: Object.values(seriesPorSku(formulario)).flat(),
+      },
       ip,
     ),
   );

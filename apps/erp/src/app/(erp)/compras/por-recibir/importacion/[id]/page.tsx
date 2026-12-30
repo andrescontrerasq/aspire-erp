@@ -59,6 +59,7 @@ export default async function PaginaRecibirImportacion({
           etiqueta="Escanear lo recibido"
           vacio="Escanea o busca lo que llegó."
           buscar={accionBuscarParaRecibirImportacion}
+          nombreSeries="series"
           sugeridos={{
             titulo: `Productos del expediente (${String(exp.productos.length)})`,
             skus: exp.productos.map((l) => ({
@@ -67,6 +68,7 @@ export default async function PaginaRecibirImportacion({
               producto: l.producto,
               talla: l.talla,
               color: l.color,
+              controlaSerie: l.controlaSerie,
             })),
           }}
         />

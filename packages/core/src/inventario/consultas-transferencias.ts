@@ -164,6 +164,8 @@ export interface LineaTransferenciaVista {
   producto: string;
   talla: string | null;
   color: string | null;
+  /** Pide una serie por unidad al enviar y al recibir (garantias.md 4.3). */
+  controlaSerie: boolean;
   /** `null` mientras está en camino para quien solo recibe (recepción ciega). */
   cantidadEnviada: number | null;
   cantidadRecibida: number | null;
@@ -210,6 +212,7 @@ export async function obtenerTransferencia(
       producto: producto.nombre,
       talla: talla.nombre,
       color: color.nombre,
+      controlaSerie: producto.controlaSerie,
       cantidadEnviada: transferenciaLinea.cantidadEnviada,
       cantidadRecibida: transferenciaLinea.cantidadRecibida,
     })

@@ -28,6 +28,7 @@ const esquemaLineas = z
         .int("La cantidad es un número entero.")
         .min(1, "Cada cantidad es al menos 1."),
       sentido: z.enum(["sale", "entra"]),
+      series: z.array(z.string().max(60)).max(999).optional(),
     }),
   )
   .min(1, "Agrega al menos un producto.");
@@ -70,6 +71,7 @@ export async function accionCrearAjuste(
         lineas: lineas.map((l) => ({
           skuId: l.skuId,
           diferencia: l.sentido === "sale" ? -l.cantidad : l.cantidad,
+          ...(l.series ? { series: l.series } : {}),
         })),
       },
       ip,

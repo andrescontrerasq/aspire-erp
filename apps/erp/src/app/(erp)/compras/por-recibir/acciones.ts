@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
+import { seriesPorSku } from "@/servidor/series";
 import { obtenerIp, requerirSesion } from "@/servidor/sesion";
 
 // El id de la orden llega ligado desde el servidor (`.bind`), pero viaja por el cliente.
@@ -47,6 +48,7 @@ export async function accionRecibirOrden(
         guiaProveedor: texto(formulario, "guiaProveedor") ?? "",
         observacion: texto(formulario, "observacion") ?? "",
         lecturas: leerLecturas(texto(formulario, "lecturas")),
+        series: seriesPorSku(formulario),
       },
       ip,
     );
