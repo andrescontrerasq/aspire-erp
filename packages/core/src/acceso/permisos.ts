@@ -188,6 +188,13 @@ const PERMISOS = {
   "impuestos.ver": { admin: T, contador: T, gerente: T },
   /** Registros de ventas y compras para el contador: llevan DNI y nombres (§12.5; Ley 29733). */
   "impuestos.registros": { admin: T, contador: T },
+  // Cuadro de banco y efectivo (contabilidad.md §12.6, CB-P3; aprobado el 2026-12-30)
+  /** Ver el cuadro y los saldos de cada cuenta de dinero. */
+  "dinero.ver": { admin: T, contador: T, gerente: T },
+  /** Anotar, sustentar y anular movimientos manuales. */
+  "dinero.registrar": { admin: T, contador: T },
+  /** Cuentas de dinero, a qué cuenta va cada medio y saldos iniciales. */
+  "dinero.cuentas": { admin: T },
   // Importaciones (importaciones.md, sección 11; aprobada el 2026-12-19). Liberar y recibir usan
   // `compras.liberar` y `compras.recibir`; los montos, `compras.ver_documentos` y `costos.ver`.
   /** Expediente, factura comercial, DUA y gastos. */

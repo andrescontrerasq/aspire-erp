@@ -315,3 +315,14 @@ Desarrolla la sección 11. Migración **0065**. **Revisión manual: sí** (diner
 5. **CB-P5 · Excel.** *Propuesta:* el cuadro baja a Excel con las columnas de la sección 11, para mandárselo al contador.
 
 **Revisión (2026-12-30):** Andrés aprobó las reglas 1 a 9, los casos CB-01 a CB-17 y las propuestas CB-P1 a CB-P5 tal como están, junto con el permiso `impuestos.registros` de la 12.5 (tarjeta «Ok a todo lo recomendado»). Sigue sin respuesta qué cuentas bancarias hay y adónde llegan Yape y Plin: el admin las crea y asigna al configurar.
+
+**Casos agregados al programar (APROBADOS por Andrés el 2026-12-30, tarjeta «Ok a los seis»).** El POS guarda hoy el egreso de caja con un motivo libre, sin decir si fue a bóveda, y el retiro del cierre no queda como movimiento: sin estos casos el saldo de la caja y de la bóveda no cuadra.
+
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| CB-18 | En el POS, egreso de S/ 300.00 marcado «retiro a bóveda» (casilla nueva, migración 0065) | Salida «Caja TDA1» y entrada «Bóveda TDA1» de 300.00. Un egreso sin marcar, y todos los de antes de la 0065, salen como pago menor por sustentar |
+| CB-19 | Cierre con S/ 1,100.00 contados en efectivo y fondo de 100.00 | Salida «Caja TDA1» y entrada «Bóveda TDA1» de 1,000.00 |
+| CB-20 | Diferencia de arqueo en Yape, Plin, tarjeta o transferencia | No entra: lo que llegó de verdad lo dice el banco y se ve en la conciliación (9.5). Solo entra la diferencia del efectivo |
+| CB-21 | Sobrante de arqueo de S/ 2.00 en efectivo | Ingreso «Caja TDA1» 2.00 «sobrante de arqueo», por sustentar |
+| CB-22 | Al abrir se cuentan S/ 95.00 y en el cierre anterior quedaron 100.00 | Salida «Caja TDA1» 5.00 «diferencia al abrir», por sustentar |
+| CB-23 | Cobro con un medio que aún no tiene cuenta asignada | Sale en «Sin cuenta» con un aviso al admin; no se pierde |
