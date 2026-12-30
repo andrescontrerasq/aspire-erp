@@ -9,9 +9,17 @@ import {
   crearLocalDePrueba,
   crearProveedor,
   liberarRecepcion,
+  obtenerProducto,
 } from "@aspire/core";
 import { expect, test, type Page } from "@playwright/test";
-import { actorDe, crearProductoConCore, ingresarComo, rucAlAzar, sufijo } from "./ayudas";
+import {
+  actorDe,
+  cajaConTurno,
+  crearProductoConCore,
+  ingresarComo,
+  rucAlAzar,
+  sufijo,
+} from "./ayudas";
 import { llenarTraslado } from "./guias-ayudas";
 import { USUARIOS_E2E } from "./preparar";
 
@@ -200,4 +208,95 @@ test("toma por serie: la que no apareció sale y la que sobró entra", async ({ 
   const series = page.getByTestId(`series-${codigoSku}`);
   await expect(series).toContainText(`Series que salen: ${falta}`);
   await expect(series).toContainText(`Series que entran: ${sobra}`);
+});
+
+test("caja por serie: se vende con la serie sola o tras el producto, va en el ticket y vuelve", async ({
+  page,
+}) => {
+  test.slow();
+  const { id, codigo } = await crearProductoConCore({
+    tallas: ["M"],
+    colores: ["Verde"],
+    precio: "299.00",
+  });
+  const admin = await actorDe("admin");
+  await activarSerie(admin, { productoId: id, series: [] }, null);
+  const [skuP] = (await obtenerProducto(admin, id)).skus;
+  const codigoBarras = skuP?.codigos[0]?.codigo ?? "";
+  const codigoSku = `${codigo}-M-VER`;
+  const s = sufijo(6);
+  const [primera, segunda, otra] = [`CJ-${s}-1`, `CJ-${s}-2`, `CJ-${s}-3`];
+  await cargarStockDePrueba({
+    codigoSku,
+    codigoLocal: "TDA1",
+    cantidad: 3,
+    costo: "150.00",
+    creadoPor: USUARIOS_E2E.operaciones.usuario,
+    aprobadoPor: USUARIOS_E2E.admin.usuario,
+    series: [primera, segunda, otra],
+  });
+  await cajaConTurno(page);
+  await page.addInitScript(() => {
+    window.print = () => undefined;
+  });
+  await ingresarComo(page, "vendedora");
+  await page.goto("/caja/vender");
+  const lector = page.getByTestId("lector");
+  const leer = async (texto: string) => {
+    await expect(lector).toBeFocused();
+    await lector.fill(texto);
+    await lector.press("Enter");
+    await expect(lector).toHaveValue("");
+  };
+
+  // La serie sola agrega su producto; el código del producto suma una unidad que pide su serie.
+  await leer(primera.toLowerCase());
+  const linea = page.getByTestId(`linea-${codigoSku}`);
+  await expect(linea.getByTestId(`series-Series de ${codigoSku}`)).toContainText(primera);
+  await leer(codigoBarras);
+  await expect(linea.getByRole("textbox", { name: /Cantidad/ })).toHaveValue("2");
+  await expect(linea.getByTestId("cuenta-series")).toContainText("1 de 2 series");
+  await leer(segunda);
+  await expect(linea.getByRole("textbox", { name: /Cantidad/ })).toHaveValue("2");
+  await expect(linea.getByTestId("cuenta-series")).toContainText("2 de 2 series");
+  await leer(segunda);
+  await expect(page.getByText(`La serie ${segunda} ya está en esta venta.`)).toBeVisible();
+
+  await page.keyboard.press("F4");
+  const cobro = page.getByTestId("cobro");
+  await cobro.getByLabel("Recibido (S/)").fill("598");
+  await cobro.getByRole("button", { name: "Confirmar cobro" }).click();
+  await expect(page).toHaveURL(/\/hojas\/ticket\/[0-9a-f-]+\?imprimir=1$/);
+  await expect(page.getByTestId("ticket-linea-series")).toHaveText(
+    `Series: ${primera}, ${segunda}`,
+  );
+  const numero = (await page.getByTestId("ticket-numero").textContent())?.trim() ?? "";
+  // Otra persona en el mismo equipo: se va la sesión, no el vínculo de la caja.
+  const equipo = (await page.context().cookies()).filter((c) => c.name === "aspire-equipo-caja");
+  await page.context().clearCookies();
+  await page.context().addCookies(equipo);
+
+  // Devolución por falla: solo vuelve una serie de esa venta.
+  await ingresarComo(page, "encargada");
+  await page.goto("/caja/devolucion");
+  await page.getByTestId("buscar-comprobante").fill(numero);
+  await page.getByTestId("buscar-comprobante").press("Enter");
+  const devolver = page.getByTestId("linea-devolver");
+  await devolver.getByRole("checkbox").check();
+  await expect(devolver).toContainText(`Vendidas en esta compra: ${primera}, ${segunda}`);
+  await page.getByText("Falla del producto").click();
+  await page.getByText("la devolución del dinero").click();
+  const campo = page.getByLabel(
+    `Series que vuelven de ${(await devolver.getAttribute("data-descripcion")) ?? ""}`,
+    { exact: true },
+  );
+  await campo.fill(otra);
+  await campo.press("Enter");
+  await page.getByRole("button", { name: "Registrar devolución" }).click();
+  await expect(page.getByText(`La serie ${otra} no se vendió en esta venta.`)).toBeVisible();
+  await page.getByRole("button", { name: `Quitar la serie ${otra}` }).click();
+  await campo.fill(segunda);
+  await campo.press("Enter");
+  await page.getByRole("button", { name: "Registrar devolución" }).click();
+  await expect(page).toHaveURL(/\/hojas\/nota-credito\/[0-9a-f-]+\?imprimir=1$/);
 });
