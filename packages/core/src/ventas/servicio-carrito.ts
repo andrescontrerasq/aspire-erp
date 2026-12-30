@@ -8,6 +8,7 @@ import {
   codigoBarras,
   color,
   existencia,
+  numeroSerie,
   producto,
   sku,
   talla,
@@ -38,6 +39,7 @@ import {
 } from "./servicio-lineas";
 import { esquemaVenta } from "./servicio-venta";
 import { ErrorDeNegocio } from "../errores";
+import { normalizarSerie } from "../series/reglas";
 import { canjeEnLineas } from "../puntos/reglas";
 import { puntosParaCaja, type PuntosEnCaja } from "../puntos/servicio-caja";
 import { prepararCanjeDeVenta, type CanjeDeVenta } from "../puntos/servicio-venta";
@@ -285,6 +287,8 @@ export interface SkuParaVender {
   precioBase: string | null;
   /** Stock en el almacén de la tienda de la caja. */
   stock: number;
+  /** Se vende escaneando una serie por unidad (garantias.md 4.3). */
+  controlaSerie: boolean;
 }
 
 export interface ResultadoBusquedaVenta {
@@ -294,6 +298,11 @@ export interface ResultadoBusquedaVenta {
    */
   porCodigo: boolean;
   resultados: SkuParaVender[];
+  /**
+   * El texto era la serie de una sola unidad `en_stock` en el almacén de la caja (garantias.md
+   * 4.3): la caja agrega su SKU con esa serie.
+   */
+  serie?: string;
 }
 
 /**
@@ -311,7 +320,31 @@ export async function buscarParaVender(
   const t = texto.trim().slice(0, 100);
   if (t.length < 2) return { porCodigo: false, resultados: [] };
 
-  const encontrados = await buscarSkus(actor, t);
+  let encontrados = await buscarSkus(actor, t);
+  // La serie sola: si coincide con una única unidad en stock de esta tienda, va directo a su SKU.
+  let serieEncontrada: string | undefined;
+  if (encontrados.length === 0) {
+    const serie = serieSiValida(t);
+    const unidades = serie
+      ? await db
+          .select({ skuId: numeroSerie.skuId, codigoSku: sku.codigoSku })
+          .from(numeroSerie)
+          .innerJoin(sku, eq(sku.id, numeroSerie.skuId))
+          .where(
+            and(
+              eq(numeroSerie.serie, serie),
+              eq(numeroSerie.estado, "en_stock"),
+              eq(numeroSerie.almacenId, almacenId),
+            ),
+          )
+          .limit(2)
+      : [];
+    const [unica, otra] = unidades;
+    if (serie && unica && !otra) {
+      encontrados = (await buscarSkus(actor, unica.codigoSku)).filter((s) => s.id === unica.skuId);
+      if (encontrados.length === 1) serieEncontrada = serie;
+    }
+  }
   const stock = await leerExistencias(
     db,
     almacenId,
@@ -324,11 +357,13 @@ export async function buscarParaVender(
     .limit(1);
   const exacto =
     encontrados.length === 1 &&
-    (porBarras?.skuId === encontrados[0]?.id ||
+    (serieEncontrada !== undefined ||
+      porBarras?.skuId === encontrados[0]?.id ||
       encontrados[0]?.codigoSku.toUpperCase() === t.toUpperCase());
 
   return {
     porCodigo: exacto,
+    ...(serieEncontrada ? { serie: serieEncontrada } : {}),
     resultados: encontrados.map((s) => ({
       skuId: s.id,
       codigoSku: s.codigoSku,
@@ -337,8 +372,18 @@ export async function buscarParaVender(
       color: s.color,
       precioBase: s.precioBase,
       stock: stock.get(s.id)?.cantidad ?? 0,
+      controlaSerie: s.controlaSerie,
     })),
   };
+}
+
+/** El texto como serie, o `null` si no puede serlo (así una búsqueda por nombre no falla). */
+function serieSiValida(texto: string): string | null {
+  try {
+    return normalizarSerie(texto);
+  } catch {
+    return null;
+  }
 }
 
 export interface BolsasParaVender {
@@ -384,7 +429,17 @@ export async function listarBolsasParaVender(
     const p = precios.find(
       (x) => x.skuId === f.skuId && x.cantidadMinima === 1 && x.vigenteDesde <= ahora,
     );
-    return p ? [{ ...f, precioBase: p.precio, stock: stock.get(f.skuId)?.cantidad ?? 0 }] : [];
+    return p
+      ? [
+          {
+            ...f,
+            precioBase: p.precio,
+            stock: stock.get(f.skuId)?.cantidad ?? 0,
+            // Una bolsa que paga ICBPER no puede controlar serie (garantias.md 4.1).
+            controlaSerie: false,
+          },
+        ]
+      : [];
   });
   return {
     bolsas,

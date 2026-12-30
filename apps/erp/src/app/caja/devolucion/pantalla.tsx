@@ -8,6 +8,7 @@ import { cn } from "@aspire/ui/utils";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { CampoSeries } from "@/componentes/campo-series";
 import { Selector, Tarjeta } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
 import { formatoFecha, hoyLima, NOMBRE_MEDIO_PAGO, ultimoDiaDeSaldo } from "@/componentes/nombres";
@@ -142,6 +143,8 @@ function FormularioDevolucion({
 }) {
   const base = useId();
   const [cantidades, setCantidades] = useState<Record<string, number>>({});
+  /** Las series que vuelven, por línea (garantias.md 4.3): deben ser de esa venta. */
+  const [seriesDevueltas, setSeriesDevueltas] = useState<Record<string, string[]>>({});
   const [motivo, setMotivo] = useState<Motivo>("cambio");
   const [condiciones, setCondiciones] = useState(false);
   const [reembolsar, setReembolsar] = useState(false);
@@ -227,7 +230,11 @@ function FormularioDevolucion({
     if (!listo) return;
     const datos = {
       ventaId: venta.ventaId,
-      lineas,
+      lineas: lineas.map((l) =>
+        venta.lineas.find((v) => v.ventaLineaId === l.ventaLineaId)?.controlaSerie
+          ? { ...l, series: seriesDevueltas[l.ventaLineaId] ?? [] }
+          : l,
+      ),
       motivo,
       incluirEnvio: conEnvio,
       ...(motivo === "falla" && aGarantia ? { aGarantia: true } : {}),
@@ -396,6 +403,27 @@ function FormularioDevolucion({
                       <span className="w-24 text-right text-sm font-semibold tabular-nums">
                         {formatoSoles(montoLinea)}
                       </span>
+                    )}
+                    {marcada && l.controlaSerie && (
+                      <div className="w-full space-y-1">
+                        <CampoSeries
+                          etiqueta={`Series que vuelven de ${l.descripcion}`}
+                          series={seriesDevueltas[l.ventaLineaId] ?? []}
+                          esperadas={cantidad}
+                          alCambiar={(series) => {
+                            setError(null);
+                            setSeriesDevueltas((actuales) => ({
+                              ...actuales,
+                              [l.ventaLineaId]: series,
+                            }));
+                          }}
+                        />
+                        {l.seriesVendidas.length > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            Vendidas en esta compra: {l.seriesVendidas.join(", ")}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </li>
                 );

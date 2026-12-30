@@ -425,7 +425,14 @@ Pantallas y e2e en `apps/erp` (sin migración ni reglas nuevas). Sin pantallas d
 - **Conteo:** al escanear el código de un producto con serie la pantalla pasa a «Serie de …» y cada serie que se escanea cuenta 1 (sin cantidad). «Otro producto» vuelve al código. Una serie repetida en la misma ronda se rechaza («ya se contó»).
 - **Ajuste de la toma:** el detalle del ajuste muestra por línea las series que entran, las que salen y las que figuran en otro lugar (que impiden aprobar, 4.5). La comparación ya la hacía `core` al cerrar (13c).
 
-**Siguen:** parte 3 caja (venta, devolución, anulación y serie en el ticket, GS-P5), parte 4 despacho y recojo de pedidos, parte 5 guía electrónica con series. La personalización de un producto con serie sigue sin soportarse (13c).
+**Parte 3 (caja):**
+- **Venta:** el lector acepta la serie sola: si coincide con una única unidad `en_stock` en el almacén de la caja, agrega su producto con esa serie (4.3). Si se escanea el código del producto, suma la unidad y la línea muestra «n de m series»; la serie siguiente completa esa unidad sin sumar otra. Una serie repetida en la venta se avisa. Bajar la cantidad quita las últimas series. `core` sigue validando al cobrar.
+- **Devolución:** en una línea con serie se escanean las que vuelven; se muestran las vendidas en esa compra como ayuda. `core` rechaza la que no es de la venta (`SERIE_NO_ES_DE_LA_VENTA`).
+- **Ticket (GS-P5):** cada línea con serie imprime «Serie: …» o «Series: …». No va en el comprobante electrónico.
+- **Anulación:** sin pantalla nueva: las series vuelven solas (ya en `core`).
+- `core`: `buscarParaVender` (serie sola y `controlaSerie`), `buscarVentaParaDevolver` (`controlaSerie` y `seriesVendidas` por línea) y `leerTicket` (series por línea). Solo lecturas.
+
+**Siguen:** parte 4 despacho y recojo de pedidos, parte 5 guía electrónica con series. La personalización de un producto con serie sigue sin soportarse (13c).
 
 ## 14. Revisión
 

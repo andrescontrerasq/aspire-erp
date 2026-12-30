@@ -13,6 +13,7 @@ import {
   turnoCaja,
   usuario,
   venta,
+  numeroSerie,
   ventaLinea,
   ventaPago,
 } from "@aspire/db/schema";
@@ -48,6 +49,8 @@ export interface LineaTicket {
   precioUnitario: string;
   descuento: string;
   total: string;
+  /** Las series vendidas en la línea (GS-P5: van en el ticket, no en el comprobante electrónico). */
+  series: string[];
 }
 
 export interface PagoTicket {
@@ -185,6 +188,7 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
         baseImponible: comprobanteLinea.baseImponible,
         impuestoBolsas: comprobanteLinea.impuestoBolsas,
         total: comprobanteLinea.total,
+        skuId: comprobanteLinea.skuId,
       })
       .from(comprobanteLinea)
       .where(eq(comprobanteLinea.comprobanteId, c.id))
@@ -229,6 +233,17 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
     .from(puntosMovimiento)
     .where(and(eq(puntosMovimiento.ventaId, id), eq(puntosMovimiento.tipo, "gana")));
 
+  const seriesPorSku = new Map<string, string[]>();
+  for (const f of await db
+    .select({ skuId: ventaLinea.skuId, serie: numeroSerie.serie })
+    .from(numeroSerie)
+    .innerJoin(ventaLinea, eq(ventaLinea.id, numeroSerie.ventaLineaId))
+    .where(eq(ventaLinea.ventaId, id))
+    .orderBy(asc(numeroSerie.serie))) {
+    if (f.skuId === null) continue;
+    seriesPorSku.set(f.skuId, [...(seriesPorSku.get(f.skuId) ?? []), f.serie]);
+  }
+
   const basePor = (afectacion: string) =>
     aTexto(
       sumar(
@@ -266,6 +281,7 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       ),
       impuestoBolsas: l.impuestoBolsas,
       total: l.total,
+      series: l.skuId ? (seriesPorSku.get(l.skuId) ?? []) : [],
     })),
     gravada: basePor("10"),
     exonerada: basePor("20"),

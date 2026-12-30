@@ -17,6 +17,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { ErrorDeNegocio, exigir } from "../errores";
 import { esUnicoDuplicado } from "../errores/bd";
 import type { TipoMovimiento } from "../inventario/kardex";
+import type { Ejecutor } from "../auditoria";
 import type { Tx } from "../inventario/servicio-kardex";
 import { creaSerie, ubicacionTrasMovimiento, type TipoAlmacen } from "./kardex";
 import {
@@ -51,7 +52,7 @@ interface DatosSku {
   controlaSerie: boolean;
 }
 
-async function leerSkus(tx: Tx, skuIds: readonly string[]): Promise<Map<string, DatosSku>> {
+async function leerSkus(tx: Ejecutor, skuIds: readonly string[]): Promise<Map<string, DatosSku>> {
   if (skuIds.length === 0) return new Map();
   const filas = await tx
     .select({ id: sku.id, productoId: sku.productoId, controlaSerie: producto.controlaSerie })
@@ -285,7 +286,7 @@ async function porAsignar(
 }
 
 /** Las series que una línea de venta tiene hoy vendidas (para la anulación y la devolución). */
-export async function seriesVendidasDeLinea(tx: Tx, ventaLineaId: string): Promise<string[]> {
+export async function seriesVendidasDeLinea(tx: Ejecutor, ventaLineaId: string): Promise<string[]> {
   const filas = await tx
     .select({ serie: numeroSerie.serie })
     .from(numeroSerie)
@@ -295,7 +296,7 @@ export async function seriesVendidasDeLinea(tx: Tx, ventaLineaId: string): Promi
 }
 
 /** Si un SKU controla serie. */
-export async function skuControlaSerie(tx: Tx, skuId: string): Promise<boolean> {
+export async function skuControlaSerie(tx: Ejecutor, skuId: string): Promise<boolean> {
   return (await leerSkus(tx, [skuId])).get(skuId)?.controlaSerie === true;
 }
 

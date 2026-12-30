@@ -125,6 +125,10 @@ export interface LineaParaDevolver {
   total: string;
   admiteCambio: boolean;
   enLiquidacion: boolean;
+  /** Producto con serie: las que vuelven se escanean y deben ser de esta línea (garantias.md 4.3). */
+  controlaSerie: boolean;
+  /** Las series de la línea que siguen vendidas (las que pueden volver). */
+  seriesVendidas: string[];
 }
 
 export interface VentaParaDevolver {
@@ -505,16 +509,24 @@ export async function buscarVentaParaDevolver(
     total: fila.total,
     clienteNombre: fila.clienteNombre,
     // Las bolsas no se ofrecen: no se devuelven (bolsas.md, regla 7).
-    lineas: sinBolsas(lineas).map((l) => ({
-      ventaLineaId: l.ventaLineaId,
-      skuId: exigir(l.skuId, "Una línea de producto sin SKU."),
-      descripcion: l.descripcion,
-      cantidadVendida: l.cantidad,
-      cantidadDevuelta: l.devuelto.cantidad,
-      total: l.total,
-      admiteCambio: l.admiteCambio,
-      enLiquidacion: l.descuentoMotivo === "liquidacion",
-    })),
+    lineas: await Promise.all(
+      sinBolsas(lineas).map(async (l) => {
+        const skuId = exigir(l.skuId, "Una línea de producto sin SKU.");
+        const controlaSerie = await skuControlaSerie(db, skuId);
+        return {
+          ventaLineaId: l.ventaLineaId,
+          skuId,
+          descripcion: l.descripcion,
+          cantidadVendida: l.cantidad,
+          cantidadDevuelta: l.devuelto.cantidad,
+          total: l.total,
+          admiteCambio: l.admiteCambio,
+          enLiquidacion: l.descuentoMotivo === "liquidacion",
+          controlaSerie,
+          seriesVendidas: controlaSerie ? await seriesVendidasDeLinea(db, l.ventaLineaId) : [],
+        };
+      }),
+    ),
     canal: fila.canal,
     pedido: fila.canal === "tienda" ? null : await pedidoDeLaVenta(db, fila.ventaId, fila.canal),
     envio: envio ? { ventaLineaId: envio.ventaLineaId, total: envio.total } : null,

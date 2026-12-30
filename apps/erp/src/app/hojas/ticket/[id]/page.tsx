@@ -119,6 +119,11 @@ function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string 
           {positivo(l.descuento) && (
             <Fila izquierda="  Descuento" derecha={`−${formatoSoles(l.descuento)}`} />
           )}
+          {l.series.length > 0 && (
+            <p data-testid="ticket-linea-series">
+              {l.series.length === 1 ? "Serie" : "Series"}: {l.series.join(", ")}
+            </p>
+          )}
           {positivo(l.impuestoBolsas) && (
             <p data-testid="ticket-linea-icbper">Incluye ICBPER {formatoSoles(l.impuestoBolsas)}</p>
           )}

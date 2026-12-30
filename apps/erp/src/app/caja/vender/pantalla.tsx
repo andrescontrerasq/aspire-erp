@@ -33,6 +33,7 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
+import { CampoSeries } from "@/componentes/campo-series";
 import { Selector } from "@/componentes/campos";
 import { formatoSoles } from "@/componentes/formatos";
 import { NOMBRE_MOTIVO_DESCUENTO, NOMBRE_TIPO_COMPROBANTE } from "@/componentes/nombres";
@@ -78,6 +79,9 @@ interface LineaCarrito {
   /** Para mostrar algo mientras llega la cotización. */
   nombre: string;
   descuento: DescuentoLinea | null;
+  /** Producto con serie: una por unidad, `en_stock` en esta tienda (garantias.md 4.3). */
+  controlaSerie?: boolean;
+  series?: string[];
 }
 
 /** Una aprobación recibida: vale solo mientras la línea tenga esa cantidad y ese total. */
@@ -537,7 +541,7 @@ function Carrito({
   );
 
   const agregar = useCallback(
-    (s: SkuParaVender) => {
+    (s: SkuParaVender, serie?: string) => {
       setResultados(null);
       setTexto("");
       if (s.precioBase === null) {
@@ -545,24 +549,52 @@ function Carrito({
         enfocarLector();
         return;
       }
+      const existe = lineas.find((l) => l.skuId === s.skuId);
+      if (serie && existe?.series?.includes(serie)) {
+        setAviso(`La serie ${serie} ya está en esta venta.`);
+        enfocarLector();
+        return;
+      }
       setAviso(null);
       setNota(null);
+      // La serie de una unidad ya sumada (se escaneó el producto y luego su serie) no suma otra.
+      if (serie && existe && (existe.series?.length ?? 0) < existe.cantidad) {
+        setLineas((actuales) =>
+          actuales.map((l) =>
+            l.skuId === s.skuId ? { ...l, series: [...(l.series ?? []), serie] } : l,
+          ),
+        );
+        setSeleccion(s.skuId);
+        enfocarLector();
+        return;
+      }
       cambiarLineas((actuales) => {
-        const existe = actuales.find((l) => l.skuId === s.skuId);
-        if (!existe) {
+        if (!actuales.some((l) => l.skuId === s.skuId)) {
           return [
             ...actuales,
-            { skuId: s.skuId, cantidad: 1, nombre: nombreSku(s), descuento: null },
+            {
+              skuId: s.skuId,
+              cantidad: 1,
+              nombre: nombreSku(s),
+              descuento: null,
+              ...(s.controlaSerie ? { controlaSerie: true, series: serie ? [serie] : [] } : {}),
+            },
           ];
         }
         return actuales.map((l) =>
-          l.skuId === s.skuId ? { ...l, cantidad: Math.min(l.cantidad + 1, MAX_CANTIDAD) } : l,
+          l.skuId === s.skuId
+            ? {
+                ...l,
+                cantidad: Math.min(l.cantidad + 1, MAX_CANTIDAD),
+                ...(serie ? { series: [...(l.series ?? []), serie] } : {}),
+              }
+            : l,
         );
       });
       setSeleccion(s.skuId);
       enfocarLector();
     },
-    [enfocarLector, cambiarLineas],
+    [enfocarLector, cambiarLineas, lineas],
   );
 
   /** Con un solo tipo de bolsa se agrega directo; con varios, se elige como en la búsqueda. */
@@ -635,7 +667,7 @@ function Carrito({
     }
     const [unico] = r.datos.resultados;
     if (r.datos.porCodigo && unico) {
-      agregar(unico);
+      agregar(unico, r.datos.serie);
       return;
     }
     if (r.datos.resultados.length === 0) {
@@ -660,7 +692,14 @@ function Carrito({
   function cambiarCantidad(skuId: string, cantidad: number) {
     if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_CANTIDAD) return;
     if (lineas.find((l) => l.skuId === skuId)?.cantidad === cantidad) return;
-    cambiarLineas((actuales) => actuales.map((l) => (l.skuId === skuId ? { ...l, cantidad } : l)));
+    // Con menos unidades sobran series: se quitan las últimas escaneadas.
+    cambiarLineas((actuales) =>
+      actuales.map((l) =>
+        l.skuId === skuId
+          ? { ...l, cantidad, ...(l.series ? { series: l.series.slice(0, cantidad) } : {}) }
+          : l,
+      ),
+    );
   }
 
   /** Suelta en el servidor el canje reservado de este carrito, si hay (no espera la respuesta). */
@@ -930,6 +969,7 @@ function Carrito({
             }
           : {}),
         aprobacionIds: aprobacionDe(cotizadas.get(l.skuId))?.ids ?? [],
+        ...(l.controlaSerie ? { series: l.series ?? [] } : {}),
       })),
       descuentoTotal,
       cupon,
@@ -1134,6 +1174,20 @@ function Carrito({
                           {c?.codigoSku}
                           {c && ` · stock ${String(c.stock)}`}
                         </p>
+                        {l.controlaSerie && (
+                          <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+                            <CampoSeries
+                              etiqueta={`Series de ${c?.codigoSku ?? l.nombre}`}
+                              series={l.series ?? []}
+                              esperadas={l.cantidad}
+                              alCambiar={(series) =>
+                                setLineas((actuales) =>
+                                  actuales.map((x) => (x.skuId === l.skuId ? { ...x, series } : x)),
+                                )
+                              }
+                            />
+                          </div>
+                        )}
                         {problema && (
                           <p
                             className="mt-1 text-xs font-semibold text-destructive"
