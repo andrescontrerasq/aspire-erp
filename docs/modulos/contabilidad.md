@@ -263,7 +263,7 @@ En el RER bastan el registro de ventas y el de compras, y el contador lleva los 
 
 **Revisión:** 2026-12-30 escrita para aprobar. **2026-12-30: Andrés aprueba la sección 12** (tarjeta «Ok a todo lo recomendado»): el alcance 12.1, las reglas 12.2, los casos RE-01 a RE-13 y las propuestas RE-P1 a RE-P5. RE-P2 (redondeo de la cuota), RE-P3 (tope de compras) y RE-P4 (formato) quedan como están hasta que el contador diga otra cosa.
 
-### 12.5 Registros de ventas y de compras para el contador (9.3; agregado al programar, por aprobar)
+### 12.5 Registros de ventas y de compras para el contador (9.3; agregado al programar, APROBADO por Andrés el 2026-12-30)
 
 Un Excel por mes, desde Análisis → Impuestos del mes, con tres hojas. Usa las mismas reglas 9 y 10 que la 9.2, así las sumas cuadran con la pantalla.
 
@@ -271,3 +271,47 @@ Un Excel por mes, desde Análisis → Impuestos del mes, con tres hojas. Usa las
 - **Compras:** un renglón por factura y boleta de proveedor registrada, DUA y gasto de importación real con comprobante: fecha, tipo, serie y número, RUC y razón social, base, IGV, percepción, total, moneda y tipo de cambio.
 - **Por revisar antes de declarar:** comprobantes del mes que siguen pendientes o rechazados ante SUNAT.
 - **Permiso propuesto `impuestos.registros`** (admin y contador): el registro de ventas lleva DNI y nombres de clientes, así que el gerente no lo baja (Ley 29733: acceso solo a quien lo necesita).
+
+### 12.6 Cuadro de movimientos de banco y efectivo (9.4): reglas, casos y preguntas (APROBADO por Andrés el 2026-12-30)
+Desarrolla la sección 11. Migración **0065**. **Revisión manual: sí** (dinero y permisos).
+
+**Reglas propuestas**
+1. **Cuentas de dinero:** las configura el admin. Tipos: cuenta bancaria, billetera (Yape, Plin), efectivo de cada caja, bóveda de cada tienda, y «por liquidar» para tarjeta e Izipay (lo cobrado que el banco aún no abona). Cada medio de pago del ERP se asigna a una cuenta (CB-P1).
+2. **Lo que el ERP ya sabe entra solo, sin copiarse:** el cuadro lee los cobros de las ventas (caja, chat y web), los reembolsos de devoluciones, los movimientos de caja (retiro a bóveda, ingreso de sencillo, pago menor) y las diferencias del arqueo. Cada uno con su número de operación y su comprobante cuando lo hay.
+3. **Lo que el ERP no sabe se anota a mano:** pagos a proveedores, alquiler, comisiones del banco, depósitos de bóveda al banco, préstamos. Cada uno con fecha, cuenta, ingreso o salida, monto, número de operación, descripción y comprobante (tipo, serie y número) si lo hay.
+4. **Sin comprobante se anota igual,** «por sustentar», con una nota de cómo se piensa sustentar (sección 11). Después se le puede poner el comprobante y pasa a «sustentado»: solo cambian el sustento y la nota, y queda auditado quién y cuándo.
+5. **Un movimiento manual no se edita ni se borra:** se anula con motivo y se registra el correcto. El anulado se sigue viendo, tachado, y no suma.
+6. **Movimiento entre cuentas propias** (retiro a bóveda, depósito al banco): salida de una y entrada en la otra, sin cambiar el total de dinero de la empresa.
+7. **Saldo:** por cuenta, saldo inicial (lo anota el admin una vez, con su fecha) más ingresos menos salidas hasta el día elegido.
+8. **No es dinero y no entra:** el pago con saldo de nota de crédito y el canje de puntos.
+9. **Venta anulada en el mismo turno:** su cobro y su devolución no aparecen (se anulan entre sí). Una devolución posterior sí sale como salida.
+
+**Casos propuestos**
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| CB-01 | Venta en TDA1 de S/ 59.90 en efectivo, boleta B001-123 | Ingreso «Caja TDA1» 59.90, comprobante B001-123, sustentado |
+| CB-02 | Cobro por Yape de S/ 50.00, operación 123456 | Ingreso en la cuenta asignada a Yape 50.00, N.º 123456 |
+| CB-03 | Cobro con tarjeta de S/ 100.00 | Ingreso «Tarjeta por liquidar» 100.00 |
+| CB-04 | Venta web de S/ 200.00 por Izipay | Ingreso «Izipay por liquidar» 200.00 |
+| CB-05 | Retiro a bóveda de S/ 500.00 | Salida «Caja TDA1» 500.00 y entrada «Bóveda TDA1» 500.00; el total no cambia |
+| CB-06 | Pago menor de S/ 8.00 «taxi», sin comprobante | Salida «Caja TDA1» 8.00, por sustentar |
+| CB-07 | Devolución por falla reembolsada en efectivo, S/ 150.00 | Salida «Caja TDA1» 150.00, sustentada con su nota de crédito |
+| CB-08 | Faltante de arqueo de S/ 5.00 en efectivo | Salida «Caja TDA1» 5.00 «faltante de arqueo», por sustentar |
+| CB-09 | Manual: alquiler S/ 2,000.00 desde el banco con factura F001-55 | Salida banco 2,000.00, sustentada |
+| CB-10 | Manual: comisión del banco S/ 5.90 sin comprobante | Salida banco 5.90, por sustentar |
+| CB-11 | Saldo inicial del banco 10,000.00 el 01/01; luego CB-02 (Yape al banco), CB-09 y CB-10 | Saldo del banco 8,044.10 |
+| CB-12 | Depósito de bóveda al banco de S/ 1,000.00 | Salida «Bóveda TDA1» 1,000.00 y entrada banco 1,000.00 |
+| CB-13 | A CB-10 se le pone después su comprobante | Pasa a sustentado; queda quién y cuándo |
+| CB-14 | Se anula CB-09 por monto mal digitado y se registra 2,100.00 | El anulado se ve tachado y no suma; saldo del banco 7,944.10 |
+| CB-15 | Venta pagada con saldo de nota de crédito | No aparece |
+| CB-16 | Venta en efectivo anulada en el mismo turno | No aparece ni su cobro ni su devolución |
+| CB-17 | Un movimiento manual de monto 0.00 o negativo | Se rechaza |
+
+**Preguntas (CB-P1 a CB-P5, con propuesta)**
+1. **CB-P1 · Cuentas.** ¿Qué cuentas bancarias tiene la empresa y adónde llegan Yape y Plin (a la cuenta del banco o a un celular)? *Propuesta:* el admin crea las cuentas y asigna cada medio; si Yape y Plin llegan al banco, se asignan a esa cuenta.
+2. **CB-P2 · Efectivo.** *Propuesta:* una cuenta por caja y una bóveda por tienda, creadas solas al crear la caja o la tienda.
+3. **CB-P3 · Permisos.** *Propuesta:* `dinero.ver` (admin, contador y gerente) y `dinero.registrar` (admin y contador): anotar, sustentar y anular movimientos manuales; `dinero.cuentas` (admin): cuentas y saldos iniciales.
+4. **CB-P4 · Estado de cuenta.** *Propuesta:* cargarlo va en la 9.5, con el formato de tu banco (pásame un archivo de ejemplo sin datos sensibles). Hasta entonces, lo del banco se anota a mano.
+5. **CB-P5 · Excel.** *Propuesta:* el cuadro baja a Excel con las columnas de la sección 11, para mandárselo al contador.
+
+**Revisión (2026-12-30):** Andrés aprobó las reglas 1 a 9, los casos CB-01 a CB-17 y las propuestas CB-P1 a CB-P5 tal como están, junto con el permiso `impuestos.registros` de la 12.5 (tarjeta «Ok a todo lo recomendado»). Sigue sin respuesta qué cuentas bancarias hay y adónde llegan Yape y Plin: el admin las crea y asigna al configurar.
