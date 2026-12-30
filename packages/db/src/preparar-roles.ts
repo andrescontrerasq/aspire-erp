@@ -3,6 +3,7 @@
 // aspire_analytics y aspire_api, deja al migrador como dueño de los esquemas del ERP y crea los esquemas
 // pgboss, analytics y ml. Con `claves.respaldo` crea además aspire_respaldo. Es idempotente. Los permisos de las tablas los da la migración 0015.
 import postgres from "postgres";
+import { ENTORNO_PRODUCCION, PARAMETRO_ENTORNO } from "./entorno-base";
 import {
   ESQUEMAS_DEL_MIGRADOR,
   ROL_ANALYTICS,
@@ -116,6 +117,10 @@ async function prepararConConexion(sql: postgres.Sql, config: ConfigRoles): Prom
     }
     await q(`grant create on database "${base}" to ${ROL_MIGRADOR}`);
     await q(`revoke create on schema public from public`);
+    // Los comandos de prueba se niegan a correr en una base con esta marca (ADR 0023).
+    if (config.marcarProduccion) {
+      await q(`alter database "${base}" set ${PARAMETRO_ENTORNO} = '${ENTORNO_PRODUCCION}'`);
+    }
 
     // Si la base ya existía con otro dueño, todo lo del ERP pasa al migrador.
     await q(traspasarPropiedad(ESQUEMAS_DEL_MIGRADOR, ROL_MIGRADOR));

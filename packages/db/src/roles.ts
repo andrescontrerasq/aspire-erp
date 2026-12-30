@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ENTORNO_PRODUCCION } from "./entorno-base";
 
 /** Roles de base de datos (ADR 0017). Los nombres son constantes: se usan dentro de SQL. */
 export const ROL_MIGRADOR = "aspire_migrator";
@@ -19,12 +20,19 @@ const esquemaEnv = z.object({
   DB_API_PASSWORD: clave,
   // Solo en producción: sin ella (o vacía) no se crea el rol de respaldo.
   DB_RESPALDO_PASSWORD: z.preprocess((v) => (v === "" ? undefined : v), clave.optional()),
+  // «production» marca la base (ADR 0023). En el servidor lo pone el Compose; en desarrollo, vacío.
+  ENTORNO_BASE: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.enum([ENTORNO_PRODUCCION, "development"]).optional(),
+  ),
 });
 
 export type ConfigRoles = {
   /** URL de un administrador (superusuario) de la base que se prepara. */
   urlAdmin: string;
   claves: { migrador: string; app: string; analytics: string; api: string; respaldo?: string };
+  /** Si la base queda marcada como de producción. La marca se pone, nunca se quita sola. */
+  marcarProduccion: boolean;
 };
 
 /** Lee y valida lo que necesita `pnpm db:roles`. Los mensajes nunca incluyen los valores. */
@@ -49,6 +57,7 @@ export function leerConfigRoles(env: NodeJS.ProcessEnv = process.env): ConfigRol
   }
   return {
     urlAdmin: datos.ADMIN_DATABASE_URL,
+    marcarProduccion: datos.ENTORNO_BASE === ENTORNO_PRODUCCION,
     claves: {
       migrador: datos.DB_MIGRATOR_PASSWORD,
       app: datos.DB_APP_PASSWORD,

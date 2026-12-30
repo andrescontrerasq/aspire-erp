@@ -19,6 +19,12 @@ export {
   type UsuarioResumen,
 } from "./usuarios";
 export { rutaDestinoSegura } from "./destino";
+export {
+  crearIntentosSinCuenta,
+  revisarIngreso,
+  type IntentosSinCuenta,
+  type RevisionIngreso,
+} from "./ingreso";
 export { diaEnLima, estaVigente } from "./vigencia";
 export { intentarPin, intentarPinEnCaja, type BloqueoPin, type ResultadoPin } from "./pin";
 export {
@@ -53,7 +59,6 @@ export {
   obtenerActor,
   prepararUsuarioDePrueba,
   revisarSesion,
-  usuarioBloqueado,
   type ActorConDatos,
   type DatosNuevoUsuario,
   type MotivoIngresoFallido,

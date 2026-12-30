@@ -14,6 +14,7 @@ La primera versión del límite por IP contaba todos los intentos y bloqueaba al
 - **Por IP (en memoria del servidor):** solo cuentan los **fallos**; 20 en 15 minutos bloquean esa IP. Los aciertos no suman ni borran fallos (si borraran, una cuenta válida serviría para "limpiar" la IP). `crearLimitador` en `core`.
 - Sin IP conocida no se limita por IP; el bloqueo por usuario sigue activo. En producción Caddy envía la IP en `x-forwarded-for`.
 - El mensaje de error nunca dice si el usuario existe; cada fallo queda en la auditoría con su motivo.
+- **Agregado el 2026-12-30:** tampoco lo dicen el bloqueo ni el tiempo de respuesta. Lo que se escribe y no es una cuenta que pueda entrar (no existe, inactiva o vencida) se bloquea con la misma regla de 5 fallos, en memoria del servidor (`crearIntentosSinCuenta`, hasta 10 000 identificadores), y gasta un hash de contraseña antes de responder (`revisarIngreso`).
 
 ## Alternativas descartadas
 

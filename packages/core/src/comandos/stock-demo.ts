@@ -7,7 +7,7 @@
  *
  *   pnpm db:seed:stock
  */
-import { cerrarDb, obtenerDb } from "@aspire/db";
+import { cerrarDb, exigirBaseDePruebas, obtenerDb } from "@aspire/db";
 import { sembrarEnviosDemo } from "./envios-demo";
 import {
   almacen,
@@ -146,7 +146,7 @@ async function asegurarProducto(admin: ActorConDatos, p: ProductoDemo): Promise<
 }
 
 async function main(): Promise<void> {
-  if (process.env.NODE_ENV === "production") throw new Error("No se usa en producción.");
+  await exigirBaseDePruebas("pnpm db:seed:stock");
   const admin = await actor("demo.admin");
   const operaciones = await actor("demo.operaciones");
   const db = obtenerDb();

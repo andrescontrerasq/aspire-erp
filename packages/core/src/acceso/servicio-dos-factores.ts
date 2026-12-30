@@ -3,7 +3,7 @@
 // llamado con `auth.api` (ADR 0001: sin rutas HTTP). Aquí van nuestras reglas alrededor: el código
 // fallido suma al mismo bloqueo que la contraseña (13.2.6), la auditoría (13.2.11) y quitar el 2FA
 // de alguien (13.2.7). El secreto, la URI `otpauth://` y los códigos nunca se registran (13.2.9).
-import { obtenerDb } from "@aspire/db";
+import { exigirBaseDePruebas, obtenerDb } from "@aspire/db";
 import { dosFactores, usuario } from "@aspire/db/schema";
 import { APIError } from "better-auth/api";
 import { generateRandomString, symmetricEncrypt } from "better-auth/crypto";
@@ -395,9 +395,7 @@ export async function prepararDosFactoresDePrueba(
   auth: Auth,
   usuarioId: string,
 ): Promise<{ claveBase32: string; codigosRespaldo: string[] }> {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("prepararDosFactoresDePrueba no se usa en producción.");
-  }
+  await exigirBaseDePruebas("prepararDosFactoresDePrueba");
   const contexto = await auth.$context;
   const secreto = generateRandomString(32);
   const codigos = Array.from({ length: DOS_FACTORES.codigosRespaldo }, () => {
