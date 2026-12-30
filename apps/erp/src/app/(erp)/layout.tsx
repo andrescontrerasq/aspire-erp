@@ -127,6 +127,11 @@ const MODULOS: ModuloMenu[] = [
       },
       { href: "/clientes/tareas", etiqueta: "Tareas", accion: "crm.tareas" },
       { href: "/clientes/campanas", etiqueta: "Campañas", accion: ["crm.campanas", "crm.ver"] },
+      {
+        href: "/clientes/borrado-datos",
+        etiqueta: "Borrado de datos",
+        accion: "clientes.cancelar_datos",
+      },
       { href: "/ventas/devoluciones", etiqueta: "Devoluciones", accion: "reportes.ventas" },
       { href: "/garantias", etiqueta: "Garantías", accion: "garantias.ver" },
       {

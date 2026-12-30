@@ -112,6 +112,11 @@ export default async function PaginaCliente({
           aquí sin datos personales.
         </div>
       )}
+      {busqueda.solicitud === "1" && (
+        <Mensaje
+          estado={{ ok: "Solicitud registrada en esta ficha: el documento ya tenía una." }}
+        />
+      )}
       {unida && (
         <Mensaje
           estado={{ ok: "Fichas unidas. Las compras y pedidos de la otra ficha están aquí." }}

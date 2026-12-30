@@ -533,11 +533,19 @@ describe("pedidos web sin ficha (14.8, C16 a C19)", () => {
       [sinMarcar.id, marcado.id].sort(),
     );
     expect(previa.pedidosPorMarcar[0]!.documentoTermina).toBe(mama.dni.slice(-3));
-    await anonimizarCliente(admin, {
-      clienteId: ficha,
-      ...OK,
-      pedidosMarcados: [marcado.id],
-    });
+    // Su cuenta se ofrece también, pero solo vale junto con uno de esos pedidos (C29).
+    expect(previa.cuentasSinVerificar).toMatchObject([
+      { id: mama.cuenta, conPedidoPorMarcar: true, tambienOtroDocumento: true },
+    ]);
+    const anonimizar = (pedidosMarcados: string[]) =>
+      anonimizarCliente(admin, {
+        clienteId: ficha,
+        ...OK,
+        pedidosMarcados,
+        cuentasMarcadas: [mama.cuenta],
+      });
+    expect(await codigoDe(anonimizar([]))).toBe("CUENTA_NO_CORRESPONDE");
+    expect(await anonimizar([marcado.id])).toMatchObject({ eventosTienda: 1, pedidosTienda: 1 });
     expect((await leer(sinMarcar.id)).numeroDocumento).toBe(mama.dni);
     expect(await leer(marcado.id)).toMatchObject(VACIO);
   });
@@ -883,7 +891,7 @@ describe("aviso a la tienda (C28 a C30)", () => {
     const previa = await previaCancelacion(admin, ficha);
     expect(previa.cuentasVerificadas).toBe(1);
     expect(previa.cuentasSinVerificar).toMatchObject([
-      { id: c.cuenta, tambienOtroDocumento: true },
+      { id: c.cuenta, tambienOtroDocumento: true, conPedidoPorMarcar: false },
     ]);
     const anonimizar = (cuentasMarcadas: string[]) =>
       anonimizarCliente(admin, { clienteId: ficha, ...OK, cuentasMarcadas });

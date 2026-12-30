@@ -3,39 +3,24 @@
 // cuántos días quedan y anonimizar escribiendo ANONIMIZAR (C13), con el saldo de notas (C5) y las
 // fichas unidas que se anonimizan juntas (C15).
 import {
-  CANALES_SOLICITUD_CANCELACION,
   CONFIRMACION_CANCELACION,
-  diaEnLima,
   previaCancelacion,
   puedeEnAlgunLocal,
   solicitudesCancelacionDeCliente,
   type Actor,
-  type CanalSolicitudCancelacion,
 } from "@aspire/core";
 import { Input } from "@aspire/ui/input";
-import { Campo, Selector, Tarjeta } from "@/componentes/campos";
+import { Campo, Tarjeta } from "@/componentes/campos";
 import { FormularioAccion } from "@/componentes/formulario-accion";
-import { formatoFechaHora } from "@/componentes/nombres";
+import {
+  CamposSolicitud,
+  dia,
+  ESTADO_SOLICITUD,
+  estadoConPlazo,
+  NOMBRE_CANAL_SOLICITUD,
+  QueSeBorra,
+} from "../partes-cancelacion";
 import { accionAnonimizarCliente, accionRegistrarSolicitudCancelacion } from "../acciones";
-
-const NOMBRE_CANAL: Record<CanalSolicitudCancelacion, string> = {
-  tienda: "En tienda",
-  chat: "Por chat",
-  correo: "Por correo",
-  web: "Por la web",
-};
-
-const ESTADO = {
-  pendiente: { texto: "Pendiente", clase: "text-amber-800" },
-  vencida: { texto: "Vencida", clase: "font-semibold text-destructive" },
-  atendida: { texto: "Atendida", clase: "text-muted-foreground" },
-} as const;
-
-const fechaCorta = new Intl.DateTimeFormat("es-PE", {
-  dateStyle: "medium",
-  timeZone: "America/Lima",
-});
-const dia = (d: string) => fechaCorta.format(new Date(`${d}T12:00:00-05:00`));
 
 export async function CancelacionDeCliente({
   actor,
@@ -81,14 +66,11 @@ export async function CancelacionDeCliente({
                   {solicitudes.map((s) => (
                     <tr key={s.id} className="border-b last:border-0" data-testid="solicitud">
                       <td className="py-2 pr-4">{dia(s.recibidaEl)}</td>
-                      <td className="py-2 pr-4">{NOMBRE_CANAL[s.canal]}</td>
+                      <td className="py-2 pr-4">{NOMBRE_CANAL_SOLICITUD[s.canal]}</td>
                       <td className="py-2 pr-4">{s.verificacion}</td>
                       <td className="py-2 pr-4">{dia(s.venceEl)}</td>
-                      <td className={`py-2 ${ESTADO[s.estado].clase}`}>
-                        {ESTADO[s.estado].texto}
-                        {s.estado === "pendiente" &&
-                          ` · quedan ${String(s.diasRestantes)} ${s.diasRestantes === 1 ? "día hábil" : "días hábiles"}`}
-                        {s.atendidaEn && ` el ${formatoFechaHora(s.atendidaEn)}`}
+                      <td className={`py-2 ${ESTADO_SOLICITUD[s.estado].clase}`}>
+                        {estadoConPlazo(s)}
                       </td>
                     </tr>
                   ))}
@@ -108,39 +90,7 @@ export async function CancelacionDeCliente({
                   limpiar
                   className="grid max-w-xl gap-3 sm:grid-cols-2"
                 >
-                  <Campo id="canal" etiqueta="Por dónde llegó">
-                    <Selector id="canal" name="canal" defaultValue="tienda">
-                      {CANALES_SOLICITUD_CANCELACION.map((c) => (
-                        <option key={c} value={c}>
-                          {NOMBRE_CANAL[c]}
-                        </option>
-                      ))}
-                    </Selector>
-                  </Campo>
-                  <Campo id="recibidaEl" etiqueta="Día en que llegó">
-                    <Input
-                      id="recibidaEl"
-                      name="recibidaEl"
-                      type="date"
-                      defaultValue={diaEnLima(new Date())}
-                      max={diaEnLima(new Date())}
-                      required
-                    />
-                  </Campo>
-                  <div className="sm:col-span-2">
-                    <Campo id="verificacion" etiqueta="Cómo se verificó que es el titular">
-                      <Input
-                        id="verificacion"
-                        name="verificacion"
-                        maxLength={300}
-                        placeholder="Ej.: vino a la tienda y mostró su DNI"
-                        required
-                      />
-                    </Campo>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Solo cómo se comprobó; no copies el número ni adjuntes el documento.
-                    </p>
-                  </div>
+                  <CamposSolicitud />
                 </FormularioAccion>
               </div>
 
@@ -178,6 +128,7 @@ export async function CancelacionDeCliente({
                           </span>
                         </label>
                       )}
+                      <QueSeBorra previa={previa} />
                       <Campo
                         id="confirmacion"
                         etiqueta={`Escribe ${CONFIRMACION_CANCELACION} para confirmar`}

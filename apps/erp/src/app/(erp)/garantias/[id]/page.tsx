@@ -124,7 +124,11 @@ export default async function PaginaCasoGarantia({
           <Dato etiqueta="Falla">{c.falla}</Dato>
           <Dato etiqueta="Accesorios y estado">{c.accesorios || "—"}</Dato>
           <Dato etiqueta="Cliente">
-            {c.clienteNombre ? (
+            {c.contactoBorradoEn ? (
+              <span className="text-muted-foreground" data-testid="contacto-borrado">
+                Contacto borrado el {formatoFechaHora(c.contactoBorradoEn)} (Ley 29733).
+              </span>
+            ) : c.clienteNombre ? (
               <span data-testid="cliente-caso">
                 {c.clienteNombre} · {c.clienteTelefono}
               </span>

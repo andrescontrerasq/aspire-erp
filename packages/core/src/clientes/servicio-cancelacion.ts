@@ -197,7 +197,7 @@ export interface AvisoSolicitudesCancelacion {
   pendientes: number;
   /** Ya pasó el último día (C3, CA-13: aviso en rojo). */
   vencidas: number;
-  /** La que vence antes, para ir directo a su ficha. */
+  /** La ficha de la que vence antes; nulo si esa solicitud no tiene ficha (C16). */
   primeraClienteId: string | null;
 }
 
@@ -298,6 +298,8 @@ interface Alcance {
   usos: UsosDePersona;
   pendientes: PendienteDeCancelacion[];
   cuentas: { avisar: string[]; sinVerificar: string[] };
+  /** Cuentas que solo aparecen en pedidos por marcar: se ofrecen con ellos (C17 y C29). */
+  cuentasPorMarcar: string[];
 }
 
 async function leerAlcance(
@@ -317,6 +319,7 @@ async function leerAlcance(
     marcados: marcas.pedidos,
   });
   const sinFicha = sueltos.filter((p) => eleccion.vaciar.includes(p.id));
+  const porMarcar = sueltos.filter((p) => eleccion.porMarcar.includes(p.id));
   const casos = await bloquearCasosDePersona(tx, persona);
   const suyos = [...conFicha, ...sinFicha];
 
@@ -329,7 +332,8 @@ async function leerAlcance(
       : [];
   const verificadas = vinculos.map((v) => v.cuenta);
   const usadas = [...persona.cuentasDeFicha, ...suyos.map((p) => p.cuentaWebId)];
-  const candidatas = [...new Set([...verificadas, ...usadas])];
+  const dePorMarcar = porMarcar.map((p) => p.cuentaWebId);
+  const candidatas = [...new Set([...verificadas, ...usadas, ...dePorMarcar])];
   const ajenas =
     candidatas.length > 0
       ? await tx
@@ -345,10 +349,17 @@ async function leerAlcance(
             ),
           )
       : [];
+  const deOtraFicha = ajenas.map((a) => a.cuenta);
+  const cuentas = cuentasParaAvisar({
+    verificadas,
+    usadas,
+    deOtraFicha,
+    marcadas: marcas.cuentas,
+  });
   return {
     conFicha,
     sinFicha,
-    porMarcar: sueltos.filter((p) => eleccion.porMarcar.includes(p.id)),
+    porMarcar,
     casos,
     usos: {
       clienteIds: persona.clienteIds,
@@ -359,12 +370,13 @@ async function leerAlcance(
       ...suyos.flatMap((p) => pendientesDePedidoWeb(p.reglas, ahora)),
       ...casos.flatMap((c) => pendienteDeCasoGarantia(c) ?? []),
     ],
-    cuentas: cuentasParaAvisar({
-      verificadas,
-      usadas,
-      deOtraFicha: ajenas.map((a) => a.cuenta),
-      marcadas: marcas.cuentas,
-    }),
+    cuentas,
+    cuentasPorMarcar: cuentasParaAvisar({
+      verificadas: [],
+      usadas: dePorMarcar.filter((c) => !verificadas.includes(c) && !usadas.includes(c)),
+      deOtraFicha,
+      marcadas: [],
+    }).sinVerificar,
   };
 }
 
@@ -489,6 +501,8 @@ export interface CuentaWebSinVerificar {
   /** Los pedidos de la persona hechos con esa cuenta. */
   pedidos: string[];
   tambienOtroDocumento: boolean;
+  /** Solo está en pedidos por marcar: se puede marcar junto con uno de ellos. */
+  conPedidoPorMarcar: boolean;
 }
 
 export interface AlcanceCancelacion {
@@ -508,8 +522,9 @@ async function mostrarAlcance(
   documentos: readonly DocumentoCupon[],
   ahora: Date,
 ): Promise<AlcanceCancelacion> {
-  const otroDocumento = await cuentasConOtroDocumento(tx, a.cuentas.sinVerificar, documentos);
-  const suyos = [...a.conFicha, ...a.sinFicha];
+  const cuentas = [...a.cuentas.sinVerificar, ...a.cuentasPorMarcar];
+  const otroDocumento = await cuentasConOtroDocumento(tx, cuentas, documentos);
+  const pedidos = [...a.conFicha, ...a.sinFicha, ...a.porMarcar];
   return {
     pedidosSinFicha: a.sinFicha.length,
     pedidosPorMarcar: a.porMarcar.map((p) => ({
@@ -522,10 +537,11 @@ async function mostrarAlcance(
     cuponesReutilizables: await cuponesReutilizablesDe(tx, a.usos, ahora),
     casosGarantia: a.casos.length,
     cuentasVerificadas: a.cuentas.avisar.length,
-    cuentasSinVerificar: a.cuentas.sinVerificar.map((id) => ({
+    cuentasSinVerificar: cuentas.map((id) => ({
       id,
-      pedidos: suyos.filter((p) => p.cuentaWebId === id).map((p) => p.reglas.numero),
+      pedidos: pedidos.filter((p) => p.cuentaWebId === id).map((p) => p.reglas.numero),
       tambienOtroDocumento: otroDocumento.has(id),
+      conPedidoPorMarcar: a.cuentasPorMarcar.includes(id),
     })),
   };
 }
