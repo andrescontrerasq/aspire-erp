@@ -345,9 +345,9 @@ Con el arreglo, el reintento manual cerró la F001-4 como `de_baja` con su ticke
 **2026-12-30 — Reunión con el contador (contada por Andrés; `reunion-contador.md`).** Anotado; **no cambia todavía ninguna regla ni código**. Cada cambio necesita sus casos aprobados.
 
 - La empresa está en el **RER**. Nubefact lo activa la empresa y avisa al contador si hay algo que configurar.
-- **Cambio de producto:** según el contador, mismo precio sin documento, más caro con nota de débito, más barato con nota de crédito. Choca con lo programado (nota de crédito y venta nueva; no hay notas de débito). Por confirmar (CONT-1).
-- **Envío gratis:** el contador quiere el flete en el comprobante con costo 0. Reemplazaría la decisión del 2026-12-11 de no llevar línea de envío (`cupones.md` sección 7). Por confirmar cómo se declara (CONT-2) y probar en la demo.
-- **Envíos a clientes:** piden comprobante del transportista y guía de remisión remitente. Hoy solo hay guías de transferencias (motivo 04); las de venta serían una entrega nueva (CONT-3).
+- **Cambio de producto:** según el contador, mismo precio sin documento, más caro con nota de débito, más barato con nota de crédito. Choca con lo programado (nota de crédito y venta nueva; no hay notas de débito). Por confirmar (CONT-1). **El contador aceptó la propuesta** (contado por Andrés el 2026-12-30): se queda como está, sin notas de débito.
+- **Envío gratis:** el contador quiere el flete en el comprobante con costo 0. Reemplazaría la decisión del 2026-12-11 de no llevar línea de envío (`cupones.md` sección 7). Por confirmar cómo se declara (CONT-2) y probar en la demo. **El contador aceptó la propuesta** (contado por Andrés el 2026-12-30): servicio gratuito con su valor referencial, sin sumar al total. Spec en la sección 14, aprobada el mismo día.
+- **Envíos a clientes:** piden comprobante del transportista y guía de remisión remitente. Hoy solo hay guías de transferencias (motivo 04); las de venta serían una entrega nueva (CONT-3). **El contador aceptó la propuesta** (contado por Andrés el 2026-12-30): con boleta no hace falta guía (la boleta impresa sustenta el traslado); con factura sí, a mano en SUNAT mientras sean pocas. Detalle y normas en `reunion-contador.md`.
 
 **2026-12-30 — Boletas que esperan el resumen diario: consultas y QR (casos RB-01 a RB-09 aprobados por Andrés: «Apruebo los casos»).** Consulta a la demo de ese día: B001-1, B001-2, B001-3 y la nota B001-4 siguen sin respuesta de SUNAT 7 y 8 días después (sin código, sin CDR), aunque Nubefact ya devolvió su QR y su hash; la F001-3, de control, figura aceptada. En el ERP, las tres que seguían activas agotaron las 20 consultas (unas 7 h y media) y la baja de la B001-3 quedó trabada. «Boleta» es aquí la boleta y su nota de crédito (serie que empieza con `B`): las dos van en el resumen diario.
 
@@ -816,3 +816,79 @@ Veinte guías desde la base desechable `aspire_wt8`, con los servicios reales de
 - [ ] Una balanza en el central y en cada tienda (GR-P10); vehículos y conductores cargados en Maestros.
 - [ ] `GUIA_REMISION_DESDE` en el `.env` del VPS y ERP y worker reiniciados. El worker debe decir «guías de remisión: activas».
 - [ ] Primera guía real con una transferencia chica, aceptada por SUNAT, con el QR leído desde un celular. Si falla, vaciar la variable, reiniciar y hacer las guías en el portal de SUNAT mientras se corrige.
+
+## 14. Envío gratis en el comprobante (operación gratuita)
+
+**Estado:** **aprobada por Andrés el 2026-12-30** («Apruebo todo»: casos FG-01 a FG-13 y propuestas FG-P1 a FG-P4). El tratamiento lo aceptó el contador (CONT-2, `reunion-contador.md`). Reemplaza a P24 de `cupones.md` («Sin línea de envío») cuando se construya la FG-B.
+
+### 14.1 Qué registra y qué decisión ayuda a tomar
+
+- **Registra:** en la boleta o factura, el envío que se regaló y cuánto habría costado.
+- **Ayuda a decidir:** cuánto se regala en envíos y si conviene subir el monto desde el que es gratis.
+
+### 14.2 Lo que dice la norma
+
+Reglamento de Comprobantes de Pago, art. 8, numeral 8: un servicio gratuito lleva la leyenda «SERVICIO PRESTADO GRATUITAMENTE» y el valor que habría correspondido. En Nubefact es `tipo_de_igv` 20 («Inafecto - Transferencia Gratuita») y `total_gratuita`.
+
+### 14.3 Cómo está hoy
+
+| Caso                       | Venta                             | Comprobante | ¿Se guarda la tarifa regalada?                                        |
+| -------------------------- | --------------------------------- | ----------- | --------------------------------------------------------------------- |
+| Chat, cupón de envío       | Línea de envío con total S/ 0.00  | Sin línea   | Sí, en el pedido                                                      |
+| Chat, gratis por monto     | Sin línea                         | Sin línea   | **No**: el formulario precarga 0.00 y así queda                       |
+| Web, cupón de envío        | Sin línea (CU-12 pedía guardarla) | Sin línea   | Sí, en el pedido (`costo_envio`, `descuento_envio` y `motivo_envio`) |
+| Web, gratis por monto      | Sin línea                         | Sin línea   | Sí, en el pedido                                                      |
+
+### 14.4 Reglas
+
+1. Si el pedido tiene un envío regalado, por cupón o por monto, con tarifa mayor que cero, el comprobante lleva una línea **«Servicio de envío»** gratuita: cantidad 1, unidad `ZZ`, valor referencial = la tarifa regalada (FG-P1).
+2. Esa línea **no suma**: su base, su IGV y su total son S/ 0.00. La base, el IGV y el total del comprobante son los mismos de hoy, y la clienta paga lo mismo.
+3. No hay línea gratuita si es recojo en tienda, si la zona tiene tarifa S/ 0.00 o si la vendedora escribió 0.00 a mano (FG-P2).
+4. A Nubefact la línea va con `tipo_de_igv` 20 y su valor, y la cabecera con `total_gratuita`. No entra en `total_inafecta`, `total_descuento`, `total_igv` ni `total`.
+5. El ticket y las hojas la muestran con «SERVICIO PRESTADO GRATUITAMENTE» y su valor referencial.
+6. La **nota de crédito** no lleva la línea gratuita (FG-P3), y la caja no la ofrece para devolver, como hoy.
+7. Puntos, comisiones, cupones, costo y stock no cambian. La **venta** tampoco (FG-P4).
+8. Los comprobantes ya emitidos no se tocan.
+
+### 14.5 Casos de prueba (aprobados el 2026-12-30)
+
+C es la camiseta de S/ 59.90; A cuesta S/ 199.90 y B, S/ 89.90.
+
+| Caso  | Entrada                                                             | Resultado esperado                                                                                                     |
+| ----- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| FG-01 | Chat, C + envío 11.80 con ENVIOGRATIS                               | Dos líneas: C 59.90 y envío gratuito con valor 11.80. Base 50.76, IGV 9.14, total 59.90, gratuito 11.80                |
+| FG-02 | Web, C a una zona de 10.00 con ENVIOGRATIS                          | Envío gratuito con valor 10.00. Base 50.76, IGV 9.14, total 59.90                                                      |
+| FG-03 | Web, A + B a una zona de 10.00, gratis desde 199.00                 | Envío gratuito con valor 10.00. Base 245.60, IGV 44.20, total 289.80                                                   |
+| FG-04 | Chat, A a un distrito de 10.00, gratis desde 199.00                 | El pedido guarda tarifa 10.00 y descuento 10.00 por monto. Envío gratuito con valor 10.00; total 199.90                |
+| FG-05 | Chat, C + envío pagado de 11.80                                     | Igual que hoy: línea gravada de 11.80 (base 10.00, IGV 1.80). Total 71.70, sin gratuito                                |
+| FG-06 | Recojo en tienda                                                    | Sin línea de envío                                                                                                     |
+| FG-07 | Zona con tarifa 0.00                                                | Sin línea de envío                                                                                                     |
+| FG-08 | Chat, la vendedora escribe envío 0.00 sin cupón ni gratis por monto | Sin línea de envío                                                                                                     |
+| FG-09 | Cuerpo para Nubefact de FG-01                                       | Envío con `tipo_de_igv` 20, valor 11.80, IGV 0.00; `total_gratuita` 11.80, `total_inafecta` vacío, `total` 59.90       |
+| FG-10 | Línea gratuita con valor 0.00, o con base, IGV o total distinto de 0 | Rechazada (`LINEA_INCONSISTENTE`), también por la base de datos                                                       |
+| FG-11 | Se cancela el pedido pagado de FG-01                                | Nota de crédito por 59.90 con una sola línea, C                                                                        |
+| FG-12 | C de FG-01 vuelve por falla en la caja                              | Devolución total (motivo 06) por 59.90; el envío no se ofrece                                                          |
+| FG-13 | Factura con el pedido de FG-01                                      | Igual que FG-01, con serie de factura                                                                                  |
+
+### 14.6 Decisiones (aprobadas el 2026-12-30)
+
+- **FG-P1. Valor referencial:** la **tarifa completa** que habría pagado la clienta (11.80), no la tarifa sin IGV (10.00). Es el ejemplo que se llevó al contador.
+- **FG-P2. Envío 0.00 escrito a mano en el chat:** sin línea, porque no hay una tarifa que declarar. La alternativa es obligar a la vendedora a escribir cuánto habría costado.
+- **FG-P3. Nota de crédito sin la línea gratuita:** así el importe devuelto y sus líneas coinciden con lo que pagó la clienta.
+- **FG-P4. La venta no cambia:** el dato del envío regalado ya queda en el pedido y en el comprobante. Que la venta web no guarde su línea en S/ 0.00 (CU-12) no afecta el dinero.
+
+### 14.7 Datos y entregas
+
+- **Migración 0066** (se confirma el número al abrirla): `comprobante_linea.gratuita` (falso por defecto). Si es verdadera, base, IGV y total son 0 y el valor es mayor que cero; si no, el total sigue siendo mayor que cero. `pedido_mensaje` guarda el motivo del envío, para admitir el descuento por monto sin cupón (hoy la base solo lo admite con cupón). No borra ni cambia datos.
+- **La tienda web no cambia:** el contrato y los montos son los mismos.
+
+| Entrega | Contenido                                                                     | Modelo |
+| ------- | ----------------------------------------------------------------------------- | ------ |
+| FG-A    | Reglas puras y cuerpo de Nubefact, con pruebas primero                        | Opus   |
+| FG-B    | Migración y servicios de chat y web, con integración                          | Opus   |
+| FG-C    | Ticket, hojas y formulario del pedido por chat                                | Sonnet |
+| FG-D    | Prueba en la demo de Nubefact: FG-01, FG-03, FG-11 y FG-13, mirando PDF y XML | Local  |
+
+**Revisión manual: sí** (comprobantes y dinero).
+
+**Sin comprobar:** la documentación de Nubefact que tenemos nombra las operaciones gratuitas, pero no trae su ejemplo completo. La demo debe confirmar cómo van el valor y el total de la línea, y que la leyenda salga en el PDF. Si pide otra cosa, se corrige aquí antes de seguir.
