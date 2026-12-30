@@ -365,7 +365,15 @@ Con el arreglo, el reintento manual cerró la F001-4 como `de_baja` con su ticke
 
 - Las listas («Ventas del turno», «Comprobantes») siguen diciendo «En proceso»: ante SUNAT todavía lo está. Solo cambia lo impreso.
 - El correo aún no salió (Nubefact lo manda al aceptar): ese ticket dice «Te llegará a…», no «Enviado a…».
-- **Por confirmar con Nubefact antes de producción:** que se puede entregar la boleta con el QR y el hash antes de que SUNAT la acepte (RB-06 y RB-09), si el resumen corre en la demo, a qué hora sale en producción y cuándo sale la baja de una boleta aún pendiente.
+- **Respuesta de Nubefact (2026-12-30):** en producción las boletas se aceptan al día siguiente; en la demo no se generan los resúmenes, así que ahí ninguna boleta, nota o baja de boleta se aceptará nunca. Las 72 h de RB-02 y RB-04 alcanzan.
+- **Sin responder, bloquea el primer comprobante real:** si se puede entregar la boleta con el QR y el hash antes de que SUNAT la acepte (RB-06 y RB-09). Si dicen que no, se retira solo esa parte.
+
+**2026-12-30 — Entrega F cerrada (Andrés: «Cerrar L1»).** La pasada contra la demo termina con lo que la demo permite: factura aceptada con QR, nota de crédito de factura (06 y 01), venta por chat y baja de factura. Lo que falta de boletas solo se puede comprobar con comprobantes reales y pasa al piloto (L8, `roadmap-maestro.md` §5):
+- [ ] Nubefact confirma la entrega de la boleta con QR antes de la aceptación.
+- [ ] El ticket impreso de una boleta aún no aceptada, revisado a ojo en la ticketera.
+- [ ] Una boleta real aceptada por SUNAT al día siguiente.
+- [ ] Una nota de crédito de boleta real aceptada.
+- [ ] Una baja de boleta real aceptada, dentro de los 7 días.
 
 ## 13. Guía de remisión electrónica de las transferencias (motivo 04)
 
