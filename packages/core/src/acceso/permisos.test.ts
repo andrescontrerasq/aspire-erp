@@ -127,6 +127,7 @@ const MATRIZ: Record<Accion, Fila> = {
   "comisiones.cerrar": ["todos", "no", "no", "no", "no", "no", "no", "no"],
   // Impuestos del mes y límite del RER (contabilidad.md §12; aprobada el 2026-12-30)
   "impuestos.ver": ["todos", "no", "no", "no", "todos", "no", "todos", "no"],
+  "impuestos.registros": ["todos", "no", "no", "no", "todos", "no", "no", "no"],
   // Importaciones (importaciones.md, sección 11; aprobada el 2026-12-19)
   "importaciones.gestionar": ["todos", "todos", "no", "no", "no", "todos", "no", "no"],
   "importaciones.liquidar": ["todos", "no", "no", "no", "no", "no", "todos", "no"],

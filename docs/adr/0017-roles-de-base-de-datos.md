@@ -3,20 +3,23 @@
 **Estado:** Aceptada (2026-11-26; cuarto rol `aspire_api` agregado el 2026-11-29; quinto, `aspire_respaldo`, el 2026-12-24) · **Módulos:** db, todos
 
 ## Contexto
+
 Hoy una sola URL (`DATABASE_URL`) sirve a la app, al worker, a las migraciones y a los seeds, y apunta al usuario `aspire`, dueño de todas las tablas. Las reglas de `.claude/rules/seguridad.md` piden usuarios con mínimo privilegio (app, analytics, migraciones), y la migración 0001 y la ADR 0005 dan por hecho que «el rol de la aplicación solo puede insertar» en `auditoria.registro`. Mientras la app sea dueña de las tablas eso no se cumple: cualquier SQL ejecutado con su conexión puede hacer `ALTER TABLE … DISABLE TRIGGER` o `SET session_replication_role = replica`, y apagar de una vez los triggers de inmutabilidad del kardex, los comprobantes y la auditoría (hallazgo de la revisión del 2026-11-26).
 
 ## Decisión
+
 Cinco roles de inicio de sesión, ninguno superusuario, creados por un script de aprovisionamiento (`pnpm db:roles`) que lee las claves del `.env`. Las claves no van en migraciones.
 
-| Rol | Quién lo usa | Qué puede |
-|---|---|---|
-| `aspire_migrator` | `db:migrate` | Es dueño de los esquemas `erp` y `auditoria` y de todo lo que hay en ellos. Hace DDL. |
-| `aspire_app` | ERP, worker y seeds (`DATABASE_URL`) | Sin DDL ni propiedad. `SELECT/INSERT/UPDATE` en `erp`; en las tablas inmutables solo lo que sus triggers ya permiten. `SELECT/INSERT` en `auditoria.registro`. `USAGE` en esquemas y secuencias. Dueño solo del esquema `pgboss`. |
-| `aspire_analytics` | `analytics/` (aún no existe) | `SELECT` en el esquema `analytics`; `ALL` en `ml`. Nada en `erp` ni en `auditoria`. |
-| `aspire_api` | `apps/api`, la API de la tienda (`API_DATABASE_URL`) | **Solo lectura, por columna, de lo que necesitan sus rutas** (outbox, tokens, precios vigentes, publicación, existencias —solo la cantidad—, reservas, almacenes y la unidad guardada de Empresa) y `UPDATE` de una sola columna: `token_servicio.ultimo_uso_en`. Nada de costos, márgenes, proveedores, clientes, usuarios ni auditoría; sin secuencias ni DDL; solo ve el esquema `erp`. Máximo 10 conexiones y 5 s por consulta. |
-| `aspire_respaldo` | El respaldo diario del servidor | **Solo lectura de toda la base** (`pg_read_all_data`), en modo de solo lectura y con 2 conexiones como máximo. No escribe ni crea nada. |
+| Rol                | Quién lo usa                                         | Qué puede                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------ | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aspire_migrator`  | `db:migrate`                                         | Es dueño de los esquemas `erp` y `auditoria` y de todo lo que hay en ellos. Hace DDL.                                                                                                                                                                                                                                                                                                                                               |
+| `aspire_app`       | ERP, worker y seeds (`DATABASE_URL`)                 | Sin DDL ni propiedad. `SELECT/INSERT/UPDATE` en `erp`; en las tablas inmutables solo lo que sus triggers ya permiten. `SELECT/INSERT` en `auditoria.registro`. `USAGE` en esquemas y secuencias. Dueño solo del esquema `pgboss`.                                                                                                                                                                                                   |
+| `aspire_analytics` | `analytics/` (aún no existe)                         | `SELECT` en el esquema `analytics`; `ALL` en `ml`. Nada en `erp` ni en `auditoria`.                                                                                                                                                                                                                                                                                                                                                 |
+| `aspire_api`       | `apps/api`, la API de la tienda (`API_DATABASE_URL`) | **Solo lectura, por columna, de lo que necesitan sus rutas** (outbox, tokens, precios vigentes, publicación, existencias —solo la cantidad—, reservas, almacenes y la unidad guardada de Empresa) y `UPDATE` de una sola columna: `token_servicio.ultimo_uso_en`. Nada de costos, márgenes, proveedores, clientes, usuarios ni auditoría; sin secuencias ni DDL; solo ve el esquema `erp`. Máximo 10 conexiones y 5 s por consulta. |
+| `aspire_respaldo`  | El respaldo diario del servidor                      | **Solo lectura de toda la base** (`pg_read_all_data`), en modo de solo lectura y con 2 conexiones como máximo. No escribe ni crea nada.                                                                                                                                                                                                                                                                                             |
 
 Detalles:
+
 - **Nadie borra.** `aspire_app` no recibe `DELETE` en ninguna tabla del esquema `erp` salvo las pocas que hoy se borran de verdad (se listan en la migración con su motivo). `TRUNCATE` no se otorga.
 - **Los permisos de las tablas se declaran en una migración** (`GRANT`/`REVOKE`), idempotente, y `ALTER DEFAULT PRIVILEGES` da a la app `SELECT/INSERT/UPDATE` en las tablas nuevas de `erp` y `USAGE` en sus secuencias. Una tabla nueva inmutable hace su `REVOKE` en su propia migración, junto a su trigger. El script `db:roles` (no la migración) crea roles, esquemas y propiedad, porque necesita un administrador.
 - **`pgboss`:** pg-boss crea y migra sus propias tablas al arrancar, así que su esquema es de `aspire_app` y queda separado de `erp`. Los roles no se pisan: `aspire_app` no puede crear objetos en `erp` ni en `auditoria`.
@@ -28,12 +31,14 @@ Detalles:
 - **Producción:** el administrador del servidor corre `db:roles` una vez; no hay superusuario en la app.
 
 ## Alternativas descartadas
+
 - **Dejar un solo usuario y confiar en `core` y en los triggers:** un trigger lo apaga quien es dueño de la tabla; era justo la brecha.
 - **Un rol por módulo:** granularidad que no se justifica con una sola empresa y un solo equipo; los módulos ya se separan en `core`.
 - **Row-level security:** el control por rol y tienda vive en `core` (ADR 0002); duplicarlo en la base complica las consultas sin cerrar la brecha de arriba.
 - **Contraseñas dentro de la migración:** quedarían en el repositorio.
 
 ## Consecuencias
+
 - Toda migración con una tabla inmutable nueva debe incluir su `REVOKE` (lo que no se revoca, la app lo hereda de los privilegios por defecto). La prueba de integración de la entrega 4 lista las tablas y falla si una inmutable conserva `UPDATE` o `DELETE`.
 - Las pruebas de integración y las e2e corren con `aspire_app`; las migraciones con `aspire_migrator`; los seeds también con `aspire_app`.
 - Cada desarrollador corre `pnpm db:roles` una vez en `aspire_dev` y actualiza su `.env` con las cuatro URL (`API_DATABASE_URL` incluida) y las cuatro claves. Los worktrees nuevos salen listos de `worktree:preparar`.

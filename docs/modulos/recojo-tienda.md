@@ -50,24 +50,24 @@ La columna y el `GRANT SELECT` para `aspire_api` sobre `codigo`, `nombre`, `dire
 
 Datos: central, TDA1 y TDA2 activas, locales virtuales de chat y web.
 
-| Caso | Entrada | Resultado esperado |
-|---|---|---|
-| RC-01 | `GET /v1/locales` | TDA1 y TDA2, en ese orden; sin el central ni los virtuales |
-| RC-02 | TDA2 desactivada | Solo TDA1 |
-| RC-03 | Ninguna tienda activa | `200` con lista vacía |
-| RC-04 | TDA1 sin horario | `horario: null` |
-| RC-05 | TDA1 con «Lun a sáb de 10:00 a 20:00» | Ese texto exacto |
-| RC-06 | Sin token, o token desactivado | `401` |
-| RC-07 | Undécima consulta en un minuto | `429` |
-| RC-08 | Campo de más en la respuesta (establecimiento SUNAT) | El esquema lo rechaza |
-| RC-09 | Recojo en TDA2 desactivada **(int)** | `422` «Ese local no admite recojo.», sin reserva ni pedido |
-| RC-10 | Recojo en el central o en un virtual | El mismo `422` (ya es así) |
-| RC-11 | `admin` guarda un horario | Se guarda; auditoría con antes y después |
-| RC-12 | Horario de 201 caracteres | Rechazado; no cambia nada |
-| RC-13 | Horario solo con espacios | Se guarda `null` |
-| RC-14 | `encargada` intenta editar el local | `NoAutorizado` |
-| RC-15 | Correo `listo_para_recoger` de TDA1 con horario | El correo muestra ese horario |
-| RC-16 | Lo mismo sin horario | «El horario de atención de la tienda» |
+| Caso  | Entrada                                              | Resultado esperado                                         |
+| ----- | ---------------------------------------------------- | ---------------------------------------------------------- |
+| RC-01 | `GET /v1/locales`                                    | TDA1 y TDA2, en ese orden; sin el central ni los virtuales |
+| RC-02 | TDA2 desactivada                                     | Solo TDA1                                                  |
+| RC-03 | Ninguna tienda activa                                | `200` con lista vacía                                      |
+| RC-04 | TDA1 sin horario                                     | `horario: null`                                            |
+| RC-05 | TDA1 con «Lun a sáb de 10:00 a 20:00»                | Ese texto exacto                                           |
+| RC-06 | Sin token, o token desactivado                       | `401`                                                      |
+| RC-07 | Undécima consulta en un minuto                       | `429`                                                      |
+| RC-08 | Campo de más en la respuesta (establecimiento SUNAT) | El esquema lo rechaza                                      |
+| RC-09 | Recojo en TDA2 desactivada **(int)**                 | `422` «Ese local no admite recojo.», sin reserva ni pedido |
+| RC-10 | Recojo en el central o en un virtual                 | El mismo `422` (ya es así)                                 |
+| RC-11 | `admin` guarda un horario                            | Se guarda; auditoría con antes y después                   |
+| RC-12 | Horario de 201 caracteres                            | Rechazado; no cambia nada                                  |
+| RC-13 | Horario solo con espacios                            | Se guarda `null`                                           |
+| RC-14 | `encargada` intenta editar el local                  | `NoAutorizado`                                             |
+| RC-15 | Correo `listo_para_recoger` de TDA1 con horario      | El correo muestra ese horario                              |
+| RC-16 | Lo mismo sin horario                                 | «El horario de atención de la tienda»                      |
 
 ## 4. Decisiones (aprobadas el 2026-12-27)
 
@@ -85,13 +85,13 @@ Ejemplo: TDA1 tiene 2 pares y TDA2 tiene 1 (el guardado para exhibir). Sin este 
 
 Casos (SKU A):
 
-| Caso | Entrada | Resultado esperado |
-|---|---|---|
-| RC-17 | 1 A; TDA1 tiene 2, TDA2 tiene 1 | TDA1 sí, TDA2 no |
-| RC-18 | 2 A; TDA1 tiene 2 | TDA1 no (se guarda 1) |
-| RC-19 | 1 A; TDA1 tiene 2, con 1 reservada | TDA1 no |
-| RC-20 | 1 A y 1 B; TDA1 solo alcanza para A | TDA1 no |
-| RC-21 | TDA2 desactivada | No aparece en `recojo` |
+| Caso  | Entrada                             | Resultado esperado     |
+| ----- | ----------------------------------- | ---------------------- |
+| RC-17 | 1 A; TDA1 tiene 2, TDA2 tiene 1     | TDA1 sí, TDA2 no       |
+| RC-18 | 2 A; TDA1 tiene 2                   | TDA1 no (se guarda 1)  |
+| RC-19 | 1 A; TDA1 tiene 2, con 1 reservada  | TDA1 no                |
+| RC-20 | 1 A y 1 B; TDA1 solo alcanza para A | TDA1 no                |
+| RC-21 | TDA2 desactivada                    | No aparece en `recojo` |
 
 ## 5. Fuera de alcance
 
@@ -118,16 +118,16 @@ Andrés decidió el 2026-12-27 que el stock de una tienda desactivada deja de ve
 
 SKU A publicado; cada tienda se guarda 1 unidad.
 
-| Caso | Entrada | Resultado esperado |
-|---|---|---|
-| RC-22 | Despacho de 1 A; central 0, TDA1 tiene 1, TDA2 **desactivada** tiene 5 **(int)** | `409 sin_stock`, sin reserva ni pedido |
-| RC-23 | `POST /v1/disponibilidad` de 1 A con ese stock **(int)** | Nivel `agotado` y no alcanza en ningún almacén |
-| RC-24 | Central 0, TDA1 tiene 2, TDA2 tiene 5; se desactiva TDA2 **(int)** | De 5 a 1 disponible: el nivel pasa de `disponible` a `ultimas` y sale **un** evento |
-| RC-25 | Central 10, TDA2 tiene 5; se desactiva TDA2 **(int)** | Sigue `disponible`: ningún evento |
-| RC-26 | Se reactiva la TDA2 de RC-24 **(int)** | Vuelve a `disponible`, con un evento |
-| RC-27 | Pedido que sale de TDA2, con reserva vigente; se desactiva TDA2 y luego se paga **(int)** | Pagado con su venta; se despacha desde TDA2 |
+| Caso  | Entrada                                                                                     | Resultado esperado                                                                            |
+| ----- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| RC-22 | Despacho de 1 A; central 0, TDA1 tiene 1, TDA2 **desactivada** tiene 5 **(int)**            | `409 sin_stock`, sin reserva ni pedido                                                        |
+| RC-23 | `POST /v1/disponibilidad` de 1 A con ese stock **(int)**                                    | Nivel `agotado` y no alcanza en ningún almacén                                                |
+| RC-24 | Central 0, TDA1 tiene 2, TDA2 tiene 5; se desactiva TDA2 **(int)**                          | De 5 a 1 disponible: el nivel pasa de `disponible` a `ultimas` y sale **un** evento           |
+| RC-25 | Central 10, TDA2 tiene 5; se desactiva TDA2 **(int)**                                       | Sigue `disponible`: ningún evento                                                             |
+| RC-26 | Se reactiva la TDA2 de RC-24 **(int)**                                                      | Vuelve a `disponible`, con un evento                                                          |
+| RC-27 | Pedido que sale de TDA2, con reserva vigente; se desactiva TDA2 y luego se paga **(int)**   | Pagado con su venta; se despacha desde TDA2                                                   |
 | RC-28 | Lo mismo, pero el pago llega con la **reserva vencida** y TDA2 aún tiene el stock **(int)** | Como PG-09: pedido cancelado, devolución completa y correo de cancelación; sin venta (ver R3) |
-| RC-29 | Se desactiva el central, que tiene 10; TDA1 tiene 2 **(int)** | El central tampoco vende: queda 1 disponible, `ultimas` |
+| RC-29 | Se desactiva el central, que tiene 10; TDA1 tiene 2 **(int)**                               | El central tampoco vende: queda 1 disponible, `ultimas`                                       |
 
 ### 7.3 R3. ¿Qué pasa si el pago llega tarde y la tienda ya está desactivada?
 

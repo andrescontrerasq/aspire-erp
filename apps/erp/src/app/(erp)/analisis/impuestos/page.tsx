@@ -77,6 +77,22 @@ export default async function PaginaImpuestos({
         </CampoFiltro>
       </Filtros>
 
+      {puedeEnAlgunLocal(actor, "impuestos.registros") && (
+        <p className="text-sm">
+          <a
+            href={`/analisis/impuestos/registros?${consultaDe({ mes: r.mes })}`}
+            className="font-semibold text-aspire-azul underline underline-offset-4"
+            download
+          >
+            Descargar registros de ventas y compras para el contador
+          </a>
+          <span className="text-muted-foreground">
+            {" "}
+            (un renglón por comprobante, con lo pendiente o rechazado ante SUNAT aparte).
+          </span>
+        </p>
+      )}
+
       {[
         r.avisoVentas && textoAviso(r.avisoVentas, "ventas"),
         r.avisoCompras && textoAviso(r.avisoCompras, "compras"),

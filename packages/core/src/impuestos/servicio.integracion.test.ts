@@ -12,6 +12,7 @@ import { cajaLista, PIN, prepararPos, skuConStock, ventaSimple } from "../prueba
 import { anularVenta } from "../ventas/servicio-anulacion";
 import { buscarVentaParaDevolver, registrarDevolucion } from "../ventas/servicio-devolucion";
 import { registrarVenta } from "../ventas/servicio-venta";
+import { registrosDelMes } from "./registros";
 import { reporteImpuestos, ventasParaImpuestos } from "./servicio";
 
 let admin: ActorConDatos;
@@ -19,6 +20,9 @@ let encargada: ActorConDatos;
 let idVenta: string;
 let idNota: string;
 let idAnulada: string;
+let vendidaSerie: string;
+let vendidaNumero: number;
+let anuladaNumero: number;
 
 async function comprobanteDe(campo: "ventaId" | "devolucionId", id: string): Promise<string> {
   const [fila] = await obtenerDb()
@@ -39,6 +43,8 @@ beforeAll(async () => {
   // 2 a S/ 59.00 = 118.00 (base 100.00, IGV 18.00); se devuelve 1 (base 50.00, IGV 9.00).
   const vendida = await registrarVenta(ctx.vendedora, token, ventaSimple(skuId, 2, "118.00"), null);
   idVenta = await comprobanteDe("ventaId", vendida.ventaId);
+  vendidaSerie = vendida.serie;
+  vendidaNumero = vendida.correlativo;
   const buscada = await buscarVentaParaDevolver(encargada, {
     serie: vendida.serie,
     correlativo: vendida.correlativo,
@@ -59,6 +65,7 @@ beforeAll(async () => {
 
   const anulada = await registrarVenta(ctx.vendedora, token, ventaSimple(skuId, 1, "59.00"), null);
   idAnulada = await comprobanteDe("ventaId", anulada.ventaId);
+  anuladaNumero = anulada.correlativo;
   await anularVenta(
     ctx.vendedora,
     token,
@@ -109,5 +116,27 @@ describe("reporteImpuestos", () => {
     expect(await codigoDe(reporteImpuestos(encargada, {}))).toBe("NO_AUTORIZADO");
     await expect(reporteImpuestos(await actorDemo("demo.contador"), {})).resolves.toBeDefined();
     await expect(reporteImpuestos(await actorDemo("demo.gerente"), {})).resolves.toBeDefined();
+  });
+});
+
+describe("registros para el contador (§12.5)", () => {
+  it("la venta y su nota salen con sus montos; la anulada, en 0 con su estado", async () => {
+    const r = await registrosDelMes(await actorDemo("demo.contador"), {
+      mes: diaEnLima(new Date()).slice(0, 7),
+    });
+    const venta = r.ventas.find((v) => v.serie === vendidaSerie && v.numero === vendidaNumero);
+    expect(venta).toMatchObject({ base: "100.00", igv: "18.00", total: "118.00", cuenta: true });
+    const nota = r.ventas.find((v) => v.modifica === `${vendidaSerie}-${String(vendidaNumero)}`);
+    expect(nota).toMatchObject({ tipo: "Nota de crédito", base: "50.00", igv: "9.00" });
+    const anulada = r.ventas.find((v) => v.serie === vendidaSerie && v.numero === anuladaNumero);
+    expect(anulada).toMatchObject({ base: "0.00", total: "0.00", cuenta: false });
+    expect(anulada?.estadoSunat).toBe("por dar de baja");
+  });
+
+  it("los baja el contador y el admin; el gerente no (llevan datos de clientes)", async () => {
+    await expect(registrosDelMes(admin, {})).resolves.toBeDefined();
+    expect(await codigoDe(registrosDelMes(await actorDemo("demo.gerente"), {}))).toBe(
+      "NO_AUTORIZADO",
+    );
   });
 });

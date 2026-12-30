@@ -186,6 +186,8 @@ const PERMISOS = {
   // Impuestos del mes y límite del RER (contabilidad.md §12, RE-P5; aprobada el 2026-12-30)
   /** IGV y cuota del RER estimados y lo acumulado del año frente al tope. */
   "impuestos.ver": { admin: T, contador: T, gerente: T },
+  /** Registros de ventas y compras para el contador: llevan DNI y nombres (§12.5; Ley 29733). */
+  "impuestos.registros": { admin: T, contador: T },
   // Importaciones (importaciones.md, sección 11; aprobada el 2026-12-19). Liberar y recibir usan
   // `compras.liberar` y `compras.recibir`; los montos, `compras.ver_documentos` y `costos.ver`.
   /** Expediente, factura comercial, DUA y gastos. */

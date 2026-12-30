@@ -9,6 +9,7 @@
 **Registra:** el esquema de comisión vigente (porcentajes y tramos), la meta de venta de cada vendedora por mes y, al cerrar el mes, cuánto vendió cada una, cuánto le devolvieron y cuánto le corresponde de comisión. El cierre queda guardado y no se edita.
 
 **Ayuda a decidir:**
+
 - **Cuánto pagar de comisión**, con una regla escrita y la misma para todas, en vez de una cuenta a mano a fin de mes. El contador recibe un Excel para la planilla.
 - **Qué meta poner** a cada vendedora y tienda: con la venta de meses anteriores y la venta por hora (Análisis → Personal).
 - **Si el esquema funciona:** cuánto cuesta la comisión frente a la venta y si las que llegan a la meta venden más por hora.
@@ -18,12 +19,14 @@
 ## 2. Alcance
 
 **Entra (10.3):**
+
 - Esquema de comisión con vigencia (porcentajes por tramo de cumplimiento de la meta).
 - Metas mensuales por vendedora.
 - Cálculo del mes en curso (estimado) y cierre del mes (definitivo e inmutable).
 - «Mi comisión», la vista de la encargada (su tienda) y la del admin, gerente y contador, con Excel para el contador.
 
 **No entra:**
+
 - Pagar la comisión: no sale de la caja. La paga la planilla (el contador), como remuneración.
 - Comisión por equipo o por tienda repartida entre todas (CM-P2).
 - Comisiones a terceros, a la web o a proveedores.
@@ -31,12 +34,12 @@
 
 ## 3. Entregas propuestas
 
-| Entrega | Qué | Modelo | Migración |
-|---|---|---|---|
-| **10.3a** | Esta spec | Opus | — |
-| **10.3b** | Reglas puras en `core/comisiones/` (base, devoluciones, tramos, cierre) con TDD sobre CM-01 a CM-26, y permisos | Opus | — |
-| **10.3c** | Migración **0056**: esquema, metas, cierre y sus líneas; servicios | Opus | 0056 |
-| **10.3d** | Pantallas: esquema y metas, comisión del mes y cierre, «Mi comisión», Excel; e2e | Sonnet (revisa Opus) | — |
+| Entrega   | Qué                                                                                                             | Modelo               | Migración |
+| --------- | --------------------------------------------------------------------------------------------------------------- | -------------------- | --------- |
+| **10.3a** | Esta spec                                                                                                       | Opus                 | —         |
+| **10.3b** | Reglas puras en `core/comisiones/` (base, devoluciones, tramos, cierre) con TDD sobre CM-01 a CM-26, y permisos | Opus                 | —         |
+| **10.3c** | Migración **0056**: esquema, metas, cierre y sus líneas; servicios                                              | Opus                 | 0056      |
+| **10.3d** | Pantallas: esquema y metas, comisión del mes y cierre, «Mi comisión», Excel; e2e                                | Sonnet (revisa Opus) | —         |
 
 ## 4. Quién gana comisión (CM-P3)
 
@@ -80,32 +83,32 @@
 
 ## 9. Permisos (revisión manual)
 
-| Acción | Quién |
-|---|---|
-| `comisiones.esquema` (esquema y tasas) | admin |
-| `comisiones.metas` (metas del mes) | admin (todas); encargada (su tienda, hasta fin del mes anterior) |
-| `comisiones.ver` (comisiones de otras, detalle y Excel) | admin, gerente y contador (todas); encargada (su tienda) |
-| `comisiones.cerrar` (cerrar el mes y ajustes) | admin |
-| Mi comisión | cada usuario con ficha que comisiona, solo la suya |
+| Acción                                                  | Quién                                                            |
+| ------------------------------------------------------- | ---------------------------------------------------------------- |
+| `comisiones.esquema` (esquema y tasas)                  | admin                                                            |
+| `comisiones.metas` (metas del mes)                      | admin (todas); encargada (su tienda, hasta fin del mes anterior) |
+| `comisiones.ver` (comisiones de otras, detalle y Excel) | admin, gerente y contador (todas); encargada (su tienda)         |
+| `comisiones.cerrar` (cerrar el mes y ajustes)           | admin                                                            |
+| Mi comisión                                             | cada usuario con ficha que comisiona, solo la suya               |
 
 La vendedora no ve la comisión de otras (CM-P12). `operaciones`, `compras` y `ventas_online` (salvo la suya) no ven comisiones.
 
 ## 10. Decisiones para Andrés (recomendación primero)
 
-| # | Pregunta | Recomendación |
-|---|---|---|
-| **CM-P1** | ¿Qué esquema y qué porcentajes? | **Tasa base 1 % y tramos 1,5 % (desde 100 % de la meta) y 2 % (desde 120 %), sobre toda la venta neta del mes.** Los números los cambia el admin en pantalla; estos son de arranque. Si hoy pagan otra cosa, se carga esa. |
-| **CM-P2** | ¿Individual o por tienda? | **Individual**, por la vendedora de cada venta. La de tienda (repartir entre todas) diluye el esfuerzo y no usa el dato que ya tenemos. |
-| **CM-P3** | ¿Quién comisiona? | **Planilla y temporal con la casilla «comisiona»** en su ficha. Prácticas y honorarios no. La encargada solo si se le marca la casilla. |
-| **CM-P4** | ¿Liquidación comisiona? | **Sí, al 50 % de la tasa**: se quiere que la saquen, pero con margen bajo. Alternativa: igual que el resto o nada. |
-| **CM-P5** | ¿Venta bajo costo comisiona? | **No**: ya se vendió perdiendo dinero. |
-| **CM-P6** | ¿Mes negativo por devoluciones? | **Comisión cero, sin arrastrar** la diferencia al mes siguiente. Arrastrar es más justo para la empresa, pero se le descontaría a alguien que ya no vendió eso. |
-| **CM-P7** | ¿Devolución después del cese? | **Ya no resta.** La comisión del último mes se cierra con su planilla de liquidación. |
-| **CM-P8** | ¿La vendedora online comisiona? | **Sí, con el mismo esquema** sobre sus pedidos por mensaje (canal WhatsApp, Instagram o teléfono). La web no. |
-| **CM-P9** | ¿Hasta cuándo se cambia una meta? | La encargada **hasta el último día del mes anterior**; después solo el admin con motivo. Así nadie baja una meta cuando ya ve que no llega. |
-| **CM-P10** (contador) | ¿Cuándo se cierra el mes? | **Desde el día 1, recomendado el día 5** con la asistencia. El contador confirma la fecha que le sirve para la planilla. |
-| **CM-P11** | ¿Cómo se corrige un mes cerrado? | **Ajuste con motivo en el mes siguiente**, solo el admin. El mes cerrado no se reabre. |
-| **CM-P12** | ¿Las vendedoras ven el ranking? | **No**: cada una ve solo la suya. Un ranking público puede pelear clientas en el piso. Se puede sumar después. |
+| #                     | Pregunta                          | Recomendación                                                                                                                                                                                                              |
+| --------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **CM-P1**             | ¿Qué esquema y qué porcentajes?   | **Tasa base 1 % y tramos 1,5 % (desde 100 % de la meta) y 2 % (desde 120 %), sobre toda la venta neta del mes.** Los números los cambia el admin en pantalla; estos son de arranque. Si hoy pagan otra cosa, se carga esa. |
+| **CM-P2**             | ¿Individual o por tienda?         | **Individual**, por la vendedora de cada venta. La de tienda (repartir entre todas) diluye el esfuerzo y no usa el dato que ya tenemos.                                                                                    |
+| **CM-P3**             | ¿Quién comisiona?                 | **Planilla y temporal con la casilla «comisiona»** en su ficha. Prácticas y honorarios no. La encargada solo si se le marca la casilla.                                                                                    |
+| **CM-P4**             | ¿Liquidación comisiona?           | **Sí, al 50 % de la tasa**: se quiere que la saquen, pero con margen bajo. Alternativa: igual que el resto o nada.                                                                                                         |
+| **CM-P5**             | ¿Venta bajo costo comisiona?      | **No**: ya se vendió perdiendo dinero.                                                                                                                                                                                     |
+| **CM-P6**             | ¿Mes negativo por devoluciones?   | **Comisión cero, sin arrastrar** la diferencia al mes siguiente. Arrastrar es más justo para la empresa, pero se le descontaría a alguien que ya no vendió eso.                                                            |
+| **CM-P7**             | ¿Devolución después del cese?     | **Ya no resta.** La comisión del último mes se cierra con su planilla de liquidación.                                                                                                                                      |
+| **CM-P8**             | ¿La vendedora online comisiona?   | **Sí, con el mismo esquema** sobre sus pedidos por mensaje (canal WhatsApp, Instagram o teléfono). La web no.                                                                                                              |
+| **CM-P9**             | ¿Hasta cuándo se cambia una meta? | La encargada **hasta el último día del mes anterior**; después solo el admin con motivo. Así nadie baja una meta cuando ya ve que no llega.                                                                                |
+| **CM-P10** (contador) | ¿Cuándo se cierra el mes?         | **Desde el día 1, recomendado el día 5** con la asistencia. El contador confirma la fecha que le sirve para la planilla.                                                                                                   |
+| **CM-P11**            | ¿Cómo se corrige un mes cerrado?  | **Ajuste con motivo en el mes siguiente**, solo el admin. El mes cerrado no se reabre.                                                                                                                                     |
+| **CM-P12**            | ¿Las vendedoras ven el ranking?   | **No**: cada una ve solo la suya. Un ranking público puede pelear clientas en el piso. Se puede sumar después.                                                                                                             |
 
 ## 10a. Datos (borrador de la migración 0056)
 
@@ -121,46 +124,50 @@ La vendedora no ve la comisión de otras (CM-P12). `operaciones`, `compras` y `v
 Con el esquema de ejemplo de CM-P1: base 1 %, 1,5 % desde 100 %, 2 % desde 120 %; liquidación al 50 % de la tasa. Montos sin IGV salvo que se diga.
 
 ### 11.1 Base
-| # | Caso | Resultado |
-|---|---|---|
-| CM-01 | Ana vende en diciembre una camiseta de S/ 118.00 con IGV (base 100.00) | Venta comisionable 100.00 |
-| CM-02 | Venta con descuento: S/ 118.00 menos S/ 11.80 de descuento (base 90.00) | Comisionable 90.00 |
-| CM-03 | Venta con envío S/ 11.80 (servicio) y una prenda de base 50.00 | Comisionable 50.00 (el envío no) |
-| CM-04 | Venta anulada de base 200.00 | No comisiona |
-| CM-05 | Venta web de base 300.00 | No comisiona (sin vendedora) |
-| CM-06 | Adelanto de personalización de base 40.00 | No comisiona; al entregar, la prenda de la venta final (base 60.00) comisiona 60.00 a quien la entregó |
-| CM-07 | Línea vendida bajo costo con aprobación, base 30.00 | No comisiona |
-| CM-08 | Línea de liquidación de base 100.00, Ana en el tramo de 1 % | Comisión de esa línea 0.50 |
-| CM-09 | Pedido por mensaje de la vendedora online, base 250.00 | Comisionable 250.00 para ella |
+
+| #     | Caso                                                                    | Resultado                                                                                              |
+| ----- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| CM-01 | Ana vende en diciembre una camiseta de S/ 118.00 con IGV (base 100.00)  | Venta comisionable 100.00                                                                              |
+| CM-02 | Venta con descuento: S/ 118.00 menos S/ 11.80 de descuento (base 90.00) | Comisionable 90.00                                                                                     |
+| CM-03 | Venta con envío S/ 11.80 (servicio) y una prenda de base 50.00          | Comisionable 50.00 (el envío no)                                                                       |
+| CM-04 | Venta anulada de base 200.00                                            | No comisiona                                                                                           |
+| CM-05 | Venta web de base 300.00                                                | No comisiona (sin vendedora)                                                                           |
+| CM-06 | Adelanto de personalización de base 40.00                               | No comisiona; al entregar, la prenda de la venta final (base 60.00) comisiona 60.00 a quien la entregó |
+| CM-07 | Línea vendida bajo costo con aprobación, base 30.00                     | No comisiona                                                                                           |
+| CM-08 | Línea de liquidación de base 100.00, Ana en el tramo de 1 %             | Comisión de esa línea 0.50                                                                             |
+| CM-09 | Pedido por mensaje de la vendedora online, base 250.00                  | Comisionable 250.00 para ella                                                                          |
 
 ### 11.2 Devoluciones
-| # | Caso | Resultado |
-|---|---|---|
-| CM-10 | Ana vendió en noviembre base 100.00; la clienta devuelve en diciembre | Diciembre de Ana: devoluciones 100.00 |
-| CM-11 | Cambio: Ana vendió base 100.00; en el cambio Bea atiende una venta nueva de base 120.00 | Ana −100.00 (devolución), Bea +120.00 |
-| CM-12 | Devolución parcial: 1 de 2 unidades de una línea de base 200.00 | Devoluciones 100.00 |
-| CM-13 | Ana vende 50.00 y le devuelven 300.00 en el mes | Venta neta −250.00 → comisión 0.00; enero empieza en cero |
-| CM-14 | Ana cesa el 15 de enero; el 20 le devuelven una venta de diciembre | No resta a nadie |
+
+| #     | Caso                                                                                    | Resultado                                                 |
+| ----- | --------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| CM-10 | Ana vendió en noviembre base 100.00; la clienta devuelve en diciembre                   | Diciembre de Ana: devoluciones 100.00                     |
+| CM-11 | Cambio: Ana vendió base 100.00; en el cambio Bea atiende una venta nueva de base 120.00 | Ana −100.00 (devolución), Bea +120.00                     |
+| CM-12 | Devolución parcial: 1 de 2 unidades de una línea de base 200.00                         | Devoluciones 100.00                                       |
+| CM-13 | Ana vende 50.00 y le devuelven 300.00 en el mes                                         | Venta neta −250.00 → comisión 0.00; enero empieza en cero |
+| CM-14 | Ana cesa el 15 de enero; el 20 le devuelven una venta de diciembre                      | No resta a nadie                                          |
 
 ### 11.3 Tramos y redondeo
-| # | Caso | Resultado |
-|---|---|---|
-| CM-15 | Meta 10 000.00; venta neta 9 999.00 (99,99 %) | Tasa 1 % → comisión 99.99 |
-| CM-16 | Meta 10 000.00; venta neta 10 000.00 (100 %) | Tasa 1,5 % → 150.00 |
-| CM-17 | Meta 10 000.00; venta neta 11 999.00 (119,99 %) | 1,5 % → 179.99 (179.985 redondea a 179.99) |
-| CM-18 | Meta 10 000.00; venta neta 12 000.00 (120 %) | 2 % → 240.00 |
-| CM-19 | Sin meta; venta neta 5 000.00 | Tasa base 1 % → 50.00 |
+
+| #     | Caso                                                                   | Resultado                                                            |
+| ----- | ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| CM-15 | Meta 10 000.00; venta neta 9 999.00 (99,99 %)                          | Tasa 1 % → comisión 99.99                                            |
+| CM-16 | Meta 10 000.00; venta neta 10 000.00 (100 %)                           | Tasa 1,5 % → 150.00                                                  |
+| CM-17 | Meta 10 000.00; venta neta 11 999.00 (119,99 %)                        | 1,5 % → 179.99 (179.985 redondea a 179.99)                           |
+| CM-18 | Meta 10 000.00; venta neta 12 000.00 (120 %)                           | 2 % → 240.00                                                         |
+| CM-19 | Sin meta; venta neta 5 000.00                                          | Tasa base 1 % → 50.00                                                |
 | CM-20 | Meta 10 000.00; venta neta 10 500.00 de la que 1 000.00 es liquidación | Tramo 1,5 %: 9 500 × 1,5 % + 1 000 × 0,75 % = 142.50 + 7.50 = 150.00 |
-| CM-21 | Venta neta 3 333.33 con tasa 1,5 % | 49.99995 → 50.00 (un solo redondeo al final) |
+| CM-21 | Venta neta 3 333.33 con tasa 1,5 %                                     | 49.99995 → 50.00 (un solo redondeo al final)                         |
 
 ### 11.4 Metas, cierre y permisos
-| # | Caso | Resultado |
-|---|---|---|
-| CM-22 | La encargada cambia la meta de enero el 31 de diciembre | Permitido |
-| CM-23 | La encargada cambia la meta de enero el 2 de enero | `META_FUERA_DE_PLAZO`; el admin sí, con motivo |
-| CM-24 | El admin cierra diciembre el 31 de diciembre | `MES_EN_CURSO`: se cierra desde el 1 de enero |
-| CM-25 | Diciembre cerrado; se intenta cerrarlo otra vez o editar una línea | `MES_YA_CERRADO`; la base rechaza el cambio |
-| CM-26 | Una vendedora consulta la comisión de otra | `NO_AUTORIZADO`; la suya sí |
+
+| #     | Caso                                                               | Resultado                                      |
+| ----- | ------------------------------------------------------------------ | ---------------------------------------------- |
+| CM-22 | La encargada cambia la meta de enero el 31 de diciembre            | Permitido                                      |
+| CM-23 | La encargada cambia la meta de enero el 2 de enero                 | `META_FUERA_DE_PLAZO`; el admin sí, con motivo |
+| CM-24 | El admin cierra diciembre el 31 de diciembre                       | `MES_EN_CURSO`: se cierra desde el 1 de enero  |
+| CM-25 | Diciembre cerrado; se intenta cerrarlo otra vez o editar una línea | `MES_YA_CERRADO`; la base rechaza el cambio    |
+| CM-26 | Una vendedora consulta la comisión de otra                         | `NO_AUTORIZADO`; la suya sí                    |
 
 ## 11b. Agregado al implementar la 10.3b (2026-12-18)
 
