@@ -77,6 +77,8 @@ Si se entrega una bolsa plástica para llevar lo comprado, **sí corresponde**, 
 
 **Proponemos** la segunda, que es lo que hace el sistema.
 
+**2026-12-30:** en la reunión el contador pidió mostrarlo, así que la propuesta pasa a ser la primera (CONT-2, `reunion-contador.md`).
+
 **Va al contador:** sí.
 
 ### A12. Ticket y política de cambios · Norma

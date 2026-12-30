@@ -23,10 +23,21 @@ Contadas por Andrés después de la reunión; no hay nada por escrito del contad
 
 **Por confirmar con el contador (antes de programar)**
 
-- **CONT-1. Cambio por uno más caro:** si vale nota de crédito y venta nueva, que es lo que hace el ERP. La nota de débito no existe en la V1 (`modulos/facturacion.md` §2).
-- **CONT-2. Flete gratis:** si se declara como operación gratuita con su valor referencial (una línea en 0.00 a secas normalmente se rechaza).
-- **CONT-3. Guía de remitente:** si aplica a todo envío a clientes o solo al envío gratis.
-- **CONT-4.** Fecha de vencimiento de la declaración de diciembre.
+Propuestas aprobadas por Andrés el 2026-12-30, después de leer las normas. **Falta el sí del contador;** hasta entonces no cambia ninguna regla ni código.
+
+- **CONT-1. Cambio de producto:** nota de crédito por el devuelto y comprobante nuevo por el que se lleva, sea más caro, más barato o del mismo precio. Es lo que hace el ERP. La nota de crédito cubre las devoluciones; la de débito es para recuperar gastos posteriores del vendedor o para aumentos en el valor de la operación (Reglamento de Comprobantes de Pago, RCP, art. 10, numerales 1.1 y 2.1). La excepción de no emitir nota que encontramos es la del cambio por garantía (art. 10, 1.8).
+- **CONT-2. Flete gratis:** mostrarlo en el comprobante como servicio prestado gratuitamente, con el valor que habría tenido y sin sumarlo al total (RCP, art. 8, numeral 8). El código sería «Inafecto - Transferencia Gratuita» (20 de Nubefact): es lectura nuestra, la confirma el contador. Si dice que sí: spec con casos, migración y prueba en la demo.
+- **CONT-3. Guía en envíos a clientes:** no depende de que el envío sea gratis. En la venta a consumidor final concertada por internet, teléfono o medios similares, la **boleta electrónica** sustenta el traslado, sin guía de remitente ni de transportista; con transporte público hay que darle al transportista la boleta impresa antes de salir (RCP, art. 21, numeral 3.2.6). Con **factura** sí hace falta guía de remitente (art. 18). Mientras sean pocas, se emiten a mano en SUNAT. La hoja de despacho solo muestra el número del comprobante: la boleta se imprime aparte.
+- **CONT-4. Vencimiento de diciembre de 2026** (enero de 2027), por último dígito del RUC: 0, lunes 18; 1, martes 19; 2 y 3, miércoles 20; 4 y 5, jueves 21; 6 y 7, viernes 22; 8 y 9, lunes 25. Los registros de ventas y compras vencerían un día hábil antes. **Fechas de dos páginas que no son de SUNAT** y coinciden; la RS 281-2022 confirma que el cronograma va en días hábiles, pero no se pudo leer su anexo.
+
+Fuentes (leídas el 2026-12-30): [RCP, capítulo III](https://www.sunat.gob.pe/legislacion/comprob/regla/capituloIII.pdf), [RCP, capítulo V](https://www.sunat.gob.pe/legislacion/comprob/regla/capituloV.pdf), [RS 281-2022](https://www.sunat.gob.pe/legislacion/superin/2022/281-2022.pdf), [cpesunat.com](https://cpesunat.com/cronograma-de-vencimientos-sunat-2027/) y [microapps.pe](https://microapps.pe/cronograma-sunat/).
+
+**Mensaje para el contador (por enviar)**
+
+> 1. Si un cliente cambia un producto por otro, de igual o distinto precio, emitimos nota de crédito por el devuelto y un comprobante nuevo por el que se lleva, sin nota de débito (art. 10 del Reglamento de Comprobantes de Pago). ¿Está de acuerdo?
+> 2. El envío gratis saldría en el comprobante como servicio prestado gratuitamente, con su valor referencial y sin sumar al total (art. 8.8). ¿Lo declaramos como inafecto, transferencia gratuita?
+> 3. En ventas por web, WhatsApp, Instagram o teléfono a consumidor final, la boleta electrónica impresa sustenta el traslado, sin guía de remisión (art. 21, 3.2.6). Emitiríamos guía de remitente solo cuando la venta sea con factura. ¿Correcto?
+> 4. ¿Qué día vence nuestra declaración de diciembre, y qué día los registros de ventas y compras?
 
 **Sin responder** (de la hoja de abajo): vehículo de un familiar, saldo a favor vencido, tipo de cambio de los anticipos, planilla, programa contable y formato de importación.
 
