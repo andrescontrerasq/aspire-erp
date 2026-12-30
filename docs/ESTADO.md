@@ -77,6 +77,7 @@ Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): entreg
 - **CI:** sigue sin arrancar por facturación; las pruebas se corrieron en local (integración y e2e, dos corridas en verde por PR de pantallas).
 
 ## Roadmap maestro: ola 9 · Contabilidad (sin empezar)
+- **2026-12-30: hubo reunión con el contador** (`reunion-contador.md`): la empresa está en el **RER** y él registra los asientos en su sistema. Antes de programar: confirmar CONT-1 a CONT-4 y redefinir el alcance de la ola 9. Lo que sigue es anterior a la reunión.
 - Espera la reunión con el contador (L2). El borrador de `modulos/contabilidad.md`, las respuestas propuestas (`respuestas-contador.md`) y la hoja de 12 preguntas (`reunion-contador.md`) están en `main` (#234); la spec la aprueban Andrés y el contador. La empresa figura en el Régimen General: **la primera declaración (diciembre) se presenta en enero** (vencimiento por confirmar). Como la ola 10 usó la 0054 a la 0058, **sus migraciones empiezan en la 0061** (la 0059 es de la guía de remisión y la 0060 del recojo en tienda).
 
 ## Roadmap maestro: ola 10 · Operación ampliada (2026-12-17 a 2026-12-22)

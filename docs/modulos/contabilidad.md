@@ -176,3 +176,25 @@ Cada una con un ejemplo, para llevarlas tal cual a la reunión.
 - **2026-12-26:** cuentas corregidas contra el PCGE modificado 2019: venta local 7012 (la 7011 es exportación), costo de ventas local 6912 (la 6911 es exportación), servicios 7032 (la 704 es de subproductos) y devoluciones 7092. No cambia ningún monto. Las respuestas propuestas a CT-P1 a CT-P13 están en `respuestas-contador.md`; la de CT-P6 cambia el asiento de recepción (4211) y, si el contador la confirma, se reescriben CT-10 y CT-11. Sigue en borrador.
 - **2026-12-25:** migraciones renumeradas de la 0060 a la 0064 (la ola 10 y la guía de remisión usaron la 0054 a la 0059). Corregido el valor de los puntos en CT-P9 y CT-21: 100 puntos = S/ 2 (`puntos.md`, regla 12), no S/ 1. Anotados los hechos de la ola 10 que faltan. Sigue en borrador.
 - **2026-12-28:** las migraciones de esta spec empiezan en la **0062**: el recojo en tienda usó la 0060 y las bolsas toman la 0061. Los números de las secciones anteriores se corrigen al abrir la entrega.
+- **2026-12-30, reunión con el contador (contada por Andrés):** la empresa está en el **RER** (no en el RMT, como suponían las secciones anteriores): para SUNAT bastan el registro de compras y el de ventas. **Los asientos los registra el contador en su sistema**; en el ERP la contabilidad queda solo como información de gestión. Con esto, los asientos oficiales, el libro diario, los PLE y los estados financieros (9.2 a 9.6) pierden sentido tal como están: **hay que volver a definir el alcance antes de programar**. Sigue en borrador.
+
+## 11. Cuadro de movimientos de banco y efectivo (propuesta, 2026-12-30)
+Recomendación del contador, pedida por Andrés. **Sin aprobar y sin programar:** faltan sus casos.
+
+- **Registra:** cada entrada y salida de banco, Yape, Plin, tarjeta y efectivo, con su sustento.
+- **Decisiones que ayuda a tomar:** cuánto dinero hay y dónde, qué cobros no llegaron al banco y qué gastos faltan sustentar antes de declarar.
+- **Regla central:** un movimiento sin comprobante **se anota igual**, marcado «por sustentar», para ver con el contador cómo sustentarlo.
+
+| Columna | Contenido |
+|---|---|
+| Fecha | La del movimiento |
+| Medio | Banco, Yape, Plin, tarjeta o efectivo |
+| N.º de operación | El del banco o la billetera, si tiene |
+| Descripción | Qué fue y con quién |
+| Ingreso / Salida | Monto en soles |
+| Saldo | Por cuenta o por caja |
+| Comprobante | Tipo, serie y número |
+| Sustento | Sustentado / por sustentar |
+| Nota | Cómo se piensa sustentar |
+
+**De dónde sale:** el ERP ya tiene los cobros de las ventas (medio y número de operación) y los movimientos de caja. No registra todos los pagos que salen del banco (proveedores, comisiones, alquiler), así que hace falta el estado de cuenta del banco, cargado a mano o importado. Mientras no exista, se puede llevar en Excel.

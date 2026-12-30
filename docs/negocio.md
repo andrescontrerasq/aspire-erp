@@ -57,10 +57,10 @@ Las vendedoras trabajan por turnos. Las temporales tienen usuario solo mientras 
 - Despacho: recojo en tienda y courier tercero.
 
 ## Tributario y contable
-- Régimen General (Andrés, 2026-12-27). Propuesto: pasar al Régimen MYPE con la declaración de enero de 2027, si el contador lo confirma. IGV 18% en ambos.
-- RUC creado, aún sin activar. Todavía no se emiten comprobantes.
+- **Régimen Especial de Renta (RER)**, confirmado con el contador (Andrés, 2026-12-30). IGV 18%.
+- La empresa es una SAC. RUC reactivado (activo desde el 2026-12-22). Se declara cada mes desde diciembre de 2026, haya o no movimiento. Todavía no se emiten comprobantes.
 - Comprobantes: boleta, factura, nota de crédito y guía de remisión electrónica, emitidos vía proveedor PSE/OSE por API.
-- Contador externo que trabaja dentro del ERP con su propio rol.
+- Contador externo que trabaja dentro del ERP con su propio rol. Los asientos los registra en su propio sistema (2026-12-30).
 - Planilla: la calcula y declara el contador fuera del ERP en las primeras fases.
 
 ## Principio rector

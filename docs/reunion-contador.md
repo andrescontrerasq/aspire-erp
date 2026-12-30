@@ -6,6 +6,30 @@ Hoja para la reunión L2 (`roadmap-maestro.md` §5). Preparada el 2026-12-25 con
 
 **La empresa en breve.** Artículos deportivos en Lima: 2 tiendas, un almacén central, ventas por chat (WhatsApp, Instagram y teléfono) y una tienda web en preparación. El sistema es propio y emite los comprobantes por medio de Nubefact. Todavía no emite comprobantes reales.
 
+## Respuestas de la reunión (2026-12-30)
+
+Contadas por Andrés después de la reunión; no hay nada por escrito del contador. Las preguntas de abajo son las que se prepararon antes, cuando se creía que el régimen era el General.
+
+**Confirmado**
+
+1. La SAC está en el **Régimen Especial de Renta (RER)**; la ficha RUC ya lo dice.
+2. Se declara **todos los meses desde diciembre de 2026**, haya o no movimiento. Falta la fecha de vencimiento.
+3. **Nubefact** lo activa la empresa; se le avisa al contador si hay algo que configurar.
+4. **Cambio de un producto a pedido del cliente:** mismo precio, sin documento adicional; el nuevo cuesta más, nota de débito; cuesta menos, nota de crédito.
+5. **Envío gratis:** sale en la boleta o factura como flete con costo 0, se pide comprobante al transportista y se emite guía de remisión remitente.
+6. **Libros en el RER:** solo registro de compras y registro de ventas, en SUNAT, con los documentos que se van cargando.
+7. **Asientos:** los registra el contador en su sistema. En el ERP quedan solo como información de cómo va la empresa.
+8. **Recomienda** un cuadro de movimientos bancarios y de efectivo, cada uno con su comprobante; si no lo hay, se anota igual para ver cómo sustentarlo (`modulos/contabilidad.md` §11).
+
+**Por confirmar con el contador (antes de programar)**
+
+- **CONT-1. Cambio por uno más caro:** si vale nota de crédito y venta nueva, que es lo que hace el ERP. La nota de débito no existe en la V1 (`modulos/facturacion.md` §2).
+- **CONT-2. Flete gratis:** si se declara como operación gratuita con su valor referencial (una línea en 0.00 a secas normalmente se rechaza).
+- **CONT-3. Guía de remitente:** si aplica a todo envío a clientes o solo al envío gratis.
+- **CONT-4.** Fecha de vencimiento de la declaración de diciembre.
+
+**Sin responder** (de la hoja de abajo): vehículo de un familiar, saldo a favor vencido, tipo de cambio de los anticipos, planilla, programa contable y formato de importación.
+
 ## Qué llevar
 
 - Ficha RUC: fecha de inicio de actividades, régimen y locales declarados.

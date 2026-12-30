@@ -444,3 +444,5 @@ Quinta ronda (2026-11-15), al aprobar el plan de la entrega B3:
 
 **Para tener presente:**
 - Pregunta 13, con el contador antes del piloto: saldo de nota de crédito vencido, cambio de talla con nota de crédito + venta nueva y el texto de la política en el ticket.
+
+**2026-12-30, reunión con el contador (pregunta 13, en parte; `reunion-contador.md`):** según Andrés, un cambio por un producto del mismo precio no pide documento, uno más caro pide nota de débito y uno más barato nota de crédito. **No se cambia nada todavía:** el ERP sigue con nota de crédito y venta nueva hasta que el contador confirme (CONT-1) y se aprueben los casos, porque el cambio también mueve stock. El saldo de nota vencido y el texto del ticket siguen sin respuesta.
