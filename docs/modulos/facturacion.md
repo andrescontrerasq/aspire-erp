@@ -314,6 +314,12 @@ Con el arreglo, el reintento manual cerró la F001-4 como `de_baja` con su ticke
 
 **Guía de remisión (sección 13), 2026-12-25:** Andrés aprueba la spec («apruebo la spec de la guía de remisión»): casos GR-01 a GR-52 y propuestas GR-P1 a GR-P12 tal como están. Quedan por responder, antes de activarla, los datos de GR-P2 (vehículo) y GR-P7 (clave SOL).
 
+**2026-12-30 — Reunión con el contador (contada por Andrés; `reunion-contador.md`).** Anotado; **no cambia todavía ninguna regla ni código**. Cada cambio necesita sus casos aprobados.
+- La empresa está en el **RER**. Nubefact lo activa la empresa y avisa al contador si hay algo que configurar.
+- **Cambio de producto:** según el contador, mismo precio sin documento, más caro con nota de débito, más barato con nota de crédito. Choca con lo programado (nota de crédito y venta nueva; no hay notas de débito). Por confirmar (CONT-1).
+- **Envío gratis:** el contador quiere el flete en el comprobante con costo 0. Reemplazaría la decisión del 2026-12-11 de no llevar línea de envío (`cupones.md` sección 7). Por confirmar cómo se declara (CONT-2) y probar en la demo.
+- **Envíos a clientes:** piden comprobante del transportista y guía de remisión remitente. Hoy solo hay guías de transferencias (motivo 04); las de venta serían una entrega nueva (CONT-3).
+
 ## 13. Guía de remisión electrónica de las transferencias (motivo 04)
 **Estado:** **APROBADA** (Andrés, 2026-12-25: «apruebo la spec de la guía de remisión»), con los casos GR-01 a GR-52 (13.14) y las propuestas GR-P1 a GR-P12 (13.15) tal como están escritas. **Faltan dos datos de Andrés, que no bloquean programar pero sí activarla:** en qué se traslada hoy la mercadería y a nombre de quién está el vehículo (GR-P2), y quién tendrá la clave SOL, incluidos los domingos (GR-P7). Las preguntas al contador (13.16) no bloquean programar ni probar en la demo; sí bloquean usarla en producción.
 **Roadmap:** `roadmap-maestro.md` §5, L9. La prueba real va después de cerrar la L1 (sección 12, entrega F).
