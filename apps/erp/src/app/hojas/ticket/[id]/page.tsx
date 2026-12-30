@@ -28,13 +28,15 @@ const positivo = (valor: string) => comparar(monto(valor), monto("0")) > 0;
 
 const numeroDe = (t: Ticket) => `${t.comprobante.serie}-${String(t.comprobante.correlativo)}`;
 
-/** Lo que el ticket dice de SUNAT bajo el número (facturacion.md, sección 8, E1). */
+/**
+ * Lo que el ticket dice de SUNAT bajo el número (facturacion.md, sección 8, E1). `por_informar`:
+ * boleta que espera el resumen diario; sale con su QR y su hash (2026-12-30).
+ */
 function AvisoSunat({ t }: { t: Ticket }) {
   switch (t.sunat.estado) {
     case "aceptado":
     case "observado":
     case "por_dar_de_baja":
-    // Boleta que espera el resumen diario: sale con su QR y su hash (facturacion.md, 2026-12-30).
     case "por_informar":
       return null;
     case "en_proceso":
