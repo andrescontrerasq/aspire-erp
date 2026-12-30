@@ -397,6 +397,40 @@ export async function asignarSeriesDePedido(
   }
 }
 
+export interface SeriePorAsignar {
+  skuId: string;
+  codigoSku: string;
+  /** Unidades de la línea que aún no tienen serie. */
+  cantidad: number;
+}
+
+/**
+ * 4.4: lo que falta escanear al despachar o entregar un pedido pagado (para la pantalla). Solo
+ * lectura; quien la llama ya autorizó ver el pedido.
+ */
+export async function seriesPorAsignarDeVenta(
+  db: Ejecutor,
+  ventaId: string | null,
+): Promise<SeriePorAsignar[]> {
+  if (ventaId === null) return [];
+  const filas = await db
+    .select({
+      skuId: ventaLinea.skuId,
+      codigoSku: sku.codigoSku,
+      cantidad: ventaLineaSeriePendiente.cantidad,
+    })
+    .from(ventaLineaSeriePendiente)
+    .innerJoin(ventaLinea, eq(ventaLinea.id, ventaLineaSeriePendiente.ventaLineaId))
+    .innerJoin(sku, eq(sku.id, ventaLinea.skuId))
+    .where(eq(ventaLinea.ventaId, ventaId))
+    .orderBy(asc(sku.codigoSku));
+  return filas.flatMap((f) =>
+    f.skuId !== null && f.cantidad > 0
+      ? [{ skuId: f.skuId, codigoSku: f.codigoSku, cantidad: f.cantidad }]
+      : [],
+  );
+}
+
 /** Líneas con series por asignar (para impedir el despacho incompleto, GS-12). */
 export async function lineasConSeriesPorAsignar(
   tx: Tx,

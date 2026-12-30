@@ -6,8 +6,10 @@ import {
   aprobarAjuste,
   cargarStockDePrueba,
   cerrarConexion,
+  confirmarPago,
   crearLocalDePrueba,
   crearProveedor,
+  enviarAPago,
   liberarRecepcion,
   obtenerProducto,
 } from "@aspire/core";
@@ -17,6 +19,7 @@ import {
   cajaConTurno,
   crearProductoConCore,
   ingresarComo,
+  pedidoPorCore,
   rucAlAzar,
   sufijo,
 } from "./ayudas";
@@ -299,4 +302,68 @@ test("caja por serie: se vende con la serie sola o tras el producto, va en el ti
   await campo.press("Enter");
   await page.getByRole("button", { name: "Registrar devolución" }).click();
   await expect(page).toHaveURL(/\/hojas\/nota-credito\/[0-9a-f-]+\?imprimir=1$/);
+});
+
+test("pedido por chat con serie: se escanea al despachar y al entregar el recojo", async ({
+  page,
+}) => {
+  test.slow();
+  const { id: productoId, codigo } = await crearProductoConCore({
+    tallas: ["M"],
+    colores: ["Verde"],
+    precio: "299.00",
+  });
+  const admin = await actorDe("admin");
+  await activarSerie(admin, { productoId, series: [] }, null);
+  const codigoSku = `${codigo}-M-VER`;
+  const s = sufijo(6);
+  const [paraDespacho, paraRecojo] = [`PD-${s}-1`, `PD-${s}-2`];
+  await cargarStockDePrueba({
+    codigoSku,
+    codigoLocal: "TDA1",
+    cantidad: 2,
+    costo: "150.00",
+    creadoPor: USUARIOS_E2E.operaciones.usuario,
+    aprobadoPor: USUARIOS_E2E.admin.usuario,
+    series: [paraDespacho, paraRecojo],
+  });
+  const skuId = (await obtenerProducto(admin, productoId)).skus[0]?.id ?? "";
+  const gerente = await actorDe("gerente");
+  const pagado = async (entrega: "despacho" | "recojo") => {
+    const p = await pedidoPorCore({ skuId, entrega });
+    await enviarAPago(p.arma, p.id, null);
+    await confirmarPago(
+      gerente,
+      p.id,
+      { medio: "yape", numeroOperacion: `E2E${sufijo(10)}`, monto: p.total, pagadoEn: new Date() },
+      null,
+    );
+    return p.id;
+  };
+  const despacho = await pagado("despacho");
+  const recojo = await pagado("recojo");
+
+  await ingresarComo(page, "operaciones");
+  await page.goto(`/ventas/pedidos/${despacho}`);
+  await page.getByLabel("Courier o motorizado").fill("Olva Courier");
+  await page.getByLabel("Número de guía").fill("OLV-123456");
+  await page.getByRole("button", { name: "Marcar como despachado" }).click();
+  await expect(page.getByTestId("mensaje-error")).toBeVisible();
+  await escanear(page, `Series de ${codigoSku}`, [paraDespacho]);
+  await page.getByLabel("Courier o motorizado").fill("Olva Courier");
+  await page.getByLabel("Número de guía").fill("OLV-123456");
+  await page.getByRole("button", { name: "Marcar como despachado" }).click();
+  await expect(page.getByTestId("estado-pedido")).toHaveText("Despachado");
+  await page.context().clearCookies();
+
+  await ingresarComo(page, "encargada");
+  await page.goto(`/ventas/pedidos/${recojo}`);
+  // La serie que ya salió en el despacho no está en la tienda.
+  await escanear(page, `Series de ${codigoSku}`, [paraDespacho]);
+  await page.getByRole("button", { name: "Marcar como entregado" }).click();
+  await expect(page.getByTestId("mensaje-error")).toBeVisible();
+  await page.getByRole("button", { name: `Quitar la serie ${paraDespacho}` }).click();
+  await escanear(page, `Series de ${codigoSku}`, [paraRecojo]);
+  await page.getByRole("button", { name: "Marcar como entregado" }).click();
+  await expect(page.getByTestId("estado-pedido")).toHaveText("Despachado");
 });

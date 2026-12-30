@@ -2,6 +2,7 @@
 // 4, 5, 8 y 10): armar el pedido, reservar el stock, cancelar y vencer. El pago, la venta y el
 // comprobante son la B2b.
 // Orden de los candados: pedido → cupón → existencias (en el orden de ADR 0010).
+import { seriesPorAsignarDeVenta, type SeriePorAsignar } from "../series/servicio";
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
@@ -956,6 +957,8 @@ export async function listarPedidos(
 
 export interface DetallePedido {
   id: string;
+  /** Pagado y sin salir: las unidades con serie que hay que escanear al despachar (garantias.md 4.4). */
+  seriesPorAsignar: SeriePorAsignar[];
   numero: string;
   canal: "whatsapp" | "instagram" | "telefono";
   estado: EstadoPedido;
@@ -1140,6 +1143,7 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
     ? await db.select({ nombre: local.nombre }).from(local).where(eq(local.id, e.localRecojoId))
     : [];
   return {
+    seriesPorAsignar: await seriesPorAsignarDeVenta(db, e.ventaId),
     id: e.id,
     numero: e.numero,
     canal: e.canal,
