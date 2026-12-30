@@ -145,12 +145,10 @@ test("ventas por chat: solo un local activo, con series propias y sin caja", asy
   await page.getByRole("link", { name: "VIRTUAL", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Cajas" })).toHaveCount(0);
   await expect(page.getByLabel("Caja", { exact: true })).toHaveCount(0);
-  const serie = `B${sufijo(3)}`;
-  await page.getByLabel("Documento").selectOption("07");
-  await page.getByLabel("Serie").fill(serie);
-  await page.getByRole("button", { name: "Agregar serie" }).click();
-  await expect(page.getByTestId(`serie-07-${serie}`)).toContainText("Del local");
-  // Se desactiva: las notas de crédito de las demás pruebas siguen saliendo en B003.
-  await page.getByTestId(`serie-07-${serie}`).getByRole("button", { name: "Desactivar" }).click();
-  await expect(page.getByTestId(`serie-07-${serie}`)).toContainText("Inactiva");
+  await expect(page.getByLabel("Documento").getByRole("option")).toHaveText([
+    "Factura",
+    "Boleta",
+    "Nota de crédito",
+  ]);
+  await expect(page.getByTestId("serie-03-B003")).toContainText("Del local");
 });
