@@ -223,7 +223,7 @@ En el RER bastan el registro de ventas y el de compras, y el contador lleva los 
 7. **Límite del RER:** ventas acumuladas del año (regla 2, enero a la fecha) frente a **S/ 525,000**; aviso al admin y al gerente al pasar el **70 %** y el **90 %**. Las compras del año se miden igual frente al mismo tope (por confirmar: RE-P3).
 8. Todo dice «estimado»; la cifra oficial es la del contador.
 
-**Agregadas al programar la 9.2b (2026-12-30), por aprobar** (`pruebas.md`: casos de dinero que la spec no cubría):
+**Agregadas al programar la 9.2b (2026-12-30); aprobadas por Andrés el mismo día** (tarjeta «Ok a las cuatro») (`pruebas.md`: casos de dinero que la spec no cubría):
 9. Un comprobante **rechazado** por SUNAT no cuenta (nunca fue válido). Pendiente, enviado, aceptado y observado sí cuentan. Uno **por dar de baja** (venta anulada) no cuenta, igual que uno de baja.
 10. **Crédito fiscal:** la factura de proveedor (tipo 01) registrada; la **DUA** de una importación, por su fecha de numeración: IGV más IPM, y su percepción; un **gasto de importación con factura**, real y no anulado: su IGV en soles (por el tipo de cambio, a 2 decimales). **Una boleta de proveedor no da crédito.**
 11. **Compras del año** (tope, RE-P3): la base de las facturas y boletas de proveedor registradas y la base en soles de los gastos de importación reales. La factura comercial del exterior todavía no tiene un monto en soles registrado: se suma cuando el contador diga con qué tipo de cambio.
