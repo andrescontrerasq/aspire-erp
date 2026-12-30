@@ -8,7 +8,13 @@ import { usuario } from "./usuarios";
 // el 2026-12-30), migración 0065. Las listas repiten las de @aspire/core (tesoreria); una prueba
 // de core revisa que coincidan.
 
-export const TIPOS_CUENTA_DINERO = ["banco", "billetera", "caja", "boveda", "por_liquidar"] as const;
+export const TIPOS_CUENTA_DINERO = [
+  "banco",
+  "billetera",
+  "caja",
+  "boveda",
+  "por_liquidar",
+] as const;
 export const MEDIOS_CON_CUENTA = ["yape", "plin", "tarjeta", "transferencia", "pasarela"] as const;
 export const SENTIDOS_DINERO = ["ingreso", "salida"] as const;
 /** Movimientos del ERP que pueden quedar por sustentar y recibir su comprobante después. */
