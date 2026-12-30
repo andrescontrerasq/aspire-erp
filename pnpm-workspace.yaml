@@ -9,8 +9,11 @@ allowBuilds:
 # Parches de seguridad de dependencias de las que dependen otras (pnpm audit en la CI).
 # cross-spawn 7.0.x (usado por eslint) tiene tres avisos de inyección de comandos en Windows
 # (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f), corregidos en 7.1.1 y 7.1.2.
+# js-yaml 4.x (también de eslint, solo desarrollo) puede agotar la memoria o la CPU con un YAML
+# malicioso (GHSA-2xrw-5p2q-h55j), corregido en 4.3.3.
 overrides:
   cross-spawn: ">=7.1.2 <8"
+  js-yaml@4: ">=4.3.3 <5"
 
 # Versiones compartidas: cada paquete usa "catalog:" para no desalinearse.
 catalog:
