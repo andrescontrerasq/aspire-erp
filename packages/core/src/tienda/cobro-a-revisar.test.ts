@@ -76,7 +76,7 @@ describe("segundo cobro (regla 1)", () => {
 
   it("un cobro devuelto después no libera el dinero de otro atendido", () => {
     const luego = { ...devuelto, resueltoEn: lima("10:22:00") };
-    expect(estadoPagoParaTienda([atendido, luego])).toBe("devuelto");
+    expect(estadoPagoParaTienda([atendido, luego])).toBe("atendido");
     expect(hayDineroRetenido([atendido, luego])).toBe(true);
     expect(pedir([atendido, luego], "10:25:00")).toEqual(RECIBIDO);
   });
@@ -96,7 +96,7 @@ describe("lo que lee la tienda (regla 8)", () => {
     expect(estadoPagoParaTienda([atendido])).toBe("atendido");
   });
 
-  it("RV-25: gana lo abierto; antes, lo que aún se procesa; entre resueltos, el último", () => {
+  it("RV-25: gana lo abierto; antes, lo que aún se procesa; entre resueltos, «atendido»", () => {
     expect(estadoPagoParaTienda([devuelto, cobro()])).toBe("en_revision");
     expect(estadoPagoParaTienda([cobro(), sinProcesar])).toBe("procesando");
     const despues = { ...atendido, resueltoEn: lima("10:21:00") };
@@ -110,6 +110,43 @@ describe("lo que lee la tienda (regla 8)", () => {
     expect(estadoPagoParaTienda([rechazado, { ...rechazado, resultado: null }])).toBeNull();
     expect(estadoPagoParaTienda([pagado, cobro({ resultado: "doble" })])).toBeNull();
     expect(estadoPagoParaTienda([cobro({ resultado: "tardio_sin_stock" })])).toBeNull();
+  });
+
+  it("RV-27: «atendido» gana a un «devuelto» posterior y el formulario sigue bloqueado", () => {
+    const luego = { ...devuelto, resueltoEn: lima("10:22:00") };
+    for (const cobros of [
+      [atendido, luego],
+      [luego, atendido],
+    ]) {
+      expect(estadoPagoParaTienda(cobros)).toBe("atendido");
+      expect(pedir(cobros, "10:25:00")).toEqual(RECIBIDO);
+    }
+  });
+
+  it("RV-28: si dice «devuelto» o nada, no hay dinero retenido", () => {
+    const sinVenta = [
+      sinProcesar,
+      cobro(),
+      rechazado,
+      { ...rechazado, resultado: null },
+      atendido,
+      devuelto,
+      { ...devuelto, resueltoEn: lima("10:22:00") },
+      cobro({ resueltoEn: lima("10:20:00") }), // cerrado antes de la 0062
+      cobro({ resultado: "doble" }),
+      cobro({ resultado: "tardio_sin_stock" }),
+    ];
+    // Todas las listas de 0 a 3 cobros, en cualquier orden y con repetidos.
+    let listas: CobroDePedidoWeb[][] = [[]];
+    for (let largo = 0; largo <= 3; largo++) {
+      for (const cobros of listas) {
+        const estado = estadoPagoParaTienda(cobros);
+        if (estado === "devuelto" || estado === null) {
+          expect(hayDineroRetenido(cobros), JSON.stringify(cobros)).toBe(false);
+        }
+      }
+      listas = listas.flatMap((l) => sinVenta.map((c) => [...l, c]));
+    }
   });
 
   it("un cobro resuelto antes de la 0062 (sin resultado del cierre) no dice nada ni bloquea", () => {
