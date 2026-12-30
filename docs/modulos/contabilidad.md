@@ -1,6 +1,6 @@
 # Módulo: contabilidad (ola 9)
 
-**Estado:** **BORRADOR para la reunión con el contador (L2).** No se programa nada de este módulo hasta que Andrés y el contador respondan las preguntas de la sección 9 y aprueben los casos de la sección 8. Los números de cuenta son una **propuesta** sobre el PCGE: los confirma el contador.
+**Estado:** **nuevo alcance propuesto tras la reunión con el contador (sección 12, 2026-12-30), por aprobar.** Las secciones 1 a 9 (asientos de partida doble) quedan como **referencia, sin programar**: en el RER el contador registra los asientos en su sistema. No se programa nada hasta que Andrés apruebe la sección 12 y sus casos.
 **Roadmap:** `roadmap-maestro.md` §6.9 (ola 9, «después de L2») y carril local L2. Migraciones desde la **0060**, una por entrega. **Preguntas para la reunión:** `docs/reunion-contador.md` (12 preguntas) y `docs/respuestas-contador.md` (respuestas propuestas a las 47).
 **Revisión manual: sí** (dinero, comprobantes y permisos).
 **Relacionadas:** `facturacion.md` §11 (preguntas para el contador), `pos.md` pregunta 13 (saldo de nota vencido), `puntos.md` regla 11 y P3 (canje y pasivo), `compras.md` (factura del proveedor, percepción, diferencias), `inventario.md` (kardex y costo promedio), `pago-web.md` (pasarela), `.claude/rules/datos.md` (asientos en la misma transacción), ADR 0018.
@@ -198,3 +198,53 @@ Recomendación del contador, pedida por Andrés. **Sin aprobar y sin programar:*
 | Nota | Cómo se piensa sustentar |
 
 **De dónde sale:** el ERP ya tiene los cobros de las ventas (medio y número de operación) y los movimientos de caja. No registra todos los pagos que salen del banco (proveedores, comisiones, alquiler), así que hace falta el estado de cuenta del banco, cargado a mano o importado. Mientras no exista, se puede llevar en Excel.
+
+## 12. Nuevo alcance de la ola 9 en el RER (propuesta, 2026-12-30; por aprobar)
+En el RER bastan el registro de ventas y el de compras, y el contador lleva los asientos en su sistema (sección 10). Por eso la ola 9 deja de construir contabilidad y pasa a **darle al contador lo que necesita y a Andrés lo que debe vigilar**. Ninguna entrega recalcula ni reemplaza lo que declara el contador: son estimados para planificar.
+
+### 12.1 Entregas
+| Entrega | Qué registra o muestra | Qué decisión ayuda a tomar | Migración |
+|---|---|---|---|
+| 9.2 | **Impuestos del mes y límite del RER** (lectura): IGV estimado a pagar, cuota del RER (1.5 %) y lo vendido y comprado en el año frente al tope de S/ 525,000 | Cuánta plata separar para SUNAT cada mes y cuándo hay que cambiar de régimen antes de pasarse | — |
+| 9.3 | **Registros de ventas y de compras para el contador** (Excel mensual): un renglón por comprobante y nota, con las columnas del registro | Que el contador cargue el mes sin volver a digitar y que se vea qué falta antes de declarar (facturas de proveedor sin registrar, comprobantes rechazados) | — |
+| 9.4 | **Cuadro de movimientos de banco y efectivo** (sección 11): cuentas, cobros que el ERP ya tiene, carga del estado de cuenta, movimientos a mano y «por sustentar» | Cuánto dinero hay y dónde, qué cobros no llegaron al banco y qué gastos faltan sustentar | 0065 |
+| 9.5 | **Conciliación de cobros**: Yape, Plin, tarjeta e Izipay del ERP contra los abonos del estado de cuenta | Qué cobro no llegó o llegó con otro monto, y cuánto cobra de comisión cada medio | — o 0066 |
+
+**Sale de la ola 9:** asientos, plan y mapa de cuentas, libro diario y mayor, PLE, cierre y estados financieros (secciones 2 a 9). Cuentas por pagar a proveedores con vencimientos queda para cuando Andrés lo pida.
+**No es de esta ola, pero sigue pendiente con el contador:** CONT-1 a CONT-4 (`reunion-contador.md`): cambio por uno más caro, flete gratis, guía de remitente en envíos y vencimiento de diciembre. Son de facturación y caja.
+
+### 12.2 Reglas propuestas para 9.2 (dinero: TDD con los casos de 12.3)
+1. **Mes:** calendario en Lima, por fecha de emisión del comprobante (ventas) y de la factura del proveedor (compras).
+2. **Ventas del mes (base):** suma de la base imponible de boletas y facturas emitidas, **menos** la base de las notas de crédito emitidas en el mes. Comprobantes anulados (de baja) no cuentan. Los anticipos de personalización cuentan al emitirse; su regularización resta lo ya contado (no se cuenta dos veces).
+3. **IGV de ventas:** igual, con el IGV de las líneas (la suma de líneas, como el comprobante).
+4. **IGV de compras (crédito fiscal):** el IGV de las facturas de proveedor registradas en el mes y no anuladas.
+5. **IGV estimado a pagar** = IGV de ventas − IGV de compras − saldo a favor del mes anterior − percepciones del mes. Si sale negativo, se paga 0 y la diferencia pasa como saldo a favor al mes siguiente.
+6. **Cuota del RER** = 1.5 % de las ventas del mes (regla 2), redondeada al sol (por confirmar con el contador: RE-P2).
+7. **Límite del RER:** ventas acumuladas del año (regla 2, enero a la fecha) frente a **S/ 525,000**; aviso al admin y al gerente al pasar el **70 %** y el **90 %**. Las compras del año se miden igual frente al mismo tope (por confirmar: RE-P3).
+8. Todo dice «estimado»; la cifra oficial es la del contador.
+
+### 12.3 Casos propuestos (9.2)
+| Caso | Entrada | Resultado esperado |
+|---|---|---|
+| RE-01 | Mes con ventas base 10,000.00 e IGV 1,800.00; compras con IGV 1,080.00; sin saldo ni percepción | IGV a pagar 720.00; cuota RER 150 |
+| RE-02 | Ventas base 10,000.00; nota de crédito del mes base 500.00, IGV 90.00 | Ventas 9,500.00; IGV de ventas 1,710.00; cuota RER 143 (142.50 redondeado) |
+| RE-03 | IGV de ventas 900.00, de compras 1,300.00 | IGV a pagar 0.00; saldo a favor 400.00 al mes siguiente |
+| RE-04 | Mes siguiente a RE-03: IGV de ventas 1,000.00, de compras 200.00 | IGV a pagar 400.00 (1,000 − 200 − 400) |
+| RE-05 | IGV de ventas 1,800.00, de compras 1,080.00, percepción del mes 23.60 | IGV a pagar 696.40 |
+| RE-06 | Una boleta del mes anulada (de baja) de base 100.00 | No cuenta en ventas ni en IGV |
+| RE-07 | Nota de crédito emitida en enero sobre una venta de diciembre | Resta en enero, no en diciembre |
+| RE-08 | Anticipo de personalización base 50.85 en marzo y venta final con regularización en abril, total base 101.69 | Marzo 50.85; abril 50.84 |
+| RE-09 | Ventas acumuladas del año 367,500.00 (70 % de 525,000) | Primer aviso «70 %» |
+| RE-10 | Acumulado 367,499.99 | Sin aviso |
+| RE-11 | Acumulado 472,500.00 (90 %) | Aviso «90 %» |
+| RE-12 | Acumulado 525,000.01 | Aviso «límite superado: hablar con el contador» |
+| RE-13 | Factura de proveedor anulada | Su IGV no entra al crédito |
+
+### 12.4 Preguntas (RE-P1 a RE-P5, con propuesta)
+1. **RE-P1 · Alcance.** ¿Aprueba el nuevo alcance de 12.1? *Propuesta:* sí, en el orden 9.2, 9.3, 9.4, 9.5.
+2. **RE-P2 · Cuota RER redondeada al sol.** *Propuesta:* sí, como en la declaración; confirmar con el contador.
+3. **RE-P3 · Tope de compras.** El RER también pone tope a las adquisiciones del año. *Propuesta:* medirlas igual que las ventas (regla 7); confirmar con el contador.
+4. **RE-P4 · Formato de 9.3.** ¿Qué formato pide el contador para los registros (Excel con columnas del registro, o el de importación de su programa)? *Propuesta:* Excel con las columnas del registro de ventas y de compras de SUNAT, hasta que pase un ejemplo.
+5. **RE-P5 · Quién ve 9.2.** *Propuesta:* `admin`, `gerente` y `contador` (permiso nuevo `impuestos.ver`).
+
+**Revisión:** 2026-12-30 escrita para aprobar. Nada aprobado aún.
