@@ -26,6 +26,7 @@ const CAMPOS_NUMERICOS = new Set([
   "total_gravada",
   "total_exonerada",
   "total_inafecta",
+  "total_gratuita",
   "total_igv",
   "total_descuento",
   "total_anticipo",

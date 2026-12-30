@@ -181,6 +181,12 @@ describe("emitir", () => {
     expect(cuerpo).toContain('"impuesto_bolsas":0.50');
   });
 
+  it("el total gratuito viaja como número (facturacion.md, sección 14)", async () => {
+    manejador = (_p, res) => json(res, 200, ACEPTADA);
+    await proveedor().emitir({ ...DOCUMENTO, total_gratuita: "11.80" });
+    expect(pedidos[0]?.cuerpo ?? "").toContain('"total_gratuita":11.80');
+  });
+
   it("un monto con un formato que no es número: se niega a enviarlo (error de programación)", async () => {
     manejador = (_p, res) => json(res, 200, ACEPTADA);
     await expect(proveedor().emitir({ ...DOCUMENTO, total: "59,90" })).rejects.toThrow(/monto/i);
