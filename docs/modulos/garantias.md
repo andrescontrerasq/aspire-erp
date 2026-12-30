@@ -413,7 +413,7 @@ Pantallas y e2e en `apps/erp` (sin migración ni reglas nuevas). Sin pantallas d
 **Parte 4 (despacho y recojo de pedidos por chat y web):**
 - El detalle del pedido pagado lista las unidades con serie por asignar (`seriesPorAsignarDeVenta`, solo lectura dentro de `obtenerPedido` y `obtenerPedidoWeb`). En «Despachar» y en «Entregar el recojo» se escanea una serie por unidad; `core` las valida (`en_stock` en el almacén de salida, completas: GS-12). Un recojo sin productos con serie sigue con el botón de siempre.
 
-**Siguen:** parte 5 guía electrónica con series. La personalización de un producto con serie sigue sin soportarse (13c).
+**Pendiente (decidido por Andrés, 2026-12-30):** la parte 5, guía electrónica con series, **se deja para cuando llegue el primer producto con serie**. Mientras tanto, las transferencias con serie usan «Registrar guía hecha en SUNAT». Necesitará una migración y probar el formato contra el demo de Nubefact en local.
 
 ## 14. Revisión
 
