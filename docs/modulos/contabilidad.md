@@ -316,7 +316,7 @@ Desarrolla la sección 11. Migración **0065**. **Revisión manual: sí** (diner
 
 **Revisión (2026-12-30):** Andrés aprobó las reglas 1 a 9, los casos CB-01 a CB-17 y las propuestas CB-P1 a CB-P5 tal como están, junto con el permiso `impuestos.registros` de la 12.5 (tarjeta «Ok a todo lo recomendado»). Sigue sin respuesta qué cuentas bancarias hay y adónde llegan Yape y Plin: el admin las crea y asigna al configurar.
 
-**Casos agregados al programar (por aprobar, 2026-12-30).** El POS guarda hoy el egreso de caja con un motivo libre, sin decir si fue a bóveda, y el retiro del cierre no queda como movimiento: sin estos casos el saldo de la caja y de la bóveda no cuadra.
+**Casos agregados al programar (APROBADOS por Andrés el 2026-12-30, tarjeta «Ok a los seis»).** El POS guarda hoy el egreso de caja con un motivo libre, sin decir si fue a bóveda, y el retiro del cierre no queda como movimiento: sin estos casos el saldo de la caja y de la bóveda no cuadra.
 
 | Caso | Entrada | Resultado esperado |
 |---|---|---|
