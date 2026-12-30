@@ -5,9 +5,10 @@ import { eq } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ErrorNoAutorizado } from "../acceso";
+import { abrirTurno, cerrarTurno, vincularEquipo } from "../caja";
 import { cargarStockDePrueba } from "../inventario/stock-de-prueba";
 import { despacharPedido } from "../pedidos";
-import { almacenDeLocal } from "../pruebas/integracion";
+import { almacenDeLocal, codigoDe } from "../pruebas/integracion";
 import {
   pagarPedido,
   pedidoEsperandoPago,
@@ -17,10 +18,10 @@ import {
 } from "../pruebas/pedidos";
 import { crearTiendaDePrueba } from "../pruebas/tienda";
 import { crearTokenServicio, desactivarTokenServicio } from "../tienda/servicio-tokens";
-import { cambiarEstadoLocal, pendientesDeLocal } from ".";
+import { cambiarEstadoLocal, crearCaja, obtenerLocal, pendientesDeLocal } from ".";
 
 const HORA = 3_600_000;
-const NADA = { porEntregar: 0, esperandoPago: 0, personalizacion: 0 };
+const NADA = { porEntregar: 0, esperandoPago: 0, personalizacion: 0, turnosAbiertos: 0 };
 let ctx: ContextoPedidos;
 const locales: string[] = [];
 
@@ -142,6 +143,29 @@ describe("pendientesDeLocal", () => {
       porEntregar: 1,
       personalizacion: 1,
     });
+  });
+
+  it("DL-10: un turno abierto cuenta, y con el local desactivado no se puede cerrar", async () => {
+    const { id } = await crearTiendaDePrueba(ctx.admin, "tienda");
+    locales.push(id);
+    await crearCaja(ctx.admin, id, { nombre: "Caja 1" }, null);
+    const cajaId = (await obtenerLocal(ctx.admin, id)).cajas[0]?.id ?? "";
+    const { token } = await vincularEquipo(ctx.admin, { cajaId, nombre: "Laptop IT" }, null);
+    await abrirTurno(ctx.admin, token, { fondoContado: "100.00" }, null);
+    expect(await pendientesDeLocal(ctx.admin, id)).toEqual({ ...NADA, turnosAbiertos: 1 });
+
+    const cerrar = () =>
+      cerrarTurno(
+        ctx.admin,
+        token,
+        { contado: { efectivo: "100.00", yape: "", plin: "", tarjeta: "", transferencia: "" } },
+        null,
+      );
+    await cambiarEstadoLocal(ctx.admin, id, false, null);
+    expect(await codigoDe(cerrar())).toBe("EQUIPO_NO_VINCULADO");
+    await cambiarEstadoLocal(ctx.admin, id, true, null);
+    await cerrar();
+    expect(await pendientesDeLocal(ctx.admin, id)).toEqual(NADA);
   });
 
   it("DL-08: solo quien administra locales", async () => {

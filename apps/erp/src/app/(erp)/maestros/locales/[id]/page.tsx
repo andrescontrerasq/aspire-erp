@@ -55,7 +55,7 @@ export default async function PaginaLocal({
   });
   const creado = (await searchParams).creado === "1";
   const equipos = local.tipo === "tienda" ? await listarEquiposDeLocal(actor, local.id) : [];
-  // Desactivar con pedidos pendientes se permite, pero avisa antes (recojo-tienda.md, sección 8).
+  // Desactivar con pedidos o turnos pendientes se permite, pero avisa antes (recojo-tienda.md, sección 8).
   const avisoPendientes = local.activo
     ? avisoAlDesactivarLocal(local.nombre, await pendientesDeLocal(actor, local.id))
     : null;

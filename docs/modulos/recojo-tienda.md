@@ -144,29 +144,31 @@ Impedir que se desactive un local con pedidos por despachar o recoger (desde el 
 
 Un PR (Opus), sin migración, apilado sobre el de la 0060: necesita el permiso de `aspire_api` para leer `local.activo`. Actualiza `tienda.md` 4.6. **Revisión manual** por el stock y la devolución de RC-28.
 
-## 8. Aviso antes de desactivar un local con pedidos pendientes (2026-12-30)
+## 8. Aviso antes de desactivar un local con pedidos o turnos pendientes (2026-12-30)
 
-Andrés aprobó el 2026-12-30 avisar antes de desactivar una tienda con pedidos pendientes. **Avisa, no impide:** el admin decide. Sin pedidos pendientes, desactivar funciona como antes, sin pregunta.
+Andrés aprobó el 2026-12-30 avisar antes de desactivar una tienda con pedidos pendientes. **Avisa, no impide:** el admin decide. Sin nada pendiente, desactivar funciona como antes, sin pregunta.
 
-La ficha del local pregunta antes de desactivar y dice cuántos pedidos hay de cada tipo:
+La ficha del local pregunta antes de desactivar y dice cuánto hay de cada tipo:
 
 - **Por despachar o recoger:** por chat y web, `pagado`, que salen del local o se recogen en él. Se siguen atendiendo con el local desactivado (RC-27, LD-07).
 - **Esperando pago:** por chat y web, con la reserva vigente. Si pagan a tiempo, también salen de ese local (LD-05). Con la reserva vencida no cuentan: ese pago se devuelve (RC-28, LD-06).
 - **Personalización:** registrados, en el taller o listos. Se entregan en una caja del local, y la caja deja de funcionar al desactivarlo: hay que entregarlos antes o reactivar el local.
+- **Turnos de caja abiertos** (sumado el mismo día): con el local desactivado no se pueden cerrar; hay que cerrarlos antes o reactivar el local.
 
-La cuenta se hace al abrir la ficha; un pedido que entre después no aparece hasta recargar.
+La cuenta se hace al abrir la ficha; lo que entre después no aparece hasta recargar.
 
 | Caso  | Entrada                                                                              | Resultado esperado                                       |
 | ----- | ------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| DL-01 | Sin pedidos pendientes                                                               | Sin aviso                                                |
+| DL-01 | Sin nada pendiente                                                                   | Sin aviso                                                |
 | DL-02 | Un pedido pagado                                                                     | «1 pedido pagado por despachar o recoger»                |
-| DL-03 | 3 pagados, 2 esperando pago y 1 de personalización                                   | Una línea por tipo                                       |
+| DL-03 | 3 pagados, 2 esperando pago 1 de personalización y 2 turnos abiertos                                 | Una línea por tipo                                       |
 | DL-04 | Por chat: 1 pagado, 1 con reserva vigente y 1 con reserva vencida **(int)**          | 1 por entregar y 1 esperando pago; al despachar, 0 y 1   |
 | DL-05 | Un recojo pagado que sale de la misma tienda **(int)**                               | Cuenta una sola vez                                      |
 | DL-06 | Un pedido web esperando pago **(int)**                                               | Cuenta en su tienda y no en otra                         |
 | DL-07 | Un pedido de personalización registrado **(int)**                                    | Cuenta aparte                                            |
 | DL-08 | Lo consulta una vendedora **(int)**                                                  | Rechazado: solo quien administra locales                 |
 | DL-09 | El admin cancela la pregunta **(e2e)**                                               | El local sigue activo                                    |
+| DL-10 | Un turno abierto; se desactiva la tienda y se intenta cerrar **(int)** | Cuenta 1; el cierre se rechaza hasta reactivar la tienda |
 
 Sin migración.
 

@@ -1,4 +1,4 @@
-// Aviso antes de desactivar un local con pedidos pendientes (docs/modulos/recojo-tienda.md,
+// Aviso antes de desactivar un local con pedidos o turnos pendientes (docs/modulos/recojo-tienda.md,
 // sección 8). Función pura.
 
 export interface PendientesDeLocal {
@@ -8,11 +8,13 @@ export interface PendientesDeLocal {
   esperandoPago: number;
   /** De personalización, sin entregar ni cerrar. */
   personalizacion: number;
+  /** Turnos de caja sin cerrar. */
+  turnosAbiertos: number;
 }
 
 const contar = (n: number, uno: string, varios: string) => `${String(n)} ${n === 1 ? uno : varios}`;
 
-/** La pregunta que se muestra antes de desactivar; nulo si no hay pedidos pendientes. */
+/** La pregunta que se muestra antes de desactivar; nulo si no hay nada pendiente. */
 export function avisoAlDesactivarLocal(nombre: string, p: PendientesDeLocal): string | null {
   const partes: string[] = [];
   if (p.porEntregar > 0) {
@@ -28,6 +30,11 @@ export function avisoAlDesactivarLocal(nombre: string, p: PendientesDeLocal): st
   if (p.personalizacion > 0) {
     partes.push(
       `${contar(p.personalizacion, "pedido", "pedidos")} de personalización sin entregar. Se entregan en la caja, que deja de funcionar al desactivar el local.`,
+    );
+  }
+  if (p.turnosAbiertos > 0) {
+    partes.push(
+      `${contar(p.turnosAbiertos, "turno de caja abierto", "turnos de caja abiertos")}. Ciérralo antes: con el local desactivado no se puede cerrar.`,
     );
   }
   if (partes.length === 0) return null;
