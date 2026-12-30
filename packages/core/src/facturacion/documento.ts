@@ -36,6 +36,11 @@ export interface LineaParaEmitir {
   /** ICBPER de una bolsa plástica (bolsas.md, regla 3), incluido en `total`. */
   impuestoBolsas?: string;
   total: string;
+  /**
+   * Servicio prestado gratuitamente (sección 14): `precioUnitario` es su valor referencial y su
+   * base, IGV y total son 0.00.
+   */
+  gratuita?: boolean;
 }
 
 /** Documento que modifica una nota de crédito. */
@@ -95,7 +100,8 @@ export interface ItemNubefact {
   precio_unitario: string;
   descuento: string;
   subtotal: string;
-  tipo_de_igv: 1 | 8 | 9;
+  /** 1 gravado, 8 exonerado, 9 inafecto; 20 inafecto – transferencia gratuita. */
+  tipo_de_igv: 1 | 8 | 9 | 20;
   igv: string;
   /** Solo en una bolsa plástica: el ICBPER de toda la línea. */
   impuesto_bolsas?: string;
@@ -125,6 +131,8 @@ export interface DocumentoNubefact {
   total_gravada: string;
   total_exonerada: string;
   total_inafecta: string;
+  /** Solo si hay un servicio gratuito: su valor referencial, que no entra en `total`. */
+  total_gratuita?: string;
   total_igv: string;
   total_descuento: string;
   /** Solo en el comprobante que regulariza un anticipo: el total del anticipo. */
@@ -283,6 +291,54 @@ interface ItemCalculado {
   impuestoBolsas: Monto;
   total: Monto;
   descuento: Monto;
+  /** Valor referencial de una línea gratuita; no suma a ningún otro total. */
+  gratuito: Monto;
+}
+
+/**
+ * Línea gratuita (sección 14): hoy, solo el envío regalado. Va con su valor referencial, que no
+ * entra en la base, el IGV ni el total del comprobante.
+ */
+function armarItemGratuito(linea: LineaParaEmitir, descripcion: string): ItemCalculado {
+  const valor = monto(linea.precioUnitario);
+  const gratuito = redondear(multiplicar(valor, monto(String(linea.cantidad))));
+  if (
+    linea.unidadMedida !== "ZZ" ||
+    linea.afectacionIgv !== "30" ||
+    comparar(valor, CERO) <= 0 ||
+    !esCero(monto(linea.baseImponible)) ||
+    !esCero(monto(linea.igv)) ||
+    !esCero(monto(linea.impuestoBolsas ?? "0")) ||
+    !esCero(monto(linea.total))
+  ) {
+    throw new ErrorDeNegocio(
+      "LINEA_INCONSISTENTE",
+      `La línea gratuita «${descripcion}» no cuadra: debe ser un servicio inafecto con valor mayor que cero y base, IGV y total en 0.00.`,
+    );
+  }
+  return {
+    base: CERO,
+    igv: CERO,
+    impuestoBolsas: CERO,
+    total: CERO,
+    descuento: CERO,
+    gratuito,
+    item: {
+      unidad_de_medida: linea.unidadMedida,
+      codigo: linea.codigo ?? "",
+      codigo_producto_sunat: "",
+      descripcion,
+      cantidad: String(linea.cantidad),
+      valor_unitario: aTexto(valor, 10),
+      precio_unitario: aTexto(valor),
+      descuento: "",
+      subtotal: aTexto(gratuito),
+      tipo_de_igv: 20,
+      igv: "0.00",
+      total: aTexto(gratuito),
+      anticipo_regularizacion: false,
+    },
+  };
 }
 
 /**
@@ -302,6 +358,7 @@ function armarItem(linea: LineaParaEmitir): ItemCalculado {
       "Una línea del comprobante no tiene descripción.",
     );
   }
+  if (linea.gratuita === true) return armarItemGratuito(linea, descripcion);
   const cantidad = monto(String(linea.cantidad));
   const precio = monto(linea.precioUnitario);
   const base = monto(linea.baseImponible);
@@ -335,6 +392,7 @@ function armarItem(linea: LineaParaEmitir): ItemCalculado {
     impuestoBolsas,
     total,
     descuento,
+    gratuito: CERO,
     item: {
       unidad_de_medida: linea.unidadMedida,
       codigo: linea.codigo ?? "",
@@ -396,6 +454,10 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
   if (c.tipoDocumento === "07" && !esCero(impuestoBolsas)) {
     inconsistente("Una nota de crédito no lleva ICBPER: las bolsas no se devuelven.");
   }
+  const gratuito = sumaDe(todas, "gratuito");
+  if (c.tipoDocumento === "07" && !esCero(gratuito)) {
+    inconsistente("Una nota de crédito no lleva el envío gratuito: no hay nada que devolver.");
+  }
   if (comparar(total, CERO) < 0) {
     inconsistente("El anticipo es mayor que el total de las líneas.");
   }
@@ -432,6 +494,7 @@ export function armarDocumentoNubefact(c: ComprobanteParaEmitir): DocumentoNubef
     total_gravada: opcional(menos(sumaDe(con("10"), "base"), "baseImponible")),
     total_exonerada: opcional(sumaDe(con("20"), "base")),
     total_inafecta: opcional(sumaDe(con("30"), "base")),
+    ...(esCero(gratuito) ? {} : { total_gratuita: aTexto(gratuito) }),
     total_igv: aTexto(igv),
     total_descuento: opcional(sumaDe(todas, "descuento")),
     ...(anticipo ? { total_anticipo: aTexto(monto(anticipo.total)) } : {}),

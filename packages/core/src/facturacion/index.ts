@@ -26,6 +26,7 @@ export {
   type LineaParaEmitir,
   type ReferenciaNota,
 } from "./documento";
+export { lineaEnvioComprobante, type LineaEnvioComprobante } from "./linea-envio";
 export {
   DIAS_MAXIMOS_TRASLADO,
   armarGuiaNubefact,
