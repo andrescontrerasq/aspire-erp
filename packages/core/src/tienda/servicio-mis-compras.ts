@@ -92,7 +92,7 @@ const filaCompra = z.object({
   venta_id: z.uuid(),
   fecha: z.union([z.date(), z.string()]).transform((f) => new Date(f)),
   fecha_texto: z.string(),
-  canal: z.enum(["tienda", "whatsapp", "instagram", "telefono", "web"]),
+  canal: z.enum(["tienda", "whatsapp", "instagram", "facebook", "telefono", "web"]),
   local: z.string(),
   tipo_comprobante: z.enum(["01", "03"]).nullable(),
   serie: z.string().nullable(),

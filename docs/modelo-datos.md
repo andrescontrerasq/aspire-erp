@@ -305,7 +305,7 @@ Una fila por medio de pago al cerrar el turno: `turno_caja_id`, `medio_pago`, `m
 
 ### `venta`
 
-- `local_id`, `caja_id`, `turno_caja_id`, `almacen_id`, `cliente_id`, `vendedora_id`, `canal` (`tienda`; `web`; `whatsapp`, `instagram` y `telefono` para los pedidos por mensaje, etapa E5b de `docs/roadmap-tienda.md`), `fecha`.
+- `local_id`, `caja_id`, `turno_caja_id`, `almacen_id`, `cliente_id`, `vendedora_id`, `canal` (`tienda`; `web`; `whatsapp`, `instagram`, `facebook` y `telefono` para los pedidos por mensaje, etapa E5b de `docs/roadmap-tienda.md`), `fecha`.
 - `estado` (`completada` | `anulada`). Anular siempre va con nota de crédito o comunicación de baja.
 - `descuento_total`, `base_imponible`, `igv`, `total`.
 

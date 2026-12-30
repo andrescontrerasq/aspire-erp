@@ -447,7 +447,7 @@ export interface SolicitudPedidoPorAprobar {
   ids: string[];
   pedidoId: string;
   numero: string;
-  canal: "whatsapp" | "instagram" | "telefono";
+  canal: "whatsapp" | "instagram" | "facebook" | "telefono";
   /** Quien recibe el pedido; sin teléfono ni dirección (solo lo necesario para decidir). */
   clienta: string;
   /** Tienda del almacén de salida del pedido. */

@@ -78,7 +78,7 @@ export function validarEsquema(e: EsquemaComision): void {
 
 export interface LineaParaComision {
   tipo: "producto" | "servicio" | "anticipo";
-  canal: "tienda" | "whatsapp" | "instagram" | "telefono" | "web";
+  canal: "tienda" | "whatsapp" | "instagram" | "facebook" | "telefono" | "web";
   ventaAnulada: boolean;
   conVendedora: boolean;
   /** Vendida bajo costo con aprobación del admin (CM-P5). */

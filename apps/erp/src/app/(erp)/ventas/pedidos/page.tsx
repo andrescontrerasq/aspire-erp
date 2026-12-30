@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Pedidos" };
 
 /** El filtro de la bandeja: los canales del chat y la web. */
 const esquemaFiltrosBandeja = esquemaFiltrosPedidos.extend({
-  canal: z.enum(["whatsapp", "instagram", "telefono", "web"]).optional(),
+  canal: z.enum(["whatsapp", "instagram", "facebook", "telefono", "web"]).optional(),
 });
 
 function valor(v: string | string[] | undefined): string | undefined {

@@ -150,7 +150,7 @@ export interface VentaParaDevolver {
   clienteNombre: string;
   lineas: LineaParaDevolver[];
   /** `tienda` es una venta de caja; `web`, de la tienda web; las demás, pedidos por chat. */
-  canal: "tienda" | "whatsapp" | "instagram" | "telefono" | "web";
+  canal: "tienda" | "whatsapp" | "instagram" | "facebook" | "telefono" | "web";
   /** El pedido de una venta por chat: solo se devuelve uno `despachado`, y el plazo corre desde ahí. */
   pedido: { estado: string; despachadoEn: Date | null } | null;
   /** La línea del envío de una venta por chat, si todavía no se devolvió (solo por falla). */

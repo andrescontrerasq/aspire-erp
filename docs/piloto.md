@@ -288,7 +288,7 @@ Se suma a lo anterior, sin volver a empezar: el catálogo, los usuarios y las ve
 
 1. «Ventas por chat» y sus series no se podían crear en producción. **Corregido el 2026-12-30.**
 2. La boleta de un pedido por chat daba error 404 y no se podía imprimir. **Corregido el 2026-12-30:** «Ver boleta», en el pedido.
-3. **Facebook no existe como red:** solo hay WhatsApp, Instagram y Teléfono. Pendiente.
+3. Facebook no existía como red. **Corregido el 2026-12-30**, con la migración 0066.
 
 **Pueden esperar a la etapa 2:**
 

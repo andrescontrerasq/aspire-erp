@@ -50,7 +50,7 @@ export type TarjetaDeBandeja =
 
 export interface FiltrosBandeja {
   estado?: Exclude<FiltrosPedidos["estado"], undefined>;
-  canal?: "whatsapp" | "instagram" | "telefono" | "web";
+  canal?: "whatsapp" | "instagram" | "facebook" | "telefono" | "web";
   atendidoPor?: string;
 }
 

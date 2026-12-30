@@ -102,6 +102,16 @@ describe("a quién va la tarea (S8)", () => {
     expect(r).toBe("Ana");
   });
 
+  it("FB-03: canal principal Facebook: también la recibe ventas_online", () => {
+    const r = elegirAsignada({
+      canalPrincipal: "facebook",
+      localPrincipal: SM,
+      roles: ["vendedora"],
+      candidatas: [persona("Ana", "vendedora", [SM], 0), persona("Lu", "ventas_online", [], 9)],
+    });
+    expect(r).toBe("Lu");
+  });
+
   it("CS-11: canal principal WhatsApp: la recibe ventas_online", () => {
     const r = elegirAsignada({
       canalPrincipal: "whatsapp",

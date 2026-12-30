@@ -33,7 +33,7 @@ export type RespuestaProveedor = "reparado" | "reponer" | "no_procede" | "nota_c
 /** Resolución al cliente (sección 6.3). */
 export type ResolucionCaso =
   "reparado" | "cambio_misma_unidad" | "cambio_otro_producto" | "nota_credito" | "no_procede";
-export type CanalVenta = "tienda" | "whatsapp" | "instagram" | "telefono" | "web";
+export type CanalVenta = "tienda" | "whatsapp" | "instagram" | "facebook" | "telefono" | "web";
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
