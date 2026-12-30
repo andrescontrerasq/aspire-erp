@@ -346,7 +346,7 @@ Con el arreglo, el reintento manual cerró la F001-4 como `de_baja` con su ticke
 
 - La empresa está en el **RER**. Nubefact lo activa la empresa y avisa al contador si hay algo que configurar.
 - **Cambio de producto:** según el contador, mismo precio sin documento, más caro con nota de débito, más barato con nota de crédito. Choca con lo programado (nota de crédito y venta nueva; no hay notas de débito). Por confirmar (CONT-1). **El contador aceptó la propuesta** (contado por Andrés el 2026-12-30): se queda como está, sin notas de débito.
-- **Envío gratis:** el contador quiere el flete en el comprobante con costo 0. Reemplazaría la decisión del 2026-12-11 de no llevar línea de envío (`cupones.md` sección 7). Por confirmar cómo se declara (CONT-2) y probar en la demo. **El contador aceptó la propuesta** (contado por Andrés el 2026-12-30): servicio gratuito con su valor referencial, sin sumar al total. Spec en la sección 14, por aprobar.
+- **Envío gratis:** el contador quiere el flete en el comprobante con costo 0. Reemplazaría la decisión del 2026-12-11 de no llevar línea de envío (`cupones.md` sección 7). Por confirmar cómo se declara (CONT-2) y probar en la demo. **El contador aceptó la propuesta** (contado por Andrés el 2026-12-30): servicio gratuito con su valor referencial, sin sumar al total. Spec en la sección 14, aprobada el mismo día.
 - **Envíos a clientes:** piden comprobante del transportista y guía de remisión remitente. Hoy solo hay guías de transferencias (motivo 04); las de venta serían una entrega nueva (CONT-3). **El contador aceptó la propuesta** (contado por Andrés el 2026-12-30): con boleta no hace falta guía (la boleta impresa sustenta el traslado); con factura sí, a mano en SUNAT mientras sean pocas. Detalle y normas en `reunion-contador.md`.
 
 **2026-12-30 — Boletas que esperan el resumen diario: consultas y QR (casos RB-01 a RB-09 aprobados por Andrés: «Apruebo los casos»).** Consulta a la demo de ese día: B001-1, B001-2, B001-3 y la nota B001-4 siguen sin respuesta de SUNAT 7 y 8 días después (sin código, sin CDR), aunque Nubefact ya devolvió su QR y su hash; la F001-3, de control, figura aceptada. En el ERP, las tres que seguían activas agotaron las 20 consultas (unas 7 h y media) y la baja de la B001-3 quedó trabada. «Boleta» es aquí la boleta y su nota de crédito (serie que empieza con `B`): las dos van en el resumen diario.
@@ -819,7 +819,7 @@ Veinte guías desde la base desechable `aspire_wt8`, con los servicios reales de
 
 ## 14. Envío gratis en el comprobante (operación gratuita)
 
-**Estado:** borrador del 2026-12-30, **por aprobar por Andrés** (casos FG-01 a FG-13 y propuestas FG-P1 a FG-P4). El tratamiento lo aceptó el contador (CONT-2, `reunion-contador.md`). Al aprobarse reemplaza a P24 de `cupones.md` («Sin línea de envío»).
+**Estado:** **aprobada por Andrés el 2026-12-30** («Apruebo todo»: casos FG-01 a FG-13 y propuestas FG-P1 a FG-P4). El tratamiento lo aceptó el contador (CONT-2, `reunion-contador.md`). Reemplaza a P24 de `cupones.md` («Sin línea de envío») cuando se construya la FG-B.
 
 ### 14.1 Qué registra y qué decisión ayuda a tomar
 
@@ -839,7 +839,7 @@ Reglamento de Comprobantes de Pago, art. 8, numeral 8: un servicio gratuito llev
 | Web, cupón de envío        | Sin línea (CU-12 pedía guardarla) | Sin línea   | Sí, en el pedido (`costo_envio`, `descuento_envio` y `motivo_envio`) |
 | Web, gratis por monto      | Sin línea                         | Sin línea   | Sí, en el pedido                                                      |
 
-### 14.4 Reglas propuestas
+### 14.4 Reglas
 
 1. Si el pedido tiene un envío regalado, por cupón o por monto, con tarifa mayor que cero, el comprobante lleva una línea **«Servicio de envío»** gratuita: cantidad 1, unidad `ZZ`, valor referencial = la tarifa regalada (FG-P1).
 2. Esa línea **no suma**: su base, su IGV y su total son S/ 0.00. La base, el IGV y el total del comprobante son los mismos de hoy, y la clienta paga lo mismo.
@@ -850,7 +850,7 @@ Reglamento de Comprobantes de Pago, art. 8, numeral 8: un servicio gratuito llev
 7. Puntos, comisiones, cupones, costo y stock no cambian. La **venta** tampoco (FG-P4).
 8. Los comprobantes ya emitidos no se tocan.
 
-### 14.5 Casos de prueba (por aprobar)
+### 14.5 Casos de prueba (aprobados el 2026-12-30)
 
 C es la camiseta de S/ 59.90; A cuesta S/ 199.90 y B, S/ 89.90.
 
@@ -870,7 +870,7 @@ C es la camiseta de S/ 59.90; A cuesta S/ 199.90 y B, S/ 89.90.
 | FG-12 | C de FG-01 vuelve por falla en la caja                              | Devolución total (motivo 06) por 59.90; el envío no se ofrece                                                          |
 | FG-13 | Factura con el pedido de FG-01                                      | Igual que FG-01, con serie de factura                                                                                  |
 
-### 14.6 Decisiones propuestas
+### 14.6 Decisiones (aprobadas el 2026-12-30)
 
 - **FG-P1. Valor referencial:** la **tarifa completa** que habría pagado la clienta (11.80), no la tarifa sin IGV (10.00). Es el ejemplo que se llevó al contador.
 - **FG-P2. Envío 0.00 escrito a mano en el chat:** sin línea, porque no hay una tarifa que declarar. La alternativa es obligar a la vendedora a escribir cuánto habría costado.

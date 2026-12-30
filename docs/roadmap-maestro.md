@@ -374,7 +374,7 @@ Formato de cada brief: **Objetivo** · **Subtareas (modelo)** · **Área** · **
 ### 6.9 Ola 9 · Contabilidad (después de L2)
 
 Opus para todo lo de `core`; Sonnet para pantallas y exportaciones. Cada entrega con su migración, en fila.
-**2026-12-30, tras la reunión L2:** la empresa está en el RER y el contador registra los asientos en su sistema. **El alcance de esta ola está por redefinir** antes de programar; se agrega el cuadro de movimientos de banco y efectivo (`contabilidad.md` §11) y CONT-1 a CONT-3 quedaron aceptadas por el contador (`reunion-contador.md`); de CONT-4 falta la fecha. El **envío gratis en el comprobante** es una entrega aparte (`facturacion.md` §14, por aprobar; pide la migración 0066).
+**2026-12-30, tras la reunión L2:** la empresa está en el RER y el contador registra los asientos en su sistema. **El alcance de esta ola está por redefinir** antes de programar; se agrega el cuadro de movimientos de banco y efectivo (`contabilidad.md` §11) y CONT-1 a CONT-3 quedaron aceptadas por el contador (`reunion-contador.md`); de CONT-4 falta la fecha. El **envío gratis en el comprobante** es una entrega aparte (`facturacion.md` §14, aprobada el 2026-12-30: FG-A a FG-D, migración 0066).
 
 1. Spec `contabilidad.md`: régimen confirmado, plan PCGE, qué documento genera qué asiento → **Andrés y el contador aprueban**.
 2. Asientos automáticos en la misma transacción de cada operación y exportación al contador.
