@@ -247,7 +247,17 @@ falla_restaurar() { # falla_restaurar <texto esperado> <descripción> <comando�
 }
 falla_restaurar "Faltan los roles" "Restaurar sin los roles" dc_limpio ultimo <<<"$llave_privada"
 admin_limpio="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$entorno")"
-dc run --rm -T -e "ADMIN_DATABASE_URL=postgres://aspire:$admin_limpio@postgres-limpio:5432/aspire" roles >/dev/null
+# Esta base se marca como la real (ADR 0023); la otra lleva datos demo y va con ENTORNO_TAREAS.
+dc run --rm -T -e ENTORNO_BASE=production \
+  -e "ADMIN_DATABASE_URL=postgres://aspire:$admin_limpio@postgres-limpio:5432/aspire" roles >/dev/null
+clave_app="$(sed -n 's/^DB_APP_PASSWORD=//p' "$entorno")"
+for orden in '@aspire/db seed --demo' '@aspire/core seed:usuarios'; do
+  # shellcheck disable=SC2086
+  salida="$(dc run --rm -T -e "DATABASE_URL=postgres://aspire_app:$clave_app@postgres-limpio:5432/aspire" \
+    app-tarea pnpm --filter $orden 2>&1)" && fallar "La base de producción aceptó $orden"
+  grep -q "marcada como de producción" <<<"$salida" || fallar "$orden falló por otra causa: $salida"
+done
+echo "✓ Una base marcada como de producción rechaza los datos de prueba, sin depender de NODE_ENV"
 falla_restaurar "no identity matched" "Restaurar con otra llave" dc_limpio ultimo <<<"$otra_llave"
 # Cortado casi al final: para entonces ya se crearon tablas, que deben deshacerse.
 dc run --rm -T respaldo bash -c 'source /usr/local/lib/almacen.sh

@@ -195,6 +195,8 @@ services:
     command: [pnpm, --filter, "@aspire/db", roles]
     environment:
       ADMIN_DATABASE_URL: postgres://aspire:${POSTGRES_PASSWORD:?}@postgres:5432/aspire
+      # Marca la base como de producción: los comandos de prueba se niegan a usarla (ADR 0023).
+      ENTORNO_BASE: ${ENTORNO_TAREAS:-production}
       DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:?}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
       DB_ANALYTICS_PASSWORD: ${DB_ANALYTICS_PASSWORD:?}

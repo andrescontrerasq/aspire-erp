@@ -1,9 +1,16 @@
 // Editar un pedido cuyo local se desactivó (docs/modulos/pedidos-mensaje.md, sección 16, LD-03):
 // el formulario pide elegir otro almacén en vez de mostrar uno y enviar el anterior.
-import { almacenesParaTransferir, cambiarEstadoLocal, crearLocal, crearPedido } from "@aspire/core";
+import {
+  almacenesParaTransferir,
+  cambiarEstadoLocal,
+  crearLocal,
+  crearPedido,
+  enviarAPago,
+  listarLocales,
+} from "@aspire/core";
 import { expect, test } from "@playwright/test";
 import { randomBytes, randomInt } from "node:crypto";
-import { actorDe, ingresarComo, productoParaVender } from "./ayudas";
+import { actorDe, ingresarComo, pedidoPorCore, productoParaVender } from "./ayudas";
 
 test("al editar un pedido de un local desactivado hay que elegir otro almacén", async ({
   page,
@@ -56,4 +63,26 @@ test("al editar un pedido de un local desactivado hay que elegir otro almacén",
   await saleDe.selectOption({ index: 1 });
   await guardar.click();
   await expect(page).toHaveURL(new RegExp(`/ventas/pedidos/${id}$`));
+});
+
+// Aviso antes de desactivar (docs/modulos/recojo-tienda.md, sección 8, DL-09). Aquí siempre se
+// cancela: TDA1 la usan las demás pruebas.
+test("desactivar una tienda con pedidos pendientes avisa y se puede cancelar", async ({ page }) => {
+  const pedido = await pedidoPorCore();
+  await enviarAPago(pedido.arma, pedido.id, null);
+  const tda1 = (await listarLocales(await actorDe("admin"))).find((l) => l.codigo === "TDA1");
+  if (!tda1) throw new Error("Falta TDA1: corre pnpm db:seed:demo.");
+
+  await ingresarComo(page, "admin");
+  await page.goto(`/maestros/locales/${tda1.id}`);
+  let pregunta = "";
+  page.once("dialog", (d) => {
+    pregunta = d.message();
+    void d.dismiss();
+  });
+  await page.getByRole("button", { name: "Desactivar local" }).click();
+  await expect.poll(() => pregunta).toMatch(/pedidos? esperando pago/);
+  expect(pregunta).toContain("¿Desactivar igual?");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Desactivar local" })).toBeVisible();
 });

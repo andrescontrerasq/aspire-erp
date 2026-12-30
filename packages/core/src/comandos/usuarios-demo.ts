@@ -5,7 +5,7 @@
  *
  *   pnpm db:seed:usuarios
  */
-import { cerrarDb } from "@aspire/db";
+import { cerrarDb, exigirBaseDePruebas } from "@aspire/db";
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -25,7 +25,7 @@ const USUARIOS: { usuario: string; nombre: string; rol: Rol; locales?: string[] 
 const ARCHIVO = path.resolve(import.meta.dirname, "../../../../.usuarios-demo.local.txt");
 
 async function main(): Promise<void> {
-  if (process.env.NODE_ENV === "production") throw new Error("No se usa en producción.");
+  await exigirBaseDePruebas("pnpm db:seed:usuarios");
 
   const lineas = ["# Usuarios demo (solo desarrollo). Se regeneran con pnpm db:seed:usuarios.", ""];
   for (const u of USUARIOS) {

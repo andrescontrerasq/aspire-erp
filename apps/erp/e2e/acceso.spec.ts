@@ -129,3 +129,17 @@ test("5 intentos fallidos bloquean al usuario aunque luego use la contraseña co
   await ingresar(page, USUARIOS_E2E.bloqueo.usuario, claveDe("bloqueo"));
   await expect(page.getByTestId("mensaje-error")).toHaveText(/Demasiados intentos/);
 });
+
+test("un usuario que no existe se bloquea igual que uno que sí: no se delata qué cuentas hay", async ({
+  page,
+}) => {
+  // Con su propia IP: los fallos de esta prueba no gastan el límite por IP que comparten las demás.
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": "203.0.113.7" });
+  const inexistente = `no.existe.${Date.now()}`;
+  for (let i = 0; i < 4; i++) {
+    await ingresar(page, inexistente, `incorrecta-${i}`);
+    await expect(page.getByTestId("mensaje-error")).toHaveText("Usuario o contraseña incorrectos.");
+  }
+  await ingresar(page, inexistente, "incorrecta-5");
+  await expect(page.getByTestId("mensaje-error")).toHaveText(/Demasiados intentos/);
+});

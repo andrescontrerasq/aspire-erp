@@ -11,6 +11,7 @@
  */
 import { and, eq, isNull } from "drizzle-orm";
 import { cerrarDb, obtenerDb, type BaseDatos } from "./client";
+import { exigirBaseDePruebas } from "./entorno-base";
 import {
   almacen,
   caja,
@@ -220,12 +221,9 @@ async function sembrarDemo(tx: Transaccion): Promise<void> {
 
 async function main(): Promise<void> {
   const demo = process.argv.includes("--demo");
-  if (demo && process.env.NODE_ENV === "production") {
-    throw new Error("Los datos demo no se cargan en producción.");
-  }
-
   const db = obtenerDb();
   try {
+    if (demo) await exigirBaseDePruebas("pnpm db:seed:demo");
     await db.transaction(async (tx) => {
       await sembrarBase(tx);
       if (demo) {

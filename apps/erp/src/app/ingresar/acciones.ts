@@ -4,10 +4,9 @@ import {
   anotarIngresoExitoso,
   anotarIngresoFallido,
   buscarUsuarioParaIngreso,
-  estaVigente,
   identificarCredencial,
+  revisarIngreso,
   rutaDestinoSegura,
-  usuarioBloqueado,
   type MotivoIngresoFallido,
 } from "@aspire/core";
 import { APIError } from "better-auth";
@@ -15,7 +14,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { obtenerAuth } from "@/servidor/auth";
-import { MENSAJE_BLOQUEO, limitadorIngreso as limitadorIp } from "@/servidor/limite-ingreso";
+import {
+  MENSAJE_BLOQUEO,
+  intentosSinCuenta,
+  limitadorIngreso as limitadorIp,
+} from "@/servidor/limite-ingreso";
 import { obtenerIp } from "@/servidor/sesion";
 
 export interface EstadoIngreso {
@@ -59,11 +62,18 @@ export async function ingresar(
   // En producción Caddy envía la IP del cliente. Sin IP no se limita por IP; el bloqueo
   // por usuario sigue activo.
   if (ip && limitadorIp.bloqueado(ip, ahora)) return fallar("limite_ip", MENSAJE_BLOQUEO);
-  if (!encontrado) return fallar("credenciales");
-  if (usuarioBloqueado(encontrado, ahora)) return fallar("bloqueado", MENSAJE_BLOQUEO);
-  // Inactivo o vencido: mismo mensaje que credenciales, para no revelar qué cuentas existen.
-  if (!encontrado.activo) return fallar("inactivo");
-  if (!estaVigente(encontrado.vigenteHasta, ahora)) return fallar("vencido");
+  // Inexistente, inactivo o vencido: mismo mensaje, mismo bloqueo y mismo tiempo que una contraseña
+  // errada, para no revelar qué cuentas existen.
+  const revision = await revisarIngreso({
+    usuario: encontrado,
+    identificador: credencial.valor,
+    clave: entrada.data.clave,
+    ahora,
+    sinCuenta: intentosSinCuenta,
+  });
+  if (!revision.puede) {
+    return fallar(revision.motivo, revision.bloqueado ? MENSAJE_BLOQUEO : MENSAJE_CREDENCIALES);
+  }
 
   let pideCodigo = false;
   try {
@@ -94,10 +104,10 @@ export async function ingresar(
     );
   }
 
-  await anotarIngresoExitoso(encontrado.id, ip);
+  await anotarIngresoExitoso(revision.usuario.id, ip);
   // Si debe cambiar su contraseña, ese paso va primero y luego se respeta `desde`; requerirSesion
   // manda después a configurar el doble factor si su rol lo exige.
-  if (encontrado.debeCambiarClave) {
+  if (revision.usuario.debeCambiarClave) {
     redirect(
       desde === "/" ? "/cambiar-clave" : `/cambiar-clave?desde=${encodeURIComponent(desde)}`,
     );

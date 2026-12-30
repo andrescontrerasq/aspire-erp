@@ -1,7 +1,9 @@
 import {
+  avisoAlDesactivarLocal,
   esErrorDeNegocio,
   listarEquiposDeLocal,
   obtenerLocal,
+  pendientesDeLocal,
   puedeEnAlgunLocal,
 } from "@aspire/core";
 import { Input } from "@aspire/ui/input";
@@ -53,6 +55,10 @@ export default async function PaginaLocal({
   });
   const creado = (await searchParams).creado === "1";
   const equipos = local.tipo === "tienda" ? await listarEquiposDeLocal(actor, local.id) : [];
+  // Desactivar con pedidos o turnos pendientes se permite, pero avisa antes (recojo-tienda.md, sección 8).
+  const avisoPendientes = local.activo
+    ? avisoAlDesactivarLocal(local.nombre, await pendientesDeLocal(actor, local.id))
+    : null;
   const cajasActivas = local.cajas.filter((c) => c.activo);
   const nombreCaja = new Map(local.cajas.map((c) => [c.id, c.nombre]));
 
@@ -264,6 +270,7 @@ export default async function PaginaLocal({
         <BotonAccion
           accion={accionEstadoLocal.bind(null, local.id, !local.activo)}
           variante={local.activo ? "destructive" : "default"}
+          confirmar={avisoPendientes ?? undefined}
         >
           {local.activo ? "Desactivar local" : "Reactivar local"}
         </BotonAccion>

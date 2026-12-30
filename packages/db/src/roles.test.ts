@@ -21,6 +21,18 @@ describe("leerConfigRoles", () => {
     });
   });
 
+  it("la base se marca como de producción solo con ENTORNO_BASE=production (ADR 0023)", () => {
+    expect(leerConfigRoles(base).marcarProduccion).toBe(false);
+    for (const [valor, marca] of [
+      ["production", true],
+      ["development", false],
+      ["", false],
+    ] as const) {
+      expect(leerConfigRoles({ ...base, ENTORNO_BASE: valor }).marcarProduccion).toBe(marca);
+    }
+    expect(() => leerConfigRoles({ ...base, ENTORNO_BASE: "produccion" })).toThrow(/ENTORNO_BASE/);
+  });
+
   it("el rol de la API se llama aspire_api (ADR 0017)", () => {
     expect(ROL_API).toBe("aspire_api");
   });

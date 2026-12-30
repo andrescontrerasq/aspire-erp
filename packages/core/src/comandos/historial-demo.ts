@@ -12,7 +12,7 @@
  *
  *   pnpm db:seed:historial
  */
-import { cerrarDb, obtenerDb } from "@aspire/db";
+import { cerrarDb, exigirBaseDePruebas, obtenerDb } from "@aspire/db";
 import {
   almacen,
   caja,
@@ -564,7 +564,7 @@ const PESOS_MEDIOS = [45, 25, 8, 18, 4];
 // --- Programa ------------------------------------------------------------------------------------
 
 async function main(): Promise<void> {
-  if (process.env.NODE_ENV === "production") throw new Error("No se usa en producción.");
+  await exigirBaseDePruebas("pnpm db:seed:historial");
   const db = obtenerDb();
   const hoy = new Date();
 

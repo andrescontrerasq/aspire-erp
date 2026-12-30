@@ -1,6 +1,6 @@
 // Persistencia del módulo de acceso. Las reglas viven en las funciones puras
 // (permisos, politicas, usuarios); aquí solo se leen y escriben las tablas.
-import { obtenerDb } from "@aspire/db";
+import { exigirBaseDePruebas, obtenerDb } from "@aspire/db";
 import {
   cuenta,
   dosFactores,
@@ -22,7 +22,6 @@ import {
   esquemaClave,
   esquemaUsuario,
   estadoSesion,
-  estaBloqueado,
   registrarFallo,
   type ContextoSesion,
   type Credencial,
@@ -158,10 +157,6 @@ export async function anotarIngresoFallido(entrada: {
     });
     return { bloqueado };
   });
-}
-
-export function usuarioBloqueado(u: UsuarioParaIngreso, ahora = new Date()): boolean {
-  return estaBloqueado(u, ahora);
 }
 
 /**
@@ -367,9 +362,7 @@ export async function crearPrimerAdmin(
 export async function prepararUsuarioDePrueba(
   datos: DatosNuevoUsuario & { localesPorCodigo?: readonly string[] },
 ): Promise<string> {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("prepararUsuarioDePrueba no se usa en producción.");
-  }
+  await exigirBaseDePruebas("prepararUsuarioDePrueba");
   return obtenerDb().transaction(async (tx) => {
     const locales = datos.localesPorCodigo?.length
       ? (
