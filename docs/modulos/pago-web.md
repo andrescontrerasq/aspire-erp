@@ -5,23 +5,26 @@
 **Relacionadas:** `tienda.md` (5.5 pago, 6 cliente, 10.3 y 10.4 entrega, 11b permisos), `pedido-web.md` (crear, cancelar, PW2), `pedidos-mensaje.md` (secciones 7, 9 y 14: pago tardío, venta del local virtual, cancelar pagado), `facturacion.md` (cola del comprobante), `correo.md` (5.3, los correos que salen de aquí).
 
 ## 1. Qué hace y qué decisión ayuda a tomar
+
 La clienta paga con tarjeta (o con lo que ofrezca Izipay) en la tienda web. **El ERP no cree en el pago porque la tienda lo diga** (`tienda.md` 5.5): lo verifica con la firma de la pasarela. Con el pago verificado, en una sola transacción nacen la venta del canal `web`, su comprobante `pendiente`, la salida de kardex y la ficha del cliente (PW2). Después el pedido entra al despacho del almacén que lo reservó, o espera su recojo 7 días.
 
 **Decisión que ayuda a tomar (ADR 0018):** cuánto se vende por la web y cuánto se pierde en el camino (pagos rechazados, pagos tardíos sin stock, recojos no retirados, devoluciones por la pasarela); qué almacén despacha más pedidos web y cuánto tarda en despacharlos; y la conciliación del abono de Izipay contra las ventas web.
 
 ## 2. Lo que se reutiliza (leído en `main`, 2026-12-12)
-| Función o tabla | Cómo se usa |
-|---|---|
-| `confirmarPago` y `reabrirYConfirmar` (`core/pedidos/servicio-pagos.ts`) | Patrón de la venta sin turno del local virtual: venta, comprobante `pendiente`, pago, kardex y reserva consumida en una transacción, con el orden de candados pedido → cupón → existencias → serie. Se escribe `confirmarPagoWeb` calcado, sin persona que confirme. |
-| `cancelarPedidoPagado` (`core/pedidos/servicio-cancelar-pagado.ts`) | Nota de crédito motivo 01, stock de vuelta al costo de la venta. Para la web, el reembolso lo hace la pasarela (no se anota a mano). |
-| `despacharPedido` y `entregarRecojo` (`core/pedidos/servicio-despacho.ts`) | Courier o motorizado y guía obligatorios; sin mover kardex (la salida fue al pagar). |
-| `consumirUsoDePedido` (`core/cupones`) | El uso `reservado` pasa a `consumido` con la venta. |
-| `crearPedidoWeb`, `vencerPedidosWeb` (`core/tienda/servicio-pedido-web.ts`) | El pedido ya trae montos, líneas con IGV, almacén y reserva. |
-| Cola del comprobante (`apps/worker/src/facturacion.ts`) | El comprobante web se envía igual que el de caja y el del chat. |
-| `packages/sunat` (interfaz con simulador) | Mismo patrón para `packages/pasarela`. |
-| Aviso en el encabezado (`apps/erp/src/app/(erp)/avisos-tienda.tsx`) | Avisos nuevos: pedidos web por despachar, pago a revisar, devolución fallida. |
+
+| Función o tabla                                                             | Cómo se usa                                                                                                                                                                                                                                                          |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `confirmarPago` y `reabrirYConfirmar` (`core/pedidos/servicio-pagos.ts`)    | Patrón de la venta sin turno del local virtual: venta, comprobante `pendiente`, pago, kardex y reserva consumida en una transacción, con el orden de candados pedido → cupón → existencias → serie. Se escribe `confirmarPagoWeb` calcado, sin persona que confirme. |
+| `cancelarPedidoPagado` (`core/pedidos/servicio-cancelar-pagado.ts`)         | Nota de crédito motivo 01, stock de vuelta al costo de la venta. Para la web, el reembolso lo hace la pasarela (no se anota a mano).                                                                                                                                 |
+| `despacharPedido` y `entregarRecojo` (`core/pedidos/servicio-despacho.ts`)  | Courier o motorizado y guía obligatorios; sin mover kardex (la salida fue al pagar).                                                                                                                                                                                 |
+| `consumirUsoDePedido` (`core/cupones`)                                      | El uso `reservado` pasa a `consumido` con la venta.                                                                                                                                                                                                                  |
+| `crearPedidoWeb`, `vencerPedidosWeb` (`core/tienda/servicio-pedido-web.ts`) | El pedido ya trae montos, líneas con IGV, almacén y reserva.                                                                                                                                                                                                         |
+| Cola del comprobante (`apps/worker/src/facturacion.ts`)                     | El comprobante web se envía igual que el de caja y el del chat.                                                                                                                                                                                                      |
+| `packages/sunat` (interfaz con simulador)                                   | Mismo patrón para `packages/pasarela`.                                                                                                                                                                                                                               |
+| Aviso en el encabezado (`apps/erp/src/app/(erp)/avisos-tienda.tsx`)         | Avisos nuevos: pedidos web por despachar, pago a revisar, devolución fallida.                                                                                                                                                                                        |
 
 ## 3. Cómo fluye el pago (propuesta P1 a P3)
+
 1. La clienta confirma el carrito; la tienda crea el pedido (`POST /v1/pedidos`, ya existe) y recibe `PW-000001` con su total.
 2. La tienda pide el formulario de pago: **`POST /v1/pedidos/{id}/pago`**. El ERP pide a la pasarela un formulario **por el total que guardó el pedido** (nunca un monto que mande la tienda), con la orden `PW-000001`, y devuelve a la tienda lo que necesita para mostrarlo (en Izipay: el `formToken` y la llave pública). Las llaves privadas de Izipay viven solo en el ERP.
 3. La clienta paga en el formulario incrustado. Izipay avisa al ERP con su **aviso de pago firmado** (IPN) a una ruta pública de `apps/api`: **`POST /v1/pasarela/aviso`**. Como respaldo, la tienda reenvía la respuesta firmada que recibió el navegador a **`POST /v1/pedidos/{id}/pago/confirmar`**; las dos llegan al mismo lugar y no duplican.
@@ -30,16 +33,17 @@ La clienta paga con tarjeta (o con lo que ofrezca Izipay) en la tienda web. **El
 6. La tienda consulta **`GET /v1/pedidos/{id}`** (estado y número de comprobante, sin datos personales) para mostrar «Pago confirmado».
 
 **Lo que dice Izipay** (formulario incrustado, API REST V4; guía que pasó Andrés el 2026-12-12, `secure.micuentaweb.pe/doc/es-PE/rest/V4.0/javascript/guide/presentation.html`, y su ejemplo oficial `github.com/izipay-pe/Embedded-PaymentForm-NodeJS`):
-| Tema | Izipay | Nuestra decisión |
-|---|---|---|
-| Credenciales | Del Back Office Vendedor: usuario (identificador de la tienda), contraseña de prueba o producción, llave pública y clave HMAC-SHA-256 | `IZIPAY_USUARIO`, `IZIPAY_CLAVE`, `IZIPAY_LLAVE_PUBLICA`, `IZIPAY_CLAVE_HMAC` solo en el `.env` del ERP. A la tienda solo le llega la llave pública (es pública por diseño) |
-| Crear el formulario | `POST https://api.micuentaweb.pe/api-payment/V4/Charge/CreatePayment` con `Authorization: Basic usuario:contraseña`; cuerpo `amount` (en céntimos), `currency`, `orderId`, `customer` | Lo llama el ERP (P3) con el total del pedido convertido a céntimos **sin `float`** (S/ 289.80 → 28980) y `orderId = PW-000001`. Devuelve el `formToken` |
-| Mostrar el formulario | Script `kr-payment-form.min.js` con `kr-public-key` y un `div.kr-embedded` con `kr-form-token` | Lo hace la tienda (Aspire-Shop) con lo que le da el ERP |
-| Retorno del navegador | `POST` a `kr-post-url-success` con `kr-answer` (JSON) y `kr-hash` = HMAC-SHA-256 de `kr-answer` **con la clave HMAC** | La tienda lo recibe y lo reenvía tal cual al ERP (`/pago/confirmar`); el ERP verifica |
-| IPN | `POST` de servidor a servidor con `kr-answer` y `kr-hash` = HMAC-SHA-256 de `kr-answer` **con la contraseña**; la URL se configura en el Back Office («URL de notificación al final del pago»); espera `200` | Llega a `POST /v1/pasarela/aviso` (P1). Comparación de firma en tiempo constante |
-| Resultado | `orderStatus` `PAID` o `UNPAID`; `orderDetails.orderId`; `transactions[0].uuid`, `amount`, `currency` | `transaccion_id` = `uuid`; el pedido se busca por `orderId`; `PAID` = aprobado, `UNPAID` = rechazado |
-| Pruebas | Tarjetas de prueba y barra de depuración en modo prueba | Carril local (5.1d) |
-| Devolución | No viene en el ejemplo | **Se confirma con las credenciales de prueba** (la API V4 tiene una operación de anulación o reembolso por `uuid`). Si no admite devolución parcial, aplica la salida de P15 |
+
+| Tema                  | Izipay                                                                                                                                                                                                       | Nuestra decisión                                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Credenciales          | Del Back Office Vendedor: usuario (identificador de la tienda), contraseña de prueba o producción, llave pública y clave HMAC-SHA-256                                                                        | `IZIPAY_USUARIO`, `IZIPAY_CLAVE`, `IZIPAY_LLAVE_PUBLICA`, `IZIPAY_CLAVE_HMAC` solo en el `.env` del ERP. A la tienda solo le llega la llave pública (es pública por diseño)  |
+| Crear el formulario   | `POST https://api.micuentaweb.pe/api-payment/V4/Charge/CreatePayment` con `Authorization: Basic usuario:contraseña`; cuerpo `amount` (en céntimos), `currency`, `orderId`, `customer`                        | Lo llama el ERP (P3) con el total del pedido convertido a céntimos **sin `float`** (S/ 289.80 → 28980) y `orderId = PW-000001`. Devuelve el `formToken`                      |
+| Mostrar el formulario | Script `kr-payment-form.min.js` con `kr-public-key` y un `div.kr-embedded` con `kr-form-token`                                                                                                               | Lo hace la tienda (Aspire-Shop) con lo que le da el ERP                                                                                                                      |
+| Retorno del navegador | `POST` a `kr-post-url-success` con `kr-answer` (JSON) y `kr-hash` = HMAC-SHA-256 de `kr-answer` **con la clave HMAC**                                                                                        | La tienda lo recibe y lo reenvía tal cual al ERP (`/pago/confirmar`); el ERP verifica                                                                                        |
+| IPN                   | `POST` de servidor a servidor con `kr-answer` y `kr-hash` = HMAC-SHA-256 de `kr-answer` **con la contraseña**; la URL se configura en el Back Office («URL de notificación al final del pago»); espera `200` | Llega a `POST /v1/pasarela/aviso` (P1). Comparación de firma en tiempo constante                                                                                             |
+| Resultado             | `orderStatus` `PAID` o `UNPAID`; `orderDetails.orderId`; `transactions[0].uuid`, `amount`, `currency`                                                                                                        | `transaccion_id` = `uuid`; el pedido se busca por `orderId`; `PAID` = aprobado, `UNPAID` = rechazado                                                                         |
+| Pruebas               | Tarjetas de prueba y barra de depuración en modo prueba                                                                                                                                                      | Carril local (5.1d)                                                                                                                                                          |
+| Devolución            | No viene en el ejemplo                                                                                                                                                                                       | **Se confirma con las credenciales de prueba** (la API V4 tiene una operación de anulación o reembolso por `uuid`). Si no admite devolución parcial, aplica la salida de P15 |
 
 Por eso el código vive detrás de una interfaz:
 
@@ -50,9 +54,11 @@ interface Pasarela {
   devolver(transaccionId, montoCentimos): DevolucionPedida | ErrorPasarela
 }
 ```
+
 Con dos implementaciones: **simulador** (pruebas, desarrollo y la CI; firma con llaves de prueba con el mismo esquema que Izipay) e **Izipay** (carril local con las credenciales de prueba; producción). Variables: `PASARELA=simulador|izipay` y las cuatro de Izipay de la tabla (nunca en logs). Ninguna dependencia nueva: `fetch` y `node:crypto`.
 
 ## 4. Reglas
+
 1. **Firma primero.** Un aviso sin firma válida no se guarda ni se procesa: `401` y un registro con la ruta y la hora, sin el cuerpo.
 2. **Idempotencia por transacción.** `pago_pasarela` tiene un único (`proveedor`, `transaccion_id`, `tipo`) (desde la 0041, único de los cobros por (`proveedor`, `transaccion_id`); ver sección 11). El mismo aviso dos veces (IPN y respaldo del navegador, o un reintento de Izipay) responde `200` y no hace nada más.
 3. **Monto y moneda exactos.** El aviso aprobado se compara con el total del pedido en céntimos (S/ 289.80 = 28980) y moneda `PEN`. Si difiere, **no se confirma ni se devuelve solo**: queda como «pago a revisar» con aviso al `admin` (P5).
@@ -65,59 +71,64 @@ Con dos implementaciones: **simulador** (pruebas, desarrollo y la CI; firma con 
 10. **Nada sale.** Ni la API ni los logs guardan número de tarjeta, CVV, nombre del titular ni correo. De la tarjeta solo se guarda la marca y los 4 últimos dígitos (P8). Ninguna respuesta a la tienda trae costos ni almacén.
 
 ## 5. Casos de prueba
+
 Datos de `pedido-web.md` sección 4 (SKU A, B, C, cupones y envío). Horas en Lima. **(int)** = integración; **(API)** = prueba de la ruta; el resto, funciones puras.
 
 ### 5.1 Pago
-| N.º | Caso | Resultado |
-|---|---|---|
-| PG-01 | `POST /v1/pedidos/PW-000001/pago` (PW-01, total 289.80) **(API)** | La pasarela recibe 28980 céntimos, `PEN`, orden `PW-000001`; la tienda recibe `formToken` y llave pública. Si la tienda manda un monto, se ignora |
-| PG-02 | Pedir el formulario de un pedido `vencido`, `cancelado` o `pagado` **(API)** | `409 pedido_vencido`, `409 pedido_cancelado`, `409 pedido_pagado` |
-| PG-03 | Aviso aprobado de 28980 `PEN` con firma válida, reserva vigente **(int)** | Pedido `pagado`; venta `web` en «Tienda web» con boleta B004-00000001 `pendiente`; pago `pasarela` 289.80 con la transacción; salida de kardex de 1 A y 1 B del almacén del pedido; reservas `consumidas`; correo de confirmación encolado |
-| PG-04 | El mismo aviso otra vez, y luego el respaldo del navegador con la misma transacción **(int)** | `200` las dos veces; una sola venta, un solo pago, un solo correo |
-| PG-05 | Aviso con un byte cambiado en el cuerpo, o con la firma de otra llave | `401`; nada guardado; el registro no contiene el cuerpo |
-| PG-06 | Aviso rechazado (tarjeta sin fondos) **(int)** | `pago_pasarela` `rechazado`; el pedido sigue `esperando_pago` con su reserva; un segundo intento aprobado dentro de los 30 min lo paga |
-| PG-07 | Aviso aprobado de 28970 céntimos, o de 28980 en `USD` | No se confirma ni se devuelve; queda «pago a revisar» y aviso al `admin` |
-| PG-08 | Reserva vencida a las 10:30:00; aviso aprobado a las 10:30:05; el stock sigue libre **(int)** | Se reserva de nuevo en el mismo almacén y se confirma (PG-03) |
-| PG-09 | Igual, pero otra clienta compró el último A a las 10:30:02 **(int)** | Devolución de 28980 pedida a la pasarela; pedido `cancelado` con `pago_tardio_sin_stock`; sin venta ni comprobante; correo «No pudimos completar tu pedido» |
-| PG-10 | PW-05 (VERANO10) pagado tarde, cuando VERANO10 ya no tiene usos libres | Se confirma con el descuento que pagó (189.91); el uso se consume igual (P7) |
-| PG-11 | Pedido cancelado por la tienda con `abandono` y un aviso aprobado después | Igual que PG-08 o PG-09 |
-| PG-12 | Segundo aviso aprobado, de otra transacción, para un pedido ya `pagado` **(int)** | Devolución completa de la segunda transacción; aviso al `admin`; la venta no cambia |
-| PG-13 | Aviso aprobado y la tarea que vence reservas, a la vez **(int)** | Termina en uno de los dos caminos válidos (pagado, o vencido y luego PG-08/PG-09); nunca venta sin reserva ni reserva sin pedido |
-| PG-14 | Aviso con el correo y el nombre del titular **(int)** | `pago_pasarela` no los guarda; el registro del worker y de la API no los contiene |
-| PG-16 | Aviso aprobado para un pedido `cancelado` por `cancelado_erp`, `recojo_vencido` o `pago_tardio_sin_stock` (ya cobrado y devuelto) | No se mueve dinero: queda «pago a revisar» con aviso al `admin`, que decide si lo devuelve (P18) |
-| PG-15 | `GET /v1/pedidos/PW-000001` tras PG-03 **(API)** | `{ estado: "pagado", comprobante: "B004-00000001" }`; sin cliente, costos ni almacén |
+
+| N.º   | Caso                                                                                                                              | Resultado                                                                                                                                                                                                                                  |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PG-01 | `POST /v1/pedidos/PW-000001/pago` (PW-01, total 289.80) **(API)**                                                                 | La pasarela recibe 28980 céntimos, `PEN`, orden `PW-000001`; la tienda recibe `formToken` y llave pública. Si la tienda manda un monto, se ignora                                                                                          |
+| PG-02 | Pedir el formulario de un pedido `vencido`, `cancelado` o `pagado` **(API)**                                                      | `409 pedido_vencido`, `409 pedido_cancelado`, `409 pedido_pagado`                                                                                                                                                                          |
+| PG-03 | Aviso aprobado de 28980 `PEN` con firma válida, reserva vigente **(int)**                                                         | Pedido `pagado`; venta `web` en «Tienda web» con boleta B004-00000001 `pendiente`; pago `pasarela` 289.80 con la transacción; salida de kardex de 1 A y 1 B del almacén del pedido; reservas `consumidas`; correo de confirmación encolado |
+| PG-04 | El mismo aviso otra vez, y luego el respaldo del navegador con la misma transacción **(int)**                                     | `200` las dos veces; una sola venta, un solo pago, un solo correo                                                                                                                                                                          |
+| PG-05 | Aviso con un byte cambiado en el cuerpo, o con la firma de otra llave                                                             | `401`; nada guardado; el registro no contiene el cuerpo                                                                                                                                                                                    |
+| PG-06 | Aviso rechazado (tarjeta sin fondos) **(int)**                                                                                    | `pago_pasarela` `rechazado`; el pedido sigue `esperando_pago` con su reserva; un segundo intento aprobado dentro de los 30 min lo paga                                                                                                     |
+| PG-07 | Aviso aprobado de 28970 céntimos, o de 28980 en `USD`                                                                             | No se confirma ni se devuelve; queda «pago a revisar» y aviso al `admin`                                                                                                                                                                   |
+| PG-08 | Reserva vencida a las 10:30:00; aviso aprobado a las 10:30:05; el stock sigue libre **(int)**                                     | Se reserva de nuevo en el mismo almacén y se confirma (PG-03)                                                                                                                                                                              |
+| PG-09 | Igual, pero otra clienta compró el último A a las 10:30:02 **(int)**                                                              | Devolución de 28980 pedida a la pasarela; pedido `cancelado` con `pago_tardio_sin_stock`; sin venta ni comprobante; correo «No pudimos completar tu pedido»                                                                                |
+| PG-10 | PW-05 (VERANO10) pagado tarde, cuando VERANO10 ya no tiene usos libres                                                            | Se confirma con el descuento que pagó (189.91); el uso se consume igual (P7)                                                                                                                                                               |
+| PG-11 | Pedido cancelado por la tienda con `abandono` y un aviso aprobado después                                                         | Igual que PG-08 o PG-09                                                                                                                                                                                                                    |
+| PG-12 | Segundo aviso aprobado, de otra transacción, para un pedido ya `pagado` **(int)**                                                 | Devolución completa de la segunda transacción; aviso al `admin`; la venta no cambia                                                                                                                                                        |
+| PG-13 | Aviso aprobado y la tarea que vence reservas, a la vez **(int)**                                                                  | Termina en uno de los dos caminos válidos (pagado, o vencido y luego PG-08/PG-09); nunca venta sin reserva ni reserva sin pedido                                                                                                           |
+| PG-14 | Aviso con el correo y el nombre del titular **(int)**                                                                             | `pago_pasarela` no los guarda; el registro del worker y de la API no los contiene                                                                                                                                                          |
+| PG-16 | Aviso aprobado para un pedido `cancelado` por `cancelado_erp`, `recojo_vencido` o `pago_tardio_sin_stock` (ya cobrado y devuelto) | No se mueve dinero: queda «pago a revisar» con aviso al `admin`, que decide si lo devuelve (P18)                                                                                                                                           |
+| PG-15 | `GET /v1/pedidos/PW-000001` tras PG-03 **(API)**                                                                                  | `{ estado: "pagado", comprobante: "B004-00000001" }`; sin cliente, costos ni almacén                                                                                                                                                       |
 
 ### 5.2 Comprobante y ficha
-| N.º | Caso | Resultado |
-|---|---|---|
-| CW-01 | PW-01 pagado (DNI, envío gratis por monto) | Boleta B004: A base 169.41 + IGV 30.49 = 199.90; B base 76.19 + IGV 13.71 = 89.90; **sin línea de envío** (envío 0.00); gravada 245.60, IGV 44.20, total 289.80 |
-| CW-02 | PW-05 pagado (VERANO10, envío 10.00) | A con descuento 19.99: base 152.47 + IGV 27.44 = 179.91; línea de envío (servicio) base 8.47 + IGV 1.53 = 10.00; gravada 160.94, IGV 28.97, total 189.91 |
-| CW-03 | PW-07 (ENVIOGRATIS) pagado | Sin línea de envío (`cupones.md` P24); total 89.90 |
-| CW-04 | Pedido con factura y RUC válido | Factura F004 a nombre de la razón social del pedido |
-| CW-05 | Cada línea de la venta | Guarda el costo promedio del almacén de salida al momento del pago |
-| CW-06 | DNI sin ficha **(int)** | Ficha nueva con canal `web`, `cliente_web_id`, correo, teléfono y la dirección del despacho; sin historial |
-| CW-07 | DNI con ficha de caja, otro teléfono y el mismo correo **(int)** | Cambia solo el teléfono; una fila de historial (anterior, nuevo, `web`, el pedido, sin usuario); auditoría; el nombre no cambia aunque llegue escrito distinto |
-| CW-08 | DNI con ficha, todo igual **(int)** | Sin historial ni auditoría |
-| CW-09 | Recojo en tienda | La dirección de la ficha no cambia (el recojo no trae dirección) |
-| CW-10 | No hay local «Tienda web» activo con serie | El pago no se confirma: queda «pago a revisar» con aviso (no se pierde el cobro) |
+
+| N.º   | Caso                                                             | Resultado                                                                                                                                                       |
+| ----- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CW-01 | PW-01 pagado (DNI, envío gratis por monto)                       | Boleta B004: A base 169.41 + IGV 30.49 = 199.90; B base 76.19 + IGV 13.71 = 89.90; **sin línea de envío** (envío 0.00); gravada 245.60, IGV 44.20, total 289.80 |
+| CW-02 | PW-05 pagado (VERANO10, envío 10.00)                             | A con descuento 19.99: base 152.47 + IGV 27.44 = 179.91; línea de envío (servicio) base 8.47 + IGV 1.53 = 10.00; gravada 160.94, IGV 28.97, total 189.91        |
+| CW-03 | PW-07 (ENVIOGRATIS) pagado                                       | Sin línea de envío (`cupones.md` P24); total 89.90                                                                                                              |
+| CW-04 | Pedido con factura y RUC válido                                  | Factura F004 a nombre de la razón social del pedido                                                                                                             |
+| CW-05 | Cada línea de la venta                                           | Guarda el costo promedio del almacén de salida al momento del pago                                                                                              |
+| CW-06 | DNI sin ficha **(int)**                                          | Ficha nueva con canal `web`, `cliente_web_id`, correo, teléfono y la dirección del despacho; sin historial                                                      |
+| CW-07 | DNI con ficha de caja, otro teléfono y el mismo correo **(int)** | Cambia solo el teléfono; una fila de historial (anterior, nuevo, `web`, el pedido, sin usuario); auditoría; el nombre no cambia aunque llegue escrito distinto  |
+| CW-08 | DNI con ficha, todo igual **(int)**                              | Sin historial ni auditoría                                                                                                                                      |
+| CW-09 | Recojo en tienda                                                 | La dirección de la ficha no cambia (el recojo no trae dirección)                                                                                                |
+| CW-10 | No hay local «Tienda web» activo con serie                       | El pago no se confirma: queda «pago a revisar» con aviso (no se pierde el cobro)                                                                                |
 
 ### 5.3 Despacho y recojo
-| N.º | Caso | Resultado |
-|---|---|---|
-| DW-01 | Pedido pagado que sale del central | Aviso «1 pedido web por despachar» a `operaciones`; operaciones lo despacha con courier o motorizado y guía; estado `despachado`; correo de despacho |
-| DW-02 | Pedido pagado que sale de TDA1 **(int)** | Aviso a la encargada y vendedoras de TDA1; la vendedora de TDA1 lo despacha (`pedidos.despachar_tienda`); la encargada de TDA2 y `operaciones` reciben «no autorizado» |
-| DW-03 | Hoja de despacho del pedido web | La misma hoja A4 del chat, con número `PW-`, comprobante, dirección y ubigeo; sin costos |
-| DW-04 | Recojo en TDA2 pagado el lunes 14/12 a las 15:00 | Correo «Tu pedido está listo para recoger»; aviso a TDA2; la encargada o vendedora de TDA2 lo entrega (estado `despachado`, como el chat) |
-| DW-05 | Ese recojo sin retirar | Recordatorio por correo el **sábado 19/12 a las 10:00** (día 5) |
-| DW-06 | Sigue sin retirar **(int)** | El **lunes 21/12 a las 22:00** (día 7) la tarea del worker lo cancela: nota de crédito motivo 01 por el total, stock de vuelta al almacén de TDA2 al costo de la venta, devolución por la pasarela, motivo `recojo_vencido`, correo de cancelación |
-| DW-07 | Entregado el lunes 21/12 a las 21:59 | No se cancela |
-| DW-08 | `admin` o `gerente` cancela un pedido web pagado que no salió, con motivo **(int)** | Nota de crédito 01, stock de vuelta, devolución por la pasarela pedida, motivo `cancelado_erp`; la encargada recibe «no autorizado» |
-| DW-09 | La pasarela falla al devolver tres veces | Devolución `fallida`, aviso al `admin`; el admin la marca hecha a mano con su número; la nota de crédito no cambia |
-| DW-10 | Un pedido `despachado` | No se cancela por aquí: se devuelve en tienda (DW-11) |
-| DW-11 | Devolución en TDA1 de 1 B de un pedido web despachado (como la B2d-2 del chat) **(int)** | Nota de crédito 07 por 89.90, stock a TDA1; reembolso **por la pasarela** a la tarjeta (devolución parcial de 8990 céntimos) o como saldo de nota, a elección de la clienta (P15) |
-| DW-12 | `contador` y `compras` abren el despacho | «No autorizado» en el servidor |
+
+| N.º   | Caso                                                                                     | Resultado                                                                                                                                                                                                                                          |
+| ----- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DW-01 | Pedido pagado que sale del central                                                       | Aviso «1 pedido web por despachar» a `operaciones`; operaciones lo despacha con courier o motorizado y guía; estado `despachado`; correo de despacho                                                                                               |
+| DW-02 | Pedido pagado que sale de TDA1 **(int)**                                                 | Aviso a la encargada y vendedoras de TDA1; la vendedora de TDA1 lo despacha (`pedidos.despachar_tienda`); la encargada de TDA2 y `operaciones` reciben «no autorizado»                                                                             |
+| DW-03 | Hoja de despacho del pedido web                                                          | La misma hoja A4 del chat, con número `PW-`, comprobante, dirección y ubigeo; sin costos                                                                                                                                                           |
+| DW-04 | Recojo en TDA2 pagado el lunes 14/12 a las 15:00                                         | Correo «Tu pedido está listo para recoger»; aviso a TDA2; la encargada o vendedora de TDA2 lo entrega (estado `despachado`, como el chat)                                                                                                          |
+| DW-05 | Ese recojo sin retirar                                                                   | Recordatorio por correo el **sábado 19/12 a las 10:00** (día 5)                                                                                                                                                                                    |
+| DW-06 | Sigue sin retirar **(int)**                                                              | El **lunes 21/12 a las 22:00** (día 7) la tarea del worker lo cancela: nota de crédito motivo 01 por el total, stock de vuelta al almacén de TDA2 al costo de la venta, devolución por la pasarela, motivo `recojo_vencido`, correo de cancelación |
+| DW-07 | Entregado el lunes 21/12 a las 21:59                                                     | No se cancela                                                                                                                                                                                                                                      |
+| DW-08 | `admin` o `gerente` cancela un pedido web pagado que no salió, con motivo **(int)**      | Nota de crédito 01, stock de vuelta, devolución por la pasarela pedida, motivo `cancelado_erp`; la encargada recibe «no autorizado»                                                                                                                |
+| DW-09 | La pasarela falla al devolver tres veces                                                 | Devolución `fallida`, aviso al `admin`; el admin la marca hecha a mano con su número; la nota de crédito no cambia                                                                                                                                 |
+| DW-10 | Un pedido `despachado`                                                                   | No se cancela por aquí: se devuelve en tienda (DW-11)                                                                                                                                                                                              |
+| DW-11 | Devolución en TDA1 de 1 B de un pedido web despachado (como la B2d-2 del chat) **(int)** | Nota de crédito 07 por 89.90, stock a TDA1; reembolso **por la pasarela** a la tarjeta (devolución parcial de 8990 céntimos) o como saldo de nota, a elección de la clienta (P15)                                                                  |
+| DW-12 | `contador` y `compras` abren el despacho                                                 | «No autorizado» en el servidor                                                                                                                                                                                                                     |
 
 ## 6. Permisos (**revisión manual**)
+
 - **Nuevo `pedidos.despachar_tienda`** (`tienda.md` 11b, ya aprobado): `admin` (todos), `encargada` (L), `vendedora` (L). Solo pedidos web que salen del almacén de su tienda.
 - `pedidos.despachar` (central): `admin`, `operaciones`, sin cambio. `pedidos.entregar_recojo`: sin cambio.
 - `pedidos.cancelar_pagado` vale también para el pedido web (`admin`, `gerente`; P13).
@@ -125,7 +136,9 @@ Datos de `pedido-web.md` sección 4 (SKU A, B, C, cupones y envío). Horas en Li
 - La pasarela y la tienda no tienen usuario: el aviso entra por la firma; el formulario y el estado, por el token de servicio.
 
 ## 7. Migración 0040 (borrador; **revisión manual**)
+
 Una sola migración para la ola 5, genérica para cualquier pasarela (P16):
+
 - **`local.canal_virtual`** (`chat` | `web`, nulo en tiendas y almacenes; obligatorio si `tipo = 'virtual'`; único entre locales activos). El local `VIRTUAL` existente queda `chat`. El seed demo crea «Tienda web» (`WEB`, establecimiento 0004, series B004, F004 y sus notas 07). En producción se registra con el contador.
 - **`venta.canal`** admite `web` (sin turno ni caja, como el chat).
 - **`venta_pago.medio_pago`** admite `pasarela` (con número de operación = transacción; no entra al arqueo).
@@ -136,6 +149,7 @@ Una sola migración para la ola 5, genérica para cualquier pasarela (P16):
 - **Permisos de `aspire_api`:** `INSERT` por columna y `SELECT` de `id`, `estado` y `resultado` en `pago_pasarela`; `SELECT` de `estado` y `venta_id` en `pedido_web` y del número del comprobante. Nada sobre `venta`, kardex, `cliente` ni `correo`. `rol-api.integracion.test.ts` fija la lista.
 
 ## 8. Contrato con la tienda (`packages/contratos`; **revisión manual**; Aspire-Shop corre `pnpm contrato:sincronizar`)
+
 1. `POST /v1/pedidos/{id}/pago` → `{ form_token, llave_publica, monto: "289.80" }`.
 2. `POST /v1/pedidos/{id}/pago/confirmar` con la respuesta firmada del navegador → `{ estado }`.
 3. `GET /v1/pedidos/{id}` → `{ numero, estado, comprobante?, despacho?: { courier, guia } }`.
@@ -143,6 +157,7 @@ Una sola migración para la ola 5, genérica para cualquier pasarela (P16):
 5. `POST /v1/pasarela/aviso` no es de la tienda: es la única ruta de `apps/api` abierta a internet (Caddy la publica sola; el resto sigue solo para la red de la tienda). Límite de solicitudes propio.
 
 ## 9. Propuestas para Andrés (se responden en «Revisión»)
+
 1. **P1. El aviso de pago de Izipay llega directo al ERP** (ruta pública de `apps/api`, solo esa), y la tienda reenvía la respuesta del navegador como respaldo. **Propuesta: sí.** Así el ERP verifica la firma él mismo y no depende de que la tienda esté arriba.
 2. **P2. La API solo guarda el aviso verificado; el worker crea la venta.** **Propuesta: sí.** El rol de la API sigue sin tocar ventas, kardex ni clientes (Ley 29733). La clienta ve «Procesando pago» unos segundos.
 3. **P3. El formulario de pago lo pide el ERP por el total del pedido.** **Propuesta: sí.** La tienda nunca decide el monto ni tiene las llaves privadas de Izipay.
@@ -162,20 +177,22 @@ Una sola migración para la ola 5, genérica para cualquier pasarela (P16):
 17. **P17. Qué datos de la clienta van a Izipay:** solo el **correo** (Izipay lo usa para su constancia y antifraude), no el documento, el teléfono ni la dirección. **Propuesta: sí** (Ley 29733: lo mínimo). Si Izipay exige más para 3-D Secure, se vuelve a preguntar.
 
 ## 10. Entregas
-| Entrega | Qué | Modelo | Migración |
-|---|---|---|---|
-| 5.0 | Esta spec y `correo.md` | Opus | — |
-| 5.1a | Reglas puras con TDD: céntimos, verificación de firma del simulador, qué hacer con cada aviso (sección 5.1), plazos del recojo; `packages/pasarela` con la interfaz y el simulador | Opus | — |
-| 5.1b | Migración 0040, `confirmarPagoWeb` (venta, comprobante, ficha), pago tardío, pago doble, devoluciones y tarea del worker; seed «Tienda web» | Opus | 0040 |
-| 5.1c | Rutas `/pago`, `/pago/confirmar`, `/pasarela/aviso` y `GET /v1/pedidos/{id}`; contrato | Opus | — |
-| 5.2a | Despacho desde tienda (`pedidos.despachar_tienda`), recojo día 5 y 7, cancelar pagado web, devolución en tienda por la pasarela | Opus | — |
-| 5.2b | Pantallas: acciones del detalle del pedido web, avisos, hoja de despacho, «Pagos web» para conciliar | Sonnet (revisión Opus) | — |
-| 5.3 | Correo (`correo.md`) | Sonnet (revisión Opus) | (en la 0040) |
-| 5.1d | Adaptador Izipay con las credenciales de prueba (carril local) | Opus | — |
+
+| Entrega | Qué                                                                                                                                                                                | Modelo                 | Migración    |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------ |
+| 5.0     | Esta spec y `correo.md`                                                                                                                                                            | Opus                   | —            |
+| 5.1a    | Reglas puras con TDD: céntimos, verificación de firma del simulador, qué hacer con cada aviso (sección 5.1), plazos del recojo; `packages/pasarela` con la interfaz y el simulador | Opus                   | —            |
+| 5.1b    | Migración 0040, `confirmarPagoWeb` (venta, comprobante, ficha), pago tardío, pago doble, devoluciones y tarea del worker; seed «Tienda web»                                        | Opus                   | 0040         |
+| 5.1c    | Rutas `/pago`, `/pago/confirmar`, `/pasarela/aviso` y `GET /v1/pedidos/{id}`; contrato                                                                                             | Opus                   | —            |
+| 5.2a    | Despacho desde tienda (`pedidos.despachar_tienda`), recojo día 5 y 7, cancelar pagado web, devolución en tienda por la pasarela                                                    | Opus                   | —            |
+| 5.2b    | Pantallas: acciones del detalle del pedido web, avisos, hoja de despacho, «Pagos web» para conciliar                                                                               | Sonnet (revisión Opus) | —            |
+| 5.3     | Correo (`correo.md`)                                                                                                                                                               | Sonnet (revisión Opus) | (en la 0040) |
+| 5.1d    | Adaptador Izipay con las credenciales de prueba (carril local)                                                                                                                     | Opus                   | —            |
 
 Orden: 5.1a y 5.3 (paquete y plantillas) en paralelo → 5.1b (única migración) → 5.1c y 5.2a en paralelo → 5.2b. La 5.1d espera la documentación y las credenciales.
 
 ## 11. Revisión
+
 - 2026-12-12: borrador con casos PG-01 a PG-15, CW-01 a CW-10, DW-01 a DW-12 y propuestas P1 a P17, para aprobar.
 - 2026-12-12: Andrés pasa la guía del formulario incrustado de Izipay (REST V4). Sección 3 ajustada a ella (llaves, `CreatePayment`, firma del IPN con la contraseña y del navegador con la clave HMAC) y propuesta P17. Se usa «Izipay online» (formulario incrustado) en la web; el link de pago queda como posible extra para el chat.
 - 2026-12-12: **Andrés aprueba** los casos y las propuestas P1 a P17 tal cual.
@@ -215,6 +232,7 @@ Orden: 5.1a y 5.3 (paquete y plantillas) en paralelo → 5.1b (única migración
 **Terminado cuando:** una clienta con un cobro «a revisar» recibe un correo al quedar en revisión y otro al resolverse, la web le muestra lo mismo aunque haya cerrado la página, y no puede pagar otra vez mientras tanto.
 
 ### 12.1 El problema
+
 Un cobro queda «a revisar» cuando la pasarela cobró pero el ERP no puede armar la venta: otro monto o moneda (P5), el pedido ya estaba cancelado (P18), los puntos del canje ya se usaron (PP-11), el cliente está desactivado o falta la serie (CW-10). Hoy:
 
 1. **La clienta no recibe ningún correo**, ni al quedar en revisión ni cuando el `admin` lo resuelve.
@@ -227,6 +245,7 @@ Un cobro queda «a revisar» cuando la pasarela cobró pero el ERP no puede arma
 **Qué registra y qué decisión ayuda a tomar (ADR 0018).** Registra cómo terminó cada cobro en revisión, con una lista fija en vez de solo texto libre. Ayuda a ver cuántos cobros caen en revisión, por qué y cuánto se tarda en resolverlos: si uno de los motivos se repite, se corrige la causa.
 
 ### 12.2 Reglas
+
 1. **Bloqueo del segundo cobro.** Si hay un cobro aprobado cuyo dinero sigue con nosotros, `POST /v1/pedidos/{id}/pago` responde `409 pago_recibido` y no pide formulario. Son tres casos: recibido y aún sin procesar por el worker, «a revisar» sin resolver, y resuelto como `atendido`. No bloquean un cobro rechazado (P4) ni uno `devuelto`. Un pedido ya `pagado` o `despachado` sigue respondiendo `pedido_pagado`. La regla vive en el ERP; la tienda conserva la suya.
 2. **Límite conocido.** Un formulario que ya estaba abierto en otra pestaña no se puede retirar. Si se paga, sigue la regla de siempre (sección 4): puede confirmar el pedido, y el primer cobro sigue «a revisar» para devolverlo.
 3. **Correo al quedar en revisión** (`pago_en_revision`), en la misma transacción que marca el cobro «a revisar». Uno por **cobro**, no por pedido: dos cobros en revisión son dos correos.
@@ -238,81 +257,92 @@ Un cobro queda «a revisar» cuando la pasarela cobró pero el ERP no puede arma
 7. **El correo no frena la operación.** Si el pedido ya no tiene un correo válido (datos anonimizados, `clientes.md` §14: queda «—»), no se encola nada y el cobro se cierra igual.
 8. **La API dice qué pasa con el pago.** `GET /v1/pedidos/{id}` agrega `pago`, opcional, con `estado`:
 
-   | `pago.estado` | Cuándo |
-   |---|---|
-   | `procesando` | Hay un cobro aprobado que el worker aún no procesa |
-   | `en_revision` | Hay un cobro «a revisar» sin resolver |
-   | `atendido` | Hay un cobro resuelto como `atendido` |
-   | `devuelto` | Hay un cobro resuelto como `devuelto` |
+   | `pago.estado` | Cuándo                                             |
+   | ------------- | -------------------------------------------------- |
+   | `procesando`  | Hay un cobro aprobado que el worker aún no procesa |
+   | `en_revision` | Hay un cobro «a revisar» sin resolver              |
+   | `atendido`    | Hay un cobro resuelto como `atendido`              |
+   | `devuelto`    | Hay un cobro resuelto como `devuelto`              |
 
    Con varios cobros gana el primero de la tabla que se cumpla, sin importar cuál se resolvió después. Así la API nunca dice `devuelto` mientras el pago siga bloqueado (regla 1). Sin nada de esto, `pago` no viaja. No lleva monto, motivo ni transacción (PG-15).
+
 9. **El `estado` del pedido no cambia.** Un cobro en revisión no alarga la reserva ni evita que el pedido venza: vence a su hora y el stock se libera, como hoy.
 10. **Nada mueve dinero ni crea ventas.** El ERP no devuelve solo un cobro «a revisar» (P5 y P18 siguen igual).
 11. **El cierre es definitivo**, como hoy: un cobro resuelto no se vuelve a abrir (`COBRO_YA_RESUELTO`).
 
 ### 12.3 Casos de prueba
+
 PW-000001 es de Rosa: total S/ 289.80, creado a las 10:00, reserva hasta las 10:30. **(int)** = integración; **(API)** = prueba de la ruta; el resto, funciones puras.
 
 **Segundo cobro**
-| N.º | Caso | Resultado |
-|---|---|---|
-| RV-01 | Aviso aprobado a las 10:05, aún sin procesar; a las 10:05:01 se pide el formulario **(API)** | `409 pago_recibido`; no se llama a la pasarela |
-| RV-02 | El cobro quedó «a revisar»; a las 10:10 se pide el formulario **(API)** | `409 pago_recibido`; no se llama a la pasarela |
-| RV-03 | El cobro fue rechazado; a las 10:10 se pide el formulario **(API)** | Entrega el formulario por 28980 céntimos (P4, sin cambio) |
-| RV-04 | Cobro «a revisar» resuelto como `devuelto` a las 10:20; a las 10:25 se pide el formulario **(API)** | Entrega el formulario: la reserva sigue vigente y ya no hay dinero retenido |
-| RV-05 | Cobro «a revisar» y pedido ya `vencido` **(API)** | `409 pago_recibido`, no `pedido_vencido`: lo que importa es que no pague otra vez |
-| RV-06 | Cobro resuelto como `atendido` a las 10:20; a las 10:25 se pide el formulario **(API)** | `409 pago_recibido`: su dinero no se devolvió |
-| RV-07 | Un formulario abierto en otra pestaña se paga con el primer cobro (de 28970 céntimos) «a revisar» **(int)** | El segundo cobro, de 28980, confirma el pedido; el primero sigue «a revisar» |
+
+| N.º   | Caso                                                                                                        | Resultado                                                                         |
+| ----- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| RV-01 | Aviso aprobado a las 10:05, aún sin procesar; a las 10:05:01 se pide el formulario **(API)**                | `409 pago_recibido`; no se llama a la pasarela                                    |
+| RV-02 | El cobro quedó «a revisar»; a las 10:10 se pide el formulario **(API)**                                     | `409 pago_recibido`; no se llama a la pasarela                                    |
+| RV-03 | El cobro fue rechazado; a las 10:10 se pide el formulario **(API)**                                         | Entrega el formulario por 28980 céntimos (P4, sin cambio)                         |
+| RV-04 | Cobro «a revisar» resuelto como `devuelto` a las 10:20; a las 10:25 se pide el formulario **(API)**         | Entrega el formulario: la reserva sigue vigente y ya no hay dinero retenido       |
+| RV-05 | Cobro «a revisar» y pedido ya `vencido` **(API)**                                                           | `409 pago_recibido`, no `pedido_vencido`: lo que importa es que no pague otra vez |
+| RV-06 | Cobro resuelto como `atendido` a las 10:20; a las 10:25 se pide el formulario **(API)**                     | `409 pago_recibido`: su dinero no se devolvió                                     |
+| RV-07 | Un formulario abierto en otra pestaña se paga con el primer cobro (de 28970 céntimos) «a revisar» **(int)** | El segundo cobro, de 28980, confirma el pedido; el primero sigue «a revisar»      |
 
 **Correos**
-| N.º | Caso | Resultado |
-|---|---|---|
-| RV-08 | Aviso aprobado de 28970 céntimos **(int)** | Cobro «a revisar» y una fila `pago_en_revision` `pendiente` con el correo del pedido, en la misma transacción |
-| RV-09 | El mismo aviso llega otra vez **(int)** | Un solo correo |
-| RV-10 | La venta no se puede armar (cliente desactivado) **(int)** | Se deshace la venta, el cobro queda «a revisar» y el correo sale; no hay correo `pedido_confirmado` |
-| RV-11 | Segundo cobro «a revisar» del mismo pedido, otra transacción **(int)** | Un segundo `pago_en_revision`, con su propio monto |
-| RV-12 | Texto del correo de RV-08 | Dice «Rosa», «PW-000001», «S/ 289.70» y «no pagues otra vez»; no dice 289.80, ni la causa, ni la transacción, ni la tarjeta, ni un plazo de respuesta |
-| RV-13 | Cobro de 28980 en `USD` | El correo dice «USD 289.80», nunca «S/» |
-| RV-14 | Resuelto como `devuelto`, operación 123456 **(int)** | Una fila `pago_resuelto`; el texto dice que se devolvieron S/ 289.70 y «hasta 15 días»; no lleva el motivo interno |
-| RV-15 | Resuelto como `atendido` **(int)** | Una fila `pago_resuelto`; el texto no dice que se devolvió dinero |
-| RV-16 | Cobro nuevo de un pedido cancelado cuyos datos ya se anonimizaron **(int)** | Queda «a revisar», sin correo y sin error; se puede resolver igual |
+
+| N.º   | Caso                                                                        | Resultado                                                                                                                                             |
+| ----- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RV-08 | Aviso aprobado de 28970 céntimos **(int)**                                  | Cobro «a revisar» y una fila `pago_en_revision` `pendiente` con el correo del pedido, en la misma transacción                                         |
+| RV-09 | El mismo aviso llega otra vez **(int)**                                     | Un solo correo                                                                                                                                        |
+| RV-10 | La venta no se puede armar (cliente desactivado) **(int)**                  | Se deshace la venta, el cobro queda «a revisar» y el correo sale; no hay correo `pedido_confirmado`                                                   |
+| RV-11 | Segundo cobro «a revisar» del mismo pedido, otra transacción **(int)**      | Un segundo `pago_en_revision`, con su propio monto                                                                                                    |
+| RV-12 | Texto del correo de RV-08                                                   | Dice «Rosa», «PW-000001», «S/ 289.70» y «no pagues otra vez»; no dice 289.80, ni la causa, ni la transacción, ni la tarjeta, ni un plazo de respuesta |
+| RV-13 | Cobro de 28980 en `USD`                                                     | El correo dice «USD 289.80», nunca «S/»                                                                                                               |
+| RV-14 | Resuelto como `devuelto`, operación 123456 **(int)**                        | Una fila `pago_resuelto`; el texto dice que se devolvieron S/ 289.70 y «hasta 15 días»; no lleva el motivo interno                                    |
+| RV-15 | Resuelto como `atendido` **(int)**                                          | Una fila `pago_resuelto`; el texto no dice que se devolvió dinero                                                                                     |
+| RV-16 | Cobro nuevo de un pedido cancelado cuyos datos ya se anonimizaron **(int)** | Queda «a revisar», sin correo y sin error; se puede resolver igual                                                                                    |
 
 **Resolver**
-| N.º | Caso | Resultado |
-|---|---|---|
-| RV-17 | `devuelto` sin número de devolución, o con 61 caracteres | `OPERACION_INVALIDA`; el cobro sigue abierto y no sale correo |
-| RV-18 | Sin resultado, o con uno fuera de la lista | Rechazado por validación; nada cambia |
-| RV-19 | `gerente`, `encargada` u `operaciones` intentan resolver **(int)** | «No autorizado» en el servidor (sin cambio) |
-| RV-20 | Dos `admin` resuelven el mismo cobro a la vez **(int)** | Uno gana; el otro recibe `COBRO_YA_RESUELTO`; un solo correo |
-| RV-21 | Auditoría de RV-14 **(int)** | Quién, cuándo, resultado, número de devolución y motivo; sin datos de la clienta |
+
+| N.º   | Caso                                                               | Resultado                                                                        |
+| ----- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| RV-17 | `devuelto` sin número de devolución, o con 61 caracteres           | `OPERACION_INVALIDA`; el cobro sigue abierto y no sale correo                    |
+| RV-18 | Sin resultado, o con uno fuera de la lista                         | Rechazado por validación; nada cambia                                            |
+| RV-19 | `gerente`, `encargada` u `operaciones` intentan resolver **(int)** | «No autorizado» en el servidor (sin cambio)                                      |
+| RV-20 | Dos `admin` resuelven el mismo cobro a la vez **(int)**            | Uno gana; el otro recibe `COBRO_YA_RESUELTO`; un solo correo                     |
+| RV-21 | Auditoría de RV-14 **(int)**                                       | Quién, cuándo, resultado, número de devolución y motivo; sin datos de la clienta |
 
 **Lo que lee la tienda**
-| N.º | Caso | Resultado |
-|---|---|---|
-| RV-22 | `GET` tras RV-01, antes de que corra el worker **(API)** | `estado: "esperando_pago"`, `pago: { estado: "procesando" }` |
-| RV-23 | `GET` a las 10:40, cobro «a revisar» y pedido vencido **(API)** | `estado: "vencido"`, `pago: { estado: "en_revision" }`; sin monto, motivo ni transacción |
-| RV-24 | `GET` después de resolver, `devuelto` y `atendido` **(API)** | `pago.estado` es `devuelto` o `atendido` |
-| RV-25 | Un cobro resuelto como `devuelto` y otro «a revisar» abierto | `en_revision` (gana lo abierto) |
-| RV-26 | `GET` de un pedido pagado normal, y de uno con un cobro rechazado **(API)** | Sin `pago`: la respuesta es idéntica a la de hoy |
-| RV-27 | Dos cobros resueltos: `atendido` a las 10:20 y `devuelto` a las 10:22, en cualquier orden de la lista; a las 10:25 se pide el formulario **(API)** | `pago.estado` es `atendido` y el formulario sigue en `409 pago_recibido` |
-| RV-28 | Cualquier combinación de cobros sin venta | Si `pago.estado` es `devuelto` o no hay `pago`, no hay dinero retenido: el formulario no se bloquea por `pago_recibido` |
+
+| N.º   | Caso                                                                                                                                               | Resultado                                                                                                               |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| RV-22 | `GET` tras RV-01, antes de que corra el worker **(API)**                                                                                           | `estado: "esperando_pago"`, `pago: { estado: "procesando" }`                                                            |
+| RV-23 | `GET` a las 10:40, cobro «a revisar» y pedido vencido **(API)**                                                                                    | `estado: "vencido"`, `pago: { estado: "en_revision" }`; sin monto, motivo ni transacción                                |
+| RV-24 | `GET` después de resolver, `devuelto` y `atendido` **(API)**                                                                                       | `pago.estado` es `devuelto` o `atendido`                                                                                |
+| RV-25 | Un cobro resuelto como `devuelto` y otro «a revisar» abierto                                                                                       | `en_revision` (gana lo abierto)                                                                                         |
+| RV-26 | `GET` de un pedido pagado normal, y de uno con un cobro rechazado **(API)**                                                                        | Sin `pago`: la respuesta es idéntica a la de hoy                                                                        |
+| RV-27 | Dos cobros resueltos: `atendido` a las 10:20 y `devuelto` a las 10:22, en cualquier orden de la lista; a las 10:25 se pide el formulario **(API)** | `pago.estado` es `atendido` y el formulario sigue en `409 pago_recibido`                                                |
+| RV-28 | Cualquier combinación de cobros sin venta                                                                                                          | Si `pago.estado` es `devuelto` o no hay `pago`, no hay dinero retenido: el formulario no se bloquea por `pago_recibido` |
 
 ### 12.4 Pantalla del `admin` («Pagos web pendientes»)
+
 La tarjeta del cobro cambia el botón «Cerrar sin devolver» por dos opciones: **«Ya devolví el dinero»**, que pide el número de la devolución, y **«Lo atendí de otra forma»**. El motivo interno sigue siendo obligatorio en las dos. Antes de confirmar avisa: «Le enviaremos un correo a la clienta».
 
 ### 12.5 Migración 0062 (**revisión manual**)
+
 La fila corre una posición: contabilidad empieza en la 0063. Solo agrega: no borra ni renombra columnas.
+
 - **`pago_pasarela.resolucion`** (`devuelto` | `atendido`, nulo). Solo en un cobro ya resuelto. `operacion_devolucion` pasa a admitirse en un cobro `devuelto`, donde es obligatoria.
 - **Cobros ya resueltos antes de la migración:** quedan con `resolucion` nula, porque no se puede saber cómo terminaron, y la API no manda `pago` por ellos. No hay ninguno en producción. En los nuevos la exige `core`.
 - **`correo`:** tipos `pago_en_revision` y `pago_resuelto`, entidad `pago_pasarela` (el id del cobro) y un único por tipo y cobro.
 - **`aspire_api`:** una función `SECURITY DEFINER` estrecha, `erp.pedido_web_pago(numero)`, que devuelve de cada cobro solo `estado`, `resultado`, `resolucion` y `resuelto_en`; con eso decide `core` (12.10). La API sigue sin leer montos, motivos ni transacciones. `rol-api.integracion.test.ts` la agrega a su lista.
 
 ### 12.6 Contrato y orden de publicación
+
 - `respuestaEstadoPedido` agrega `pago?: { estado }`; los errores agregan `pago_recibido`.
 - **La tienda se actualiza primero.** El contrato rechaza campos que no conoce: si el ERP manda `pago` a una tienda sin actualizar, ella lo toma como falla y muestra «No pudimos consultar tu pedido». Orden: `pnpm contrato:sincronizar` y publicar `Aspire-Shop`, y después la API del ERP.
 - **En `Aspire-Shop`** (otra sesión y otro PR): usar `pago.estado` en vez de los 45 segundos, textos para `devuelto` y `atendido`, y tratar `pago_recibido` como «estamos procesando tu pago».
 
 ### 12.7 Propuestas para Andrés
+
 1. **RV-P1. Bloquear en el ERP el segundo pago** mientras haya un cobro aprobado sin cerrar. **Propuesta: sí.** Es lo que evita los dos cargos de Rosa.
 2. **RV-P2. ¿El primer correo promete un plazo?** Opciones: (a) «Te escribiremos a más tardar el siguiente día hábil»; (b) sin plazo: «Te avisaremos por este correo». **Propuesta: (a)**, solo si alguien con rol `admin` revisa el ERP todos los días hábiles. Si no es seguro, (b): es peor prometer y no cumplir.
 3. **RV-P3. Correo cuando el resultado es `atendido`.** Ejemplo: Rosa ya habló con ustedes y recogió su pedido. **Propuesta: sí, uno corto y neutro**, para que quede por escrito. La alternativa es no mandarlo y confiar en que ya se habló con ella.
@@ -322,19 +352,22 @@ La fila corre una posición: contabilidad empieza en la 0063. Solo agrega: no bo
 7. **RV-P7. Resolver como `devuelto` exige el número de la devolución.** **Propuesta: sí.** El correo le dice a la clienta que su dinero va en camino: debe haber una operación real detrás.
 
 ### 12.8 Fuera de alcance
+
 - **Pago doble** (PG-12): el ERP devuelve solo el segundo cobro, pero tampoco se lo avisa por correo a la clienta.
 - **Alerta por correo al `admin`**: sigue viendo el aviso solo en el encabezado del ERP; las alertas al equipo (`alerta_tienda`) aún no se arman.
 
 ### 12.9 Entregas y revisión manual
-| Entrega | Qué | Modelo |
-|---|---|---|
-| RV1 | Reglas puras con pruebas primero (qué bloquea, `pago.estado`, textos de los correos) y contrato | Opus |
-| RV2 | Migración, correos en la transacción, resolver con resultado, función y rutas de la API, y la pantalla del `admin` | Opus |
-| RV3 | `Aspire-Shop`: lo de 12.6. Se **publica antes** que la RV2 | Opus |
+
+| Entrega | Qué                                                                                                                | Modelo |
+| ------- | ------------------------------------------------------------------------------------------------------------------ | ------ |
+| RV1     | Reglas puras con pruebas primero (qué bloquea, `pago.estado`, textos de los correos) y contrato                    | Opus   |
+| RV2     | Migración, correos en la transacción, resolver con resultado, función y rutas de la API, y la pantalla del `admin` | Opus   |
+| RV3     | `Aspire-Shop`: lo de 12.6. Se **publica antes** que la RV2                                                         | Opus   |
 
 La pantalla va con la RV2 porque resolver sin resultado deja de ser válido. **Revisión manual:** dinero (bloqueo del segundo cobro), datos personales (correos a la clienta), permisos (`aspire_api`) y migración.
 
 ### 12.10 Revisión
+
 - 2026-12-29: borrador con casos RV-01 a RV-26 y propuestas RV-P1 a RV-P7, para aprobar.
 - 2026-12-29: **Andrés aprueba** los casos y las propuestas tal cual («Apruebo, sin plazo»): en RV-P2, la opción (b).
 - 2026-12-29 (entrega RV1, **decidido al implementar**):

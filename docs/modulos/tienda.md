@@ -6,6 +6,7 @@
 Esta spec cubre **lo que vive en el ERP** y **el contrato** con la tienda. Las pantallas, cuentas, carrito y pagos de la tienda son del repo `Aspire-Shop` y se especifican allá cuando toque, sin contradecir esta spec.
 
 ## 1. Objetivo
+
 Que la tienda web venda con los mismos datos que la tienda física (producto, talla, color, precio y stock del ERP) sin que el ERP quede expuesto a internet ni dependa de la web, y que cada pedido web termine en una `venta` del ERP con `canal = 'web'`, reserva de stock, comprobante y despacho, igual que un pedido por chat.
 
 **Qué decisión ayuda a tomar (ADR 0018):** qué productos se venden por la web y cuáles se agotan ahí, cuántos pedidos se pierden por reserva vencida o precio cambiado, qué cupones generan ventas y a qué costo en descuento, a qué distritos y provincias se envía y cuánto cuesta enviar frente a lo que se cobra. Todo sale de `pedido_web`, sus estados y fechas, los usos de cupón y las líneas de envío.
@@ -13,6 +14,7 @@ Que la tienda web venda con los mismos datos que la tienda física (producto, ta
 ## 2. Alcance
 
 **Entra (en esta spec)**
+
 - Contrato de **eventos ERP → tienda**: catálogo, modelos, tallas, colores, precios, disponibilidad y tarifas de envío. Firma, `id`/`version`, idempotencia, `outbox` y reintentos (sección 4).
 - Contrato de **API tienda → ERP** (`apps/api`): consulta de precio y disponibilidad, `POST /pedidos` con clave de idempotencia, cancelación (sección 5).
 - Cliente único por documento: búsqueda o creación al recibir un pedido (sección 6).
@@ -22,6 +24,7 @@ Que la tienda web venda con los mismos datos que la tienda física (producto, ta
 - Seguridad de la frontera (sección 11) y cambios al modelo del ERP (sección 12).
 
 **No entra**
+
 - **Pago** (W6): depende de la pasarela, aún sin elegir. Aquí solo se deja la puerta (sección 5.5).
 - Cuentas de clientes, carrito y sesión web (W4, en `Aspire-Shop`).
 - Ver compras de tienda física desde la web (W8) y **puntos** (E7 y W9): sus 7 preguntas salen de esta spec y se responden antes de la E7 (punto 30).
@@ -31,6 +34,7 @@ Que la tienda web venda con los mismos datos que la tienda física (producto, ta
 - Marketplaces, app móvil y la API oficial de Meta.
 
 ## 3. Entregas (W1 y siguientes)
+
 - **W1a — `packages/contratos`:** esquemas Zod de la sección 4 y 5, con pruebas (incluida la de «sin costos», sección 7). Se copian a `Aspire-Shop/contratos/` y su prueba de paridad deja de estar vacía.
 - **W1b — `outbox` y publicador:** migración de `outbox`, escritura del evento en la misma transacción que el cambio (precio, producto, kardex, reserva), tarea del worker con firma y reintentos.
 - **W1c — `apps/api`:** servidor delgado (framework por aprobar, sección 14, punto 1), token de servicio, `POST /v1/disponibilidad` e instantánea para la reconciliación.
@@ -40,25 +44,28 @@ Que la tienda web venda con los mismos datos que la tienda física (producto, ta
 ## 4. Eventos ERP → tienda
 
 ### 4.1 Qué se publica
+
 Cada evento lleva el **estado completo** de una entidad (no un cambio parcial): si se pierde uno, el siguiente lo corrige solo.
 
-| `tipo` | Entidad (`entidad_id`) | Cuándo se emite | Contenido (`datos`) |
-|---|---|---|---|
-| `categoria` | categoría o subcategoría | alta, cambio, desactivación | nombre, padre, orden, `activo` |
-| `marca` | marca | alta, cambio, desactivación | nombre, `activo` |
-| `producto` | producto (el modelo) | alta, cambio de datos, de SKUs o de foto principal, publicación o retiro de la web | código, nombre, descripción, subcategoría, marca, grupo de tallas, `publicado`, `deportes` (id y nombre), `publico` (`hombre`, `mujer`, `nino`, `nina` o `unisex`), `publicado_desde`, la lista de SKUs (id, código, talla con su orden, color con su nombre y color en pantalla, `activo`) y la foto principal de cada color (sección 4.7) |
-| `precio` | SKU | cambio en la lista base | el precio con IGV **desde 1 unidad** (`"59.90"`, texto) y `precio_anterior` (texto o `null`, sección 4.1b); las escalas no viajan (punto 3) |
-| `disponibilidad` | SKU | cambia el disponible web (sección 4.6) por kardex, reserva o vencimiento | **nivel**: `disponible` \| `ultimas` \| `agotado` (punto 6); nunca la cantidad |
-| `tarifa_envio` | zona de envío | cambio del tarifario | sección 10 |
-| `cliente_anonimizado` | cuenta de la tienda (`cliente_web_id`) | el admin anonimiza al titular (derecho de cancelación, `clientes.md` sección 14, CA-P5; 2026-12-16) | solo `anonimizado_en`; la tienda borra la cuenta y sus datos |
-| `pedido_anonimizado` | pedido de la tienda (`pedido_tienda_id`) | el admin borra los datos de un pedido web a pedido del titular (`clientes.md` 14.8, C30; 2026-12-29; se guarda desde la 0064 y sale con `TIENDA_ACEPTA_PEDIDO_ANONIMIZADO=si`) | solo `anonimizado_en`; la tienda vacía los datos personales de ese pedido y no toca la cuenta |
+| `tipo`                | Entidad (`entidad_id`)                   | Cuándo se emite                                                                                                                                                                | Contenido (`datos`)                                                                                                                                                                                                                                                                                                                         |
+| --------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `categoria`           | categoría o subcategoría                 | alta, cambio, desactivación                                                                                                                                                    | nombre, padre, orden, `activo`                                                                                                                                                                                                                                                                                                              |
+| `marca`               | marca                                    | alta, cambio, desactivación                                                                                                                                                    | nombre, `activo`                                                                                                                                                                                                                                                                                                                            |
+| `producto`            | producto (el modelo)                     | alta, cambio de datos, de SKUs o de foto principal, publicación o retiro de la web                                                                                             | código, nombre, descripción, subcategoría, marca, grupo de tallas, `publicado`, `deportes` (id y nombre), `publico` (`hombre`, `mujer`, `nino`, `nina` o `unisex`), `publicado_desde`, la lista de SKUs (id, código, talla con su orden, color con su nombre y color en pantalla, `activo`) y la foto principal de cada color (sección 4.7) |
+| `precio`              | SKU                                      | cambio en la lista base                                                                                                                                                        | el precio con IGV **desde 1 unidad** (`"59.90"`, texto) y `precio_anterior` (texto o `null`, sección 4.1b); las escalas no viajan (punto 3)                                                                                                                                                                                                 |
+| `disponibilidad`      | SKU                                      | cambia el disponible web (sección 4.6) por kardex, reserva o vencimiento                                                                                                       | **nivel**: `disponible` \| `ultimas` \| `agotado` (punto 6); nunca la cantidad                                                                                                                                                                                                                                                              |
+| `tarifa_envio`        | zona de envío                            | cambio del tarifario                                                                                                                                                           | sección 10                                                                                                                                                                                                                                                                                                                                  |
+| `cliente_anonimizado` | cuenta de la tienda (`cliente_web_id`)   | el admin anonimiza al titular (derecho de cancelación, `clientes.md` sección 14, CA-P5; 2026-12-16)                                                                            | solo `anonimizado_en`; la tienda borra la cuenta y sus datos                                                                                                                                                                                                                                                                                |
+| `pedido_anonimizado`  | pedido de la tienda (`pedido_tienda_id`) | el admin borra los datos de un pedido web a pedido del titular (`clientes.md` 14.8, C30; 2026-12-29; se guarda desde la 0064 y sale con `TIENDA_ACEPTA_PEDIDO_ANONIMIZADO=si`) | solo `anonimizado_en`; la tienda vacía los datos personales de ese pedido y no toca la cuenta                                                                                                                                                                                                                                               |
 
 - **No viajan** el código de barras, el costo, los proveedores, el stock por almacén ni datos de clientes (`cliente_anonimizado` lleva solo el id de la cuenta de la tienda y la fecha).
 - **Qué se publica (punto 2):** el producto tiene la casilla **«Publicar en la web»**, desmarcada por defecto (un uniforme hecho para un colegio no sale). Solo un producto marcado, activo y con precio base emite eventos de precio y disponibilidad. Al desmarcarlo se envía una vez con `publicado = false` (la tienda lo oculta) y deja de emitir.
 - Fotos: sección 4.7.
 
 ### 4.1b Deportes, público, «Nuevo» y «Oferta» (cambio 2026-11-29)
+
 Pedido por la tienda (`Aspire-Shop/docs/pendientes-erp.md`, sección 2, puntos 2 a 5). El ERP decide **qué es** el producto; la tienda decide cómo se ve.
+
 - **Deportes** (uno o varios por producto): lista que mantiene `admin` (tabla `deporte`: nombre, orden, `activo`; se desactivan, no se borran; relación muchos a muchos con el producto). **Es un atributo y no una categoría:** un deporte cruza categorías (zapatilla y camiseta de running) y la categoría es un árbol con un solo padre. Viaja como `[{ id, nombre }]` dentro de `producto`; **no hay evento `deporte`** (el nombre basta; el orden del menú lo fija la tienda). Si se renombra o desactiva un deporte, se reemiten los productos que lo usan.
 - **Público:** `hombre | mujer | nino | nina | unisex`, obligatorio, `unisex` por defecto.
 - **`publicado_desde`:** fecha y hora en que el producto se marcó «Publicar en la web» **por primera vez**. La fija el ERP; no se edita ni cambia si se despublica y se vuelve a publicar. Los productos ya publicados antes de este cambio quedan en `null` (no hay registro de su fecha). La tienda la usa para la etiqueta «Nuevo».
@@ -68,6 +75,7 @@ Pedido por la tienda (`Aspire-Shop/docs/pendientes-erp.md`, sección 2, puntos 2
 - **Contrato:** `esquema` sigue en `1` mientras la tienda no esté publicada. **Desde la publicación, un cambio incompatible sube el número** (ver `packages/contratos/CHANGELOG.md`).
 
 ### 4.2 Sobre del evento
+
 ```
 {
   "id": "uuid v4",                 // único por evento
@@ -79,21 +87,25 @@ Pedido por la tienda (`Aspire-Shop/docs/pendientes-erp.md`, sección 2, puntos 2
   "datos": { ... }                 // estado completo según el tipo
 }
 ```
+
 - `version` sale de **una secuencia de PostgreSQL** tomada en la misma transacción que el cambio: es creciente para toda la base, así dos cambios de la misma entidad nunca empatan.
 - `esquema` permite cambiar el contrato sin romper: un cambio incompatible sube el número y la tienda acepta los dos durante la transición.
 
 ### 4.3 Firma
+
 - **HMAC-SHA256** con un secreto compartido solo entre el ERP y la tienda (variable de entorno, nunca en el código ni en logs).
 - Cabecera `Aspire-Firma: t=<segundos unix>,v1=<hex>`, donde `v1 = HMAC(secreto, t + "." + cuerpo crudo)`.
 - La tienda rechaza si falta la firma, si no coincide (comparación en tiempo constante) o si `t` difiere más de **5 minutos** de su hora (evita reenvíos de un mensaje capturado).
 - **Rotación:** la tienda acepta dos secretos a la vez (`actual` y `anterior`); el ERP firma con el nuevo y, cuando ya no quedan envíos pendientes, se retira el anterior.
 
 ### 4.4 Idempotencia y orden (lado tienda)
+
 - La tienda guarda los `id` ya procesados: un `id` repetido responde `200` sin hacer nada.
 - Guarda la última `version` aplicada por (`tipo`, `entidad_id`): un evento con `version` menor o igual **se ignora** (llegó tarde o repetido). Por eso no importa el orden de llegada.
 - Un evento que no pasa el esquema Zod se rechaza con `422` y queda registrado en la tienda; el ERP no lo reintenta (no se arregla reintentando) y lo marca `fallido` con alerta.
 
 ### 4.5 `outbox` y reintentos (lado ERP)
+
 - El evento se escribe en `outbox` **dentro de la misma transacción** que el cambio. Si la transacción se revierte, no hay evento; si se confirma, el evento existe aunque el worker esté apagado.
 - Lo escribe `core/tienda` al ser llamado por los servicios de catálogo, inventario y pedidos (regla de oro 1: ningún módulo escribe en la tabla de otro).
 - `apps/worker` toma los pendientes en orden de `version`, en lotes (propuesta: hasta 100 por envío a `POST /api/eventos` de la tienda) y los marca `enviado` con la respuesta.
@@ -103,7 +115,9 @@ Pedido por la tienda (`Aspire-Shop/docs/pendientes-erp.md`, sección 2, puntos 2
 - La `outbox` no se borra a mano; se depura lo `enviado` o `reemplazado` con más de 30 días (una vez al día, desde el worker).
 
 ### 4.5b Envío por lotes y respuesta (implementado en la W1b3b, 2026-11-29)
+
 Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas están en `packages/contratos` (`solicitudEventos` y `respuestaEventos`).
+
 - **Solicitud:** `{ "eventos": [ <sobre del evento>, … ] }`, de 1 a 100 eventos y sin `id` repetidos. La firma (sección 4.3) cubre el cuerpo crudo completo. El ERP no sigue redirecciones y espera la respuesta hasta 10 s.
 - **Respuesta `200`:** `{ "resultados": [ { "id", "resultado", "motivo"? } ] }`, un resultado por evento:
   - `aplicado`: se guardó. `duplicado`: ese `id` ya se había procesado. `ignorado`: llegó una `version` menor o igual a la ya aplicada. Los tres dejan el evento `enviado`.
@@ -115,6 +129,7 @@ Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas
 - Los relojes del ERP y de la tienda deben estar sincronizados (la ventana de la firma es de 5 minutos).
 
 ### 4.6 Disponibilidad (decidido 2026-11-28, puntos 5 y 6)
+
 - **La web vende del almacén central y de las tiendas**, solo de locales activos (2026-12-27, `recojo-tienda.md` sección 7). En cada almacén el disponible es, como en la E5b, **existencia − reservas activas**.
 - **Cada tienda física se guarda 1 unidad por SKU** que la web no ofrece, para no dejar vacío el exhibidor. El central se ofrece completo.
   - **Disponible web** de un SKU = disponible del central + la suma, por cada tienda, de `máx(0, disponible de la tienda − 1)`.
@@ -125,6 +140,7 @@ Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas
 - El vencimiento de una reserva no tiene transacción propia: la tarea que vence reservas (E5b) recalcula el nivel del SKU liberado y emite el evento si cambió.
 
 ### 4.7 Fotos (decidido 2026-11-28, punto 7)
+
 - **Foto principal en el ERP, una por producto y color** (la zapatilla roja y la azul tienen cada una la suya). Sirve también al ERP: miniatura en la búsqueda del POS, hoja de despacho y para que la vendedora online la mande por chat (esos usos se construyen después, con su entrega).
 - **Fotos extra** (otros ángulos, modelo puesto) y textos de la web: solo en `Aspire-Shop`, ligadas al id del producto y del color.
 - El ERP guarda la foto en **almacenamiento de archivos** (bucket privado compatible con S3), nunca en la base; la base guarda la clave del archivo, su hash, ancho y alto.
@@ -136,17 +152,21 @@ Es el contrato que `Aspire-Shop` implementa en `POST /api/eventos`. Los esquemas
 ## 5. API tienda → ERP (`apps/api`)
 
 ### 5.1 Reglas comunes
+
 - Prefijo `/v1`. JSON. Autenticación con **token de servicio** (sección 11). Cada cuerpo y cada respuesta tiene su esquema en `packages/contratos`.
 - Errores con un código estable y un mensaje en español: `{ "error": "sin_stock", "mensaje": "No hay stock suficiente de este SKU", "detalle": {...} }`.
 - La API **no tiene reglas propias**: valida con Zod y llama a `core/tienda`, que usa las funciones públicas de catálogo, inventario, clientes y pedidos.
 
 ### 5.2 `POST /v1/disponibilidad` (consulta, no reserva)
+
 Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, cantidad }` (máximo 50 líneas); sale por línea el precio vigente que cobraría el ERP (desde 1 unidad), su nivel (sección 4.6) y si el pedido completo **cabe en un solo almacén** (sección 5.3). Nunca devuelve cantidades ni de qué almacén saldría. No reserva nada.
 
 **Cambio aprobado el 2026-12-27 (`recojo-tienda.md`, R2):** para el recojo, sí dice por cada tienda activa si tiene el carrito completo (sí o no, sin cantidades).
 
 ### 5.3 `POST /v1/pedidos` (crea el pedido y reserva)
+
 **Casos de prueba, migración 0039 y cambios al contrato:** `pedido-web.md` (entregas 4.1 y 4.2, 2026-12-12).
+
 - Cabecera **`Idempotency-Key`** (UUID que la tienda genera por intento de compra) obligatoria.
 - **Cuerpo:** id del pedido en la tienda; líneas `{ sku_id, cantidad, precio_unitario_esperado }`; cliente (sección 6); comprobante (`boleta` o `factura`, con RUC y razón social si es factura); entrega (`despacho` con dirección, distrito, provincia y departamento, o `recojo` con el local); cupón (código, opcional); `costo_envio_esperado` y `total_esperado`.
 - **El ERP decide todo de nuevo:** precio de cada línea con la función de catálogo, cupón (sección 9), envío (sección 10), IGV y total. Lo que mandó la tienda solo sirve para **comparar**.
@@ -163,21 +183,27 @@ Para el carrito y el resumen antes de pagar. Entra una lista de `{ sku_id, canti
 - **Duración de la reserva web (decidido 2026-11-28, punto 8): 30 minutos** (`vence_en = creación + 30 min`), con el mismo límite exacto de la E5b: a los 29 min 59 s vale; a los 30 min 00 s ya no.
 
 ### 5.3b `POST /v1/envio/cotizacion`
+
 Costo y plazo del envío antes de pagar, con la misma función que usa el pedido. Detalle en `envios.md`, sección 7 y sus notas de implementación.
 
 ### 5.4 `POST /v1/pedidos/{id}/cancelar`
+
 La tienda avisa que la cliente abandonó o el pago fue rechazado del todo: el ERP libera la reserva y el uso del cupón. Idempotente (cancelar dos veces responde igual).
 
 ### 5.5 Pago (W6, solo la puerta)
+
 - El pago lo confirma el ERP con la misma función de la E5b (`confirmado_por = 'automatico'`): crea la `venta` con `canal = 'web'`, consume la reserva, mueve el kardex y encola el comprobante.
 - Quién recibe el webhook de la pasarela (la tienda o el ERP) y cómo el ERP verifica el pago con la pasarela se decide con la pasarela (antes de W6). **Regla fija desde ya:** el ERP no confirma un pago solo porque la tienda lo dice; lo verifica contra la pasarela o contra un webhook firmado.
 - **Pago que llega con la reserva vencida (decidido, punto 9): igual que el chat** (`pedidos-mensaje.md`, sección 7). El ERP intenta reservar de nuevo el mismo stock: si alcanza, confirma el pedido; si no, el pago **se devuelve por la pasarela** y el pedido se cancela con motivo «pago tardío sin stock». Cómo se pide la devolución a la pasarela se define con ella (W6).
 
 ### 5.6 Otras rutas (después)
+
 Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la reconciliación: sección 8.
 
 ## 6. Cliente por documento
+
 **Cambio aprobado el 2026-12-12 (`pedido-web.md`, PW2):** la ficha se busca o se crea **al confirmarse el pago**, no al recibir el pedido; hasta entonces el pedido guarda el documento y el contacto, y la API no toca la tabla `cliente`.
+
 - Al recibir el pedido, `core` busca el cliente por (`tipo_documento`, `numero_documento`). Si existe (ya compró en tienda), **se reutiliza**; si no, se crea con canal de origen `web`.
 - Se guarda `cliente_web_id` (el id de la cuenta en la tienda) para vincularlos; **ver compras de tienda física** exige además el código de verificación de la W8.
 - **La ficha se actualiza desde la web, con historial (decidido 2026-11-28, punto 11; cambio del mismo día):** el teléfono, el correo y la dirección que llegan de la web se guardan en el pedido y, **al confirmarse el pago** (no al crear el pedido), actualizan la ficha del cliente en el ERP.
@@ -188,6 +214,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Solo se envían al ERP los datos necesarios (Ley 29733): documento, nombre, correo y teléfono, y la dirección solo en despacho. La tienda envía también si la cliente dio su consentimiento y cuándo.
 
 ## 7. Costos y márgenes nunca salen
+
 - Ningún evento ni respuesta de la API contiene costo, costo promedio, valor unitario de compra, margen, proveedor ni stock por almacén. Única salvedad (2026-12-27, `recojo-tienda.md` R2): el sí o no por tienda para el recojo.
 - Las respuestas se arman con **tipos propios de `packages/contratos`** (esquemas Zod `.strict()`), nunca devolviendo filas de la base ni objetos de `core` completos.
 - **Pruebas:** (1) cada esquema de salida rechaza un campo de más; (2) una prueba recorre todos los esquemas de salida y falla si alguna clave contiene `costo`, `margen`, `valor_unitario` o `proveedor`; (3) prueba de la API: un SKU con costo cargado no lo devuelve en ninguna ruta.
@@ -195,6 +222,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Si la tienda recibe un dato con costo o margen, es un error del contrato: lo rechaza y lo reporta (regla 4 de `Aspire-Shop`).
 
 ## 8. Reconciliación nocturna
+
 - Todos los días a las **03:00 de Lima** (propuesta) la tienda pide `GET /v1/catalogo/instantanea` (paginada) con el estado y la `version` vigentes de cada entidad publicada: productos, precios, disponibilidad y tarifas.
 - La tienda compara con su copia:
   - si la `version` del ERP es mayor o la tienda no tiene la entidad, **aplica la del ERP**;
@@ -208,6 +236,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Prueba de la W3: se borra un evento a propósito y la reconciliación lo detecta y lo corrige.
 
 ### 8.1 Informe de la reconciliación en el ERP (agregado al implementar, entrega 1.6; **aprobado por Andrés el 2026-12-09** en el PR 153)
+
 - **Qué llega:** `POST /v1/reconciliacion` con el token de la tienda: `fecha` (el día en Lima de la corrida), `corrio_en` y cuántas diferencias corrigió por tipo (`producto`, `precio`, `disponibilidad`, `tarifa_envio`). Solo conteos: ni ids ni datos personales (esquema `solicitudReconciliacion` de `packages/contratos`).
 - **Se guarda** en `erp.reconciliacion_web` (migración 0034), con el token que lo mandó. Un informe no se edita ni se borra; solo se marca como visto (quién y cuándo).
 - **Reintento:** la misma `fecha` y `corrio_en` otra vez no duplica (`200`, `ya_registrado`); con otros conteos es `409 clave_reutilizada`. Otra corrida el mismo día (otro `corrio_en`) es otro informe.
@@ -221,11 +250,11 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
   1. Informe con 2 diferencias de precio y 1 de producto → se guarda; el aviso dice «3 diferencias» (precios: 2 · productos: 1); al marcarlo visto, el aviso se va y la auditoría lo registra.
   2. Informe con 0 diferencias → no hay aviso de diferencias.
   3. Último informe del 9 a las 03:00; a las 05:59 del 10 (Lima) no hay aviso; a las 06:00 del 10 dice «no corrió» y el último es del 9. Llega el del 10 → se apaga.
-  4. Sin ningún informe (o solo de tokens desactivados) → sin aviso a ninguna hora. *(Cambiado y aprobado por Andrés el 2026-12-11: un token activo sin informes avisa pasadas 24 h desde su creación; ver caso 8.)*
+  4. Sin ningún informe (o solo de tokens desactivados) → sin aviso a ninguna hora. _(Cambiado y aprobado por Andrés el 2026-12-11: un token activo sin informes avisa pasadas 24 h desde su creación; ver caso 8.)_
   5. El mismo informe dos veces → una sola fila; misma clave con otros conteos → `409`.
   6. `fecha` de mañana → `422`; sin token o con token falso → `401` y no se guarda nada.
   7. La encargada no ve el aviso ni puede marcarlo (`NO_AUTORIZADO`).
-  8. *(aprobado por Andrés el 2026-12-11)* Dos tokens activos: uno informó hoy y el otro su último es de hace 3 días → el aviso nombra solo al atrasado; cuando los dos están al día → sin aviso. Si el atrasado se desactiva → no cuenta. Un token activo que nunca informó: sin aviso hasta 24 h después de creado; desde entonces «nunca informó».
+  8. _(aprobado por Andrés el 2026-12-11)_ Dos tokens activos: uno informó hoy y el otro su último es de hace 3 días → el aviso nombra solo al atrasado; cuando los dos están al día → sin aviso. Si el atrasado se desactiva → no cuenta. Un token activo que nunca informó: sin aviso hasta 24 h después de creado; desde entonces «nunca informó».
 
 ## 9. Cupones y descuentos (decidido 2026-11-28, puntos 12 a 20)
 
@@ -234,6 +263,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 **Dónde viven:** en el **ERP**, porque el ERP decide el total. La tienda solo recibe el código que escribe la clienta y lo manda en `POST /v1/pedidos`; no hay eventos de cupones (un código no se publica antes de usarse).
 
 ### 9.1 Qué es un cupón
+
 - **Quién los crea (punto 12):** `admin` y `gerente`, con la acción nueva `cupones.gestionar` (permiso nuevo, **revisión manual**). Cuando exista `comercial` o alguien de marketing, se le pasa la acción por migración.
 - **Tipos (punto 13):** **porcentaje** (VERANO10: 10 %), **monto fijo** (BIENVENIDA20: S/ 20) y **envío gratis** (ENVIOGRATIS).
 - **Alcance (punto 14):** el **pedido completo**, o solo una **categoría** o una **marca**. Nunca aplica a una línea en **liquidación**: un producto con la casilla «En liquidación» o, en caja y chat, una línea con descuento manual de motivo `liquidacion` (decidido 2026-12-09, `cupones.md` P1).
@@ -244,18 +274,21 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **Descuentos automáticos sin código (punto 20):** **después**, con su propia spec (también tocan el POS).
 
 ### 9.2 Cálculo
+
 - Porcentaje: sobre el bruto de cada línea del alcance. Monto fijo: se reparte entre las líneas del alcance en proporción a su bruto; el último céntimo va a la línea mayor, para que la suma cuadre exacto. El tope limita el descuento total.
 - **Redondeo (punto 17):** en la **web no se redondea**: se cobra el céntimo exacto (S/ 34.83). En **caja** y **chat**, el mismo cupón sigue la regla del POS: el total con descuento sube a S/ 0.10 (`pos.md`). Es la misma función de `core` con el redondeo como parámetro del canal.
 - Envío gratis: el costo de envío del pedido queda en S/ 0.00. La **venta** guarda la línea de envío con su bruto, un descuento igual y total S/ 0.00 (motivo `cupon`), para que el reporte de envíos lo registre; el **comprobante no lleva línea de envío** (decisión de Andrés, 2026-12-11: «Sin línea de envío»; antes decía que la línea se emitía con descuento total).
 - El descuento queda en la línea de venta como en el POS (`descuento`, `descuento_motivo = 'cupon'` y el cupón usado). No cuenta contra el tope manual por rol: lo aprobó quien creó el cupón.
 
 ### 9.3 Bajo costo (punto 19 y regla «venta bajo costo solo con aprobación de `admin`»)
+
 - Al guardar un cupón, el ERP calcula si deja productos de su alcance **bajo su costo actual**. Si es así, lo avisa y:
   - si lo guarda un **`admin`**, eso cuenta como su aprobación;
   - si lo guarda un **`gerente`**, el cupón queda **inactivo hasta que un `admin` lo apruebe** (en `/ventas/por-aprobar`). La regla de oro no cambia (decidido 2026-11-28).
 - Como el costo cambia después (costo promedio), al crear el pedido el ERP vuelve a mirar: si una línea quedaría bajo costo y el cupón **no** tiene aprobación de `admin` para bajo costo, el cupón **no aplica a esa línea** y la tienda muestra «Este producto no participa de la promoción». La clienta nunca ve el costo.
 
 ### 9.4 Confirmación al pagar
+
 - El ERP valida el código (vigente, canal, usos libres, mínimo, alcance) y calcula el descuento por línea. Si es válido, **reserva un uso** junto con el stock: se consume al confirmar el pago y se libera si el pedido vence o se cancela. Dos clientas con el último uso: gana una, igual que con el último SKU.
 - Si el cupón dejó de valer entre el carrito y el pago, `422 cupon_invalido` con el motivo («Este cupón ya venció», «Ya usaste este cupón», «Tu compra no llega al mínimo de S/ 150»).
 - Para probar el cupón en el carrito sin crear pedido: `POST /v1/disponibilidad` acepta el código y devuelve el descuento que daría (sin reservar uso).
@@ -267,6 +300,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 **Dónde vive:** el **tarifario está en el ERP** (el ERP confirma el total) y se publica a la tienda con eventos `tarifa_envio`, para que la tienda muestre el costo y el plazo antes de pagar sin llamar al ERP. Al crear el pedido, el ERP lo vuelve a calcular; si cambió, `409 precio_cambio`.
 
 ### 10.1 Zonas y tarifas
+
 - **Zonas (punto 21):** los distritos de **Lima Metropolitana y Callao se agrupan en zonas** (por ejemplo, «Lima centro» S/ 10 y «Lima lejana» S/ 15) y las **provincias tienen una tarifa por departamento** (por ejemplo, Arequipa S/ 25). Cada distrito de Lima y Callao pertenece a una sola zona; un departamento sin tarifa no admite despacho (la tienda lo avisa).
 - **Envío gratis (punto 22):** cada zona tiene un **monto opcional** desde el que el envío es gratis (por ejemplo, Lima desde S/ 199; provincias sin envío gratis). Se mide sobre el total de productos **después del cupón**.
 - **Plazo (punto 25):** cada zona lleva su plazo en **días hábiles** («1 a 2 días hábiles»), que la clienta ve antes de pagar.
@@ -274,19 +308,23 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Evento `tarifa_envio`: zona, nombre, distritos o departamento, tarifa, monto de envío gratis y plazo.
 
 ### 10.2 Cómo se cobra
+
 - El envío va **en el mismo comprobante como línea de servicio gravada** (unidad `ZZ`, sin SKU, sin costo ni kardex), la misma regla aprobada para los pedidos por mensaje (`pedidos-mensaje.md`, sección 9). Con envío gratis por cupón, el comprobante **no lleva línea de envío**; la venta la guarda en S/ 0.00 con motivo `cupon` (decisión de Andrés, 2026-12-11, `cupones.md` sección 7; reemplaza «la línea se emite con descuento total»). El envío gratis por monto se define en la entrega 3.1.
 - **Sin contraentrega (punto 26):** se paga al comprar; la reserva y el pago van juntos y ningún motorizado cobra dinero.
 
 ### 10.3 Quién entrega
+
 - **Punto 24:** en **Lima y Callao, motorizado** (propio o por aplicativo); en **provincias, courier**. Como en el chat, al despachar se anotan quién entregó (motorizado o courier) y el número de guía; el ERP no se integra con ningún courier en esta versión.
 - Desde el central lo despacha logística (`operaciones`); desde una tienda física, la propia tienda (sección 5.3).
 
 ### 10.4 Recojo en tienda (punto 23)
+
 - Cómo recibe la web los locales, su horario y en cuál alcanza el pedido: `recojo-tienda.md` (aprobada 2026-12-27).
 - Se puede recoger en **las dos tiendas físicas**; sin costo de envío. La reserva se hace en el almacén de esa tienda, como en la E5b.
 - El pedido pagado se guarda **7 días**. Al **día 5** sin recoger se le recuerda a la clienta (por correo, cuando exista el correo transaccional). Al **día 7** se cancela y se devuelve el dinero; como la venta y el comprobante se emitieron al pagar, la devolución usa la **nota de crédito** de siempre (`pos.md`) y el reembolso por la pasarela (W6). Si la clienta avisa, se puede coordinar fuera del ERP antes del día 7.
 
 ## 11. Seguridad de la frontera
+
 - **Token de servicio** para la tienda: se guarda en el ERP solo su hash; se envía como `Authorization: Bearer`. Se puede rotar con dos tokens válidos durante el cambio. Es distinto del secreto que firma los eventos.
 - `apps/api` solo acepta la red de la tienda (red de Docker o IP de la tienda); el ERP sigue restringido (IP o VPN). Las bases no tienen puertos abiertos.
 - **Límite de solicitudes** por token y por ruta (más estricto en `POST /v1/pedidos`), tamaño máximo de cuerpo y tiempo máximo de respuesta.
@@ -295,25 +333,27 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - **Revisión manual** en cada PR de esta frontera: toca pagos, datos personales y la comunicación con la tienda.
 
 ## 11b. Pedidos web en el ERP y permisos (decidido 2026-11-28, puntos 27 y 28)
+
 - **Misma bandeja que el chat (punto 27):** los pedidos web aparecen en «Ventas y caja» → «Pedidos» con canal `web`, con los mismos estados y pantallas de `pedidos-mensaje.md`. No se crea otra bandeja.
 - **Serie propia web (punto 28):** un local virtual «web» con su serie de boleta y factura (por ejemplo, B004 y F004), como la de chat. Separa las ventas web en el registro de ventas. En producción se registra con el contador; en el seed demo se crea con el local.
 - **Permisos** (matriz en `core`; **revisión manual**):
 
-| Acción | admin | operaciones | encargada | vendedora | ventas_online | gerente | contador | compras |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `pedidos.ver` (pedidos web, con datos de entrega) | ✔ | ✔ | L | L | ✔ (solo ver) | ✔ | — | — |
-| `pedidos.despachar` (central) | ✔ | ✔ | — | — | — | — | — | — |
-| `pedidos.despachar_tienda` (**nueva**: pedido web que sale del stock de su tienda) | ✔ | — | L | L | — | — | — | — |
-| `pedidos.entregar_recojo` (en su tienda) | ✔ | — | L | L | — | — | — | — |
-| `cupones.gestionar` (**nueva**) | ✔ | — | — | — | — | ✔ | — | — |
-| `envios.gestionar` (**nueva**: zonas, tarifas y plazos) | ✔ | — | — | — | — | — | — | — |
+| Acción                                                                             | admin | operaciones | encargada | vendedora | ventas_online | gerente | contador | compras |
+| ---------------------------------------------------------------------------------- | :---: | :---------: | :-------: | :-------: | :-----------: | :-----: | :------: | :-----: |
+| `pedidos.ver` (pedidos web, con datos de entrega)                                  |   ✔   |      ✔      |     L     |     L     | ✔ (solo ver)  |    ✔    |    —     |    —    |
+| `pedidos.despachar` (central)                                                      |   ✔   |      ✔      |     —     |     —     |       —       |    —    |    —     |    —    |
+| `pedidos.despachar_tienda` (**nueva**: pedido web que sale del stock de su tienda) |   ✔   |      —      |     L     |     L     |       —       |    —    |    —     |    —    |
+| `pedidos.entregar_recojo` (en su tienda)                                           |   ✔   |      —      |     L     |     L     |       —       |    —    |    —     |    —    |
+| `cupones.gestionar` (**nueva**)                                                    |   ✔   |      —      |     —     |     —     |       —       |    ✔    |    —     |    —    |
+| `envios.gestionar` (**nueva**: zonas, tarifas y plazos)                            |   ✔   |      —      |     —     |     —     |       —       |    —    |    —     |    —    |
 
-  - `L` = limitado a su tienda (rol × tienda × acción, verificado en el servidor). La encargada y la vendedora ven solo los pedidos web de su tienda (despacho desde su stock o recojo ahí).
-  - `ventas_online` ve los pedidos web (para responder consultas por chat) pero no los edita, no los cancela ni los despacha.
-  - Un pedido web no lo arma nadie del ERP: lo crea la tienda por la API. Su pago lo confirma la pasarela (W6), no una persona.
-  - El cupón de `gerente` que deja productos bajo costo necesita la aprobación de `admin` (sección 9.3).
+- `L` = limitado a su tienda (rol × tienda × acción, verificado en el servidor). La encargada y la vendedora ven solo los pedidos web de su tienda (despacho desde su stock o recojo ahí).
+- `ventas_online` ve los pedidos web (para responder consultas por chat) pero no los edita, no los cancela ni los despacha.
+- Un pedido web no lo arma nadie del ERP: lo crea la tienda por la API. Su pago lo confirma la pasarela (W6), no una persona.
+- El cupón de `gerente` que deja productos bajo costo necesita la aprobación de `admin` (sección 9.3).
 
 ## 12. Cambios al modelo del ERP (vista previa; se detallan en cada entrega)
+
 - **`outbox`:** `id`, `tipo`, `entidad_id`, `version` (`bigint` de secuencia), `esquema`, `datos` (`jsonb`), `estado` (`pendiente` | `enviado` | `reemplazado` | `fallido`), `intentos`, `proximo_intento_en`, `ultimo_error` (sin datos personales), `enviado_en`, `created_at`.
 - **`token_servicio`:** `nombre`, `hash`, `activo`, `creado_en`, `ultimo_uso_en`.
 - **`clave_idempotencia`:** `clave`, `ruta`, `hash_cuerpo`, `respuesta`, `creada_en`, `vence_en`.
@@ -329,6 +369,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 - Dinero en `numeric(14,2)` y como texto en el contrato (`"59.90"`).
 
 ## 13. Pruebas que se escriben primero
+
 **`packages/contratos`:** cada esquema acepta un ejemplo válido y rechaza un campo de más; ningún esquema de salida tiene claves de costo o margen; los montos solo aceptan texto con 2 decimales (`"59.90"` sí; `59.9` y `"59.9"` no).
 **Firma:** firma válida; cuerpo alterado en un byte; `t` a 4 min 59 s y a 5 min 1 s; secreto anterior durante la rotación.
 **`outbox` (integración):** cambio de precio que se revierte no deja evento; cambio confirmado sí; dos cambios seguidos de la misma entidad envían solo el último; tienda caída → reintentos y luego `fallido`.
@@ -344,6 +385,7 @@ Puntos y compras del cliente (W8 y W9) con su propia spec. La instantánea de la
 ## 14. Revisión
 
 Respuestas de Andrés (2026-11-28):
+
 1. Framework de `apps/api`: **Hono** (aprobado). Descartadas: rutas de Next.js en `apps/erp` (comparte despliegue con el ERP, contra la ADR 0019), Fastify (más grande de lo necesario) y `node:http` a mano (más código de seguridad propio). En Node usa `@hono/node-server`; la lista exacta de paquetes se justifica en la W1c.
 2. Qué se publica: **casilla «Publicar en la web» por producto, desmarcada por defecto** (sección 4.1).
 3. Escalas por volumen: **la web vende solo al precio desde 1 unidad**; el volumen va por chat o en tienda (secciones 2 y 4.1).
@@ -355,79 +397,34 @@ Respuestas de Andrés (2026-11-28):
 6. Stock: **niveles** («Disponible», «Últimas unidades» con 3 o menos, «Agotado»), nunca la cantidad (sección 4.6).
 7. Fotos: **foto principal en el ERP, una por producto y color**; las fotos extra (ángulos, modelo puesto) en la tienda. Recomendado y aceptado tras explicar que la principal también sirve al ERP (POS, hoja de despacho, chat) y que la tienda la descarga una vez por la API para servirla desde su CDN (sección 4.7).
 
-29. Alertas: **aviso en el encabezado del ERP y correo** cuando exista el correo transaccional; las ven **`admin` y `operaciones`** (sección 8).
+8. Alertas: **aviso en el encabezado del ERP y correo** cuando exista el correo transaccional; las ven **`admin` y `operaciones`** (sección 8).
 
-Tercera ronda (2026-11-28):
-8. Reserva web: **30 minutos** (sección 5.3).
-9. Pago tardío: **igual que el chat**; sin stock, se devuelve por la pasarela (sección 5.5).
-10. Documento: **siempre** DNI, carné de extranjería o RUC; sin «VARIOS» en la web (sección 6).
-11. Ficha del cliente: ~~los datos de la web quedan solo en el pedido~~. **Cambio de Andrés (2026-11-28): la ficha se actualiza también en el ERP**, al confirmarse el pago, con historial y auditoría; el código de la W8 va al contacto anterior al cambio web (sección 6).
+Tercera ronda (2026-11-28): 8. Reserva web: **30 minutos** (sección 5.3). 9. Pago tardío: **igual que el chat**; sin stock, se devuelve por la pasarela (sección 5.5). 10. Documento: **siempre** DNI, carné de extranjería o RUC; sin «VARIOS» en la web (sección 6). 11. Ficha del cliente: ~~los datos de la web quedan solo en el pedido~~. **Cambio de Andrés (2026-11-28): la ficha se actualiza también en el ERP**, al confirmarse el pago, con historial y auditoría; el código de la W8 va al contacto anterior al cambio web (sección 6).
 
-Cuarta ronda, cupones (2026-11-28):
-12. Quién crea: **`admin` y `gerente`** (sección 9.1).
-13. Tipos: **porcentaje, monto fijo y envío gratis**.
-14. Alcance: **pedido completo, categoría o marca**; nunca liquidación.
-15. Límites: **fechas, usos totales, usos por DNI, compra mínima y tope**.
-16. **Un cupón por pedido.**
-17. Redondeo: **en la web no se redondea** (céntimo exacto); en caja y chat sigue la regla del POS (sección 9.2).
-18. Canales: **se elige por cupón** (web, caja, chat); los usos se cuentan juntos.
-19. Bajo costo: **vale lo aprobado al crear el cupón**. Al notar el choque con la regla «bajo costo solo con `admin`»: un cupón de `gerente` que deja productos bajo costo queda **inactivo hasta que `admin` lo apruebe**; la regla no cambia (sección 9.3).
-20. Descuentos automáticos sin código: **después**, con su propia spec.
+Cuarta ronda, cupones (2026-11-28): 12. Quién crea: **`admin` y `gerente`** (sección 9.1). 13. Tipos: **porcentaje, monto fijo y envío gratis**. 14. Alcance: **pedido completo, categoría o marca**; nunca liquidación. 15. Límites: **fechas, usos totales, usos por DNI, compra mínima y tope**. 16. **Un cupón por pedido.** 17. Redondeo: **en la web no se redondea** (céntimo exacto); en caja y chat sigue la regla del POS (sección 9.2). 18. Canales: **se elige por cupón** (web, caja, chat); los usos se cuentan juntos. 19. Bajo costo: **vale lo aprobado al crear el cupón**. Al notar el choque con la regla «bajo costo solo con `admin`»: un cupón de `gerente` que deja productos bajo costo queda **inactivo hasta que `admin` lo apruebe**; la regla no cambia (sección 9.3). 20. Descuentos automáticos sin código: **después**, con su propia spec.
 
-Quinta ronda, envío (2026-11-28):
-21. Zonas: **grupos de distritos en Lima y Callao, y tarifa por departamento** en provincias (sección 10.1).
-22. Envío gratis: **monto opcional por zona**, medido después del cupón.
-23. Recojo: **en las dos tiendas; se guarda 7 días**, con recordatorio al día 5 (sección 10.4).
-24. Entrega: **motorizado en Lima y Callao, courier en provincias** (sección 10.3).
-25. Plazo: **por zona**, en días hábiles.
-26. Contraentrega: **no**.
+Quinta ronda, envío (2026-11-28): 21. Zonas: **grupos de distritos en Lima y Callao, y tarifa por departamento** en provincias (sección 10.1). 22. Envío gratis: **monto opcional por zona**, medido después del cupón. 23. Recojo: **en las dos tiendas; se guarda 7 días**, con recordatorio al día 5 (sección 10.4). 24. Entrega: **motorizado en Lima y Callao, courier en provincias** (sección 10.3). 25. Plazo: **por zona**, en días hábiles. 26. Contraentrega: **no**.
 
-Sexta ronda (2026-11-28):
-27. Pedidos web en el ERP: **misma bandeja que el chat**, con los permisos de la sección 11b.
-28. Serie: **propia para la web**, en un local virtual «web» (sección 11b).
-30. Puntos: **salen de esta puerta**; las 7 preguntas se responden antes de la E7, en su propia spec.
+Sexta ronda (2026-11-28): 27. Pedidos web en el ERP: **misma bandeja que el chat**, con los permisos de la sección 11b. 28. Serie: **propia para la web**, en un local virtual «web» (sección 11b). 30. Puntos: **salen de esta puerta**; las 7 preguntas se responden antes de la E7, en su propia spec.
 
-Reconciliación por token (2026-12-11, PR 157):
-31. «No corrió» se mira **por cada token activo**; un token activo que **nunca informó** avisa «nunca informó» **pasadas 24 h desde su creación**. Reemplaza la regla «mientras la tienda nunca haya informado no se avisa» (sección 8.1, casos 4 y 8). Andrés: «sí, apruebo la regla de 24 horas».
+Reconciliación por token (2026-12-11, PR 157): 31. «No corrió» se mira **por cada token activo**; un token activo que **nunca informó** avisa «nunca informó» **pasadas 24 h desde su creación**. Reemplaza la regla «mientras la tienda nunca haya informado no se avisa» (sección 8.1, casos 4 y 8). Andrés: «sí, apruebo la regla de 24 horas».
 
 Preguntas que había (2026-11-28); todas respondidas:
 
-**Pedido**
-8. ~~Cuánto dura la reserva web~~: respondida arriba.
-9. ~~Pago que llega con la reserva vencida~~: respondida arriba.
-10. ~~Cliente sin documento~~: respondida arriba.
-11. ~~Datos de la ficha~~: respondida arriba.
+**Pedido** 8. ~~Cuánto dura la reserva web~~: respondida arriba. 9. ~~Pago que llega con la reserva vencida~~: respondida arriba. 10. ~~Cliente sin documento~~: respondida arriba. 11. ~~Datos de la ficha~~: respondida arriba.
 
-**Cupones y descuentos**
-12. ~~Quién crea los cupones~~: respondida arriba.
-13. ~~Tipos~~: respondida arriba.
-14. ~~A qué aplica~~: respondida arriba.
-15. ~~Límites~~: respondida arriba.
-16. ~~Combinar~~: respondida arriba.
-17. ~~Redondeo~~: respondida arriba.
-18. ~~Solo web o también caja y chat~~: respondida arriba.
-19. ~~Venta bajo costo~~: respondida arriba.
-20. ~~Descuentos automáticos sin código~~: respondida arriba.
+**Cupones y descuentos** 12. ~~Quién crea los cupones~~: respondida arriba. 13. ~~Tipos~~: respondida arriba. 14. ~~A qué aplica~~: respondida arriba. 15. ~~Límites~~: respondida arriba. 16. ~~Combinar~~: respondida arriba. 17. ~~Redondeo~~: respondida arriba. 18. ~~Solo web o también caja y chat~~: respondida arriba. 19. ~~Venta bajo costo~~: respondida arriba. 20. ~~Descuentos automáticos sin código~~: respondida arriba.
 
-**Envío**
-21. ~~Zonas~~: respondida arriba.
-22. ~~Envío gratis~~: respondida arriba.
-23. ~~Recojo en tienda~~: respondida arriba.
-24. ~~Quién entrega~~: respondida arriba.
-25. ~~Plazos~~: respondida arriba.
-26. ~~Contraentrega~~: respondida arriba.
+**Envío** 21. ~~Zonas~~: respondida arriba. 22. ~~Envío gratis~~: respondida arriba. 23. ~~Recojo en tienda~~: respondida arriba. 24. ~~Quién entrega~~: respondida arriba. 25. ~~Plazos~~: respondida arriba. 26. ~~Contraentrega~~: respondida arriba.
 
-**Operación en el ERP**
-27. ~~Quién ve y despacha los pedidos web~~: respondida arriba.
-28. ~~Serie del comprobante web~~: respondida arriba.
-29. ~~Alertas~~: respondida arriba.
+**Operación en el ERP** 27. ~~Quién ve y despacha los pedidos web~~: respondida arriba. 28. ~~Serie del comprobante web~~: respondida arriba. 29. ~~Alertas~~: respondida arriba.
 
-**Alcance de la puerta**
-30. ~~Puntos~~: respondida arriba.
+**Alcance de la puerta** 30. ~~Puntos~~: respondida arriba.
 
 **Cambio 2026-11-29 (pedido de la tienda; aprobado por Andrés):** deportes, público, `publicado_desde` y `precio_anterior` (sección 4.1b). «Oferta» es un precio rebajado de lista. `publicado_desde` de lo ya publicado queda en `null`. Sin evento `deporte`.
 
 **Decisiones del 2026-12-09 (Andrés, al aprobar `docs/roadmap-maestro.md`):**
+
 - **Fotos:** bucket aparte en Cloudflare R2 (sección 4.7).
 - **Pasarela de pago:** **Izipay**, que ya cobra con terminal en la tienda física (un contrato, un abono y una sola conciliación). Va detrás de una interfaz con simulador, como `packages/sunat`. Andrés pide las credenciales de prueba y la cotización online (comisión con IGV, plazo de abono, Amex y Diners, cuotas) antes de la ola 5. Cierra la pregunta abierta de la sección 5.5 sobre la pasarela; cómo se verifica el pago se detalla en su entrega con la documentación de Izipay.
 - **Dominio y correo:** dominio **`aspire.com.pe`** (comprado en punto.pe el 2026-12-26; falta revisar la marca en INDECOPI) con DNS en **Cloudflare** (activo). El correo de la empresa solo se recibe: Cloudflare Email Routing lo reenvía a Gmail. La raíz es la tienda; `erp.` restringido por IP o VPN; `api.` solo para la tienda; `notificaciones.` para el correo del sistema. Correo transaccional con **Resend**; Brevo se evalúa para campañas del CRM.

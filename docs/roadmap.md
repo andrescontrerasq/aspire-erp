@@ -5,9 +5,11 @@
 Capacidad: ~16 horas por semana (fines de semana). Avance módulo por módulo: cada uno se termina y se puede usar antes de empezar el siguiente.
 
 ## V1 — Piloto en 1 tienda (mes 1–3)
+
 Objetivo: vender formalmente en una tienda, con comprobantes electrónicos y datos limpios.
 
 Orden de construcción:
+
 1. Esqueleto del monorepo y entorno local.
 2. Modelo de datos de la V1 (revisado antes de programar).
 3. Autenticación, usuarios, roles y tiendas.
@@ -22,10 +24,12 @@ Orden de construcción:
 Requisito de datos desde el día 1, aunque el módulo contable llegue después: cada línea guarda base imponible, IGV, total y costo; los documentos son inmutables.
 
 ## Mes 4 — Ajustes y segunda tienda
+
 - Corregir lo que salga del piloto.
 - Activar la segunda tienda.
 
 ## Fase 2 (mes 4–6)
+
 - Asientos contables automáticos (PCGE) y exportación al contador.
 - Pedidos de personalización con adelanto (sublimado).
 - Ficha de trabajador y asistencia por turno.
@@ -41,6 +45,7 @@ Requisito de datos desde el día 1, aunque el módulo contable llegue después: 
 - Comisiones de vendedoras.
 
 ## Fase 3 (mes 7 en adelante)
+
 - Forecast de demanda por SKU y tienda; reposición sugerida.
 - Precios dinámicos y asistente de IA sobre los datos.
 - Fidelización y campañas.
@@ -48,4 +53,5 @@ Requisito de datos desde el día 1, aunque el módulo contable llegue después: 
 - App y datos de wearables.
 
 ## Riesgo principal
+
 El alcance de la V1 es ajustado para 3 meses. Si no llega, se recorta alcance; no se mueve la regla de que el piloto opera con comprobantes válidos.

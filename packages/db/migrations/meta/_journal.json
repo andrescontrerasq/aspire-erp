@@ -456,6 +456,13 @@
       "when": 1798582795075,
       "tag": "0064_cancelacion_completa",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798651639541,
+      "tag": "0065_tesoreria",
+      "breakpoints": true
     }
   ]
 }
