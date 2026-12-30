@@ -287,7 +287,7 @@ Aparecieron al programar las reglas (subtarea 3) y la migración (subtarea 4). T
 
   Agregado al implementar (2026-12-13, deuda técnica 6.5; **pendiente de confirmar por Andrés**): ese envío regalado **no se devuelve**. Si la clienta del ejemplo cancela el pedido pagado, la nota de crédito y la devolución son por S/ 59.90, sin línea de envío; si devuelve la camiseta en tienda por falla, la caja no ofrece el envío («Esta venta no tiene un envío por devolver») y devolver la camiseta es una devolución total (motivo 06). Antes, las dos operaciones fallaban con un error de la base (`devolucion_linea.total > 0`).
 
-**Para el contador (paso L2, no bloquea la 2.1):** con P24 el envío regalado no aparece en el comprobante. Confirmar si debe declararse como **operación gratuita** (con su código de afectación y el valor referencial de S/ 11.80 del ejemplo) o si basta con que no aparezca. Si pide la línea, es una migración aparte, en la fila. **2026-12-30:** el contador la pide; la propuesta (CONT-2, `reunion-contador.md`) es declararla como servicio gratuito. P24 sigue vigente hasta que él confirme cómo y se aprueben los casos.
+**Para el contador (paso L2, no bloquea la 2.1):** con P24 el envío regalado no aparece en el comprobante. Confirmar si debe declararse como **operación gratuita** (con su código de afectación y el valor referencial de S/ 11.80 del ejemplo) o si basta con que no aparezca. Si pide la línea, es una migración aparte, en la fila. **2026-12-30:** el contador la pide; aceptó declararla como servicio gratuito (CONT-2, `reunion-contador.md`). P24 sigue vigente hasta que se aprueben los casos de `facturacion.md` §14.
 
 ## 8. Revisión
 

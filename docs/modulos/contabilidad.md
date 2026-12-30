@@ -215,7 +215,7 @@ En el RER bastan el registro de ventas y el de compras, y el contador lleva los 
 | 9.5     | **Conciliación de cobros**: Yape, Plin, tarjeta e Izipay del ERP contra los abonos del estado de cuenta                                                           | Qué cobro no llegó o llegó con otro monto, y cuánto cobra de comisión cada medio                                                                           | — o 0066  |
 
 **Sale de la ola 9:** asientos, plan y mapa de cuentas, libro diario y mayor, PLE, cierre y estados financieros (secciones 2 a 9). Cuentas por pagar a proveedores con vencimientos queda para cuando Andrés lo pida.
-**No es de esta ola, pero sigue pendiente con el contador:** CONT-1 a CONT-4 (`reunion-contador.md`): cambio por uno más caro, flete gratis, guía de remitente en envíos y vencimiento de diciembre. Son de facturación y caja.
+**No es de esta ola:** CONT-1 a CONT-4 (`reunion-contador.md`). El 2026-12-30 el contador aceptó las propuestas de cambio de producto, flete gratis y guía en envíos; falta la fecha del vencimiento de diciembre.
 
 ### 12.2 Reglas propuestas para 9.2 (dinero: TDD con los casos de 12.3)
 
