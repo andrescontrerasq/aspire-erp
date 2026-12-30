@@ -263,7 +263,7 @@ En el RER bastan el registro de ventas y el de compras, y el contador lleva los 
 
 **Revisión:** 2026-12-30 escrita para aprobar. **2026-12-30: Andrés aprueba la sección 12** (tarjeta «Ok a todo lo recomendado»): el alcance 12.1, las reglas 12.2, los casos RE-01 a RE-13 y las propuestas RE-P1 a RE-P5. RE-P2 (redondeo de la cuota), RE-P3 (tope de compras) y RE-P4 (formato) quedan como están hasta que el contador diga otra cosa.
 
-### 12.5 Registros de ventas y de compras para el contador (9.3; agregado al programar, por aprobar)
+### 12.5 Registros de ventas y de compras para el contador (9.3; agregado al programar, APROBADO por Andrés el 2026-12-30)
 
 Un Excel por mes, desde Análisis → Impuestos del mes, con tres hojas. Usa las mismas reglas 9 y 10 que la 9.2, así las sumas cuadran con la pantalla.
 
@@ -272,7 +272,7 @@ Un Excel por mes, desde Análisis → Impuestos del mes, con tres hojas. Usa las
 - **Por revisar antes de declarar:** comprobantes del mes que siguen pendientes o rechazados ante SUNAT.
 - **Permiso propuesto `impuestos.registros`** (admin y contador): el registro de ventas lleva DNI y nombres de clientes, así que el gerente no lo baja (Ley 29733: acceso solo a quien lo necesita).
 
-### 12.6 Cuadro de movimientos de banco y efectivo (9.4): reglas, casos y preguntas (por aprobar)
+### 12.6 Cuadro de movimientos de banco y efectivo (9.4): reglas, casos y preguntas (APROBADO por Andrés el 2026-12-30)
 Desarrolla la sección 11. Migración **0065**. **Revisión manual: sí** (dinero y permisos).
 
 **Reglas propuestas**
@@ -313,3 +313,5 @@ Desarrolla la sección 11. Migración **0065**. **Revisión manual: sí** (diner
 3. **CB-P3 · Permisos.** *Propuesta:* `dinero.ver` (admin, contador y gerente) y `dinero.registrar` (admin y contador): anotar, sustentar y anular movimientos manuales; `dinero.cuentas` (admin): cuentas y saldos iniciales.
 4. **CB-P4 · Estado de cuenta.** *Propuesta:* cargarlo va en la 9.5, con el formato de tu banco (pásame un archivo de ejemplo sin datos sensibles). Hasta entonces, lo del banco se anota a mano.
 5. **CB-P5 · Excel.** *Propuesta:* el cuadro baja a Excel con las columnas de la sección 11, para mandárselo al contador.
+
+**Revisión (2026-12-30):** Andrés aprobó las reglas 1 a 9, los casos CB-01 a CB-17 y las propuestas CB-P1 a CB-P5 tal como están, junto con el permiso `impuestos.registros` de la 12.5 (tarjeta «Ok a todo lo recomendado»). Sigue sin respuesta qué cuentas bancarias hay y adónde llegan Yape y Plin: el admin las crea y asigna al configurar.
