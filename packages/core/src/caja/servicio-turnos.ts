@@ -246,6 +246,8 @@ export interface MovimientoDelTurno {
   tipo: "ingreso" | "egreso";
   monto: string;
   motivo: string;
+  /** Egreso que fue a la bóveda (CB-18). */
+  aBoveda: boolean;
   usuario: string;
   fecha: Date;
 }
@@ -266,6 +268,7 @@ export async function listarMovimientosDelTurno(
       tipo: movimientoCaja.tipo,
       monto: movimientoCaja.monto,
       motivo: movimientoCaja.motivo,
+      aBoveda: movimientoCaja.aBoveda,
       usuario: usuario.name,
       fecha: movimientoCaja.createdAt,
     })
