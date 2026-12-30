@@ -294,15 +294,15 @@ El día 5 es razonable. Las comisiones de un trabajador en planilla son remunera
 
 Nada se programa hasta que se confirme.
 
-| Tema | Cambio | Depende de |
-|---|---|---|
-| D4 | Guía de remisión en el cambio por garantía, o nota de crédito más venta | Contador |
-| D6 | Tipo de cambio propio para cada anticipo de importación | Contador |
-| C7 | Asientos de recepción con la 4211 | Contador |
-| C8 | Reporte de compras sin sustento tributario | Contador |
-| E3 | Mostrar en el Excel los minutos extra por debajo de 30 | Contador |
-| A12 | Texto de la política en el ticket y un plazo de garantía cargado para cada marca | Andrés |
-| A10 | ICBPER en la caja (`modulos/bolsas.md`) | Andrés aprueba la spec |
+| Tema | Cambio                                                                           | Depende de             |
+| ---- | -------------------------------------------------------------------------------- | ---------------------- |
+| D4   | Guía de remisión en el cambio por garantía, o nota de crédito más venta          | Contador               |
+| D6   | Tipo de cambio propio para cada anticipo de importación                          | Contador               |
+| C7   | Asientos de recepción con la 4211                                                | Contador               |
+| C8   | Reporte de compras sin sustento tributario                                       | Contador               |
+| E3   | Mostrar en el Excel los minutos extra por debajo de 30                           | Contador               |
+| A12  | Texto de la política en el ticket y un plazo de garantía cargado para cada marca | Andrés                 |
+| A10  | ICBPER en la caja (`modulos/bolsas.md`)                                          | Andrés aprueba la spec |
 
 ## Fuentes
 

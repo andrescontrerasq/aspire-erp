@@ -9,6 +9,7 @@
 **Registra:** quién trabaja en la empresa (datos laborales mínimos), qué horario tiene en qué tienda, y a qué hora entró y salió cada día, marcado en el equipo de caja de la tienda.
 
 **Ayuda a decidir:**
+
 - **Cuántas personas poner en cada tienda y franja horaria:** ventas por hora-persona por tienda, día y hora (sección 8). Hoy se decide a ojo.
 - **Puntualidad y faltas** por persona y tienda, con datos y no con recuerdos.
 - **Lo que el contador necesita para la planilla:** horas, tardanzas, faltas, horas extra y feriados trabajados del mes, en un Excel (sin que el ERP calcule sueldos).
@@ -19,6 +20,7 @@
 ## 2. Alcance
 
 **Entra (10.2):**
+
 - Ficha de trabajador, con o sin usuario del ERP.
 - Horario semanal por trabajador y tienda, con cambios por día (descanso, cambio de turno, vacaciones, licencia).
 - Marcación de entrada y salida en el equipo de caja vinculado de la tienda.
@@ -27,6 +29,7 @@
 - Análisis → Personal: ventas por hora-persona.
 
 **No entra:**
+
 - Cálculo de sueldos, gratificaciones, CTS, descuentos, boletas de pago ni el PLAME: los hace el contador (planilla completa es Fase 3).
 - Marcación con huella, rostro o foto (datos biométricos; AS-P4).
 - Marcación desde el celular o desde fuera de la tienda.
@@ -35,13 +38,13 @@
 
 ## 3. Entregas propuestas
 
-| Entrega | Qué | Modelo | Migración |
-|---|---|---|---|
-| **10.2a** | Esta spec | Opus | — |
-| **10.2b** | Reglas puras en `core/personal/` (horas, tardanza, falta, extra, cruce con horario) con TDD sobre AS-01 a AS-30, y permisos | Opus | — |
-| **10.2c** | Migración **0055**: ficha, horarios, marcas, correcciones, feriados; servicios | Opus | 0055 |
-| **10.2d** | Pantallas: «Marcar asistencia» en la caja, fichas, horarios, asistencia del día y del mes, «Mi asistencia», Excel; e2e | Sonnet (revisa Opus) | — |
-| **10.2e** | Análisis → Personal (ventas por hora-persona) | Sonnet (revisa Opus) | — |
+| Entrega   | Qué                                                                                                                         | Modelo               | Migración |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------- | --------- |
+| **10.2a** | Esta spec                                                                                                                   | Opus                 | —         |
+| **10.2b** | Reglas puras en `core/personal/` (horas, tardanza, falta, extra, cruce con horario) con TDD sobre AS-01 a AS-30, y permisos | Opus                 | —         |
+| **10.2c** | Migración **0055**: ficha, horarios, marcas, correcciones, feriados; servicios                                              | Opus                 | 0055      |
+| **10.2d** | Pantallas: «Marcar asistencia» en la caja, fichas, horarios, asistencia del día y del mes, «Mi asistencia», Excel; e2e      | Sonnet (revisa Opus) | —         |
+| **10.2e** | Análisis → Personal (ventas por hora-persona)                                                                               | Sonnet (revisa Opus) | —         |
 
 ## 4. Ficha de trabajador
 
@@ -59,12 +62,14 @@
 ## 5. Horario y marcación
 
 ### 5.1 Horario
+
 - **Horario semanal** por trabajador: para cada día de la semana, tienda, hora de entrada, hora de salida y minutos de refrigerio (por defecto 45 si el turno pasa de 6 horas; 0 si no). O «descanso». Vale desde una fecha; un cambio de horario crea uno nuevo desde otra fecha (el anterior se conserva para los meses pasados).
 - **Cambios de un día** (excepción): descanso, cambio de turno (otra hora u otra tienda), **vacaciones**, **licencia** (con goce o sin goce; para un descanso médico solo se anota «licencia por salud», sin diagnóstico ni certificado: AS-P2) o **feriado no laborable** para ese trabajador.
 - No hay turnos que crucen la medianoche (las tiendas cierran antes): un horario con salida antes de la entrada se rechaza (`HORARIO_INVALIDO`).
 - **Feriados:** el admin mantiene la lista de feriados nacionales del año (fecha y nombre). Un feriado no cambia el horario (la tienda abre); el resumen marca las horas trabajadas en feriado para el contador (AS-P9).
 
 ### 5.2 Marcación
+
 - **Dónde:** solo en un **equipo de caja vinculado** (`pos.md` sección 3; la cookie del equipo dice la tienda). Así no se marca desde la casa ni desde un celular. Con la caja cerrada también se marca (no hace falta turno abierto).
 - **Cómo (AS-P5):** pantalla «Marcar asistencia» en la caja: el trabajador escribe su **usuario y contraseña** del ERP. Quien no tiene usuario marca con su **número de documento y un PIN de asistencia** de 6 dígitos (con hash, como el PIN de aprobación), que le da el admin y que cambia en su primera marca. Marcar **no abre sesión** en el ERP ni cierra la de quien está en la caja.
 - **Qué marca:** el sistema decide entrada o salida: si no tiene una entrada abierta ese día, es **entrada**; si la tiene, es **salida**. Antes de guardar muestra «Entrada 8:57 en TDA1, ¿confirmar?» (así no se marca de más por error).
@@ -76,6 +81,7 @@
 - **Sin horario ese día:** se acepta y cuenta como día extra (aviso a la encargada).
 
 ### 5.3 Correcciones
+
 - Si alguien olvidó marcar o marcó mal, la **encargada de su tienda o el admin** agrega una **corrección**: tipo (entrada o salida), hora y motivo obligatorio. O **anula** una marca con motivo. La marca original queda visible y tachada; la corrección dice quién la hizo y cuándo (auditoría).
 - **Nadie corrige su propia asistencia** (separación de funciones, `acceso.md` sección 4). La de una encargada la corrige el admin.
 - Las correcciones se hacen hasta el **día 5 del mes siguiente** (AS-P10); después el mes queda cerrado para el contador y solo el admin corrige, con motivo.
@@ -83,6 +89,7 @@
 ## 6. Cálculo del día (funciones puras, con TDD)
 
 Para cada trabajador y día (calendario de Lima):
+
 - **Programado:** el horario vigente ese día con sus excepciones. Minutos programados = salida − entrada − refrigerio.
 - **Trabajado:** suma de pares entrada–salida (marcas no anuladas + correcciones), menos el refrigerio programado si se trabajó más de 6 horas en el día (AS-P6).
 - **Tardanza:** minutos entre la entrada programada y la primera entrada, si pasan la **tolerancia de 10 minutos** (AS-P7). A las 10:10:00 (entrada 10:00) no es tardanza; a las 10:10:01 sí, y cuenta 11 minutos: desde la hora de entrada, no desde el fin de la tolerancia, redondeado hacia arriba al minuto.
@@ -98,46 +105,49 @@ Para cada trabajador y día (calendario de Lima):
 **Datos de los casos.** Ana, vendedora de TDA1, horario de lunes a sábado 10:00–19:00 con 60 minutos de refrigerio (8 horas programadas); domingo descanso. Tolerancia 10 minutos. Lunes 2026-12-14.
 
 ### 7.1 Marcación
-| # | Caso | Resultado esperado |
-|---|---|---|
-| AS-01 | Ana marca a las 9:55 en el equipo de TDA1 | Entrada 9:55, tienda TDA1 |
-| AS-02 | Ana marca de nuevo a las 9:56 | `MARCA_REPETIDA` (menos de 2 minutos) |
-| AS-03 | Ana marca a las 19:05 | Salida 19:05 (tenía una entrada abierta) |
-| AS-04 | Ana intenta marcar desde un navegador sin equipo vinculado | `EQUIPO_NO_VINCULADO`; no se guarda |
-| AS-05 | Ana escribe mal su contraseña 5 veces | Bloqueada para marcar 15 minutos; la sexta, aunque sea correcta, `MARCA_BLOQUEADA` |
-| AS-06 | Trabajador sin usuario marca con DNI y PIN correcto | Entrada guardada; marcar no abre sesión |
-| AS-07 | Ana cesada el 2026-12-13 marca el 14 | `TRABAJADOR_CESADO` |
-| AS-08 | Trabajador con vínculo `honorarios` marca | `NO_MARCA_ASISTENCIA` |
-| AS-09 | Ana marca en TDA2 (su horario es TDA1) | Se acepta; el día dice «en TDA2 (horario TDA1)» |
-| AS-10 | La hora del equipo está adelantada 20 minutos | Se guarda la hora del servidor |
+
+| #     | Caso                                                       | Resultado esperado                                                                 |
+| ----- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| AS-01 | Ana marca a las 9:55 en el equipo de TDA1                  | Entrada 9:55, tienda TDA1                                                          |
+| AS-02 | Ana marca de nuevo a las 9:56                              | `MARCA_REPETIDA` (menos de 2 minutos)                                              |
+| AS-03 | Ana marca a las 19:05                                      | Salida 19:05 (tenía una entrada abierta)                                           |
+| AS-04 | Ana intenta marcar desde un navegador sin equipo vinculado | `EQUIPO_NO_VINCULADO`; no se guarda                                                |
+| AS-05 | Ana escribe mal su contraseña 5 veces                      | Bloqueada para marcar 15 minutos; la sexta, aunque sea correcta, `MARCA_BLOQUEADA` |
+| AS-06 | Trabajador sin usuario marca con DNI y PIN correcto        | Entrada guardada; marcar no abre sesión                                            |
+| AS-07 | Ana cesada el 2026-12-13 marca el 14                       | `TRABAJADOR_CESADO`                                                                |
+| AS-08 | Trabajador con vínculo `honorarios` marca                  | `NO_MARCA_ASISTENCIA`                                                              |
+| AS-09 | Ana marca en TDA2 (su horario es TDA1)                     | Se acepta; el día dice «en TDA2 (horario TDA1)»                                    |
+| AS-10 | La hora del equipo está adelantada 20 minutos              | Se guarda la hora del servidor                                                     |
 
 ### 7.2 Cálculo del día
-| # | Caso | Resultado esperado |
-|---|---|---|
-| AS-11 | Entrada 9:55, salida 19:05 | Trabajado 8 h 10 min (9 h 10 min − 60 de refrigerio); sin tardanza; sin extra (10 min < 30) |
-| AS-12 | Entrada 10:10:00 | Sin tardanza (en el límite de la tolerancia) |
-| AS-13 | Entrada 10:10:30 | Tardanza de 11 minutos |
-| AS-14 | Entrada 10:25 | Tardanza de 25 minutos |
-| AS-15 | Entrada 10:00, salida 18:30 | Salida anticipada 30 minutos; trabajado 7 h 30 min |
+
+| #     | Caso                                                     | Resultado esperado                                                                              |
+| ----- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| AS-11 | Entrada 9:55, salida 19:05                               | Trabajado 8 h 10 min (9 h 10 min − 60 de refrigerio); sin tardanza; sin extra (10 min < 30)     |
+| AS-12 | Entrada 10:10:00                                         | Sin tardanza (en el límite de la tolerancia)                                                    |
+| AS-13 | Entrada 10:10:30                                         | Tardanza de 11 minutos                                                                          |
+| AS-14 | Entrada 10:25                                            | Tardanza de 25 minutos                                                                          |
+| AS-15 | Entrada 10:00, salida 18:30                              | Salida anticipada 30 minutos; trabajado 7 h 30 min                                              |
 | AS-16 | Entrada 10:00, salida 13:00, entrada 14:00, salida 19:00 | Trabajado 8 h (dos tramos; con dos tramos no se descuenta refrigerio: ya está la pausa marcada) |
-| AS-17 | Entrada 10:00, salida 19:45 | Extra 45 minutos (pasa de 30), «por autorizar» |
-| AS-18 | Entrada 10:00, salida 19:25 | Extra 0 (25 minutos no pasa de 30); trabajado 8 h 25 min |
-| AS-19 | Sin ninguna marca el lunes | Falta (al terminar el día) |
-| AS-20 | Sin marcas el domingo (descanso) | No es falta |
-| AS-21 | Sin marcas con vacaciones registradas ese día | Vacaciones, no falta |
-| AS-22 | Entrada 10:00 y sin salida | «Sin salida»: 0 horas hasta corregir; aparece en la bandeja del día siguiente |
-| AS-23 | Turno de 5 horas (10:00–15:00) sin refrigerio programado | Trabajado 5 h; no se descuenta refrigerio |
-| AS-24 | Trabaja 8 h el 25 de diciembre (feriado) | 8 h en feriado en el resumen |
-| AS-25 | Marca un domingo sin horario | Día extra: horas trabajadas y todas como extra «por autorizar» |
+| AS-17 | Entrada 10:00, salida 19:45                              | Extra 45 minutos (pasa de 30), «por autorizar»                                                  |
+| AS-18 | Entrada 10:00, salida 19:25                              | Extra 0 (25 minutos no pasa de 30); trabajado 8 h 25 min                                        |
+| AS-19 | Sin ninguna marca el lunes                               | Falta (al terminar el día)                                                                      |
+| AS-20 | Sin marcas el domingo (descanso)                         | No es falta                                                                                     |
+| AS-21 | Sin marcas con vacaciones registradas ese día            | Vacaciones, no falta                                                                            |
+| AS-22 | Entrada 10:00 y sin salida                               | «Sin salida»: 0 horas hasta corregir; aparece en la bandeja del día siguiente                   |
+| AS-23 | Turno de 5 horas (10:00–15:00) sin refrigerio programado | Trabajado 5 h; no se descuenta refrigerio                                                       |
+| AS-24 | Trabaja 8 h el 25 de diciembre (feriado)                 | 8 h en feriado en el resumen                                                                    |
+| AS-25 | Marca un domingo sin horario                             | Día extra: horas trabajadas y todas como extra «por autorizar»                                  |
 
 ### 7.3 Correcciones y permisos
-| # | Caso | Resultado esperado |
-|---|---|---|
-| AS-26 | La encargada de TDA1 agrega la salida 19:00 a AS-22 con motivo «olvidó marcar» | Trabajado 8 h; la corrección guarda quién y cuándo; no se borra nada |
-| AS-27 | La encargada corrige su propia asistencia | `NO_SE_CORRIGE_LA_PROPIA` |
-| AS-28 | La encargada de TDA1 corrige a una vendedora de TDA2 | `ErrorNoAutorizado` |
-| AS-29 | La encargada corrige diciembre el 6 de enero | `MES_CERRADO` (solo el admin, con motivo) |
-| AS-30 | La encargada abre la ficha de Ana | Ve nombre, cargo, horario y asistencia; no ve documento, teléfono ni contacto de emergencia |
+
+| #     | Caso                                                                           | Resultado esperado                                                                          |
+| ----- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| AS-26 | La encargada de TDA1 agrega la salida 19:00 a AS-22 con motivo «olvidó marcar» | Trabajado 8 h; la corrección guarda quién y cuándo; no se borra nada                        |
+| AS-27 | La encargada corrige su propia asistencia                                      | `NO_SE_CORRIGE_LA_PROPIA`                                                                   |
+| AS-28 | La encargada de TDA1 corrige a una vendedora de TDA2                           | `ErrorNoAutorizado`                                                                         |
+| AS-29 | La encargada corrige diciembre el 6 de enero                                   | `MES_CERRADO` (solo el admin, con motivo)                                                   |
+| AS-30 | La encargada abre la ficha de Ana                                              | Ve nombre, cargo, horario y asistencia; no ve documento, teléfono ni contacto de emergencia |
 
 ## 8. Lecturas
 
@@ -148,35 +158,35 @@ Para cada trabajador y día (calendario de Lima):
 
 ## 9. Permisos (revisión manual)
 
-| Acción | Quién |
-|---|---|
-| `personal.fichas` (crear y editar fichas, cese, PIN de asistencia, feriados) | admin |
-| `personal.datos_personales` (ver documento, teléfono, contacto de emergencia) | admin, contador |
-| `personal.horarios` (horarios y cambios de un día) | encargada (su tienda); admin |
-| `personal.corregir` (corregir y anular marcas, autorizar extra) | encargada (su tienda, no la propia); admin |
-| `personal.asistencia` (ver asistencia y resúmenes, Excel) | encargada (su tienda); admin, contador, gerente (todas) |
-| `personal.analisis` (Análisis → Personal) | admin, gerente |
-| Marcar | cualquier trabajador activo que marca asistencia, en un equipo vinculado, con sus credenciales |
-| Mi asistencia | cada usuario, solo la suya |
+| Acción                                                                        | Quién                                                                                          |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `personal.fichas` (crear y editar fichas, cese, PIN de asistencia, feriados)  | admin                                                                                          |
+| `personal.datos_personales` (ver documento, teléfono, contacto de emergencia) | admin, contador                                                                                |
+| `personal.horarios` (horarios y cambios de un día)                            | encargada (su tienda); admin                                                                   |
+| `personal.corregir` (corregir y anular marcas, autorizar extra)               | encargada (su tienda, no la propia); admin                                                     |
+| `personal.asistencia` (ver asistencia y resúmenes, Excel)                     | encargada (su tienda); admin, contador, gerente (todas)                                        |
+| `personal.analisis` (Análisis → Personal)                                     | admin, gerente                                                                                 |
+| Marcar                                                                        | cualquier trabajador activo que marca asistencia, en un equipo vinculado, con sus credenciales |
+| Mi asistencia                                                                 | cada usuario, solo la suya                                                                     |
 
 `operaciones`, `compras`, `vendedora` y `ventas_online` no ven la asistencia de otros.
 
 ## 10. Decisiones para Andrés (recomendación primero)
 
-| # | Pregunta | Recomendación |
-|---|---|---|
-| **AS-P1** (contador) | ¿Este registro es el registro de asistencia oficial? | **Sí**, desde que el contador lo confirme: cumple entrada, salida, consulta del trabajador y conservación de 5 años. Hasta entonces convive con el que usen hoy. |
-| **AS-P2** | ¿Qué datos del trabajador se guardan? | **Solo los de la sección 4.** Para salud, solo «licencia por salud» sin diagnóstico. Lo demás lo tiene el contador. |
-| **AS-P3** | ¿Se guarda el sueldo? | **No en la 10.2.** Sin sueldo no hay «costo de personal por tienda», pero se evita guardar un dato sensible que solo vería el admin. Se puede sumar luego con su propia aprobación. |
-| **AS-P4** | ¿Foto o huella al marcar? | **No.** Son datos biométricos (más obligaciones de la Ley 29733) y la marca solo en el equipo de la tienda ya evita marcar desde la casa. Si aparece que una marca por otra, se revisa. |
-| **AS-P5** | ¿Con qué se marca? | **Usuario y contraseña del ERP**; quien no tiene usuario, documento y PIN de 6 dígitos. Se descarta el PIN para todas: es más fácil de prestar que la contraseña. |
-| **AS-P6** | ¿Se marca el refrigerio? | **No:** se descuenta el refrigerio programado (por defecto 45 min en turnos de más de 6 h) si no hay pausa marcada. Marcar 4 veces al día suele fallar. El refrigerio de 45 minutos como mínimo y fuera de la jornada ([TUO D. S. 007-2002-TR](https://lpderecho.pe/tuo-ley-jornada-trabajo-horario-trabajo-sobretiempo-decreto-supremo-007-2002-tr)) lo confirma el contador. |
-| **AS-P7** | Tolerancia de tardanza | **10 minutos**; pasada la tolerancia, la tardanza cuenta desde la hora de entrada. Descuentos por tardanza, si los hay, los aplica el contador. |
-| **AS-P8** | ¿Quiénes marcan? | Vínculo `planilla`, `temporal` y `practicas`. `honorarios` no (no tiene horario de trabajador dependiente). Andrés, su hermano y el otro gerente no marcan salvo que se les cree ficha. |
-| **AS-P9** (contador) | Feriados | Lista de feriados que mantiene el admin; el ERP solo informa las horas trabajadas en feriado. El pago lo calcula el contador. |
-| **AS-P10** | Cierre para el contador | Correcciones de la encargada hasta el **día 5** del mes siguiente; después, solo el admin. |
-| **AS-P11** | Horas extra | Cuentan si pasan **30 minutos** sobre lo programado del día y la encargada las marca «autorizadas» o no. Lo informativo va al contador. |
-| **AS-P12** | ¿La encargada arma los horarios de su tienda? | **Sí** (con `personal.horarios`); el admin para todas. Las vendedoras solo ven el suyo en «Mi asistencia». |
+| #                    | Pregunta                                             | Recomendación                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **AS-P1** (contador) | ¿Este registro es el registro de asistencia oficial? | **Sí**, desde que el contador lo confirme: cumple entrada, salida, consulta del trabajador y conservación de 5 años. Hasta entonces convive con el que usen hoy.                                                                                                                                                                                                               |
+| **AS-P2**            | ¿Qué datos del trabajador se guardan?                | **Solo los de la sección 4.** Para salud, solo «licencia por salud» sin diagnóstico. Lo demás lo tiene el contador.                                                                                                                                                                                                                                                            |
+| **AS-P3**            | ¿Se guarda el sueldo?                                | **No en la 10.2.** Sin sueldo no hay «costo de personal por tienda», pero se evita guardar un dato sensible que solo vería el admin. Se puede sumar luego con su propia aprobación.                                                                                                                                                                                            |
+| **AS-P4**            | ¿Foto o huella al marcar?                            | **No.** Son datos biométricos (más obligaciones de la Ley 29733) y la marca solo en el equipo de la tienda ya evita marcar desde la casa. Si aparece que una marca por otra, se revisa.                                                                                                                                                                                        |
+| **AS-P5**            | ¿Con qué se marca?                                   | **Usuario y contraseña del ERP**; quien no tiene usuario, documento y PIN de 6 dígitos. Se descarta el PIN para todas: es más fácil de prestar que la contraseña.                                                                                                                                                                                                              |
+| **AS-P6**            | ¿Se marca el refrigerio?                             | **No:** se descuenta el refrigerio programado (por defecto 45 min en turnos de más de 6 h) si no hay pausa marcada. Marcar 4 veces al día suele fallar. El refrigerio de 45 minutos como mínimo y fuera de la jornada ([TUO D. S. 007-2002-TR](https://lpderecho.pe/tuo-ley-jornada-trabajo-horario-trabajo-sobretiempo-decreto-supremo-007-2002-tr)) lo confirma el contador. |
+| **AS-P7**            | Tolerancia de tardanza                               | **10 minutos**; pasada la tolerancia, la tardanza cuenta desde la hora de entrada. Descuentos por tardanza, si los hay, los aplica el contador.                                                                                                                                                                                                                                |
+| **AS-P8**            | ¿Quiénes marcan?                                     | Vínculo `planilla`, `temporal` y `practicas`. `honorarios` no (no tiene horario de trabajador dependiente). Andrés, su hermano y el otro gerente no marcan salvo que se les cree ficha.                                                                                                                                                                                        |
+| **AS-P9** (contador) | Feriados                                             | Lista de feriados que mantiene el admin; el ERP solo informa las horas trabajadas en feriado. El pago lo calcula el contador.                                                                                                                                                                                                                                                  |
+| **AS-P10**           | Cierre para el contador                              | Correcciones de la encargada hasta el **día 5** del mes siguiente; después, solo el admin.                                                                                                                                                                                                                                                                                     |
+| **AS-P11**           | Horas extra                                          | Cuentan si pasan **30 minutos** sobre lo programado del día y la encargada las marca «autorizadas» o no. Lo informativo va al contador.                                                                                                                                                                                                                                        |
+| **AS-P12**           | ¿La encargada arma los horarios de su tienda?        | **Sí** (con `personal.horarios`); el admin para todas. Las vendedoras solo ven el suyo en «Mi asistencia».                                                                                                                                                                                                                                                                     |
 
 ## 10b. Agregado al implementar la 10.2b (2026-12-17)
 
@@ -216,4 +226,5 @@ Para cada trabajador y día (calendario de Lima):
 - **Por persona:** horas presente, venta atendida (ventas de caja donde figura como vendedora, si su ficha tiene usuario) y venta por hora.
 
 ## 11. Revisión
+
 - **2026-12-17, Andrés:** «Ok a todo lo recomendado». Aprobados los casos AS-01 a AS-30 (sección 7) y las decisiones AS-P1 a AS-P12 tal como las recomienda la sección 10. AS-P1, AS-P6 y AS-P9 se programan así y se confirman con el contador (L2).

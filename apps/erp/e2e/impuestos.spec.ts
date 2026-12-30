@@ -22,12 +22,17 @@ test("el contador ve los impuestos del mes y baja el Excel", async ({ page }) =>
   const descarga = page.waitForEvent("download");
   await page.getByRole("link", { name: "Descargar Excel" }).click();
   expect((await descarga).suggestedFilename()).toBe(`impuestos-${mesDeHoy()}.xlsx`);
+  const registros = page.waitForEvent("download");
+  await page.getByRole("link", { name: /registros de ventas y compras/ }).click();
+  expect((await registros).suggestedFilename()).toBe(`registros-ventas-compras-${mesDeHoy()}.xlsx`);
 });
 
 test("antes de diciembre de 2026 no hay cifras", async ({ page }) => {
   await ingresarComo(page, "gerente");
   await page.goto("/analisis/impuestos?mes=2026-11");
   await expect(page.getByTestId("antes-del-inicio")).toBeVisible();
+  // El gerente no baja los registros: llevan DNI y nombres de clientes.
+  await expect(page.getByRole("link", { name: /registros de ventas y compras/ })).toHaveCount(0);
 });
 
 test("la encargada no ve los impuestos", async ({ page }) => {
