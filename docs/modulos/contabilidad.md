@@ -1,6 +1,6 @@
 # Módulo: contabilidad (ola 9)
 
-**Estado:** **nuevo alcance propuesto tras la reunión con el contador (sección 12, 2026-12-30), por aprobar.** Las secciones 1 a 9 (asientos de partida doble) quedan como **referencia, sin programar**: en el RER el contador registra los asientos en su sistema. No se programa nada hasta que Andrés apruebe la sección 12 y sus casos.
+**Estado:** **nuevo alcance tras la reunión con el contador: sección 12, APROBADA por Andrés el 2026-12-30.** Las secciones 1 a 9 (asientos de partida doble) quedan como **referencia, sin programar**: en el RER el contador registra los asientos en su sistema. 
 **Roadmap:** `roadmap-maestro.md` §6.9 (ola 9, «después de L2») y carril local L2. Migraciones desde la **0060**, una por entrega. **Preguntas para la reunión:** `docs/reunion-contador.md` (12 preguntas) y `docs/respuestas-contador.md` (respuestas propuestas a las 47).
 **Revisión manual: sí** (dinero, comprobantes y permisos).
 **Relacionadas:** `facturacion.md` §11 (preguntas para el contador), `pos.md` pregunta 13 (saldo de nota vencido), `puntos.md` regla 11 y P3 (canje y pasivo), `compras.md` (factura del proveedor, percepción, diferencias), `inventario.md` (kardex y costo promedio), `pago-web.md` (pasarela), `.claude/rules/datos.md` (asientos en la misma transacción), ADR 0018.
@@ -247,4 +247,4 @@ En el RER bastan el registro de ventas y el de compras, y el contador lleva los 
 4. **RE-P4 · Formato de 9.3.** ¿Qué formato pide el contador para los registros (Excel con columnas del registro, o el de importación de su programa)? *Propuesta:* Excel con las columnas del registro de ventas y de compras de SUNAT, hasta que pase un ejemplo.
 5. **RE-P5 · Quién ve 9.2.** *Propuesta:* `admin`, `gerente` y `contador` (permiso nuevo `impuestos.ver`).
 
-**Revisión:** 2026-12-30 escrita para aprobar. Nada aprobado aún.
+**Revisión:** 2026-12-30 escrita para aprobar. **2026-12-30: Andrés aprueba la sección 12** (tarjeta «Ok a todo lo recomendado»): el alcance 12.1, las reglas 12.2, los casos RE-01 a RE-13 y las propuestas RE-P1 a RE-P5. RE-P2 (redondeo de la cuota), RE-P3 (tope de compras) y RE-P4 (formato) quedan como están hasta que el contador diga otra cosa.
