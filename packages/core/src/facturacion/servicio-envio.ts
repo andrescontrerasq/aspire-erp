@@ -33,6 +33,7 @@ import {
   bajaYaRegistrada,
   clasificarErrorNubefact,
   esMismoDocumento,
+  esperaConsulta,
   esperaReintento,
   INTENTOS_MAXIMOS,
   interpretarRespuestaBaja,
@@ -55,6 +56,8 @@ export interface OpcionesEnvio {
   timeoutMs?: number;
   /** Obligatorio en el reintento manual: quién lo pidió (ya autorizado con `comprobantes.reintentar`). */
   solicitadoPor?: string;
+  /** Para pruebas; por defecto, la hora actual. */
+  ahora?: Date;
 }
 
 /** Lo que debe hacer quien llamó después. */
@@ -123,21 +126,25 @@ function paso(siguiente: Siguiente, esperaMs = 0): SiguientePaso {
 
 type FilaComprobante = typeof comprobante.$inferSelect;
 
+/** Volver a consultar tras esa espera, o detenerse si ya no quedan consultas (null). */
+function siguienteConsulta(siguiente: "consultar" | "consultar_baja", esperaMs: number | null) {
+  return esperaMs === null
+    ? { siguiente: "intentos_agotados" as const, esperaMs: 0 }
+    : { siguiente, esperaMs };
+}
+
 /** Lo que pasa después de que el comprobante quedó en `estado` ante SUNAT. */
 function despuesDeEmitir(
   estado: EstadoSunat,
   codigo: string | null,
   c: FilaComprobante,
-  intentosConsulta: number,
+  esperaMs: number | null,
 ) {
   if (estado === "rechazado" && rechazoPorLaCuenta(estado, codigo)) {
     return { siguiente: "pausar_cola" as const, esperaMs: 0 };
   }
   if (estado === "enviado") {
-    const espera = esperaReintento(intentosConsulta + 1);
-    return espera === null
-      ? { siguiente: "intentos_agotados" as const, esperaMs: 0 }
-      : { siguiente: "consultar" as const, esperaMs: espera };
+    return siguienteConsulta("consultar", esperaMs);
   }
   if ((estado === "aceptado" || estado === "observado") && c.porDarDeBaja) {
     return { siguiente: "dar_de_baja" as const, esperaMs: 0 };
@@ -149,7 +156,7 @@ function despuesDeEmitir(
 function reintento(
   siguiente: "reintentar" | "consultar" | "dar_de_baja" | "consultar_baja",
   intento: number,
-) {
+): { siguiente: Siguiente; esperaMs: number } {
   if (intento >= INTENTOS_MAXIMOS) return { siguiente: "intentos_agotados" as const, esperaMs: 0 };
   return { siguiente, esperaMs: esperaReintento(intento) ?? 0 };
 }
@@ -160,7 +167,24 @@ class Envio {
     private readonly c: FilaComprobante,
     private readonly opciones: OpcionesEnvio,
     private readonly conteo: Map<Operacion, number>,
+    /** Cuándo se mandó la baja por primera vez; null si aún no. */
+    private readonly bajaDesde: Date | null,
   ) {}
+
+  /** Espera antes de la consulta número `intento` del comprobante o de su baja. */
+  private espera(operacion: "consultar" | "consultar_baja", intento: number): number | null {
+    const ahora = this.opciones.ahora ?? new Date();
+    const desde = operacion === "consultar" ? this.c.createdAt : (this.bajaDesde ?? ahora);
+    return esperaConsulta(this.c, { intento, desde, ahora });
+  }
+
+  /** Una consulta que falló y se puede repetir: la factura conserva su tope de 20. */
+  private repetirConsulta(operacion: "consultar" | "consultar_baja") {
+    const intento = this.intento(operacion);
+    return intento < INTENTOS_MAXIMOS
+      ? reintento(operacion, intento)
+      : siguienteConsulta(operacion, this.espera(operacion, intento + 1));
+  }
 
   private get id(): IdentificadorNubefact {
     return {
@@ -266,7 +290,7 @@ class Envio {
         aplicado.estado,
         aplicado.codigo,
         this.c,
-        this.conteo.get("consultar") ?? 0,
+        this.espera("consultar", this.intento("consultar")),
       );
       await this.registrar("emitir", {
         exito: true,
@@ -323,7 +347,7 @@ class Envio {
         aplicado.estado,
         aplicado.codigo,
         this.c,
-        this.intento("consultar"),
+        this.espera("consultar", this.intento("consultar") + 1),
       );
       await this.registrar("consultar", {
         exito: true,
@@ -356,7 +380,7 @@ class Envio {
     } else if (accion === "reintentar" || accion === "consultar") {
       despues = opciones.por23
         ? reintento("reintentar", this.conteo.get("emitir") ?? 1)
-        : reintento("consultar", this.intento("consultar"));
+        : this.repetirConsulta("consultar");
     } else {
       despues = { siguiente: accion, esperaMs: 0 };
     }
@@ -401,10 +425,9 @@ class Envio {
       const accion = clasificarErrorNubefact(resultado.fallo);
       const despues =
         accion === "reintentar" || accion === "consultar" || accion === "emitir"
-          ? reintento(
-              operacion === "baja" ? "dar_de_baja" : "consultar_baja",
-              this.intento(operacion),
-            )
+          ? operacion === "baja"
+            ? reintento("dar_de_baja", this.intento("baja"))
+            : this.repetirConsulta("consultar_baja")
           : { siguiente: accion, esperaMs: 0 };
       await this.registrar(operacion, {
         exito: false,
@@ -427,13 +450,8 @@ class Envio {
     if (b.resultado === "aceptada") despues = { siguiente: "nada", esperaMs: 0 };
     else if (b.resultado === "rechazada") despues = { siguiente: "baja_rechazada", esperaMs: 0 };
     else {
-      const espera = esperaReintento(
-        this.intento("consultar_baja") + (operacion === "consultar_baja" ? 1 : 0),
-      );
-      despues =
-        espera === null
-          ? { siguiente: "intentos_agotados", esperaMs: 0 }
-          : { siguiente: "consultar_baja", esperaMs: espera };
+      const intento = this.intento("consultar_baja") + (operacion === "consultar_baja" ? 1 : 0);
+      despues = siguienteConsulta("consultar_baja", this.espera("consultar_baja", intento));
     }
     await this.registrar(operacion, {
       exito: b.resultado !== "rechazada",
@@ -634,7 +652,9 @@ export async function procesarComprobante(
     const conteo = new Map<Operacion, number>();
     for (const h of historial) conteo.set(h.operacion, (conteo.get(h.operacion) ?? 0) + 1);
 
-    const envio = new Envio(tx, c, opciones, conteo);
+    // Del más nuevo al más viejo: el último de la lista es el primer envío de la baja.
+    const bajaDesde = historial.findLast((h) => h.operacion === "baja")?.creadoEn ?? null;
+    const envio = new Envio(tx, c, opciones, conteo, bajaDesde);
     let hecho: { siguiente: Siguiente; esperaMs: number };
     switch (c.estadoSunat) {
       case "pendiente":

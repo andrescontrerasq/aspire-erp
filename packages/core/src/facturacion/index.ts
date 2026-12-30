@@ -95,6 +95,7 @@ export {
   bajaYaRegistrada,
   rechazoPorLaCuenta,
   esMismoDocumento,
+  esperaConsulta,
   esperaReintento,
   interpretarRespuestaBaja,
   interpretarRespuestaEmision,

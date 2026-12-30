@@ -58,7 +58,7 @@ export interface HojaNotaCredito {
     vigente: boolean;
   } | null;
   reembolso: { medio: MedioPago; monto: string } | null;
-  /** Su estado ante SUNAT; hash y QR solo si se aceptó. */
+  /** Su estado ante SUNAT; hash y QR como en el ticket (`sunatDelTicket`). */
   sunat: Ticket["sunat"];
 }
 
@@ -91,6 +91,8 @@ export async function leerHojaNotaCredito(
       total: comprobante.total,
       estadoSunat: comprobante.estadoSunat,
       porDarDeBaja: comprobante.porDarDeBaja,
+      codigoRespuesta: comprobante.codigoRespuesta,
+      descripcionRespuesta: comprobante.descripcionRespuesta,
       hash: comprobante.hash,
       qrCadena: comprobante.qrCadena,
       clienteEmail: comprobante.clienteEmail,
@@ -200,6 +202,6 @@ export async function leerHojaNotaCredito(
       n.reembolsoMedio && n.reembolsoMonto
         ? { medio: n.reembolsoMedio, monto: n.reembolsoMonto }
         : null,
-    sunat: sunatDelTicket(n),
+    sunat: sunatDelTicket({ ...n, tipoDocumento: n.tipo }),
   };
 }

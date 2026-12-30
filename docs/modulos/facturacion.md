@@ -349,6 +349,24 @@ Con el arreglo, el reintento manual cerró la F001-4 como `de_baja` con su ticke
 - **Envío gratis:** el contador quiere el flete en el comprobante con costo 0. Reemplazaría la decisión del 2026-12-11 de no llevar línea de envío (`cupones.md` sección 7). Por confirmar cómo se declara (CONT-2) y probar en la demo.
 - **Envíos a clientes:** piden comprobante del transportista y guía de remisión remitente. Hoy solo hay guías de transferencias (motivo 04); las de venta serían una entrega nueva (CONT-3).
 
+**2026-12-30 — Boletas que esperan el resumen diario: consultas y QR (casos RB-01 a RB-09 aprobados por Andrés: «Apruebo los casos»).** Consulta a la demo de ese día: B001-1, B001-2, B001-3 y la nota B001-4 siguen sin respuesta de SUNAT 7 y 8 días después (sin código, sin CDR), aunque Nubefact ya devolvió su QR y su hash; la F001-3, de control, figura aceptada. En el ERP, las tres que seguían activas agotaron las 20 consultas (unas 7 h y media) y la baja de la B001-3 quedó trabada. «Boleta» es aquí la boleta y su nota de crédito (serie que empieza con `B`): las dos van en el resumen diario.
+
+| Caso | Situación | Resultado |
+|---|---|---|
+| RB-01 | Boleta `enviado`, consultas 1 a 20 | Igual que hoy: 30 s que se duplican hasta 30 min |
+| RB-02 | Boleta `enviado`, desde la consulta 21 | Cada 2 h mientras no pasen 72 h desde la emisión; la última cae justo a las 72 h |
+| RB-03 | Boleta `enviado` con 20 consultas y 72 h cumplidas | Se detiene, «intentos_agotados», con alerta. Quedan unos 4 días del plazo de baja (7 días desde el 2027-01-01) |
+| RB-04 | Baja de una boleta que SUNAT aún no responde | La misma regla, con 72 h desde que se mandó la baja |
+| RB-05 | Factura o su nota | Sin cambio: se detiene tras 20 consultas |
+| RB-06 | Boleta `enviado`, con QR y hash y sin código ni mensaje de error de SUNAT | El ticket sale con QR, hash y leyenda, sin «Comprobante en proceso» |
+| RB-07 | Boleta `pendiente`, o `enviado` con código o mensaje de error de SUNAT | «Comprobante en proceso», sin QR, como hoy |
+| RB-08 | Boleta `enviado` con la venta anulada (`por_dar_de_baja`) | Sin QR |
+| RB-09 | Nota de crédito de una boleta | RB-06 a RB-08; con QR deja de decir «SIN VALOR TRIBUTARIO» |
+
+- Las listas («Ventas del turno», «Comprobantes») siguen diciendo «En proceso»: ante SUNAT todavía lo está. Solo cambia lo impreso.
+- El correo aún no salió (Nubefact lo manda al aceptar): ese ticket dice «Te llegará a…», no «Enviado a…».
+- **Por confirmar con Nubefact antes de producción:** que se puede entregar la boleta con el QR y el hash antes de que SUNAT la acepte (RB-06 y RB-09), si el resumen corre en la demo, a qué hora sale en producción y cuándo sale la baja de una boleta aún pendiente.
+
 ## 13. Guía de remisión electrónica de las transferencias (motivo 04)
 
 **Estado:** **APROBADA** (Andrés, 2026-12-25: «apruebo la spec de la guía de remisión»), con los casos GR-01 a GR-52 (13.14) y las propuestas GR-P1 a GR-P12 (13.15) tal como están escritas. **Faltan dos datos de Andrés, que no bloquean programar pero sí activarla:** en qué se traslada hoy la mercadería y a nombre de quién está el vehículo (GR-P2), y quién tendrá la clave SOL, incluidos los domingos (GR-P7). Las preguntas al contador (13.16) no bloquean programar ni probar en la demo; sí bloquean usarla en producción.
