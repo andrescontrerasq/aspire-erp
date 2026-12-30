@@ -3,6 +3,7 @@
 **Estado:** Aceptada (2026-11-12) · **Módulos:** inventario (tomas y, después, recepciones y POS) · **Toca:** CSP (ADR 0007) y `Permissions-Policy`
 
 ## Contexto
+
 En las tomas de inventario (`docs/modulos/inventario.md`, sección 7) se cuenta escaneando. Con un lector USB o Bluetooth ya funciona: el lector escribe el código como un teclado (entrega C3a). Andrés quiere contar también con la cámara del celular, **en Android y en iPhone** (decisión 3 de la spec, 2026-11-12).
 
 - **Android (Chrome)** trae la API del navegador `BarcodeDetector`, que lee EAN-13 y Code 128 (los formatos de las etiquetas, ADR 0006).
@@ -11,6 +12,7 @@ En las tomas de inventario (`docs/modulos/inventario.md`, sección 7) se cuenta 
 - El navegador solo da acceso a la cámara en un **contexto seguro** (HTTPS o `localhost`). En producción lo da Caddy; para probar en un celular contra la laptop de desarrollo hace falta HTTPS en local.
 
 ## Decisión
+
 1. **Librería: `barcode-detector`** (3.2.3, MIT, una sola dependencia: `zxing-wasm` 3.1.6, MIT). Da la misma API `BarcodeDetector` que trae Chrome, implementada con ZXing-C++ compilado a WebAssembly. Se agrega solo a `apps/erp`.
 2. **Nativa primero:** si el navegador trae `BarcodeDetector` y soporta `ean_13` y `code_128`, se usa la nativa. Si no, se carga la librería con un `import()` dinámico (subruta `barcode-detector/ponyfill`), así el JavaScript y el `.wasm` solo se descargan en los equipos que los necesitan.
 3. **El `.wasm` lo sirve el ERP, nunca un CDN.** Por defecto la librería lo baja de jsDelivr; se cambia con `prepareZXingModule({ overrides: { locateFile } })` para servirlo desde `/zxing/zxing_reader.wasm` (unos 925 KB, con caché del navegador).
@@ -23,6 +25,7 @@ En las tomas de inventario (`docs/modulos/inventario.md`, sección 7) se cuenta 
 8. **HTTPS para probar en local:** se documenta en `CLAUDE.md` cómo exponer el servidor de desarrollo con HTTPS para un celular de la red local, con un certificado de desarrollo o un túnel. No cambia nada en producción.
 
 ## Alternativas descartadas
+
 - **`@zxing/browser` con `@zxing/library` (JavaScript puro, sin WebAssembly):** no obligaría a tocar la CSP. Pero es un port de ZXing para Java que se actualiza poco (`@zxing/library` 0.23.0), es más lento en celulares de gama media y obliga a manejar la cámara con más código propio. Queda como plan B si la CSP con `'wasm-unsafe-eval'` no se aprueba.
 - **`html5-qrcode`:** sin versión nueva desde abril de 2023.
 - **Cargar el `.wasm` desde jsDelivr (lo que hace la librería por defecto):** habría que abrir la CSP a un tercero y el conteo dependería de un CDN externo.
@@ -30,6 +33,7 @@ En las tomas de inventario (`docs/modulos/inventario.md`, sección 7) se cuenta 
 - **App nativa:** fuera del stack aprobado y del alcance de la V1.
 
 ## Consecuencias
+
 - La CSP de todo el ERP permite compilar WebAssembly. El riesgo adicional es bajo: un atacante igual tendría que lograr ejecutar un script, y eso sigue bloqueado por el nonce.
 - Una dependencia más en `apps/erp` (más su `.wasm` en `public/`), que entra en Dependabot y `pnpm audit`.
 - La prueba e2e de CSP (sin bloqueos en la consola) debe seguir en verde. La lectura con cámara no se puede probar en Playwright sin cámara real: se prueba la lógica de sumar lecturas con códigos simulados y la cámara a mano en un Android y un iPhone.

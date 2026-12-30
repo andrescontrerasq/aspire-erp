@@ -147,14 +147,21 @@ export async function exigirTurnoParaVender(
   return turno;
 }
 
-const esquemaMovimiento = z.object({
-  tipo: z.enum(["ingreso", "egreso"]),
-  monto: esquemaMonto.refine(
-    (m) => comparar(monto(m), monto("0")) > 0,
-    "El monto debe ser mayor que cero.",
-  ),
-  motivo: z.string().trim().min(1, "Escribe el motivo.").max(300),
-});
+const esquemaMovimiento = z
+  .object({
+    tipo: z.enum(["ingreso", "egreso"]),
+    monto: esquemaMonto.refine(
+      (m) => comparar(monto(m), monto("0")) > 0,
+      "El monto debe ser mayor que cero.",
+    ),
+    motivo: z.string().trim().min(1, "Escribe el motivo.").max(300),
+    /** Egreso que va a la bóveda de la tienda (contabilidad.md §12.6, CB-18). */
+    aBoveda: z.boolean().optional().default(false),
+  })
+  .refine((m) => !m.aBoveda || m.tipo === "egreso", {
+    message: "Solo un egreso va a la bóveda.",
+    path: ["aBoveda"],
+  });
 
 /** Retiro a bóveda o pago menor (egreso) e ingreso de sencillo, en el turno abierto. */
 export async function registrarMovimientoCaja(
@@ -176,6 +183,7 @@ export async function registrarMovimientoCaja(
         tipo: mov.tipo,
         monto: aTexto(monto(mov.monto)),
         motivo: mov.motivo,
+        aBoveda: mov.aBoveda,
         usuarioId: actor.id,
       })
       .returning({ id: movimientoCaja.id });
@@ -238,6 +246,8 @@ export interface MovimientoDelTurno {
   tipo: "ingreso" | "egreso";
   monto: string;
   motivo: string;
+  /** Egreso que fue a la bóveda (CB-18). */
+  aBoveda: boolean;
   usuario: string;
   fecha: Date;
 }
@@ -258,6 +268,7 @@ export async function listarMovimientosDelTurno(
       tipo: movimientoCaja.tipo,
       monto: movimientoCaja.monto,
       motivo: movimientoCaja.motivo,
+      aBoveda: movimientoCaja.aBoveda,
       usuario: usuario.name,
       fecha: movimientoCaja.createdAt,
     })

@@ -23,3 +23,4 @@ export * from "./tienda";
 export * from "./usuarios";
 export * from "./ventas";
 export * from "./comisiones";
+export * from "./tesoreria";

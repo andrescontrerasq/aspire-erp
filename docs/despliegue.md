@@ -6,28 +6,29 @@ Guía para instalar, actualizar y recuperar el ERP en el servidor. Las decisione
 
 ## 1. Qué corre en el servidor
 
-| Servicio | Qué es | Entra desde |
-|---|---|---|
-| `caddy` | HTTPS y control de acceso | Internet, puertos 80 y 443 |
-| `erp` | ERP y caja | Solo `caddy`, y solo para las IP de `ERP_IPS` |
-| `worker` | SUNAT, correos y tareas programadas | Nadie |
-| `api` | API de la tienda. **Apagada en el piloto** | Solo `caddy` |
-| `postgres` | Base de datos | Solo los servicios; sin puerto público |
+| Servicio   | Qué es                                     | Entra desde                                   |
+| ---------- | ------------------------------------------ | --------------------------------------------- |
+| `caddy`    | HTTPS y control de acceso                  | Internet, puertos 80 y 443                    |
+| `erp`      | ERP y caja                                 | Solo `caddy`, y solo para las IP de `ERP_IPS` |
+| `worker`   | SUNAT, correos y tareas programadas        | Nadie                                         |
+| `api`      | API de la tienda. **Apagada en el piloto** | Solo `caddy`                                  |
+| `postgres` | Base de datos                              | Solo los servicios; sin puerto público        |
 
 Roles, migraciones, respaldo y restauración son **tareas**: se lanzan a mano (el respaldo, con un timer) y terminan. Nada migra solo al arrancar.
 
 ## 2. Antes de empezar
 
-| Qué | Detalle |
-|---|---|
-| VPS | Debian 13 o Ubuntu 24.04, 2 vCPU y 4 GB. Con la tienda web, 4 vCPU y 8 GB |
-| Dominio | Registro `A` de `erp.` con la IP del VPS, en Cloudflare **sin proxy** (nube gris). Sin registro `AAAA` |
-| IP de las tiendas | IP fija de cada una, pedida al proveedor de internet. Si no la dan, hay que montar una VPN antes del piloto |
-| Bucket de fotos | R2, privado, con su propia llave (`catalogo.md` 13.4) |
-| Bucket de respaldos | R2, sección 3 |
-| Nubefact | Ruta y token. `NUBEFACT_MODO=demo` hasta terminar las pruebas. `GUIA_REMISION_DESDE` (AAAA-MM-DD) queda **vacía** hasta activar las guías (`facturacion.md`, 13.4): desde ese día ninguna transferencia entre locales sale sin guía aceptada. Al cambiarla se reinician el ERP y el worker |
+| Qué                 | Detalle                                                                                                                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| VPS                 | Debian 13 o Ubuntu 24.04, 2 vCPU y 4 GB. Con la tienda web, 4 vCPU y 8 GB                                                                                                                                                                                                                  |
+| Dominio             | Registro `A` de `erp.` con la IP del VPS, en Cloudflare **sin proxy** (nube gris). Sin registro `AAAA`                                                                                                                                                                                     |
+| IP de las tiendas   | IP fija de cada una, pedida al proveedor de internet. Si no la dan, hay que montar una VPN antes del piloto                                                                                                                                                                                |
+| Bucket de fotos     | R2, privado, con su propia llave (`catalogo.md` 13.4)                                                                                                                                                                                                                                      |
+| Bucket de respaldos | R2, sección 3                                                                                                                                                                                                                                                                              |
+| Nubefact            | Ruta y token. `NUBEFACT_MODO=demo` hasta terminar las pruebas. `GUIA_REMISION_DESDE` (AAAA-MM-DD) queda **vacía** hasta activar las guías (`facturacion.md`, 13.4): desde ese día ninguna transferencia entre locales sale sin guía aceptada. Al cambiarla se reinician el ERP y el worker |
 
 **Cortafuegos del proveedor** (no `ufw`: Docker abre sus puertos sin pasar por él):
+
 - 22, solo desde la IP de quien administra.
 - 80 y 443, desde cualquier lado. El 80 lo necesita Let's Encrypt; Caddy decide quién entra.
 - Todo lo demás, cerrado.
@@ -37,8 +38,8 @@ Roles, migraciones, respaldo y restauración son **tareas**: se lanzan a mano (e
 ## 3. Bucket y llave de los respaldos
 
 1. En Cloudflare → R2, crea el bucket privado `aspire-respaldos`. No uses el de las fotos.
-2. En el bucket, agrega dos **reglas de bloqueo** (*bucket lock*): prefijo `diario/`, 35 días; prefijo `mensual/`, 365 días. Impiden borrar y sobrescribir.
-3. Agrega dos **reglas de vencimiento** (*lifecycle*): `diario/` a los 36 días y `mensual/` a los 366.
+2. En el bucket, agrega dos **reglas de bloqueo** (_bucket lock_): prefijo `diario/`, 35 días; prefijo `mensual/`, 365 días. Impiden borrar y sobrescribir.
+3. Agrega dos **reglas de vencimiento** (_lifecycle_): `diario/` a los 36 días y `mensual/` a los 366.
 4. Crea una llave de R2 «Object Read & Write» **solo para ese bucket**. No uses una de administrador: esa sí puede quitar el bloqueo.
 5. En tu computadora, no en el servidor, crea la llave de cifrado:
    ```bash
@@ -51,7 +52,7 @@ Roles, migraciones, respaldo y restauración son **tareas**: se lanzan a mano (e
 Como `root` en el VPS (`sudo -i`):
 
 1. Instala Docker con su plugin de Compose ([guía oficial](https://docs.docker.com/engine/install/)) y `git`.
-2. Crea 4 GB de *swap*. Construir el ERP pide más memoria que usarlo:
+2. Crea 4 GB de _swap_. Construir el ERP pide más memoria que usarlo:
    ```bash
    fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
    echo '/swapfile none swap sw 0 0' >> /etc/fstab
@@ -144,48 +145,64 @@ aspire up -d --wait
 La llave privada entra desde **tu computadora** por SSH y no se guarda en el servidor. `restaurar` solo acepta una base vacía; si la llave no es o el archivo está cortado, no deja nada a medias.
 
 Ver los respaldos disponibles:
+
 ```bash
 aspire run --rm restaurar
 ```
 
 ### 7.1 Prueba mensual
+
 En una base aparte del mismo servidor, sin tocar la real. En el VPS:
+
 ```bash
 aspire exec postgres psql -U aspire -d postgres -c 'create database prueba_restauracion'
 aspire run --rm roles sh -c 'ADMIN_DATABASE_URL="${ADMIN_DATABASE_URL%/aspire}/prueba_restauracion" pnpm --filter @aspire/db roles'
 ```
+
 Desde tu computadora (en Git Bash; en PowerShell, `<` no funciona):
+
 ```bash
 ssh root@<vps> 'aspire run --rm -T -e PGDATABASE=prueba_restauracion restaurar restaurar ultimo' < respaldo-aspire.txt
 ```
+
 En el VPS, compara con la base real y borra **solo la de prueba**:
+
 ```bash
 for base in aspire prueba_restauracion; do
   aspire exec -T postgres psql -U aspire -d $base -c 'select count(*) as ventas, max(created_at) as ultima from erp.venta'
 done
 aspire exec postgres psql -U aspire -d postgres -c 'drop database prueba_restauracion'
 ```
+
 Anota el resultado en la sección 10.
 
 ### 7.2 Reemplazar la base dañada en el mismo servidor
+
 La base dañada se conserva con otro nombre.
+
 ```bash
 aspire --profile tienda stop erp worker api
 aspire exec postgres psql -U aspire -d postgres -c 'alter database aspire rename to aspire_previa' -c 'create database aspire'
 aspire run --rm roles
 ```
+
 Desde tu computadora:
+
 ```bash
 ssh root@<vps> 'aspire run --rm -T restaurar restaurar ultimo' < respaldo-aspire.txt
 ```
+
 Después lee **7.4 antes de encender**, y sigue en el VPS:
+
 ```bash
 aspire run --rm migrar
 aspire up -d --wait
 ```
 
 ### 7.3 Servidor perdido
+
 En uno nuevo, sigue la sección 4 hasta el paso 6 con el archivo de entorno guardado. Luego:
+
 1. `aspire up -d --wait postgres` y `aspire run --rm roles`. **No corras `migrar` antes de restaurar**: la base debe estar vacía.
 2. Restaura desde tu computadora, como en 7.2.
 3. Lee 7.4, y luego `aspire run --rm migrar` y `aspire up -d --wait`.
@@ -194,7 +211,9 @@ En uno nuevo, sigue la sección 4 hasta el paso 6 con el archivo de entorno guar
 Para **probar** esto sin apagar el servidor real, detente después del paso 2: no enciendas `worker` ni `erp` en el segundo servidor, porque enviarían comprobantes y correos de verdad.
 
 ### 7.4 Comprobantes emitidos después del respaldo
+
 Las ventas posteriores al respaldo ya no están en la base, pero **sus comprobantes sí llegaron a SUNAT**. Si el ERP vuelve a vender sin más, reutilizaría esos números. Antes de encender:
+
 1. En el panel de Nubefact, anota el último número de cada serie.
 2. Compáralo con la base:
    ```bash
@@ -204,24 +223,24 @@ Las ventas posteriores al respaldo ya no están en la base, pero **sus comproban
 
 ## 8. Operación
 
-| Tarea | Cómo |
-|---|---|
-| Ver si el respaldo corrió | `journalctl -u aspire-respaldo -n 30`. Una vez por semana: **hoy nadie avisa si falla** |
+| Tarea                      | Cómo                                                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Ver si el respaldo corrió  | `journalctl -u aspire-respaldo -n 30`. Una vez por semana: **hoy nadie avisa si falla**              |
 | Cambió la IP de una tienda | `aspire logs --tail 50 caddy` muestra las IP rechazadas. Se corrige `ERP_IPS` y `aspire up -d caddy` |
-| Espacio en disco | `df -h` y `docker system df` |
-| Reinicio del servidor | Los servicios vuelven solos; `aspire ps` para confirmar |
+| Espacio en disco           | `df -h` y `docker system df`                                                                         |
+| Reinicio del servidor      | Los servicios vuelven solos; `aspire ps` para confirmar                                              |
 
 **Cambiar claves.** Se edita `/etc/aspire/produccion.env`, se actualiza la copia del gestor y:
 
-| Clave | Pasos y efecto |
-|---|---|
-| `DB_*_PASSWORD` | `aspire run --rm roles` y `aspire up -d --wait`. Unos segundos de corte |
-| `POSTGRES_PASSWORD` | Primero en la base: `aspire exec postgres psql -U aspire -d aspire -c '\password aspire'`. Luego el archivo |
-| `BETTER_AUTH_SECRET` | Cierra todas las sesiones y **anula el 2FA de todos**: hay que configurarlo de nuevo. Solo si se filtró |
-| Nubefact, R2, Resend | Se crea la nueva, `aspire up -d --wait` y se borra la vieja |
-| Llave de cifrado (`age`) | La nueva solo abre los respaldos nuevos: la anterior se guarda 12 meses |
-| Token de la tienda | `aspire run --rm app-tarea pnpm --filter @aspire/core token-tienda crear <nombre>`, se cambia en la tienda y se desactiva el anterior |
-| `TIENDA_SECRETO_FIRMA` | El mismo valor en el ERP y en la tienda, a la vez. Entre un cambio y otro, los eventos fallan y se reintentan |
+| Clave                    | Pasos y efecto                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `DB_*_PASSWORD`          | `aspire run --rm roles` y `aspire up -d --wait`. Unos segundos de corte                                                               |
+| `POSTGRES_PASSWORD`      | Primero en la base: `aspire exec postgres psql -U aspire -d aspire -c '\password aspire'`. Luego el archivo                           |
+| `BETTER_AUTH_SECRET`     | Cierra todas las sesiones y **anula el 2FA de todos**: hay que configurarlo de nuevo. Solo si se filtró                               |
+| Nubefact, R2, Resend     | Se crea la nueva, `aspire up -d --wait` y se borra la vieja                                                                           |
+| Llave de cifrado (`age`) | La nueva solo abre los respaldos nuevos: la anterior se guarda 12 meses                                                               |
+| Token de la tienda       | `aspire run --rm app-tarea pnpm --filter @aspire/core token-tienda crear <nombre>`, se cambia en la tienda y se desactiva el anterior |
+| `TIENDA_SECRETO_FIRMA`   | El mismo valor en el ERP y en la tienda, a la vez. Entre un cambio y otro, los eventos fallan y se reintentan                         |
 
 **Borrado automático de datos personales** (`docs/modulos/clientes.md`, 14.8). Sale apagado: el worker solo escribe cuántos pedidos web y casos de garantía ya cumplieron su plazo (`aspire logs worker | grep "borrado automático"`). Para encenderlo, con los plazos confirmados por el abogado y ese número revisado: `BORRADO_DATOS_AUTOMATICO=si` y `aspire up -d worker`. **No se puede deshacer.**
 
@@ -232,22 +251,24 @@ Las ventas posteriores al respaldo ya no están en la base, pero **sus comproban
 ## 9. Lo que falta comprobar o decidir
 
 **Solo en el VPS real:**
+
 - [ ] Certificado de Let's Encrypt y DNS.
 - [ ] Caddy ve la IP real de los clientes y no la de Docker. Si viera la de Docker, la lista de IP no serviría: es lo primero que se mira.
 - [ ] El cortafuegos deja cerrado todo lo demás (se revisa desde fuera).
-- [ ] La construcción alcanza con 4 GB y *swap*.
+- [ ] La construcción alcanza con 4 GB y _swap_.
 - [ ] R2: subir, leer, y que la llave del servidor no pueda borrar, sobrescribir ni quitar el bloqueo.
 - [ ] El timer corre a las 23:30 de Lima.
 - [ ] Los servicios vuelven solos tras reiniciar.
 - [ ] Velocidad de la caja desde una tienda.
 
 **Por decidir:**
+
 - Qué hacer con los comprobantes emitidos después del respaldo que se restaura (7.4).
 - Un aviso automático cuando el respaldo falle.
 - Si un respaldo al día basta. Para agregar otro, una línea `OnCalendar` más en el timer.
 
 ## 10. Pruebas de restauración
 
-| Fecha | Dónde | Respaldo | Resultado |
-|---|---|---|---|
-| 2026-12-24 | Local, PostgreSQL limpio, datos demo y almacenamiento simulado | Diario | Base idéntica (tablas, permisos, triggers y funciones) |
+| Fecha      | Dónde                                                          | Respaldo | Resultado                                              |
+| ---------- | -------------------------------------------------------------- | -------- | ------------------------------------------------------ |
+| 2026-12-24 | Local, PostgreSQL limpio, datos demo y almacenamiento simulado | Diario   | Base idéntica (tablas, permisos, triggers y funciones) |

@@ -38,7 +38,8 @@ export default async function PaginaMovimientos() {
           <div className="grid gap-4 sm:grid-cols-[auto_auto_1fr] sm:items-end">
             <Campo id="tipo" etiqueta="Tipo">
               <Selector id="tipo" name="tipo" defaultValue="egreso" className="sm:w-72">
-                <option value="egreso">Sale efectivo (retiro, pago menor)</option>
+                <option value="egreso">Sale efectivo (pago menor u otro)</option>
+                <option value="boveda">Sale efectivo a la bóveda</option>
                 <option value="ingreso">Entra efectivo (sencillo)</option>
               </Selector>
             </Campo>
@@ -46,7 +47,12 @@ export default async function PaginaMovimientos() {
               <Input id="monto" name="monto" inputMode="decimal" className="sm:w-32" />
             </Campo>
             <Campo id="motivo" etiqueta="Motivo">
-              <Input id="motivo" name="motivo" maxLength={300} placeholder="Retiro a bóveda" />
+              <Input
+                id="motivo"
+                name="motivo"
+                maxLength={300}
+                placeholder="Taxi, útiles, retiro…"
+              />
             </Campo>
           </div>
         </FormularioAccion>
@@ -73,7 +79,9 @@ export default async function PaginaMovimientos() {
                 {movimientos.map((m) => (
                   <tr key={m.id} className="border-b last:border-0" data-testid="movimiento">
                     <td className="py-2 pr-4 whitespace-nowrap">{formatoFechaHora(m.fecha)}</td>
-                    <td className="py-2 pr-4">{m.tipo === "ingreso" ? "Entra" : "Sale"}</td>
+                    <td className="py-2 pr-4">
+                      {m.tipo === "ingreso" ? "Entra" : m.aBoveda ? "A bóveda" : "Sale"}
+                    </td>
                     <td className="py-2 pr-4 text-right tabular-nums">
                       {m.tipo === "egreso" ? "−" : ""}
                       {formatoSoles(m.monto)}
