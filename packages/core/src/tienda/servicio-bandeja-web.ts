@@ -2,6 +2,7 @@
 // Solo lectura: en esta ola no hay acciones sobre un pedido web (PW9). La encargada y la vendedora
 // ven los de su tienda (salen de su almacén o se recogen ahí); los roles con `pedidos.ver` en
 // todos los locales, todos. Los datos de la clienta son personales (Ley 29733): solo en el detalle.
+import { seriesPorAsignarDeVenta, type SeriePorAsignar } from "../series/servicio";
 import { obtenerDb } from "@aspire/db";
 import {
   almacen,
@@ -142,6 +143,8 @@ type EstadoSunatWeb = typeof comprobante.$inferSelect.estadoSunat;
 
 export interface DetallePedidoWeb {
   id: string;
+  /** Pagado y sin salir: las unidades con serie que hay que escanear al despachar (garantias.md 4.4). */
+  seriesPorAsignar: SeriePorAsignar[];
   numero: string;
   pedidoTiendaId: string;
   estado: EstadoPedidoWebBandeja;
@@ -299,6 +302,7 @@ export async function obtenerPedidoWeb(
   const numeroDe = (c: { serie: string; correlativo: number }) =>
     `${c.serie}-${String(c.correlativo)}`;
   return {
+    seriesPorAsignar: await seriesPorAsignarDeVenta(db, x.ventaId),
     id: x.id,
     numero: x.numero,
     pedidoTiendaId: x.pedidoTiendaId,

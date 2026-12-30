@@ -11,6 +11,7 @@ import {
   puntosParaPedido,
   textoDePagoDelPedido,
 } from "@aspire/core";
+import { SeriesDeLineas } from "@/componentes/campo-series";
 import { estadoEnCaja } from "@aspire/core/cliente";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -329,6 +330,18 @@ export default async function PaginaPedido({
             <Campo id="guia" etiqueta="Número de guía">
               <Input id="guia" name="guia" maxLength={80} />
             </Campo>
+            {pedido.seriesPorAsignar.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm">Escanea la serie de cada unidad que va en el paquete.</p>
+                <SeriesDeLineas
+                  lineas={pedido.seriesPorAsignar.map((l) => ({
+                    skuId: l.skuId,
+                    etiqueta: l.codigoSku,
+                    cantidad: l.cantidad,
+                  }))}
+                />
+              </div>
+            )}
           </FormularioAccion>
         </Tarjeta>
       )}
@@ -338,9 +351,26 @@ export default async function PaginaPedido({
           <p className="mb-3 max-w-xl text-sm text-muted-foreground">
             Márcalo cuando la cliente retire el pedido en {pedido.localRecojoNombre}.
           </p>
-          <BotonAccion accion={accionEntregarRecojo.bind(null, pedido.id)} variante="default">
-            Marcar como entregado
-          </BotonAccion>
+          {pedido.seriesPorAsignar.length > 0 ? (
+            <FormularioAccion
+              accion={accionEntregarRecojo.bind(null, pedido.id)}
+              boton="Marcar como entregado"
+              className="space-y-4"
+            >
+              <p className="text-sm">Escanea la serie de cada unidad que se entrega.</p>
+              <SeriesDeLineas
+                lineas={pedido.seriesPorAsignar.map((l) => ({
+                  skuId: l.skuId,
+                  etiqueta: l.codigoSku,
+                  cantidad: l.cantidad,
+                }))}
+              />
+            </FormularioAccion>
+          ) : (
+            <BotonAccion accion={accionEntregarRecojo.bind(null, pedido.id)} variante="default">
+              Marcar como entregado
+            </BotonAccion>
+          )}
         </Tarjeta>
       )}
 

@@ -4,6 +4,7 @@ import {
   obtenerPedidoWeb,
   puedeEnAlgunLocal,
 } from "@aspire/core";
+import { SeriesDeLineas } from "@/componentes/campo-series";
 import { estadoEnCaja } from "@aspire/core/cliente";
 import { Input } from "@aspire/ui/input";
 import { variantesBoton } from "@aspire/ui/button";
@@ -156,6 +157,18 @@ export default async function PaginaPedidoWeb({ params }: { params: Promise<{ id
             <Campo id="guia" etiqueta="Número de guía">
               <Input id="guia" name="guia" maxLength={60} />
             </Campo>
+            {pedido.seriesPorAsignar.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm">Escanea la serie de cada unidad que va en el paquete.</p>
+                <SeriesDeLineas
+                  lineas={pedido.seriesPorAsignar.map((l) => ({
+                    skuId: l.skuId,
+                    etiqueta: l.codigoSku,
+                    cantidad: l.cantidad,
+                  }))}
+                />
+              </div>
+            )}
           </FormularioAccion>
         </Tarjeta>
       )}
@@ -165,9 +178,26 @@ export default async function PaginaPedidoWeb({ params }: { params: Promise<{ id
           <p className="mb-3 max-w-xl text-sm text-muted-foreground">
             Márcalo cuando la clienta retire el pedido en {pedido.localRecojoNombre}.
           </p>
-          <BotonAccion accion={accionEntregarRecojoWeb.bind(null, pedido.id)} variante="default">
-            Marcar como entregado
-          </BotonAccion>
+          {pedido.seriesPorAsignar.length > 0 ? (
+            <FormularioAccion
+              accion={accionEntregarRecojoWeb.bind(null, pedido.id)}
+              boton="Marcar como entregado"
+              className="space-y-4"
+            >
+              <p className="text-sm">Escanea la serie de cada unidad que se entrega.</p>
+              <SeriesDeLineas
+                lineas={pedido.seriesPorAsignar.map((l) => ({
+                  skuId: l.skuId,
+                  etiqueta: l.codigoSku,
+                  cantidad: l.cantidad,
+                }))}
+              />
+            </FormularioAccion>
+          ) : (
+            <BotonAccion accion={accionEntregarRecojoWeb.bind(null, pedido.id)} variante="default">
+              Marcar como entregado
+            </BotonAccion>
+          )}
         </Tarjeta>
       )}
 

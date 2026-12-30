@@ -33,6 +33,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
+import { seriesPorSku } from "@/servidor/series";
 import { obtenerIp, requerirSesion } from "@/servidor/sesion";
 
 // El id llega ligado desde el servidor (`.bind`), pero viaja por el cliente: se valida.
@@ -368,7 +369,11 @@ export async function accionDespacharPedido(
       despacharPedido(
         actor,
         id.parse(pedidoId),
-        { courier: texto(f, "courier") ?? "", guia: texto(f, "guia") ?? "" },
+        {
+          courier: texto(f, "courier") ?? "",
+          guia: texto(f, "guia") ?? "",
+          series: seriesPorSku(f),
+        },
         ip,
       ),
     "Pedido despachado.",
@@ -380,10 +385,11 @@ export async function accionDespacharPedido(
 export async function accionEntregarRecojo(
   pedidoId: string,
   _previo: ResultadoAccion,
+  f?: FormData,
 ): Promise<ResultadoAccion> {
   const { actor, ip } = await contexto();
   const resultado = await ejecutar(
-    () => entregarRecojo(actor, id.parse(pedidoId), ip),
+    () => entregarRecojo(actor, id.parse(pedidoId), ip, f ? seriesPorSku(f) : {}),
     "Recojo entregado.",
   );
   refrescar(pedidoId);

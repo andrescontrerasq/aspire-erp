@@ -4,6 +4,7 @@ import { cancelarPedidoWebPagado, despacharPedidoWeb, entregarRecojoWeb } from "
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
+import { seriesPorSku } from "@/servidor/series";
 import { obtenerIp, requerirSesion } from "@/servidor/sesion";
 
 // Acciones sobre un pedido web ya pagado (docs/modulos/pago-web.md, 5.3; entrega 5.2b). Cada una
@@ -33,7 +34,11 @@ export async function accionDespacharPedidoWeb(
       despacharPedidoWeb(
         actor,
         id.parse(pedidoId),
-        { courier: texto(f, "courier") ?? "", guia: texto(f, "guia") ?? "" },
+        {
+          courier: texto(f, "courier") ?? "",
+          guia: texto(f, "guia") ?? "",
+          series: seriesPorSku(f),
+        },
         ip,
       ),
     "Pedido despachado. La clienta recibe el aviso por correo.",
@@ -46,10 +51,11 @@ export async function accionDespacharPedidoWeb(
 export async function accionEntregarRecojoWeb(
   pedidoId: string,
   _previo: ResultadoAccion,
+  f?: FormData,
 ): Promise<ResultadoAccion> {
   const { actor, ip } = await contexto();
   const resultado = await ejecutar(
-    () => entregarRecojoWeb(actor, id.parse(pedidoId), ip),
+    () => entregarRecojoWeb(actor, id.parse(pedidoId), ip, f ? { series: seriesPorSku(f) } : {}),
     "Recojo entregado.",
   );
   refrescar(pedidoId);

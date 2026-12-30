@@ -410,7 +410,10 @@ Pantallas y e2e en `apps/erp` (sin migración ni reglas nuevas). Sin pantallas d
 - **Anulación:** sin pantalla nueva: las series vuelven solas (ya en `core`).
 - `core`: `buscarParaVender` (serie sola y `controlaSerie`), `buscarVentaParaDevolver` (`controlaSerie` y `seriesVendidas` por línea) y `leerTicket` (series por línea). Solo lecturas.
 
-**Siguen:** parte 4 despacho y recojo de pedidos, parte 5 guía electrónica con series. La personalización de un producto con serie sigue sin soportarse (13c).
+**Parte 4 (despacho y recojo de pedidos por chat y web):**
+- El detalle del pedido pagado lista las unidades con serie por asignar (`seriesPorAsignarDeVenta`, solo lectura dentro de `obtenerPedido` y `obtenerPedidoWeb`). En «Despachar» y en «Entregar el recojo» se escanea una serie por unidad; `core` las valida (`en_stock` en el almacén de salida, completas: GS-12). Un recojo sin productos con serie sigue con el botón de siempre.
+
+**Siguen:** parte 5 guía electrónica con series. La personalización de un producto con serie sigue sin soportarse (13c).
 
 ## 14. Revisión
 
