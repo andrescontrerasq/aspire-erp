@@ -581,6 +581,95 @@ describe("baja de una venta anulada", () => {
   });
 });
 
+// Casos RB-02 a RB-05 (2026-12-30): SUNAT responde por las boletas con el resumen diario.
+describe("boletas que esperan el resumen diario", () => {
+  const HORA = 3_600_000;
+  const horasDespues = (desde: Date, horas: number) => new Date(desde.getTime() + horas * HORA);
+  const enviados = (n: number) => Array.from({ length: n }, () => sunat("enviado"));
+
+  /** Emite y consulta 20 veces sin respuesta de SUNAT. */
+  async function sinRespuesta(p: ProveedorDePrueba, id: string) {
+    p.programar("emitir", sunat("enviado"));
+    p.programar("consultar", ...enviados(INTENTOS_MAXIMOS));
+    let r = await procesarComprobante(id, worker(p));
+    for (let i = 0; i < INTENTOS_MAXIMOS; i++) r = await procesarComprobante(id, worker(p));
+    return r;
+  }
+
+  it("RB-02 y RB-03: sigue cada 2 h, también tras un corte, y se detiene a las 72 h", async () => {
+    const p = crearProveedorDePrueba();
+    const v = await boleta();
+    const { createdAt } = await comprobanteDe(v.comprobanteId);
+    const r = await sinRespuesta(p, v.comprobanteId);
+    expect(r).toMatchObject({
+      estado: "enviado",
+      siguiente: { tipo: "consultar", esperaMs: 2 * HORA },
+    });
+
+    p.programar("consultar", falla({ tipo: "timeout" }), sunat("enviado"));
+    const corte = await procesarComprobante(v.comprobanteId, {
+      ...worker(p),
+      ahora: horasDespues(createdAt, 30),
+    });
+    expect(corte.siguiente).toEqual({ tipo: "consultar", esperaMs: 2 * HORA });
+
+    const fin = await procesarComprobante(v.comprobanteId, {
+      ...worker(p),
+      ahora: horasDespues(createdAt, 72),
+    });
+    expect(fin).toMatchObject({
+      estado: "enviado",
+      siguiente: { tipo: "detenido", motivo: "intentos_agotados" },
+    });
+  });
+
+  it("RB-04: la baja también se consulta cada 2 h, hasta 72 h desde que se mandó", async () => {
+    const p = crearProveedorDePrueba();
+    const v = await boleta();
+    await procesarComprobante(v.comprobanteId, worker(p));
+    await anularVenta(
+      vendedora,
+      caja.token,
+      { ventaId: v.ventaId, aprobadorId: encargada1.id, pin: PIN, motivo: "Error" },
+      null,
+    );
+    p.programar("anular", baja("en_proceso"));
+    p.programar(
+      "consultarAnulacion",
+      ...Array.from({ length: INTENTOS_MAXIMOS + 1 }, () => baja("en_proceso")),
+    );
+    let r = await procesarComprobante(v.comprobanteId, worker(p));
+    for (let i = 0; i < INTENTOS_MAXIMOS; i++) {
+      r = await procesarComprobante(v.comprobanteId, worker(p));
+    }
+    expect(r.siguiente).toEqual({ tipo: "consultar_baja", esperaMs: 2 * HORA });
+
+    const mandada = (await intentosDe(v.comprobanteId)).find((i) => i.operacion === "baja");
+    if (!mandada) throw new Error("Sin intento de baja.");
+    const fin = await procesarComprobante(v.comprobanteId, {
+      ...worker(p),
+      ahora: horasDespues(mandada.createdAt, 72),
+    });
+    expect(fin.siguiente).toEqual({ tipo: "detenido", motivo: "intentos_agotados" });
+  });
+
+  it("RB-05: una factura sin respuesta se detiene tras 20 consultas, como antes", async () => {
+    const [empresa] = await db()
+      .insert(cliente)
+      .values({
+        tipoDocumento: "6",
+        numeroDocumento: rucAlAzar(),
+        nombre: "Club Resumen IT SAC",
+        direccion: "Av. Prueba 789, Lima",
+        createdBy: vendedora.id,
+      })
+      .returning({ id: cliente.id });
+    const v = await boleta({ clienteId: empresa?.id ?? null, tipoComprobante: "01" });
+    const r = await sinRespuesta(crearProveedorDePrueba(), v.comprobanteId);
+    expect(r.siguiente).toEqual({ tipo: "detenido", motivo: "intentos_agotados" });
+  });
+});
+
 describe("conciliación", () => {
   const enUnaHora = () => new Date(Date.now() + 60 * 60 * 1000);
 

@@ -21,7 +21,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { autorizar, type Actor } from "../acceso/permisos";
-import { enmascararCorreo, estadoEnCaja, type EstadoEnCaja } from "../facturacion/comun";
+import { enmascararCorreo, estadoEnTicket, type EstadoEnTicket } from "../facturacion/comun";
 import { aTexto, monto, multiplicar, restar, sumar } from "../dinero";
 import { leerCupon } from "../cupones/servicio";
 import { ErrorDeNegocio } from "../errores";
@@ -104,8 +104,8 @@ export interface Ticket {
   pagos: PagoTicket[];
   politica: readonly string[];
   sunat: {
-    estado: EstadoEnCaja;
-    /** Solo aceptado u observado (o por dar de baja): lo que va impreso. */
+    estado: EstadoEnTicket;
+    /** Solo aceptado u observado (o por dar de baja) y la boleta `por_informar`: lo impreso. */
     hash: string | null;
     qrCadena: string | null;
     /** El correo enmascarado (`a***@correo.pe`) si la cliente aceptó recibirlo. */
@@ -168,6 +168,8 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       clienteDireccion: comprobante.clienteDireccion,
       estadoSunat: comprobante.estadoSunat,
       porDarDeBaja: comprobante.porDarDeBaja,
+      codigoRespuesta: comprobante.codigoRespuesta,
+      descripcionRespuesta: comprobante.descripcionRespuesta,
       hash: comprobante.hash,
       qrCadena: comprobante.qrCadena,
       clienteEmail: comprobante.clienteEmail,
@@ -298,21 +300,23 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       notaCredito: notaSerie && notaCorrelativo ? `${notaSerie}-${String(notaCorrelativo)}` : null,
     })),
     politica: POLITICA_TICKET,
-    sunat: sunatDelTicket(c),
+    sunat: sunatDelTicket({ ...c, tipoDocumento: c.tipo }),
   };
 }
 
-/** Lo que el papel dice de SUNAT: hash y QR solo si se aceptó. También lo usa la nota de crédito. */
-export function sunatDelTicket(c: {
-  estadoSunat: Parameters<typeof estadoEnCaja>[0];
-  porDarDeBaja: boolean;
-  hash: string | null;
-  qrCadena: string | null;
-  clienteEmail: string | null;
-  enviarAlCliente: boolean;
-}): Ticket["sunat"] {
-  const estado = estadoEnCaja(c.estadoSunat, c.porDarDeBaja);
-  const valido = c.estadoSunat === "aceptado" || c.estadoSunat === "observado";
+/**
+ * Lo que el papel dice de SUNAT: hash y QR si se aceptó, o si es una boleta que espera el resumen
+ * diario (facturacion.md, 2026-12-30). También lo usa la nota de crédito.
+ */
+export function sunatDelTicket(
+  c: Parameters<typeof estadoEnTicket>[0] & {
+    clienteEmail: string | null;
+    enviarAlCliente: boolean;
+  },
+): Ticket["sunat"] {
+  const estado = estadoEnTicket(c);
+  const valido =
+    c.estadoSunat === "aceptado" || c.estadoSunat === "observado" || estado === "por_informar";
   return {
     estado,
     hash: valido ? c.hash : null,

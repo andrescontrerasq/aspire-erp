@@ -136,7 +136,11 @@ function VistaNota({ n, codigo, qr }: { n: HojaNotaCredito; codigo: string; qr: 
             Hash: {n.sunat.hash}
           </p>
           <p className="centro">Representación impresa de la NOTA DE CRÉDITO ELECTRÓNICA.</p>
-          {n.sunat.correo && <p className="centro">Enviada a {n.sunat.correo}</p>}
+          {n.sunat.correo && (
+            <p className="centro">
+              {n.sunat.estado === "por_informar" ? "Te llegará a" : "Enviada a"} {n.sunat.correo}
+            </p>
+          )}
         </>
       )}
     </article>

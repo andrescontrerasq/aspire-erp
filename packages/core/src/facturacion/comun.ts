@@ -19,6 +19,17 @@ export function limpiarTexto(texto: string, maximo: number): string {
   return Array.from(limpio).slice(0, maximo).join("").trimEnd();
 }
 
+/**
+ * La boleta y su nota de crédito (serie que empieza con `B`) no van a SUNAT al instante sino en el
+ * resumen diario: la respuesta puede tardar más de un día (revisión 2026-12-30).
+ */
+export function vaEnResumenDiario(doc: {
+  tipoDocumento: TipoComprobanteElectronico;
+  serie: string;
+}): boolean {
+  return doc.tipoDocumento === "03" || (doc.tipoDocumento === "07" && doc.serie.startsWith("B"));
+}
+
 /** Cómo se muestra un comprobante en la caja y en el ticket (entrega E1). */
 export type EstadoEnCaja =
   "en_proceso" | "aceptado" | "observado" | "rechazado" | "por_dar_de_baja" | "de_baja";
@@ -42,6 +53,35 @@ export function estadoEnCaja(
     case "de_baja":
       return estadoSunat;
   }
+}
+
+/** En el papel, además, `por_informar`: boleta con QR y hash que espera el resumen diario. */
+export type EstadoEnTicket = EstadoEnCaja | "por_informar";
+
+/**
+ * Lo que dice el papel (casos RB-06 a RB-09, 2026-12-30). Una boleta, o su nota, que Nubefact ya
+ * recibió se entrega con su QR y su hash sin esperar el resumen diario, salvo que SUNAT haya
+ * devuelto un error o que la venta esté anulada. En las listas sigue «en proceso».
+ */
+export function estadoEnTicket(c: {
+  tipoDocumento: TipoComprobanteElectronico;
+  serie: string;
+  estadoSunat: Parameters<typeof estadoEnCaja>[0];
+  porDarDeBaja: boolean;
+  codigoRespuesta: string | null;
+  descripcionRespuesta: string | null;
+  hash: string | null;
+  qrCadena: string | null;
+}): EstadoEnTicket {
+  const porInformar =
+    c.estadoSunat === "enviado" &&
+    vaEnResumenDiario(c) &&
+    !c.porDarDeBaja &&
+    c.codigoRespuesta === null &&
+    c.descripcionRespuesta === null &&
+    c.hash !== null &&
+    c.qrCadena !== null;
+  return porInformar ? "por_informar" : estadoEnCaja(c.estadoSunat, c.porDarDeBaja);
 }
 
 /**

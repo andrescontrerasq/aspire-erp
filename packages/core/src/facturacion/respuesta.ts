@@ -2,7 +2,12 @@
 // secciones 4.7 y 6, y la revisión del 2026-11-27). Funciones puras.
 import { comparar, monto } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
-import { limpiarTexto, tipoComprobanteNubefact, type TipoComprobanteElectronico } from "./comun";
+import {
+  limpiarTexto,
+  tipoComprobanteNubefact,
+  vaEnResumenDiario,
+  type TipoComprobanteElectronico,
+} from "./comun";
 
 /** Respuesta de `generar_comprobante` y `consultar_comprobante` (ya validada por el adaptador). */
 export interface RespuestaNubefact {
@@ -208,6 +213,26 @@ export function esperaReintento(intento: number): number | null {
   return intento > 7
     ? ESPERA_MAXIMA_MS
     : Math.min(ESPERA_INICIAL_MS * 2 ** (intento - 1), ESPERA_MAXIMA_MS);
+}
+
+/** Espera entre consultas de una boleta desde la 21, y hasta cuándo se consulta. */
+export const ESPERA_RESUMEN_MS = 2 * 3_600_000;
+export const TOPE_RESUMEN_MS = 72 * 3_600_000;
+
+/**
+ * Espera antes de la consulta `intento` del comprobante o de su baja (casos RB-01 a RB-05,
+ * 2026-12-30). Las 20 primeras, como `esperaReintento`. Después, una factura se detiene (null) y
+ * una boleta sigue cada 2 h hasta 72 h después de `desde` (la emisión, o el envío de la baja): la
+ * última cae justo a las 72 h, con tiempo para resolverla antes del plazo de baja.
+ */
+export function esperaConsulta(
+  doc: { tipoDocumento: TipoComprobanteElectronico; serie: string },
+  { intento, desde, ahora }: { intento: number; desde: Date; ahora: Date },
+): number | null {
+  const espera = esperaReintento(intento);
+  if (espera !== null || !vaEnResumenDiario(doc)) return espera;
+  const restante = desde.getTime() + TOPE_RESUMEN_MS - ahora.getTime();
+  return restante <= 0 ? null : Math.min(ESPERA_RESUMEN_MS, restante);
 }
 
 /** Lo nuestro que se compara con la cadena del QR de Nubefact. */

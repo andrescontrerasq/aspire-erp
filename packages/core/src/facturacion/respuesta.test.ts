@@ -5,6 +5,7 @@ import {
   armarAnulacion,
   clasificarErrorNubefact,
   esMismoDocumento,
+  esperaConsulta,
   esperaReintento,
   rechazoPorLaCuenta,
   interpretarRespuestaBaja,
@@ -460,5 +461,45 @@ describe("21 al dar de baja (revisión 2026-12-23, casos 4 y 5)", () => {
       bajaYaRegistrada({ tipo: "nubefact", codigo: 20, detalle: "Este documento ya fue anulado" }),
     ).toBe(false);
     expect(bajaYaRegistrada({ tipo: "red" })).toBe(false);
+  });
+});
+
+describe("esperaConsulta: boletas en el resumen diario (casos RB-01 a RB-05, 2026-12-30)", () => {
+  const HORA = 3_600_000;
+  const desde = new Date("2026-12-30T15:00:00Z");
+  const alas = (horas: number) => new Date(desde.getTime() + horas * HORA);
+  const boleta = { tipoDocumento: "03", serie: "B001" } as const;
+
+  it("RB-01: las 20 primeras consultas esperan como siempre", () => {
+    for (let intento = 1; intento <= 20; intento++) {
+      expect(esperaConsulta(boleta, { intento, desde, ahora: alas(1) })).toBe(
+        esperaReintento(intento),
+      );
+    }
+  });
+
+  it("RB-02: desde la 21, cada 2 horas; la última cae justo a las 72 h", () => {
+    expect(esperaConsulta(boleta, { intento: 21, desde, ahora: alas(8) })).toBe(2 * HORA);
+    expect(esperaConsulta(boleta, { intento: 50, desde, ahora: alas(70) })).toBe(2 * HORA);
+    expect(esperaConsulta(boleta, { intento: 51, desde, ahora: alas(71) })).toBe(HORA);
+  });
+
+  it("RB-03: a las 72 h se detiene, no un milisegundo antes", () => {
+    expect(esperaConsulta(boleta, { intento: 52, desde, ahora: alas(72) })).toBeNull();
+    const casi = new Date(alas(72).getTime() - 1);
+    expect(esperaConsulta(boleta, { intento: 52, desde, ahora: casi })).toBe(1);
+  });
+
+  it("la nota de crédito de una boleta sigue la misma regla", () => {
+    const nota = { tipoDocumento: "07", serie: "B001" } as const;
+    expect(esperaConsulta(nota, { intento: 21, desde, ahora: alas(8) })).toBe(2 * HORA);
+  });
+
+  it("RB-05: la factura y su nota se detienen tras 20 consultas", () => {
+    for (const tipoDocumento of ["01", "07"] as const) {
+      const doc = { tipoDocumento, serie: "F001" };
+      expect(esperaConsulta(doc, { intento: 20, desde, ahora: alas(8) })).toBe(1_800_000);
+      expect(esperaConsulta(doc, { intento: 21, desde, ahora: alas(8) })).toBeNull();
+    }
   });
 });

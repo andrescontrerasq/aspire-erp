@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enmascararCorreo, estadoEnCaja } from "./comun";
+import { enmascararCorreo, estadoEnCaja, estadoEnTicket } from "./comun";
 
 describe("estadoEnCaja", () => {
   it.each(["pendiente", "enviado"] as const)("%s es «en proceso» para quien vende", (estado) => {
@@ -23,6 +23,51 @@ describe("estadoEnCaja", () => {
   it("rechazado y de baja son terminales", () => {
     expect(estadoEnCaja("rechazado", false)).toBe("rechazado");
     expect(estadoEnCaja("de_baja", true)).toBe("de_baja");
+  });
+});
+
+describe("estadoEnTicket (casos RB-06 a RB-09, 2026-12-30)", () => {
+  const enviada = {
+    tipoDocumento: "03",
+    serie: "B001",
+    estadoSunat: "enviado",
+    porDarDeBaja: false,
+    codigoRespuesta: null,
+    descripcionRespuesta: null,
+    hash: "hash",
+    qrCadena: "qr",
+  } as const;
+
+  it("RB-06: boleta recibida por Nubefact, con QR y hash: se entrega con ellos", () => {
+    expect(estadoEnTicket(enviada)).toBe("por_informar");
+  });
+
+  it.each([
+    ["pendiente", { estadoSunat: "pendiente" }],
+    ["con código de excepción", { codigoRespuesta: "0109" }],
+    ["con mensaje de error sin código", { descripcionRespuesta: "Fallo del servicio" }],
+    ["sin QR", { qrCadena: null }],
+    ["sin hash", { hash: null }],
+  ] as const)("RB-07: boleta %s sigue en proceso", (_, cambio) => {
+    expect(estadoEnTicket({ ...enviada, ...cambio })).toBe("en_proceso");
+  });
+
+  it("RB-08: con la venta anulada sigue en proceso, sin QR", () => {
+    expect(estadoEnTicket({ ...enviada, porDarDeBaja: true })).toBe("en_proceso");
+  });
+
+  it("RB-09: la nota de crédito de una boleta, igual que la boleta", () => {
+    expect(estadoEnTicket({ ...enviada, tipoDocumento: "07" })).toBe("por_informar");
+  });
+
+  it("una factura enviada, o su nota, sigue en proceso", () => {
+    expect(estadoEnTicket({ ...enviada, tipoDocumento: "01", serie: "F001" })).toBe("en_proceso");
+    expect(estadoEnTicket({ ...enviada, tipoDocumento: "07", serie: "F001" })).toBe("en_proceso");
+  });
+
+  it("los demás estados no cambian", () => {
+    expect(estadoEnTicket({ ...enviada, estadoSunat: "aceptado" })).toBe("aceptado");
+    expect(estadoEnTicket({ ...enviada, estadoSunat: "rechazado" })).toBe("rechazado");
   });
 });
 

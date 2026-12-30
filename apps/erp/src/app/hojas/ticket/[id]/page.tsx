@@ -34,6 +34,8 @@ function AvisoSunat({ t }: { t: Ticket }) {
     case "aceptado":
     case "observado":
     case "por_dar_de_baja":
+    // Boleta que espera el resumen diario: sale con su QR y su hash (facturacion.md, 2026-12-30).
+    case "por_informar":
       return null;
     case "en_proceso":
       return (
@@ -207,7 +209,11 @@ function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string 
             Hash: {t.sunat.hash}
           </p>
           <p className="centro">{LEYENDA[t.comprobante.tipo]}</p>
-          {t.sunat.correo && <p className="centro">Enviado a {t.sunat.correo}</p>}
+          {t.sunat.correo && (
+            <p className="centro">
+              {t.sunat.estado === "por_informar" ? "Te llegará a" : "Enviado a"} {t.sunat.correo}
+            </p>
+          )}
           <div className="separador" />
         </>
       )}

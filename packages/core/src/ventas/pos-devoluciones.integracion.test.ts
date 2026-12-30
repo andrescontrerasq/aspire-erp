@@ -27,6 +27,8 @@ import {
   ultimoCorrelativo,
   ventaSimple,
 } from "../pruebas/pos";
+import { crearProveedorDePrueba, sunat } from "../pruebas/proveedor";
+import { procesarComprobante } from "../facturacion/servicio-envio";
 import { anularVenta, corregirMedioPago } from "./servicio-anulacion";
 import {
   buscarVentaParaDevolver,
@@ -630,6 +632,33 @@ describe("hoja de la nota de crédito", () => {
     expect(await codigoDe(leerHojaNotaCredito(vendedora, venta.comprobanteId))).toBe(
       "NOTA_NO_ENCONTRADA",
     );
+  });
+
+  it("RB-09: la nota de una boleta que espera el resumen diario lleva su QR y su hash", async () => {
+    const { token, venta } = await ventaHecha({ precio: "25.00", cantidad: 3, pago: "75" });
+    const [linea] = await lineasDe(venta.ventaId);
+    const nota = await registrarDevolucion(
+      encargada1,
+      token,
+      {
+        ventaId: venta.ventaId,
+        lineas: [{ ventaLineaId: linea?.id ?? "", cantidad: 1 }],
+        motivo: "cambio",
+        condicionesConfirmadas: true,
+      },
+      null,
+    );
+    expect((await leerHojaNotaCredito(admin, nota.notaCreditoId)).sunat).toMatchObject({
+      estado: "en_proceso",
+      qrCadena: null,
+    });
+    const p = crearProveedorDePrueba();
+    p.programar("emitir", sunat("enviado"));
+    await procesarComprobante(nota.notaCreditoId, { proveedor: p.proveedor, origen: "worker" });
+    const hoja = await leerHojaNotaCredito(admin, nota.notaCreditoId);
+    expect(hoja.sunat.estado).toBe("por_informar");
+    expect(hoja.sunat.hash).not.toBeNull();
+    expect(hoja.sunat.qrCadena).toContain(nota.serie);
   });
 });
 

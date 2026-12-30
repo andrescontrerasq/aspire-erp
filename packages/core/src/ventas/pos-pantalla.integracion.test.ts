@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActorConDatos } from "../acceso/servicio";
 import { procesarComprobante } from "../facturacion/servicio-envio";
 import { actorDemo, codigoDe } from "../pruebas/integracion";
-import { crearProveedorDePrueba, falla } from "../pruebas/proveedor";
+import { crearProveedorDePrueba, falla, sunat } from "../pruebas/proveedor";
 import { cajaLista, prepararPos, skuConStock, ventaSimple } from "../pruebas/pos";
 import { buscarParaVender, cotizarVenta, listarQuienesAtienden } from "./servicio-carrito";
 import { leerTicket } from "./servicio-ticket";
@@ -282,6 +282,31 @@ describe("ticket", () => {
     expect(aceptado.sunat.estado).toBe("aceptado");
     expect(aceptado.sunat.hash).not.toBeNull();
     expect(aceptado.sunat.qrCadena).toContain(vendida.serie);
+  });
+
+  it("RB-06 a RB-08: boleta que espera el resumen diario: con QR; anulada, sin QR", async () => {
+    const skuId = await skuConStock({ precio: "20.00", stock: 1, costo: "5" });
+    const vendida = await registrarVenta(vendedora, token, ventaSimple(skuId, 1, "20"), null);
+    const proveedor = crearProveedorDePrueba();
+    proveedor.programar("emitir", sunat("enviado"));
+    await procesarComprobante(vendida.comprobanteId, {
+      proveedor: proveedor.proveedor,
+      origen: "caja",
+    });
+    const ticket = await leerTicket(vendedora, vendida.ventaId);
+    expect(ticket.sunat.estado).toBe("por_informar");
+    expect(ticket.sunat.hash).not.toBeNull();
+    expect(ticket.sunat.qrCadena).toContain(vendida.serie);
+
+    await obtenerDb()
+      .update(comprobante)
+      .set({ porDarDeBaja: true })
+      .where(eq(comprobante.id, vendida.comprobanteId));
+    expect((await leerTicket(vendedora, vendida.ventaId)).sunat).toMatchObject({
+      estado: "en_proceso",
+      hash: null,
+      qrCadena: null,
+    });
   });
 
   it("el correo solo se guarda con la aceptación de la cliente y sale enmascarado", async () => {
