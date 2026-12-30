@@ -37,12 +37,42 @@ export interface DocumentoVentaDelMes {
   igvAnticipoRegularizado?: string | null;
 }
 
+/** Primer mes declarado: desde aquí se arrastra el saldo a favor (regla 12). */
+export const PRIMER_MES_DECLARADO = "2026-12";
+
+/**
+ * De dónde viene una compra (regla 10): la factura y la boleta del proveedor, la DUA de una
+ * importación (IGV más IPM en `igv`) y un gasto de importación con factura.
+ */
+export type TipoCompra = "factura" | "boleta" | "dua" | "gasto_importacion";
+
 export interface CompraDelMes {
-  /** Fecha de emisión de la factura del proveedor, `AAAA-MM-DD`. */
+  tipo: TipoCompra;
+  /** Emisión (la DUA, su fecha de numeración), `AAAA-MM-DD`. */
   fechaEmision: string;
+  /** En la moneda del documento. */
+  base: string;
   igv: string;
+  /** En soles. */
   percepcion: string | null;
+  /** Solo un gasto de importación en dólares; nulo en soles. */
+  tipoCambio: string | null;
   anulada: boolean;
+}
+
+/** Regla 9: qué comprobante cuenta como venta del mes. */
+export function comprobanteCuenta(c: { estadoSunat: string; porDarDeBaja: boolean }): boolean {
+  return !c.porDarDeBaja && c.estadoSunat !== "rechazado" && c.estadoSunat !== "de_baja";
+}
+
+function enSoles(valor: string, tipoCambio: string | null): Monto {
+  const v = monto(valor);
+  return tipoCambio === null ? v : redondear(multiplicar(v, monto(tipoCambio)));
+}
+
+/** Regla 10: el IGV que la compra da como crédito fiscal, en soles. */
+function creditoFiscal(c: CompraDelMes): Monto {
+  return c.tipo === "boleta" ? monto("0") : enSoles(c.igv, c.tipoCambio);
 }
 
 export interface EntradaImpuestosDelMes {
@@ -98,7 +128,7 @@ export function impuestosDelMes(e: EntradaImpuestosDelMes): ImpuestosDelMes {
   let percepciones = CERO;
   for (const c of e.compras) {
     if (c.anulada || !delMes(c.fechaEmision, e.mes)) continue;
-    igvCompras = sumar(igvCompras, monto(c.igv));
+    igvCompras = sumar(igvCompras, creditoFiscal(c));
     percepciones = sumar(percepciones, monto(c.percepcion ?? "0"));
   }
 
@@ -133,4 +163,44 @@ export function avisoLimiteRer(acumuladoDelAnio: string): AvisoLimiteRer | null 
     if (comparar(acumulado, limite) >= 0) aviso = umbral;
   }
   return aviso;
+}
+
+function mesSiguiente(mes: string): string {
+  const [a, m] = mes.split("-").map(Number) as [number, number];
+  return m === 12 ? `${String(a + 1)}-01` : `${String(a)}-${String(m + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Los meses desde el primero declarado hasta `hasta`, cada uno con el saldo a favor del anterior
+ * (regla 12). Los documentos pueden ser de cualquier fecha: cada mes toma los suyos.
+ */
+export function encadenarMeses(e: {
+  hasta: string;
+  ventas: readonly DocumentoVentaDelMes[];
+  compras: readonly CompraDelMes[];
+}): (ImpuestosDelMes & { mes: string })[] {
+  validarMes(e.hasta);
+  const meses: (ImpuestosDelMes & { mes: string })[] = [];
+  let saldo = "0.00";
+  for (let mes = PRIMER_MES_DECLARADO; mes <= e.hasta; mes = mesSiguiente(mes)) {
+    const r = impuestosDelMes({
+      mes,
+      ventas: e.ventas,
+      compras: e.compras,
+      saldoAFavorAnterior: saldo,
+    });
+    meses.push({ mes, ...r });
+    saldo = r.saldoAFavorSiguiente;
+  }
+  return meses;
+}
+
+/** Regla 11: compras del año para el tope del RER, en soles. La DUA no suma. */
+export function comprasDelAnio(compras: readonly CompraDelMes[], anio: string): string {
+  let total = monto("0");
+  for (const c of compras) {
+    if (c.anulada || c.tipo === "dua" || c.fechaEmision.slice(0, 4) !== anio) continue;
+    total = sumar(total, enSoles(c.base, c.tipoCambio));
+  }
+  return aTexto(total);
 }

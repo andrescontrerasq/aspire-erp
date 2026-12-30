@@ -223,6 +223,12 @@ En el RER bastan el registro de ventas y el de compras, y el contador lleva los 
 7. **Límite del RER:** ventas acumuladas del año (regla 2, enero a la fecha) frente a **S/ 525,000**; aviso al admin y al gerente al pasar el **70 %** y el **90 %**. Las compras del año se miden igual frente al mismo tope (por confirmar: RE-P3).
 8. Todo dice «estimado»; la cifra oficial es la del contador.
 
+**Agregadas al programar la 9.2b (2026-12-30); aprobadas por Andrés el mismo día** (tarjeta «Ok a las cuatro») (`pruebas.md`: casos de dinero que la spec no cubría):
+9. Un comprobante **rechazado** por SUNAT no cuenta (nunca fue válido). Pendiente, enviado, aceptado y observado sí cuentan. Uno **por dar de baja** (venta anulada) no cuenta, igual que uno de baja.
+10. **Crédito fiscal:** la factura de proveedor (tipo 01) registrada; la **DUA** de una importación, por su fecha de numeración: IGV más IPM, y su percepción; un **gasto de importación con factura**, real y no anulado: su IGV en soles (por el tipo de cambio, a 2 decimales). **Una boleta de proveedor no da crédito.**
+11. **Compras del año** (tope, RE-P3): la base de las facturas y boletas de proveedor registradas y la base en soles de los gastos de importación reales. La factura comercial del exterior todavía no tiene un monto en soles registrado: se suma cuando el contador diga con qué tipo de cambio.
+12. **Saldo a favor:** se arrastra mes a mes desde **diciembre de 2026** (primer mes declarado), que empieza en 0.
+
 ### 12.3 Casos propuestos (9.2)
 | Caso | Entrada | Resultado esperado |
 |---|---|---|
@@ -239,6 +245,11 @@ En el RER bastan el registro de ventas y el de compras, y el contador lleva los 
 | RE-11 | Acumulado 472,500.00 (90 %) | Aviso «90 %» |
 | RE-12 | Acumulado 525,000.01 | Aviso «límite superado: hablar con el contador» |
 | RE-13 | Factura de proveedor anulada | Su IGV no entra al crédito |
+| RE-14 | Boleta rechazada por SUNAT de base 100.00 y una observada de base 50.00 | Cuenta solo la observada: 50.00 |
+| RE-15 | Boleta de proveedor con IGV 18.00 | No da crédito: IGV de compras 0.00 |
+| RE-16 | DUA con IGV 160.00, IPM 20.00 y percepción 35.00 | Crédito 180.00; percepción 35.00 |
+| RE-17 | Gasto de importación con factura en dólares: IGV 18.00 y tipo de cambio 3.756 | Crédito 67.61 |
+| RE-18 | Diciembre deja saldo a favor 100.00; enero: IGV de ventas 300.00 y sin compras | Enero paga 200.00 |
 
 ### 12.4 Preguntas (RE-P1 a RE-P5, con propuesta)
 1. **RE-P1 · Alcance.** ¿Aprueba el nuevo alcance de 12.1? *Propuesta:* sí, en el orden 9.2, 9.3, 9.4, 9.5.
