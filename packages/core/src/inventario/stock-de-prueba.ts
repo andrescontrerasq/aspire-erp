@@ -18,6 +18,8 @@ export async function cargarStockDePrueba(datos: {
   creadoPor: string;
   /** Usuario que lo aprueba: debe ser otro. */
   aprobadoPor: string;
+  /** Producto con serie: una por unidad, que entran con el inventario inicial. */
+  series?: readonly string[];
 }): Promise<void> {
   if (process.env.NODE_ENV === "production") {
     throw new Error("cargarStockDePrueba no se usa en producción.");
@@ -59,6 +61,9 @@ export async function cargarStockDePrueba(datos: {
           cantidadContada: datos.cantidad,
           costoUnitario: datos.costo,
           costoEstimado: datos.costoEstimado ?? false,
+          ...(datos.series
+            ? { series: datos.series.map((serie) => ({ serie, sentido: "entra" as const })) }
+            : {}),
         },
       ],
       ip: null,

@@ -399,7 +399,11 @@ Pantallas y e2e en `apps/erp` (sin migración ni reglas nuevas). Sin pantallas d
 - **Transferencias:** al enviar se escanean las series que salen; al recibir (ciega), las que llegan.
 - **Guía electrónica:** una transferencia con serie **todavía no emite guía desde el ERP** (`GUIA_CON_SERIE`, `facturacion.md` 13.6): SUNAT pide la serie en la descripción y esas series se capturarían al emitir. Mientras tanto se usa «Registrar guía hecha en SUNAT». Queda como parte 5.
 
-**Siguen:** parte 2 tomas, parte 3 caja (venta, devolución, anulación y serie en el ticket, GS-P5), parte 4 despacho y recojo de pedidos, parte 5 guía electrónica con series. La personalización de un producto con serie sigue sin soportarse (13c).
+**Parte 2 (tomas):**
+- **Conteo:** al escanear el código de un producto con serie la pantalla pasa a «Serie de …» y cada serie que se escanea cuenta 1 (sin cantidad). «Otro producto» vuelve al código. Una serie repetida en la misma ronda se rechaza («ya se contó»).
+- **Ajuste de la toma:** el detalle del ajuste muestra por línea las series que entran, las que salen y las que figuran en otro lugar (que impiden aprobar, 4.5). La comparación ya la hacía `core` al cerrar (13c).
+
+**Siguen:** parte 3 caja (venta, devolución, anulación y serie en el ticket, GS-P5), parte 4 despacho y recojo de pedidos, parte 5 guía electrónica con series. La personalización de un producto con serie sigue sin soportarse (13c).
 
 ## 14. Revisión
 

@@ -4,6 +4,7 @@ import { cn } from "@aspire/ui/utils";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Fragment } from "react";
 import { z } from "zod";
 import { BotonAccion } from "@/componentes/boton-accion";
 import { Tarjeta } from "@/componentes/campos";
@@ -18,6 +19,13 @@ import {
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
 import { accionAprobarAjuste, accionRechazarAjuste } from "../acciones";
+
+/** Cómo se lee cada sentido de las series de una línea (garantias.md 4.5). */
+const SENTIDOS = [
+  ["entra", "Series que entran"],
+  ["sale", "Series que salen"],
+  ["otro_lugar", "Series en otro lugar (resolver antes de aprobar)"],
+] as const;
 
 export const metadata: Metadata = { title: "Ajuste" };
 
@@ -129,46 +137,66 @@ export default async function PaginaAjuste({
             {aj.lineas.map((l) => {
               const queda = l.cantidadSistema + l.diferencia;
               return (
-                <tr
-                  key={l.skuId}
-                  className="border-b last:border-0"
-                  data-testid={`linea-${l.codigoSku}`}
-                >
-                  <td className="px-4 py-3 font-medium whitespace-nowrap">{l.codigoSku}</td>
-                  <td className="px-4 py-3">
-                    {[l.producto, l.talla, l.color].filter(Boolean).join(" · ")}
-                  </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
-                    {l.cantidadSistema}
-                  </td>
-                  <td
-                    className={cn(
-                      "px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums",
-                      l.diferencia < 0 && "text-destructive",
-                    )}
+                <Fragment key={l.skuId}>
+                  <tr
+                    className={cn("border-b last:border-0", l.series.length > 0 && "border-0")}
+                    data-testid={`linea-${l.codigoSku}`}
                   >
-                    {conSigno(l.diferencia)}
-                  </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{queda}</td>
-                  <td className="px-4 py-3 text-xs font-semibold text-destructive">
-                    {pendiente && queda < 0 ? "No alcanza el stock" : ""}
-                  </td>
-                  {aj.conCostos && (
-                    <>
-                      <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
-                        {l.costoUnitario ? formatoCosto(l.costoUnitario) : "—"}
-                        {l.costoEstimado && (
-                          <span className="ml-2 rounded bg-aspire-lavanda px-1.5 py-0.5 text-xs font-medium text-aspire-azul">
-                            Estimado
-                          </span>
-                        )}
+                    <td className="px-4 py-3 font-medium whitespace-nowrap">{l.codigoSku}</td>
+                    <td className="px-4 py-3">
+                      {[l.producto, l.talla, l.color].filter(Boolean).join(" · ")}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                      {l.cantidadSistema}
+                    </td>
+                    <td
+                      className={cn(
+                        "px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums",
+                        l.diferencia < 0 && "text-destructive",
+                      )}
+                    >
+                      {conSigno(l.diferencia)}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{queda}</td>
+                    <td className="px-4 py-3 text-xs font-semibold text-destructive">
+                      {pendiente && queda < 0 ? "No alcanza el stock" : ""}
+                    </td>
+                    {aj.conCostos && (
+                      <>
+                        <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                          {l.costoUnitario ? formatoCosto(l.costoUnitario) : "—"}
+                          {l.costoEstimado && (
+                            <span className="ml-2 rounded bg-aspire-lavanda px-1.5 py-0.5 text-xs font-medium text-aspire-azul">
+                              Estimado
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                          {l.efectoSoles ? formatoSoles(l.efectoSoles) : "—"}
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                  {l.series.length > 0 && (
+                    <tr className="border-b last:border-0" data-testid={`series-${l.codigoSku}`}>
+                      <td className="px-4 pb-3 text-xs" colSpan={columnas}>
+                        {SENTIDOS.map(([sentido, nombre]) => {
+                          const de = l.series.filter((x) => x.sentido === sentido);
+                          if (de.length === 0) return null;
+                          return (
+                            <p
+                              key={sentido}
+                              className={cn(sentido === "otro_lugar" && "text-destructive")}
+                            >
+                              <span className="font-semibold">{nombre}:</span>{" "}
+                              {de.map((x) => x.serie).join(", ")}
+                            </p>
+                          );
+                        })}
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
-                        {l.efectoSoles ? formatoSoles(l.efectoSoles) : "—"}
-                      </td>
-                    </>
+                    </tr>
                   )}
-                </tr>
+                </Fragment>
               );
             })}
             {aj.conCostos && aj.efectoTotal && (
