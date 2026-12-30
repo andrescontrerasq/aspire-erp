@@ -105,7 +105,7 @@ beforeAll(async () => {
   await cargarStockDePrueba({
     codigoSku: fila.codigo,
     codigoLocal: "TDA1",
-    cantidad: 10,
+    cantidad: 20,
     costo: "40.00",
     creadoPor: "demo.operaciones",
     aprobadoPor: "demo.admin",
@@ -383,6 +383,23 @@ describe("cobro a revisar: bloqueo del segundo pago y `pago` en el estado (RV)",
     await resolver(cobroId, "atendido");
     expect(await formulario(numero)).toMatchObject(BLOQUEADO);
     expect(await consultar(numero)).toMatchObject({ pago: { estado: "atendido" } });
+  });
+
+  it("RV-27: con uno atendido y otro devuelto después, dice «atendido» y sigue bloqueado", async () => {
+    const numero = await crearPedido();
+    const primero = await cobrar(numero);
+    const segundo = await cobrar(numero);
+    for (const cobroId of [primero, segundo]) {
+      expect(await comoWorker(() => procesarAvisoPago(cobroId))).toBe("a_revisar");
+    }
+    await resolver(primero, "atendido");
+    await resolver(segundo, "devuelto");
+    expect(await consultar(numero)).toEqual({
+      numero,
+      estado: "esperando_pago",
+      pago: { estado: "atendido" },
+    });
+    expect(await formulario(numero)).toMatchObject(BLOQUEADO);
   });
 });
 

@@ -39,18 +39,16 @@ export function hayDineroRetenido(cobros: readonly CobroDePedidoWeb[]): boolean 
 
 /**
  * Regla 8: qué pasa con el pago, para mostrarlo en la web. Gana lo que aún se procesa, luego lo
- * que está en revisión y, entre los ya resueltos, el último. Nulo si no hay nada que decir.
+ * que está en revisión, luego «atendido» y al final «devuelto», sin importar cuál se resolvió
+ * después: así nunca dice «devuelto» (puedes pagar de nuevo) mientras `hayDineroRetenido` bloquee
+ * el pago. Nulo si no hay nada que decir.
  */
 export function estadoPagoParaTienda(cobros: readonly CobroDePedidoWeb[]): EstadoPagoTienda | null {
   if (cobros.some(sinProcesar)) return "procesando";
   if (cobros.some(enRevision)) return "en_revision";
-  let ultimo: { resolucion: ResolucionCobro; en: number } | null = null;
-  for (const c of cobros) {
-    if (!c.resolucion || !c.resueltoEn) continue;
-    const en = c.resueltoEn.getTime();
-    if (!ultimo || en > ultimo.en) ultimo = { resolucion: c.resolucion, en };
-  }
-  return ultimo?.resolucion ?? null;
+  if (cobros.some((c) => c.resolucion === "atendido")) return "atendido";
+  if (cobros.some((c) => c.resolucion === "devuelto")) return "devuelto";
+  return null;
 }
 
 /** Largo máximo del número de devolución que dio la pasarela (el de una devolución a mano). */

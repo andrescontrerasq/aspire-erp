@@ -210,7 +210,7 @@ Orden: 5.1a y 5.3 (paquete y plantillas) en paralelo → 5.1b (única migración
 
 ## 12. Cobro a revisar: que la clienta se entere
 
-**Estado:** **aprobada por Andrés el 2026-12-29** (casos RV-01 a RV-26 y propuestas RV-P1 a RV-P7; en RV-P2, la opción (b): el correo no promete plazo).
+**Estado:** **aprobada por Andrés el 2026-12-29** (casos RV-01 a RV-26 y propuestas RV-P1 a RV-P7; en RV-P2, la opción (b): el correo no promete plazo). El mismo día aprobó el cambio de orden de la regla 8, con RV-27 y RV-28 (12.10).
 **Origen:** `Aspire-Shop/docs/pendientes-erp.md`, «Puntos en la web», punto 4.
 **Terminado cuando:** una clienta con un cobro «a revisar» recibe un correo al quedar en revisión y otro al resolverse, la web le muestra lo mismo aunque haya cerrado la página, y no puede pagar otra vez mientras tanto.
 
@@ -242,10 +242,10 @@ Un cobro queda «a revisar» cuando la pasarela cobró pero el ERP no puede arma
    |---|---|
    | `procesando` | Hay un cobro aprobado que el worker aún no procesa |
    | `en_revision` | Hay un cobro «a revisar» sin resolver |
-   | `devuelto` | El último cobro revisado se resolvió como `devuelto` |
-   | `atendido` | El último cobro revisado se resolvió como `atendido` |
+   | `atendido` | Hay un cobro resuelto como `atendido` |
+   | `devuelto` | Hay un cobro resuelto como `devuelto` |
 
-   Con varios cobros gana el primero de la tabla que se cumpla; entre los ya resueltos, el resuelto más tarde. Sin nada de esto, `pago` no viaja. No lleva monto, motivo ni transacción (PG-15).
+   Con varios cobros gana el primero de la tabla que se cumpla, sin importar cuál se resolvió después. Así la API nunca dice `devuelto` mientras el pago siga bloqueado (regla 1). Sin nada de esto, `pago` no viaja. No lleva monto, motivo ni transacción (PG-15).
 9. **El `estado` del pedido no cambia.** Un cobro en revisión no alarga la reserva ni evita que el pedido venza: vence a su hora y el stock se libera, como hoy.
 10. **Nada mueve dinero ni crea ventas.** El ERP no devuelve solo un cobro «a revisar» (P5 y P18 siguen igual).
 11. **El cierre es definitivo**, como hoy: un cobro resuelto no se vuelve a abrir (`COBRO_YA_RESUELTO`).
@@ -294,6 +294,8 @@ PW-000001 es de Rosa: total S/ 289.80, creado a las 10:00, reserva hasta las 10:
 | RV-24 | `GET` después de resolver, `devuelto` y `atendido` **(API)** | `pago.estado` es `devuelto` o `atendido` |
 | RV-25 | Un cobro resuelto como `devuelto` y otro «a revisar» abierto | `en_revision` (gana lo abierto) |
 | RV-26 | `GET` de un pedido pagado normal, y de uno con un cobro rechazado **(API)** | Sin `pago`: la respuesta es idéntica a la de hoy |
+| RV-27 | Dos cobros resueltos: `atendido` a las 10:20 y `devuelto` a las 10:22, en cualquier orden de la lista; a las 10:25 se pide el formulario **(API)** | `pago.estado` es `atendido` y el formulario sigue en `409 pago_recibido` |
+| RV-28 | Cualquier combinación de cobros sin venta | Si `pago.estado` es `devuelto` o no hay `pago`, no hay dinero retenido: el formulario no se bloquea por `pago_recibido` |
 
 ### 12.4 Pantalla del `admin` («Pagos web pendientes»)
 La tarjeta del cobro cambia el botón «Cerrar sin devolver» por dos opciones: **«Ya devolví el dinero»**, que pide el número de la devolución, y **«Lo atendí de otra forma»**. El motivo interno sigue siendo obligatorio en las dos. Antes de confirmar avisa: «Le enviaremos un correo a la clienta».
@@ -345,3 +347,7 @@ La pantalla va con la RV2 porque resolver sin resultado deja de ser válido. **R
   - **La base también exige el número** en un cobro `devuelto` (hasta 60 caracteres) y lo rechaza en cualquier otro.
   - **Un solo botón, «Cerrar pago»**, con las dos opciones de 12.4 encima; el número de la devolución aparece solo con «Ya devolví el dinero».
   - **RV-16 se prueba sin llamar a `erp.anonimizar_cliente`:** esa función (0053) falla con una clienta que tenga un pedido web, porque vacía `pedido_web.cliente_web_id`, que es obligatorio. Es un error anterior a esta entrega y pide su propia migración.
+- 2026-12-29 (**cambio aprobado por Andrés**): **`atendido` gana a `devuelto`** en la regla 8, sin importar cuál se resolvió después. Reemplaza lo que mostraba la web en «El bloqueo mira todos los cobros, no el que se muestra» (entrega RV1); el bloqueo no cambia.
+  - **Por qué:** en ese ejemplo (`atendido` a las 10:20, `devuelto` a las 10:22) la web decía «puedes pagar de nuevo» y `POST /pago` respondía `409 pago_recibido`: Rosa pulsaba «Pagar» y volvía a la misma pantalla. Ahora lee `atendido`. Casos RV-27 y RV-28.
+  - **Efecto aceptado:** si el pedido termina pagado con otro cobro, la web dice que el otro pago ya fue atendido y no menciona la devolución. Esa clienta ya recibió el correo de la devolución.
+  - Sin migración ni cambios en el contrato: los cuatro estados son los mismos.
