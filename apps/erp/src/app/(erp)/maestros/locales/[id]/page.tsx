@@ -78,7 +78,16 @@ export default async function PaginaLocal({
           <span className="ml-3 align-middle text-sm font-semibold text-destructive">Inactivo</span>
         )}
       </h1>
-      {creado && <Mensaje estado={{ ok: "Local creado, con su almacén principal." }} />}
+      {creado && (
+        <Mensaje
+          estado={{
+            ok:
+              local.tipo === "virtual"
+                ? "Local creado. Agrega ahora sus series."
+                : "Local creado, con su almacén principal.",
+          }}
+        />
+      )}
 
       <Tarjeta titulo="Datos">
         <FormularioAccion accion={accionEditarLocal.bind(null, local.id)} boton="Guardar cambios">
@@ -229,35 +238,41 @@ export default async function PaginaLocal({
         >
           <Campo id="tipoDocumento" etiqueta="Documento">
             <Selector id="tipoDocumento" name="tipoDocumento" defaultValue="03" className="w-48">
-              {Object.entries(NOMBRE_DOCUMENTO).map(([codigo, nombre]) => (
-                <option key={codigo} value={codigo}>
-                  {nombre}
-                </option>
-              ))}
+              {Object.entries(NOMBRE_DOCUMENTO)
+                .filter(([codigo]) => local.tipo !== "virtual" || codigo !== "09")
+                .map(([codigo, nombre]) => (
+                  <option key={codigo} value={codigo}>
+                    {nombre}
+                  </option>
+                ))}
             </Selector>
           </Campo>
           <Campo id="serie" etiqueta="Serie">
             <Input id="serie" name="serie" maxLength={4} placeholder="B002" className="w-28" />
           </Campo>
-          <Campo id="cajaId" etiqueta="Caja">
-            <Selector
-              id="cajaId"
-              name="cajaId"
-              defaultValue={cajasActivas[0]?.id ?? ""}
-              className="w-44"
-            >
-              <option value="">Del local (guías)</option>
-              {cajasActivas.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombre}
-                </option>
-              ))}
-            </Selector>
-          </Campo>
+          {local.tipo !== "virtual" && (
+            <Campo id="cajaId" etiqueta="Caja">
+              <Selector
+                id="cajaId"
+                name="cajaId"
+                defaultValue={cajasActivas[0]?.id ?? ""}
+                className="w-44"
+              >
+                <option value="">Del local (guías)</option>
+                {cajasActivas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </Selector>
+            </Campo>
+          )}
         </FormularioAccion>
         <p className="mt-3 text-xs text-muted-foreground">
-          Factura, boleta y nota de crédito van en una caja; la guía de remisión es del local. El
-          número lo asigna la emisión: no se edita.
+          {local.tipo === "virtual"
+            ? "Agrega cuatro: factura, boleta y una nota de crédito para cada una."
+            : "Factura, boleta y nota de crédito van en una caja; la guía de remisión es del local."}{" "}
+          El número lo asigna la emisión: no se edita.
         </p>
       </Tarjeta>
 

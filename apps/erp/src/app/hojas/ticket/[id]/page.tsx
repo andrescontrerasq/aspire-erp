@@ -99,8 +99,12 @@ function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string 
       <AvisoSunat t={t} />
       {t.anulada && <p className="marca">VENTA ANULADA</p>}
       <Fila izquierda="Fecha" derecha={formatoFechaHora(t.fecha)} />
-      <Fila izquierda="Caja" derecha={t.cajaNombre} />
-      <Fila izquierda="Cajero(a)" derecha={t.cobro} />
+      {t.cajaNombre !== null && (
+        <>
+          <Fila izquierda="Caja" derecha={t.cajaNombre} />
+          <Fila izquierda="Cajero(a)" derecha={t.cobro} />
+        </>
+      )}
       <Fila izquierda="Atendió" derecha={t.atendio} testId="ticket-atendio" />
       <div className="separador" />
       <p>
@@ -234,14 +238,19 @@ function VistaTicket({ t, codigo, qr }: { t: Ticket; codigo: string; qr: string 
 
 /**
  * Ticket de la venta para la ticketera de 80 mm (pos.md, sección 6). Con `?imprimir=1` (al
- * cobrar) abre la impresión sola. Lo autoriza `core` (`comprobantes.ver` en la tienda).
+ * cobrar) abre la impresión sola. Lo autoriza `core` (`comprobantes.ver` en la tienda, o ver el
+ * pedido por chat del que nació la venta).
  */
 export default async function HojaTicket({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ imprimir?: string | string[]; desde?: string | string[] }>;
+  searchParams: Promise<{
+    imprimir?: string | string[];
+    desde?: string | string[];
+    pedido?: string | string[];
+  }>;
 }) {
   const { actor } = await requerirSesion();
   const { id } = await params;
@@ -262,8 +271,10 @@ export default async function HojaTicket({
   const consulta = await searchParams;
   const alAbrir = consulta.imprimir === "1";
   // Desde una lista (no al cobrar): sin vuelto ni avisos de caja y con el botón para volver.
-  const volver =
-    consulta.desde === "turno"
+  const pedido = z.uuid().safeParse(consulta.pedido);
+  const volver = pedido.success
+    ? { href: `/ventas/pedidos/${pedido.data}`, etiqueta: "Pedido", testId: "volver-pedido" }
+    : consulta.desde === "turno"
       ? { href: "/caja/ventas", etiqueta: "Ventas del turno", testId: "volver-ventas-turno" }
       : consulta.desde === "comprobantes"
         ? { href: "/ventas/comprobantes", etiqueta: "Comprobantes", testId: "volver-comprobantes" }

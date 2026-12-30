@@ -70,10 +70,16 @@ export default async function PaginaLocales() {
             >
               <Input id="codigo" name="codigo" maxLength={10} autoCapitalize="characters" />
             </Campo>
-            <Campo id="tipo" etiqueta="Tipo">
+            <Campo
+              id="tipo"
+              etiqueta="Tipo"
+              ayuda="«Ventas por chat» y «Tienda web» no tienen almacén ni caja: solo sus series."
+            >
               <Selector id="tipo" name="tipo" defaultValue="tienda">
                 <option value="tienda">Tienda</option>
                 <option value="almacen">Almacén</option>
+                <option value="chat">Ventas por chat</option>
+                <option value="web">Tienda web</option>
               </Selector>
             </Campo>
           </div>
@@ -90,7 +96,7 @@ export default async function PaginaLocales() {
             <Campo
               id="codigoEstablecimientoSunat"
               etiqueta="Establecimiento SUNAT"
-              ayuda="Código de anexo, 4 dígitos. 0000 es el domicilio fiscal."
+              ayuda="Código de anexo, 4 dígitos. 0000 es el domicilio fiscal. No cambia después."
             >
               <Input
                 id="codigoEstablecimientoSunat"

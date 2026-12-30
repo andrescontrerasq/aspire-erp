@@ -370,3 +370,5 @@ Hoy `leerTicket` exige un turno de caja, y una venta por chat no lo tiene: «Ver
 ### 17.4 Entregas
 
 A: 17.1 y 17.2, un PR sin migración. B: 17.3, un PR con migración. Los dos llevan «Revisión manual» (comprobantes, permisos y datos personales).
+
+**Entrega A (hecha 2026-12-30, sin migración).** «Nuevo local» ofrece «Ventas por chat» y «Tienda web» (`crearLocal` con `tipo: "virtual"` y `canalVirtual`). `leerTicket` ya no exige turno ni caja; el de una venta por chat lo ve además quien ve su pedido (`vePedidoDeVenta`, en `pedidos/acceso.ts`). El ticket de chat no imprime caja ni cajero, y su política dice lo aprobado en la sección 14 (puntos 23 y 24): el plazo corre desde el despacho y el saldo vale en cualquier tienda. También se abre desde Comprobantes el ticket de una venta web, que daba el mismo 404.

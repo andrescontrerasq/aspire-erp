@@ -76,6 +76,16 @@ test("el gerente confirma el pago y nacen la venta y el comprobante", async ({ p
     page.getByTestId("datos-comprobante").getByTestId("estado-comprobante"),
   ).toBeVisible();
   await expect(page.getByTestId("texto-pago")).toHaveCount(0);
+
+  // Su boleta se abre desde el pedido, también para quien la atendió (sección 17.2).
+  await ingresarComo(page, "ventas_online");
+  await page.goto(`/ventas/pedidos/${id}`);
+  await page.getByRole("link", { name: "Ver boleta" }).click();
+  await expect(page.getByTestId("ticket-numero")).toHaveText(/^B003-\d+$/);
+  await expect(page.getByTestId("ticket-total")).toContainText(total);
+  await expect(page.getByTestId("ticket-pago")).toContainText("Yape");
+  await page.getByTestId("volver-pedido").click();
+  await expect(page.getByTestId("estado-pedido")).toHaveText("Pagado");
 });
 
 test("operaciones despacha con courier y guía", async ({ page }) => {

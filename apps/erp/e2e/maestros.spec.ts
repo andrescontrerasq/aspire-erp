@@ -124,3 +124,33 @@ test("la auditoría nunca muestra contraseñas ni PIN", async ({ page }) => {
   const texto = (await page.getByRole("table").textContent()) ?? "";
   expect(texto).not.toMatch(/clave_hash|claveInicial|password|pinAprobacionHash/i);
 });
+
+test("ventas por chat: solo un local activo, con series propias y sin caja", async ({ page }) => {
+  await ingresarComo(page, "admin");
+  await page.goto("/maestros/locales");
+  await page.getByLabel("Código").fill(`V${sufijo(5)}`);
+  await page.getByLabel("Tipo").selectOption({ label: "Ventas por chat" });
+  await page.getByLabel("Nombre", { exact: true }).fill("Ventas por chat");
+  await page.getByLabel("Dirección").fill("Av. Prueba 123");
+  await page.getByLabel("Ubigeo").fill("150101");
+  await page
+    .getByLabel("Establecimiento SUNAT")
+    .fill(String(1000 + Math.floor(Math.random() * 9000)));
+  await page.getByRole("button", { name: "Crear local" }).click();
+  // El de los datos demo ya está activo. Si el código al azar cae en uno usado, lo dice primero.
+  await expect(page.getByTestId("mensaje-error")).toHaveText(
+    /Ya hay un local activo para las ventas por chat\.|ya lo usa otro local\./,
+  );
+
+  await page.getByRole("link", { name: "VIRTUAL", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Cajas" })).toHaveCount(0);
+  await expect(page.getByLabel("Caja", { exact: true })).toHaveCount(0);
+  const serie = `B${sufijo(3)}`;
+  await page.getByLabel("Documento").selectOption("07");
+  await page.getByLabel("Serie").fill(serie);
+  await page.getByRole("button", { name: "Agregar serie" }).click();
+  await expect(page.getByTestId(`serie-07-${serie}`)).toContainText("Del local");
+  // Se desactiva: las notas de crédito de las demás pruebas siguen saliendo en B003.
+  await page.getByTestId(`serie-07-${serie}`).getByRole("button", { name: "Desactivar" }).click();
+  await expect(page.getByTestId(`serie-07-${serie}`)).toContainText("Inactiva");
+});
