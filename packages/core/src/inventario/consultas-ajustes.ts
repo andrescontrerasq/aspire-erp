@@ -4,6 +4,7 @@ import { obtenerDb } from "@aspire/db";
 import {
   ajusteInventario,
   ajusteLinea,
+  ajusteLineaSerie,
   almacen,
   color,
   existencia,
@@ -155,6 +156,11 @@ export interface LineaAjusteVista {
   costoUnitario: string | null;
   costoEstimado: boolean;
   efectoSoles: string | null;
+  /**
+   * Series de la línea (garantias.md 4.3 y 4.5): las que entran, las que salen y, en una toma, las
+   * que figuran en otro almacén (impiden aprobar).
+   */
+  series: { serie: string; sentido: "entra" | "sale" | "otro_lugar" }[];
 }
 
 export interface AjusteDetalle {
@@ -209,6 +215,7 @@ export async function obtenerAjuste(actor: Actor, ajusteId: string): Promise<Aju
 
   const lineas = await db
     .select({
+      id: ajusteLinea.id,
       skuId: ajusteLinea.skuId,
       codigoSku: sku.codigoSku,
       producto: producto.nombre,
@@ -260,6 +267,29 @@ export async function obtenerAjuste(actor: Actor, ajusteId: string): Promise<Aju
     }
   }
 
+  const seriesPorLinea = new Map<string, LineaAjusteVista["series"]>();
+  if (lineas.length > 0) {
+    const filas = await db
+      .select({
+        lineaId: ajusteLineaSerie.ajusteLineaId,
+        serie: ajusteLineaSerie.serie,
+        sentido: ajusteLineaSerie.sentido,
+      })
+      .from(ajusteLineaSerie)
+      .where(
+        inArray(
+          ajusteLineaSerie.ajusteLineaId,
+          lineas.map((l) => l.id),
+        ),
+      )
+      .orderBy(asc(ajusteLineaSerie.serie));
+    for (const f of filas) {
+      const lista = seriesPorLinea.get(f.lineaId) ?? [];
+      lista.push({ serie: f.serie, sentido: f.sentido });
+      seriesPorLinea.set(f.lineaId, lista);
+    }
+  }
+
   const pendiente = aj.estado === "borrador";
   const vistas: LineaAjusteVista[] = lineas.map((l) => {
     const sistema = pendiente ? (l.stockAhora ?? 0) : (l.cantidadSistema ?? 0);
@@ -286,6 +316,7 @@ export async function obtenerAjuste(actor: Actor, ajusteId: string): Promise<Aju
         conCostos && costo !== null
           ? aTexto(multiplicar(monto(String(diferencia)), monto(costo)))
           : null,
+      series: seriesPorLinea.get(l.id) ?? [],
     };
   });
   const efectos = vistas.map((v) => v.efectoSoles);

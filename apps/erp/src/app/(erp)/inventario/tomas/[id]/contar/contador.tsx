@@ -49,6 +49,8 @@ export function Contador({
   const router = useRouter();
   const [codigo, setCodigo] = useState("");
   const [cantidad, setCantidad] = useState("1");
+  /** Producto con serie elegido: cada lectura siguiente es una de sus series y cuenta 1. */
+  const [conSerie, setConSerie] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ResultadoLectura | null>(null);
   const [enviando, empezar] = useTransition();
   const campo = useRef<HTMLInputElement>(null);
@@ -58,11 +60,16 @@ export function Contador({
   function leer(texto: string, desdeCamara = false) {
     const limpio = texto.trim();
     if (limpio === "") return;
-    const n = Number(cantidad);
+    const n = conSerie ? 1 : Number(cantidad);
     empezar(async () => {
-      const r = await accionRegistrarLectura({ tomaId, zonaId, codigo: limpio, cantidad: n });
+      const r = await accionRegistrarLectura(
+        conSerie
+          ? { tomaId, zonaId, codigo: conSerie, cantidad: 1, serie: limpio }
+          : { tomaId, zonaId, codigo: limpio, cantidad: n },
+      );
       setResultado(r);
-      pitar(r.ok);
+      if (r.pideSerie) setConSerie(limpio);
+      pitar(r.ok || r.pideSerie === true);
       if (!desdeCamara) setCodigo("");
       // Después de una cantidad escrita a mano se vuelve a 1 (lo normal es escanear de a uno).
       setCantidad("1");
@@ -82,12 +89,12 @@ export function Contador({
         aria-label="Escanear"
       >
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-semibold">Código</span>
+          <span className="font-semibold">{conSerie ? `Serie de ${conSerie}` : "Código"}</span>
           <Input
             ref={campo}
             value={codigo}
             onChange={(e) => setCodigo(e.currentTarget.value)}
-            placeholder="Escanea o escribe el código"
+            placeholder={conSerie ? "Escanea la serie de la unidad" : "Escanea o escribe el código"}
             autoFocus
             autoComplete="off"
             enterKeyHint="send"
@@ -95,18 +102,33 @@ export function Contador({
           />
         </label>
         <div className="flex items-end gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-semibold">Cantidad</span>
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_CANTIDAD_LECTURA}
-              value={cantidad}
-              onChange={(e) => setCantidad(e.currentTarget.value)}
-              className="h-12 w-24 text-lg"
-            />
-          </label>
+          {conSerie ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12"
+              onClick={() => {
+                setConSerie(null);
+                setResultado(null);
+                campo.current?.focus();
+              }}
+            >
+              Otro producto
+            </Button>
+          ) : (
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-semibold">Cantidad</span>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_CANTIDAD_LECTURA}
+                value={cantidad}
+                onChange={(e) => setCantidad(e.currentTarget.value)}
+                className="h-12 w-24 text-lg"
+              />
+            </label>
+          )}
           <Button type="submit" className="h-12 flex-1 text-base" disabled={!lista || enviando}>
             {enviando ? "Sumando…" : "Sumar"}
           </Button>
@@ -117,13 +139,17 @@ export function Contador({
 
       {resultado && (
         <p
-          role={resultado.ok ? "status" : "alert"}
-          data-testid={resultado.ok ? "lectura-ok" : "lectura-error"}
+          role={resultado.ok || resultado.pideSerie ? "status" : "alert"}
+          data-testid={
+            resultado.ok ? "lectura-ok" : resultado.pideSerie ? "lectura-serie" : "lectura-error"
+          }
           className={cn(
             "rounded-xl px-4 py-3 text-base font-semibold",
             resultado.ok
               ? "bg-success text-success-foreground"
-              : "bg-destructive text-destructive-foreground",
+              : resultado.pideSerie
+                ? "bg-muted text-foreground"
+                : "bg-destructive text-destructive-foreground",
           )}
         >
           {resultado.mensaje}

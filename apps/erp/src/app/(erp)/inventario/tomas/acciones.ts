@@ -6,6 +6,7 @@ import {
   anularToma,
   borrarUltimaLectura,
   cerrarConteoDeToma,
+  esErrorDeNegocio,
   cerrarTomaDeInventario,
   guardarCostosIniciales,
   leerCostosInicialesDeExcel,
@@ -95,6 +96,8 @@ export async function accionAnularToma(tomaId: string): Promise<ResultadoAccion>
 export interface ResultadoLectura {
   ok: boolean;
   mensaje: string;
+  /** El código es de un producto con serie: la pantalla pasa a pedir sus series (garantias.md 4.5). */
+  pideSerie?: boolean;
 }
 
 export async function accionRegistrarLectura(entrada: {
@@ -102,14 +105,28 @@ export async function accionRegistrarLectura(entrada: {
   zonaId: string | null;
   codigo: string;
   cantidad: number;
+  serie?: string;
 }): Promise<ResultadoLectura> {
   const { actor } = await requerirSesion();
   let mensaje = "";
+  let pideSerie = false;
   const resultado = await ejecutar(async () => {
-    const leida = await registrarLectura(actor, entrada);
-    mensaje = `${leida.codigoSku} · ${leida.producto} · +${String(leida.cantidad)}`;
+    try {
+      const leida = await registrarLectura(actor, entrada);
+      mensaje = `${leida.codigoSku} · ${leida.producto} · +${String(leida.cantidad)}`;
+    } catch (error) {
+      if (esErrorDeNegocio(error) && error.codigo === "SERIE_REQUERIDA") pideSerie = true;
+      throw error;
+    }
   });
   revalidatePath(`/inventario/tomas/${entrada.tomaId}/contar`);
+  if (pideSerie) {
+    return {
+      ok: false,
+      pideSerie,
+      mensaje: "Este producto se cuenta por serie: escanea su serie.",
+    };
+  }
   return resultado.error ? { ok: false, mensaje: resultado.error } : { ok: true, mensaje };
 }
 
