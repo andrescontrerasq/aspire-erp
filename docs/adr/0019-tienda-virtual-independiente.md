@@ -3,9 +3,11 @@
 **Estado:** Aceptada (2026-11-28; propuesta el mismo día) · **Aplica a:** `Aspire-ERP` y `Aspire-Shop`
 
 ## Contexto
+
 La tienda virtual va a recibir tráfico anónimo, cuentas de clientes y pagos. El ERP maneja costos, márgenes y caja. Se quiere que un ataque, un pico de visitas o un cambio en la web no puedan tocar al ERP ni al POS, y poder crecer (app móvil, marketplaces, otro equipo) sin reescribir. Antes se había previsto `apps/shop` dentro de este monorepo y sobre la misma base.
 
 ## Decisión
+
 - **Repo y base propios.** La tienda es `Aspire-Shop`, carpeta hermana de `Aspire-ERP`. No importa código del ERP ni accede a su base.
 - **El ERP es la fuente de verdad** de productos, precios, stock, clientes y puntos. La web guarda una copia de lectura del catálogo y sus propios datos (cuentas, carritos, pagos).
 - **ERP → web, eventos firmados.** El ERP escribe el evento en `outbox` dentro de la misma transacción que el cambio; `apps/worker` lo envía con reintentos. Cada evento lleva `id` y `version` para ignorar repetidos o fuera de orden.
@@ -20,12 +22,14 @@ La tienda virtual va a recibir tráfico anónimo, cuentas de clientes y pagos. E
 - **Despliegue:** al inicio, el mismo VPS con Docker Compose y Caddy: redes y bases separadas, límites de memoria y CPU por contenedor, ERP restringido, CDN delante de la web. Se mueve a otro servidor cuando haya tráfico real.
 
 ## Alternativas descartadas
+
 - **`apps/shop` en este monorepo con base compartida y rol restringido.** Casi la misma seguridad con mucho menos trabajo, pero la web comparte código y despliegue con el ERP; se descartó porque se quiere independencia real. Sigue siendo el camino de retirada si el costo de la separación resulta excesivo.
 - **API general del ERP.** Se descartó: solo se expone lo que la tienda necesita.
 - **Plataforma ya hecha (Shopify, WooCommerce) conectada por API.** Ahorra carrito y pasarela, pero cuesta mensualidad y comisiones y limita el diseño y los puntos. No elegida; puede revisarse si la construcción propia no avanza.
 - **Repositorio paraguas con submódulos.** Fricción sin beneficio para una persona.
 
 ## Consecuencias
+
 - Unas 3 o 4 veces más piezas que con base compartida: `outbox`, API, reconciliación, dos bases y dos respaldos.
 - Las bases pueden desfasarse; la reconciliación y el rechazo al pagar con datos viejos no son opcionales.
 - Una sola persona sostiene dos sistemas: la web no se publica hasta que el ERP esté estable en el VPS (ver `docs/roadmap-tienda.md`).

@@ -15,6 +15,8 @@ export * from "./pedidos";
 export * from "./personalizacion";
 export * from "./personal";
 export * from "./comisiones";
+export * from "./impuestos";
+export * from "./tesoreria";
 export * from "./importaciones";
 export * from "./garantias";
 export * from "./series";

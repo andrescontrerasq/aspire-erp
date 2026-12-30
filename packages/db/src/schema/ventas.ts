@@ -201,6 +201,8 @@ export const movimientoCaja = erp.table(
     tipo: text("tipo", { enum: TIPOS_MOVIMIENTO_CAJA }).notNull(),
     monto: dinero("monto").notNull(),
     motivo: text("motivo").notNull(),
+    /** Egreso que va a la bóveda de la tienda (contabilidad.md §12.6, CB-18; 0065). */
+    aBoveda: boolean("a_boveda").notNull().default(false),
     usuarioId: uuid("usuario_id")
       .notNull()
       .references(() => usuario.id),
@@ -208,6 +210,7 @@ export const movimientoCaja = erp.table(
   },
   (t) => [
     check("movimiento_caja_tipo_valido", enLista("tipo", TIPOS_MOVIMIENTO_CAJA)),
+    check("movimiento_caja_boveda_es_egreso", sql`NOT ${t.aBoveda} OR ${t.tipo} = 'egreso'`),
     check("movimiento_caja_monto_positivo", sql`${t.monto} > 0`),
     check("movimiento_caja_motivo_no_vacio", sql`btrim(${t.motivo}) <> ''`),
     index("movimiento_caja_turno").on(t.turnoCajaId),
