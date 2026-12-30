@@ -39,3 +39,5 @@ export {
   type SerieResumen,
   type TiendaDelActor,
 } from "./servicio";
+export { avisoAlDesactivarLocal, type PendientesDeLocal } from "./aviso-desactivar";
+export { pendientesDeLocal } from "./pendientes-local";
