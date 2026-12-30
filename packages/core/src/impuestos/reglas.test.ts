@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   avisoLimiteRer,
+  comprasDelAnio,
+  comprobanteCuenta,
+  encadenarMeses,
   impuestosDelMes,
   type CompraDelMes,
   type DocumentoVentaDelMes,
@@ -31,7 +34,16 @@ function nota(base: string, igv: string, extra: Partial<DocumentoVentaDelMes> = 
   } as const;
 }
 function compra(igv: string, extra: Partial<CompraDelMes> = {}): CompraDelMes {
-  return { fechaEmision: "2027-01-10", igv, percepcion: null, anulada: false, ...extra };
+  return {
+    tipo: "factura",
+    fechaEmision: "2027-01-10",
+    base: "100.00",
+    igv,
+    percepcion: null,
+    tipoCambio: null,
+    anulada: false,
+    ...extra,
+  };
 }
 
 describe("impuestosDelMes", () => {
@@ -187,5 +199,75 @@ describe("avisoLimiteRer", () => {
   it("RE-12: por encima del tope dice que se superó", () => {
     expect(avisoLimiteRer("525000.01")).toBe("superado");
     expect(avisoLimiteRer("525000.00")).toBe("90");
+  });
+});
+
+describe("agregadas al programar la 9.2b (reglas 9 a 12)", () => {
+  it("RE-14: un comprobante rechazado no cuenta; uno observado sí", () => {
+    expect(comprobanteCuenta({ estadoSunat: "rechazado", porDarDeBaja: false })).toBe(false);
+    expect(comprobanteCuenta({ estadoSunat: "observado", porDarDeBaja: false })).toBe(true);
+    expect(comprobanteCuenta({ estadoSunat: "pendiente", porDarDeBaja: false })).toBe(true);
+    expect(comprobanteCuenta({ estadoSunat: "de_baja", porDarDeBaja: false })).toBe(false);
+    expect(comprobanteCuenta({ estadoSunat: "aceptado", porDarDeBaja: true })).toBe(false);
+  });
+
+  it("RE-15: una boleta de proveedor no da crédito fiscal", () => {
+    const r = impuestosDelMes({
+      mes: MES,
+      ventas: [],
+      compras: [compra("18.00", { tipo: "boleta" })],
+      saldoAFavorAnterior: "0.00",
+    });
+    expect(r.igvCompras).toBe("0.00");
+  });
+
+  it("RE-16: la DUA da crédito por IGV más IPM y su percepción se descuenta", () => {
+    const r = impuestosDelMes({
+      mes: MES,
+      ventas: [],
+      compras: [compra("180.00", { tipo: "dua", percepcion: "35.00" })],
+      saldoAFavorAnterior: "0.00",
+    });
+    expect(r.igvCompras).toBe("180.00");
+    expect(r.percepciones).toBe("35.00");
+  });
+
+  it("RE-17: el IGV de un gasto en dólares se pasa a soles", () => {
+    const r = impuestosDelMes({
+      mes: MES,
+      ventas: [],
+      compras: [compra("18.00", { tipo: "gasto_importacion", tipoCambio: "3.756" })],
+      saldoAFavorAnterior: "0.00",
+    });
+    expect(r.igvCompras).toBe("67.61");
+  });
+
+  it("RE-18: el saldo a favor se arrastra desde diciembre de 2026", () => {
+    const meses = encadenarMeses({
+      hasta: "2027-01",
+      ventas: [
+        venta("555.56", "100.00", { fechaEmision: "2026-12-10" }),
+        venta("1666.67", "300.00", { fechaEmision: "2027-01-10" }),
+      ],
+      compras: [compra("200.00", { fechaEmision: "2026-12-05" })],
+    });
+    expect(meses.map((m) => m.mes)).toEqual(["2026-12", "2027-01"]);
+    expect(meses[0]?.saldoAFavorSiguiente).toBe("100.00");
+    expect(meses[1]?.igvAPagar).toBe("200.00");
+  });
+
+  it("compras del año: facturas, boletas y gastos de importación, sin la DUA ni anuladas", () => {
+    const total = comprasDelAnio(
+      [
+        compra("18.00", { base: "100.00" }),
+        compra("0.00", { tipo: "boleta", base: "50.00" }),
+        compra("18.00", { tipo: "gasto_importacion", base: "10.00", tipoCambio: "3.5" }),
+        compra("180.00", { tipo: "dua", base: "0.00" }),
+        compra("18.00", { base: "999.00", anulada: true }),
+        compra("18.00", { base: "70.00", fechaEmision: "2026-12-31" }),
+      ],
+      "2027",
+    );
+    expect(total).toBe("185.00");
   });
 });
