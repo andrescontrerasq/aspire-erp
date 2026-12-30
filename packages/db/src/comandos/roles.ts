@@ -11,16 +11,17 @@ import {
   leerConfigRoles,
 } from "../roles";
 
-async function main(): Promise<{ base: string; roles: string[] }> {
+async function main(): Promise<{ base: string; roles: string[]; produccion: boolean }> {
   const config = leerConfigRoles();
   const roles = [ROL_MIGRADOR, ROL_APP, ROL_ANALYTICS, ROL_API];
   if (config.claves.respaldo) roles.push(ROL_RESPALDO);
-  return { base: await prepararRoles(config), roles };
+  return { base: await prepararRoles(config), roles, produccion: config.marcarProduccion };
 }
 
 main()
-  .then(({ base, roles }) => {
+  .then(({ base, roles, produccion }) => {
     console.log(`Roles listos en la base ${base}: ${roles.join(", ")}.`);
+    if (produccion) console.log("Base marcada como de producción: no acepta datos de prueba.");
     console.log("Siguiente: pnpm db:migrate (aplica los permisos de las migraciones 0015 y 0027).");
   })
   .catch((error: unknown) => {

@@ -34,7 +34,7 @@ Que cada persona entre al ERP con su propio usuario, vea y haga solo lo que su r
 - Contraseña de al menos 10 caracteres. Better Auth la guarda con hash; nunca pasa por nuestro código en texto plano fuera del formulario.
 - **Contraseña inicial:** la define el `admin` al crear el usuario, y el usuario debe cambiarla en su primer ingreso (`debe_cambiar_clave`).
 - **No puede entrar** quien esté `activo = false` o tenga `vigente_hasta` vencida (en hora de Lima). Se revisa al iniciar sesión y en cada solicitud, así una sesión abierta muere cuando vence el contrato o el `admin` desactiva al usuario.
-- **Rate limiting:** 5 intentos fallidos seguidos bloquean al usuario 15 minutos (un ingreso correcto reinicia la cuenta). Además, 20 fallos por IP en 15 minutos, en memoria del servidor (más alto que por usuario porque todas las cajas de una tienda comparten la IP pública; solo cuentan los fallos, así quien escribe bien su contraseña nunca queda bloqueado por errores de otros). Sin IP conocida solo rige el bloqueo por usuario. El mensaje de error no dice si falló el usuario o la contraseña.
+- **Rate limiting:** 5 intentos fallidos seguidos bloquean al usuario 15 minutos (un ingreso correcto reinicia la cuenta). Además, 20 fallos por IP en 15 minutos, en memoria del servidor (más alto que por usuario porque todas las cajas de una tienda comparten la IP pública; solo cuentan los fallos, así quien escribe bien su contraseña nunca queda bloqueado por errores de otros). Sin IP conocida solo rige el bloqueo por usuario. El mensaje de error no dice si falló el usuario o la contraseña. Un usuario que no existe, está inactivo o venció se comporta igual que uno que sí: mismo mensaje, mismo bloqueo al quinto fallo y mismo tiempo de respuesta (2026-12-30, ADR 0003).
 - La app no publica las rutas HTTP de Better Auth: el login, el cambio de contraseña y el cierre de sesión son Server Actions que llaman a `auth.api`, para que nadie pueda saltarse el bloqueo ni la auditoría.
 - Cookies de sesión `HttpOnly`, `Secure` (en producción) y `SameSite=Lax`.
 
@@ -241,7 +241,7 @@ Se registra en `auditoria.registro`, en la misma transacción que el cambio:
 
 - Cambiar rol o locales invalida las sesiones abiertas.
 - Cada cambio deja su fila de auditoría sin datos sensibles.
-- Bloqueo tras 5 intentos fallidos de login y de PIN.
+- Bloqueo tras 5 intentos fallidos de login y de PIN; con un usuario inexistente, inactivo o vencido, el mismo bloqueo (unitaria, `ingreso.test.ts`).
 
 **Extremo a extremo (Playwright)**
 

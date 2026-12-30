@@ -1,6 +1,6 @@
 // Solo pruebas e2e y desarrollo: carga stock a un SKU como inventario inicial, creado por un
 // usuario y aprobado por otro (el mismo camino que en la tienda). Se niega a correr en producción.
-import { obtenerDb } from "@aspire/db";
+import { exigirBaseDePruebas, obtenerDb } from "@aspire/db";
 import { almacen, local, sku, usuario } from "@aspire/db/schema";
 import { and, eq } from "drizzle-orm";
 import { obtenerActor } from "../acceso/servicio";
@@ -21,9 +21,7 @@ export async function cargarStockDePrueba(datos: {
   /** Producto con serie: una por unidad, que entran con el inventario inicial. */
   series?: readonly string[];
 }): Promise<void> {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("cargarStockDePrueba no se usa en producción.");
-  }
+  await exigirBaseDePruebas("cargarStockDePrueba");
   const db = obtenerDb();
   const idDe = async (nombre: string) => {
     const [fila] = await db
@@ -77,9 +75,7 @@ export async function crearLocalDePrueba(datos: {
   codigo: string;
   creadoPor: string;
 }): Promise<void> {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("crearLocalDePrueba no se usa en producción.");
-  }
+  await exigirBaseDePruebas("crearLocalDePrueba");
   const db = obtenerDb();
   const [creador] = await db
     .select({ id: usuario.id })
