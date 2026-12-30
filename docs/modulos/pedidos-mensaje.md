@@ -322,3 +322,51 @@ Un local desactivado **no toma ventas nuevas por chat**, sea tienda o el central
 | LD-07 | Ya pagado; se desactiva **(int)**                               | Se despacha o se entrega normalmente                                                                        |
 | LD-08 | Se reactiva el local **(int)**                                  | Vuelve a aceptar pedidos                                                                                    |
 | LD-09 | Cancelar un pedido sin pagar de un local desactivado **(int)**  | Se cancela normalmente                                                                                      |
+
+## 17. Vender por chat en producción (propuesta 2026-12-30, por aprobar)
+
+**Por qué.** Andrés decidió el 2026-12-30 que el piloto empiece solo online, por WhatsApp, Instagram y Facebook (`docs/piloto.md`). Al probar el flujo en una base como la de producción faltaron tres cosas. No cambian ningún cálculo de dinero, stock ni IGV.
+
+### 17.1 Crear el local virtual en pantalla (sin migración)
+
+«Nuevo local» ofrece también «Ventas por chat» y «Tienda web». Nace sin almacén y sin caja, y sus series de factura, boleta y nota de crédito son del local. Lo hace quien tiene `maestros.gestionar`.
+
+| Caso  | Entrada                                                                       | Resultado esperado                                                                    |
+| ----- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| LV-01 | Crear «Ventas por chat» con código de establecimiento libre **(int)**         | Creado como virtual, canal `chat`, sin almacén ni caja, con auditoría                  |
+| LV-02 | Crear otro «Ventas por chat» con uno activo **(int)**                         | Rechazado: «Ya hay un local activo para las ventas por chat.»                          |
+| LV-03 | Reactivar uno con otro activo del mismo canal **(int)**                       | Rechazado con el mismo mensaje                                                         |
+| LV-04 | Agregarle F003 y B003, de comprobante y de nota de crédito, sin caja **(int)** | Creadas, con último número 0                                                           |
+| LV-05 | Agregarle una serie de guía (`T…`) o una caja                                 | Rechazado: no tiene almacén ni turno                                                   |
+| LV-06 | Serie de boleta sin caja en una **tienda**                                    | Se sigue rechazando: «Elige la caja donde se emitirá esta serie.»                      |
+| LV-07 | Confirmar un pago con el local y las series creados en pantalla **(int)**     | Venta y boleta B003-1                                                                  |
+
+### 17.2 La boleta del pedido se abre y se imprime (sin migración)
+
+Hoy `leerTicket` exige un turno de caja, y una venta por chat no lo tiene: «Ver ticket» da 404 para todos. El detalle del pedido suma «Ver boleta» o «Ver factura» junto a la hoja de despacho.
+
+**Quién la ve:** quien puede ver ese pedido (`pedidos.ver`), solo desde el pedido. No abre la pantalla Comprobantes ni las ventas de caja. Lleva el nombre y el documento de la clienta, que esas personas ya ven en el pedido.
+
+| Caso  | Entrada                                                              | Resultado esperado                                                             |
+| ----- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| BC-01 | Pedido pagado con envío de S/ 10.00; lo abre operaciones **(int)**   | Boleta con sus productos, la línea de envío, el pago por Yape y el total del pedido; sin caja ni turno |
+| BC-02 | La vendedora online abre la de un pedido suyo **(int)**              | La ve                                                                          |
+| BC-03 | La vendedora online abre la de un pedido ajeno **(int)**             | «Esa venta no existe.»                                                         |
+| BC-04 | Gerente, operaciones o vendedora online abren un ticket de caja **(int)** | Se sigue rechazando                                                       |
+| BC-05 | Admin o contador, desde Comprobantes **(int)**                       | La ven, sin 404                                                                |
+| BC-06 | El ticket de una venta de caja                                       | Igual que hoy, sin cambios                                                     |
+
+### 17.3 Facebook como red (con migración)
+
+`facebook` se suma a `CANALES_PEDIDO`, `CANALES_MENSAJE` y `CANALES_VENTA`, y a los `CHECK` de `pedido_mensaje` y `venta`. La migración es la siguiente libre: el envío gratis (`facturacion.md` §14) ya tiene prevista la 0066, así que no se hacen a la vez. El contrato con la tienda web no cambia: para ella todo pedido por mensaje es `chat`.
+
+| Caso  | Entrada                                                          | Resultado esperado                                                   |
+| ----- | ---------------------------------------------------------------- | -------------------------------------------------------------------- |
+| FB-01 | Pedido por Facebook, pagado **(int)**                            | La venta queda con canal `facebook` y serie B003                     |
+| FB-02 | Bandeja de pedidos y clientes por contactar, filtro «Facebook»   | Solo los de Facebook                                                 |
+| FB-03 | Comisiones, CRM, cupones y garantías de una venta por Facebook   | Igual que una por Instagram                                          |
+| FB-04 | «Mis compras» de la tienda web                                   | La compra sale con canal `chat`                                      |
+
+### 17.4 Entregas
+
+A: 17.1 y 17.2, un PR sin migración. B: 17.3, un PR con migración. Los dos llevan «Revisión manual» (comprobantes, permisos y datos personales).
