@@ -183,6 +183,9 @@ const PERMISOS = {
   "comisiones.ver": { admin: T, encargada: L, contador: T, gerente: T },
   /** Cerrar el mes y ajustes. */
   "comisiones.cerrar": { admin: T },
+  // Impuestos del mes y límite del RER (contabilidad.md §12, RE-P5; aprobada el 2026-12-30)
+  /** IGV y cuota del RER estimados y lo acumulado del año frente al tope. */
+  "impuestos.ver": { admin: T, contador: T, gerente: T },
   // Importaciones (importaciones.md, sección 11; aprobada el 2026-12-19). Liberar y recibir usan
   // `compras.liberar` y `compras.recibir`; los montos, `compras.ver_documentos` y `costos.ver`.
   /** Expediente, factura comercial, DUA y gastos. */
