@@ -298,13 +298,14 @@ export async function crearRecepcionSinOrden(
       costoUnitario: costoUnitarioCompra(l, { conCreditoFiscal: datos.conCreditoFiscal }),
       costoOrigen: "manual" as const,
     }));
-    const guardadas = await tx
-      .insert(recepcionLinea)
-      .values(conCosto)
-      .returning({ id: recepcionLinea.id, skuId: recepcionLinea.skuId });
+    const guardadas = await tx.insert(recepcionLinea).values(conCosto).returning({
+      id: recepcionLinea.id,
+      skuId: recepcionLinea.skuId,
+      cantidad: recepcionLinea.cantidad,
+    });
     await guardarSeriesDeRecepcion(
       tx,
-      guardadas.map((g) => ({ recepcionLineaId: g.id, skuId: g.skuId })),
+      guardadas.map((g) => ({ recepcionLineaId: g.id, skuId: g.skuId, cantidad: g.cantidad })),
       datos.series ?? {},
     );
     await registrarAuditoria(tx, {

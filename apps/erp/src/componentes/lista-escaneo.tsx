@@ -2,7 +2,8 @@
 
 import { Button } from "@aspire/ui/button";
 import { Input } from "@aspire/ui/input";
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
+import { CampoSeries } from "@/componentes/campo-series";
 import { EscanerCamara } from "@/componentes/escaner-camara";
 
 export interface Encontrado {
@@ -11,6 +12,8 @@ export interface Encontrado {
   producto: string;
   talla: string | null;
   color: string | null;
+  /** El producto pide una serie por unidad (garantias.md 4.1). */
+  controlaSerie?: boolean;
 }
 
 interface Linea {
@@ -18,6 +21,8 @@ interface Linea {
   codigoSku: string;
   descripcion: string;
   cantidad: string;
+  controlaSerie: boolean;
+  series: string[];
 }
 
 function descripcion(e: Encontrado): string {
@@ -44,6 +49,8 @@ function pitar(ok: boolean) {
  * mismo SKU suma 1. Deja el JSON `[{ skuId, cantidad }]` en un campo oculto `nombreCampo`.
  * `buscar` es la Server Action de búsqueda de cada pantalla (verifica su propio permiso).
  * `sugeridos`: SKUs para agregar con un toque, para la mercadería que llega sin código.
+ * Con `nombreSeries`, un SKU que controla serie pide sus series (una por unidad) y deja el JSON
+ * `{ [skuId]: ["S1", …] }` en ese campo oculto (10.5e).
  */
 export function ListaEscaneo({
   nombreCampo,
@@ -51,8 +58,10 @@ export function ListaEscaneo({
   vacio,
   buscar: buscarEnServidor,
   sugeridos,
+  nombreSeries,
 }: {
   nombreCampo: string;
+  nombreSeries?: string;
   etiqueta: string;
   vacio: string;
   buscar: (texto: string) => Promise<Encontrado[]>;
@@ -72,7 +81,14 @@ export function ListaEscaneo({
           )
         : [
             ...actual,
-            { skuId: e.id, codigoSku: e.codigoSku, descripcion: descripcion(e), cantidad: "1" },
+            {
+              skuId: e.id,
+              codigoSku: e.codigoSku,
+              descripcion: descripcion(e),
+              cantidad: "1",
+              controlaSerie: Boolean(nombreSeries && e.controlaSerie),
+              series: [],
+            },
           ],
     );
   }
@@ -104,6 +120,9 @@ export function ListaEscaneo({
 
   const json = JSON.stringify(
     lineas.map((l) => ({ skuId: l.skuId, cantidad: Number(l.cantidad) })),
+  );
+  const seriesJson = JSON.stringify(
+    Object.fromEntries(lineas.filter((l) => l.controlaSerie).map((l) => [l.skuId, l.series])),
   );
   const unidades = lineas.reduce((n, l) => n + (Number(l.cantidad) || 0), 0);
 
@@ -203,48 +222,71 @@ export function ListaEscaneo({
           </thead>
           <tbody>
             {lineas.map((l) => (
-              <tr
-                key={l.skuId}
-                className="border-b last:border-0"
-                data-testid={`linea-${l.codigoSku}`}
-              >
-                <td className="py-2 pr-4">
-                  <span className="font-medium whitespace-nowrap">{l.codigoSku}</span>
-                  {/* En celular el producto va debajo del SKU: no hay ancho para dos columnas. */}
-                  <span className="block text-xs text-muted-foreground sm:hidden">
-                    {l.descripcion}
-                  </span>
-                </td>
-                <td className="hidden py-2 pr-4 sm:table-cell">{l.descripcion}</td>
-                <td className="py-2 pr-4">
-                  <Input
-                    type="number"
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    aria-label={`Cantidad de ${l.codigoSku}`}
-                    value={l.cantidad}
-                    onChange={(e) => {
-                      const cantidad = e.currentTarget.value;
-                      setLineas((actual) =>
-                        actual.map((x) => (x.skuId === l.skuId ? { ...x, cantidad } : x)),
-                      );
-                    }}
-                    className="w-20 sm:w-24"
-                  />
-                </td>
-                <td className="py-2 text-right">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setLineas((actual) => actual.filter((x) => x.skuId !== l.skuId))}
-                    aria-label={`Quitar ${l.codigoSku}`}
-                  >
-                    Quitar
-                  </Button>
-                </td>
-              </tr>
+              <Fragment key={l.skuId}>
+                <tr
+                  className={l.controlaSerie ? "" : "border-b last:border-0"}
+                  data-testid={`linea-${l.codigoSku}`}
+                >
+                  <td className="py-2 pr-4">
+                    <span className="font-medium whitespace-nowrap">{l.codigoSku}</span>
+                    {/* En celular el producto va debajo del SKU: no hay ancho para dos columnas. */}
+                    <span className="block text-xs text-muted-foreground sm:hidden">
+                      {l.descripcion}
+                    </span>
+                  </td>
+                  <td className="hidden py-2 pr-4 sm:table-cell">{l.descripcion}</td>
+                  <td className="py-2 pr-4">
+                    <Input
+                      type="number"
+                      min={1}
+                      step={1}
+                      inputMode="numeric"
+                      aria-label={`Cantidad de ${l.codigoSku}`}
+                      value={l.cantidad}
+                      onChange={(e) => {
+                        const cantidad = e.currentTarget.value;
+                        setLineas((actual) =>
+                          actual.map((x) => (x.skuId === l.skuId ? { ...x, cantidad } : x)),
+                        );
+                      }}
+                      className="w-20 sm:w-24"
+                    />
+                  </td>
+                  <td className="py-2 text-right">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setLineas((actual) => actual.filter((x) => x.skuId !== l.skuId))
+                      }
+                      aria-label={`Quitar ${l.codigoSku}`}
+                    >
+                      Quitar
+                    </Button>
+                  </td>
+                </tr>
+                {l.controlaSerie && (
+                  <tr className="border-b last:border-0">
+                    <td colSpan={4} className="pb-3">
+                      <CampoSeries
+                        etiqueta={`Series de ${l.codigoSku}`}
+                        series={l.series}
+                        esperadas={Number(l.cantidad) || 0}
+                        alCambiar={(series) =>
+                          setLineas((actual) =>
+                            actual.map((x) =>
+                              x.skuId === l.skuId
+                                ? { ...x, series, cantidad: String(Math.max(series.length, 1)) }
+                                : x,
+                            ),
+                          )
+                        }
+                      />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
             {lineas.length === 0 && (
               <tr>
@@ -263,6 +305,7 @@ export function ListaEscaneo({
         </p>
       )}
       <input type="hidden" name={nombreCampo} value={json} />
+      {nombreSeries && <input type="hidden" name={nombreSeries} value={seriesJson} />}
     </section>
   );
 }

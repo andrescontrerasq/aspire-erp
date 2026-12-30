@@ -6,6 +6,7 @@ import {
   listarDeportes,
   listarGruposTalla,
   listarMarcas,
+  estadoSerieDeProducto,
   obtenerProducto,
   permisosCatalogo,
   plazosGarantiaProducto,
@@ -25,7 +26,9 @@ import { SinPermiso } from "@/componentes/sin-permiso";
 import { accionPlazosProducto } from "../../../garantias/acciones";
 import { requerirSesion } from "@/servidor/sesion";
 import {
+  accionActivarSerie,
   accionAgregarCodigo,
+  accionDesactivarSerie,
   accionAgregarSkus,
   accionCodigoPrincipal,
   accionEditarProducto,
@@ -41,6 +44,7 @@ import { CamposWeb } from "../campos-web";
 import { SelectorCategoria } from "../selector-categoria";
 import { Variantes } from "../variantes";
 import { FotosProducto } from "./fotos";
+import { ActivarSerie, DesactivarSerie } from "./serie-producto";
 
 export const metadata: Metadata = { title: "Producto" };
 
@@ -63,7 +67,7 @@ export default async function PaginaProducto({
     if (esErrorDeNegocio(error) && error.codigo === "PRODUCTO_NO_EXISTE") notFound();
     throw error;
   });
-  const [categorias, marcas, deportes, grupos, colores, fotos, plazos] = await Promise.all([
+  const [categorias, marcas, deportes, grupos, colores, fotos, plazos, serie] = await Promise.all([
     listarCategorias(actor),
     listarMarcas(actor),
     listarDeportes(actor),
@@ -71,7 +75,9 @@ export default async function PaginaProducto({
     listarColores(actor),
     fotosDeProducto(actor, producto.id),
     plazosGarantiaProducto(actor, producto.id),
+    estadoSerieDeProducto(actor, producto.id),
   ]);
+  const activaSerie = puedeEnAlgunLocal(actor, "series.activar");
   const editaPlazos = puedeEnAlgunLocal(actor, "garantias.plazos");
   const creado = (await searchParams).creado === "1";
   const sinPrecio = producto.skus.filter((s) => s.activo && s.precioBase === null).length;
@@ -303,6 +309,30 @@ export default async function PaginaProducto({
             {producto.enLiquidacion ? "Quitar de liquidación" : "Marcar en liquidación"}
           </BotonAccion>
         )}
+      </Tarjeta>
+
+      <Tarjeta titulo="Número de serie">
+        <p className="mb-4 max-w-2xl text-sm text-muted-foreground" data-testid="estado-serie">
+          {serie.controlaSerie
+            ? "Controla número de serie: cada unidad lleva la suya al recibir, vender, transferir y devolver."
+            : "No controla número de serie (ropa, calzado e implementos no lo usan). Actívalo para productos tecnológicos con serie o IMEI."}
+        </p>
+        {serie.controlaSerie && serie.descuadres > 0 && (
+          <p className="mb-4 text-sm font-semibold text-destructive" data-testid="descuadre-series">
+            Las series no cuadran con el stock en {String(serie.descuadres)}{" "}
+            {serie.descuadres === 1 ? "almacén" : "almacenes"}: revísalo con una toma.
+          </p>
+        )}
+        {activaSerie &&
+          !serie.pagaIcbper &&
+          (serie.controlaSerie ? (
+            <DesactivarSerie accion={accionDesactivarSerie.bind(null, producto.id)} />
+          ) : (
+            <ActivarSerie
+              existencias={serie.existencias}
+              accion={accionActivarSerie.bind(null, producto.id)}
+            />
+          ))}
       </Tarjeta>
 
       <Tarjeta titulo="Bolsa plástica">

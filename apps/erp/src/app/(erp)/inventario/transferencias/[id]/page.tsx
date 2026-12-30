@@ -22,6 +22,8 @@ import {
 } from "@/componentes/nombres";
 import { SinPermiso } from "@/componentes/sin-permiso";
 import { requerirSesion } from "@/servidor/sesion";
+import { SeriesDeLineas } from "@/componentes/campo-series";
+import { FormularioAccion } from "@/componentes/formulario-accion";
 import { accionAnularTransferencia, accionEnviarTransferencia } from "../acciones";
 import { BloqueGuia } from "./guia/bloque";
 
@@ -280,6 +282,23 @@ export default async function PaginaTransferencia({
               <p className="text-sm font-semibold" data-testid="bloqueo-envio">
                 {guias.bloqueoEnvio}
               </p>
+            ) : t.lineas.some((l) => l.controlaSerie) ? (
+              <FormularioAccion
+                accion={accionEnviarTransferencia.bind(null, t.id)}
+                boton="Enviar transferencia"
+                className="space-y-4"
+              >
+                <p className="text-sm">Escanea la serie de cada unidad que sale.</p>
+                <SeriesDeLineas
+                  lineas={t.lineas
+                    .filter((l) => l.controlaSerie)
+                    .map((l) => ({
+                      skuId: l.skuId,
+                      etiqueta: l.codigoSku,
+                      cantidad: l.cantidadEnviada ?? 0,
+                    }))}
+                />
+              </FormularioAccion>
             ) : (
               <BotonAccion accion={accionEnviarTransferencia.bind(null, t.id)} variante="default">
                 Enviar transferencia

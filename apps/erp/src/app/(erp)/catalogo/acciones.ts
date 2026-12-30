@@ -1,6 +1,8 @@
 "use server";
 
 import {
+  activarSerie,
+  desactivarSerie,
   agregarCodigoBarras,
   agregarSkus,
   cambiarEstadoCategoria,
@@ -383,5 +385,50 @@ export async function accionEstadoDeporte(
     cambiarEstadoDeporte(actor, id.parse(deporteId), z.boolean().parse(activo), ip),
   );
   revalidatePath(RUTA_VALORES);
+  return resultado;
+}
+
+const esquemaSeriesActivacion = z
+  .array(
+    z.object({
+      skuId: z.uuid(),
+      almacenId: z.uuid(),
+      series: z.array(z.string().max(60)).max(9999),
+    }),
+  )
+  .max(2000);
+
+/** Activa el número de serie con el registro de las series que ya hay (garantias.md 4.6). */
+export async function accionActivarSerie(
+  productoId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  let series: z.infer<typeof esquemaSeriesActivacion> = [];
+  try {
+    series = esquemaSeriesActivacion.parse(JSON.parse(texto(f, "seriesExistentes") ?? "[]"));
+  } catch {
+    return { error: "No se pudieron leer las series escaneadas. Vuelve a escanearlas." };
+  }
+  const resultado = await ejecutar(
+    () => activarSerie(actor, { productoId: id.parse(productoId), series }, ip),
+    "Número de serie activado: desde ahora cada movimiento pide la serie de cada unidad.",
+  );
+  revalidatePath(`/catalogo/productos/${productoId}`);
+  return resultado;
+}
+
+export async function accionDesactivarSerie(
+  productoId: string,
+  _previo: ResultadoAccion,
+  f: FormData,
+): Promise<ResultadoAccion> {
+  const { actor, ip } = await contexto();
+  const resultado = await ejecutar(
+    () => desactivarSerie(actor, id.parse(productoId), texto(f, "motivo") ?? "", ip),
+    "Número de serie desactivado.",
+  );
+  revalidatePath(`/catalogo/productos/${productoId}`);
   return resultado;
 }

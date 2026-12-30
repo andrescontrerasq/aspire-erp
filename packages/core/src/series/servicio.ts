@@ -424,17 +424,22 @@ export async function bloquearSeriesDeSku(tx: Tx, skuId: string, series: readonl
  */
 export async function guardarSeriesDeRecepcion(
   tx: Tx,
-  lineas: readonly { recepcionLineaId: string; skuId: string }[],
+  /**
+   * Con `cantidad` (la compra sin orden, que entra al stock recién al liberarse), un SKU con serie
+   * exige una por unidad desde que se registra. Sin ella lo valida el kardex al entrar.
+   */
+  lineas: readonly { recepcionLineaId: string; skuId: string; cantidad?: number }[],
   seriesPorSku: Readonly<Record<string, readonly string[]>>,
 ): Promise<void> {
   const filas: { recepcionLineaId: string; serie: string }[] = [];
   for (const l of lineas) {
     const escaneadas = seriesPorSku[l.skuId] ?? [];
-    if (escaneadas.length === 0) continue;
-    if (!(await skuControlaSerie(tx, l.skuId))) {
+    const controla = await skuControlaSerie(tx, l.skuId);
+    if (escaneadas.length === 0 && !(controla && l.cantidad !== undefined)) continue;
+    if (!controla) {
       throw new ErrorDeNegocio("SERIE_NO_APLICA", "Este producto no controla número de serie.");
     }
-    for (const serie of validarSeriesDeMovimiento(escaneadas.length, escaneadas)) {
+    for (const serie of validarSeriesDeMovimiento(l.cantidad ?? escaneadas.length, escaneadas)) {
       filas.push({ recepcionLineaId: l.recepcionLineaId, serie });
     }
   }

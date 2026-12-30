@@ -9,13 +9,15 @@ import {
   numeroSerie,
   pedidoMensaje,
   pedidoWeb,
+  color,
   producto,
   sku,
+  talla,
   ventaLinea,
 } from "@aspire/db/schema";
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { autorizar, type Actor } from "../acceso/permisos";
+import { autorizar, puedeEnAlgunLocal, type Actor } from "../acceso/permisos";
 import { registrarAuditoria, type Ejecutor } from "../auditoria";
 import { ErrorDeNegocio } from "../errores";
 import { bloquearExistencias, type Tx } from "../inventario/servicio-kardex";
@@ -260,4 +262,52 @@ export async function descuadresDeSeries(
     skuId: f.sku_id,
     diferencia: Number(f.diferencia),
   }));
+}
+
+export interface ExistenciaParaSeries {
+  skuId: string;
+  codigoSku: string;
+  talla: string | null;
+  color: string | null;
+  almacenId: string;
+  almacen: string;
+  tipo: string;
+  cantidad: number;
+}
+
+/**
+ * Para la tarjeta «Número de serie» del producto (10.5e): si lo controla y, para el admin, lo que
+ * hay que registrar al activarlo (cada SKU y almacén con stock) o el descuadre si ya está activo.
+ */
+export async function estadoSerieDeProducto(actor: Actor, productoId: string) {
+  autorizar(actor, "catalogo.ver");
+  const id = z.uuid().parse(productoId);
+  const db = obtenerDb();
+  const [p] = await db
+    .select({ controlaSerie: producto.controlaSerie, pagaIcbper: producto.pagaIcbper })
+    .from(producto)
+    .where(eq(producto.id, id));
+  if (!p) throw new ErrorDeNegocio("PRODUCTO_NO_EXISTE", "Ese producto no existe.");
+  if (!puedeEnAlgunLocal(actor, "series.activar"))
+    return { ...p, existencias: [] as ExistenciaParaSeries[], descuadres: 0 };
+  const existencias: ExistenciaParaSeries[] = await db
+    .select({
+      skuId: sku.id,
+      codigoSku: sku.codigoSku,
+      talla: talla.nombre,
+      color: color.nombre,
+      almacenId: almacen.id,
+      almacen: almacen.nombre,
+      tipo: almacen.tipo,
+      cantidad: existencia.cantidad,
+    })
+    .from(existencia)
+    .innerJoin(sku, eq(sku.id, existencia.skuId))
+    .innerJoin(almacen, eq(almacen.id, existencia.almacenId))
+    .leftJoin(talla, eq(talla.id, sku.tallaId))
+    .leftJoin(color, eq(color.id, sku.colorId))
+    .where(and(eq(sku.productoId, id), gt(existencia.cantidad, 0)))
+    .orderBy(asc(sku.codigoSku), asc(almacen.nombre));
+  const descuadres = p.controlaSerie ? (await descuadresDeSeries(db, id)).length : 0;
+  return { ...p, existencias, descuadres };
 }

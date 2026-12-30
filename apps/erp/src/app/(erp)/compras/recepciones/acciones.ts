@@ -10,6 +10,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ejecutar, texto, type ResultadoAccion } from "@/servidor/acciones";
+import { seriesPorSku } from "@/servidor/series";
 import { obtenerIp, requerirSesion } from "@/servidor/sesion";
 
 const RUTA = "/compras/recepciones";
@@ -43,6 +44,7 @@ function leerCompra(f: FormData): DatosRecepcionSinOrden {
     observacion: texto(f, "observacion") ?? "",
     // Llegan tal cual: `core` valida cada línea con su esquema y avisa qué está mal.
     lineas: (Array.isArray(lineas) ? lineas : []) as DatosRecepcionSinOrden["lineas"],
+    series: seriesPorSku(f),
   };
 }
 

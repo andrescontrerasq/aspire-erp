@@ -220,6 +220,7 @@ export interface OrdenParaRecibir {
     producto: string;
     talla: string | null;
     color: string | null;
+    controlaSerie: boolean;
   }[];
 }
 
@@ -256,6 +257,7 @@ export async function obtenerOrdenParaRecibir(
       producto: producto.nombre,
       talla: talla.nombre,
       color: color.nombre,
+      controlaSerie: producto.controlaSerie,
     })
     .from(ordenCompraLinea)
     .innerJoin(sku, eq(sku.id, ordenCompraLinea.skuId))

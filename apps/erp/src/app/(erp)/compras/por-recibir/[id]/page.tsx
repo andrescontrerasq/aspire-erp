@@ -67,6 +67,7 @@ export default async function PaginaRecibirOrden({ params }: { params: Promise<{
         className="space-y-5"
       >
         <ListaEscaneo
+          nombreSeries="series"
           nombreCampo="lecturas"
           etiqueta="Escanear lo recibido"
           vacio="Escanea o busca lo que llegó."
@@ -79,6 +80,7 @@ export default async function PaginaRecibirOrden({ params }: { params: Promise<{
               producto: l.producto,
               talla: l.talla,
               color: l.color,
+              controlaSerie: l.controlaSerie,
             })),
           }}
         />

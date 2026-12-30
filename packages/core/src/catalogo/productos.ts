@@ -805,6 +805,8 @@ export interface SkuEncontrado {
   color: string | null;
   activo: boolean;
   precioBase: string | null;
+  /** El producto pide una serie por unidad (garantias.md 4.1). */
+  controlaSerie: boolean;
 }
 
 /**
@@ -827,6 +829,7 @@ export async function buscarSkus(
     talla: talla.nombre,
     color: color.nombre,
     activo: sku.activo,
+    controlaSerie: producto.controlaSerie,
   };
   const base = () =>
     db
