@@ -158,7 +158,7 @@ Paso 8 (facturación SUNAT vía Nubefact, `docs/modulos/facturacion.md`): entreg
 - Logo en SVG: pedirlo al estudio; hoy se usan PNG recortados.
 - PostgreSQL en la CI para pruebas de integración y e2e (hoy solo locales).
 - Usuarios de PostgreSQL con mínimo privilegio (app, migraciones, analytics): con la infraestructura del VPS.
-- Propuestas de la revisión del 2026-11-22, en pausa por decisión de Andrés: bases de prueba desechables (`<base>_e2e` y `<base>_integracion`, copiadas de una plantilla que se rehace cuando cambian las migraciones o los seeds) y un job de la CI con PostgreSQL, integración, `next build` y e2e. En seguridad: una marca de «base de producción» que revisen los comandos de prueba (hoy solo `NODE_ENV`), hash de relleno en el login para no delatar usuarios por el tiempo de respuesta, snapshot de las exportaciones de `core` y acciones de la CI fijadas por SHA.
+- Propuestas de la revisión del 2026-11-22, en pausa por decisión de Andrés: bases de prueba desechables (`<base>_e2e` y `<base>_integracion`, copiadas de una plantilla que se rehace cuando cambian las migraciones o los seeds) y un job de la CI con PostgreSQL, integración, `next build` y e2e. En seguridad: snapshot de las exportaciones de `core` y acciones de la CI fijadas por SHA. La marca de «base de producción» y el hash de relleno en el login van en el PR de seguridad del 2026-12-30 (rama `claude/project-thread-supoc3`, ADR 0023).
 
 ## Problemas conocidos
 
