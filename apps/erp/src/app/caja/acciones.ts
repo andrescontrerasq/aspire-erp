@@ -96,7 +96,9 @@ export async function accionMovimientoCaja(
         await tokenEquipo(),
         {
           // Lo valida core con Zod: un valor distinto de ingreso o egreso se rechaza.
-          tipo: (tipo ?? "") as "ingreso" | "egreso",
+          // «boveda» es un egreso que va a la bóveda de la tienda (contabilidad.md §12.6, CB-18).
+          tipo: (tipo === "boveda" ? "egreso" : (tipo ?? "")) as "ingreso" | "egreso",
+          aBoveda: tipo === "boveda",
           monto: texto(f, "monto")?.replace(",", ".") ?? "",
           motivo: texto(f, "motivo") ?? "",
         },
