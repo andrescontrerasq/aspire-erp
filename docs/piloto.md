@@ -284,7 +284,7 @@ Se suma a lo anterior, sin volver a empezar: el catálogo, los usuarios y las ve
 
 ## 10. Pendientes que encontró esta guía
 
-**Hay que programarlos antes de la etapa 1** (propuesta con sus casos en `modulos/pedidos-mensaje.md` §17, por aprobar):
+**Hay que programarlos antes de la etapa 1** (casos aprobados por Andrés el 2026-12-30 en `modulos/pedidos-mensaje.md` §17):
 
 1. **No se puede crear «Ventas por chat» en producción.** Es un local «virtual» y hoy solo lo crean los datos demo: «Nuevo local» ofrece Tienda y Almacén, y las series de factura y boleta exigen una caja. Al confirmar un pago sale «No hay un local virtual para las ventas por chat».
 2. **La boleta de un pedido por chat no se puede imprimir.** «Ver ticket» da error 404 hasta para el admin, y quien atiende, el gerente y operaciones no tienen acceso a Comprobantes. El contador dice que la boleta impresa sustenta el envío.

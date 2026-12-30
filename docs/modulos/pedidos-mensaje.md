@@ -323,7 +323,7 @@ Un local desactivado **no toma ventas nuevas por chat**, sea tienda o el central
 | LD-08 | Se reactiva el local **(int)**                                  | Vuelve a aceptar pedidos                                                                                    |
 | LD-09 | Cancelar un pedido sin pagar de un local desactivado **(int)**  | Se cancela normalmente                                                                                      |
 
-## 17. Vender por chat en producción (propuesta 2026-12-30, por aprobar)
+## 17. Vender por chat en producción (aprobado por Andrés, 2026-12-30)
 
 **Por qué.** Andrés decidió el 2026-12-30 que el piloto empiece solo online, por WhatsApp, Instagram y Facebook (`docs/piloto.md`). Al probar el flujo en una base como la de producción faltaron tres cosas. No cambian ningún cálculo de dinero, stock ni IGV.
 
