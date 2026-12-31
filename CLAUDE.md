@@ -18,6 +18,7 @@ Lee solo lo que la tarea necesite:
 - `docs/modelo-datos.md` — tablas y relaciones.
 - `docs/modulos/<modulo>.md` — especificación de cada módulo. Si no existe, se escribe y se aprueba ANTES de programar el módulo.
 - `docs/despliegue.md` — instalar, actualizar, volver atrás y restaurar el ERP en el VPS.
+- `docs/piloto.md` — piloto en dos etapas, primero ventas por chat y después la tienda física: carga inicial, ensayo, primeras boletas reales, rutina diaria y qué hacer si algo falla.
 - `docs/adr/` — decisiones de arquitectura (índice en `docs/adr/README.md`). Léelas antes de tocar autenticación, permisos, dinero, la base o la CSP.
 - `docs/marca/marca.md` — colores, tipografías y tono de la marca. Léelo antes de diseñar o cambiar pantallas.
 - `.claude/rules/` — reglas de datos, seguridad y pruebas (se cargan solas).
