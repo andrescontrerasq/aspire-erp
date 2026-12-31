@@ -51,9 +51,16 @@ export const MEDIOS_ARQUEO = ["efectivo", "yape", "plin", "tarjeta", "transferen
  * pasarela (pago-web.md, regla 9; un trigger de la 0040 lo verifica).
  */
 export const MEDIOS_REEMBOLSO = [...MEDIOS_ARQUEO, "pasarela"] as const;
-export const CANALES_VENTA = ["tienda", "whatsapp", "instagram", "telefono", "web"] as const;
+export const CANALES_VENTA = [
+  "tienda",
+  "whatsapp",
+  "instagram",
+  "facebook",
+  "telefono",
+  "web",
+] as const;
 /** Los canales de mensaje: sin turno ni caja (docs/modulos/pedidos-mensaje.md, secciones 9 y 11). */
-export const CANALES_MENSAJE = ["whatsapp", "instagram", "telefono"] as const;
+export const CANALES_MENSAJE = ["whatsapp", "instagram", "facebook", "telefono"] as const;
 /** Una línea es un producto (con SKU, costo y kardex) o un servicio, como el envío (unidad `ZZ`). */
 export const TIPOS_LINEA_VENTA = ["producto", "servicio", "anticipo"] as const;
 /**

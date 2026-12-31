@@ -66,7 +66,7 @@ export interface CandidataTarea {
   pendientes: number;
 }
 
-const CANALES_DE_MENSAJE = new Set(["whatsapp", "instagram", "telefono", "web"]);
+const CANALES_DE_MENSAJE = new Set(["whatsapp", "instagram", "facebook", "telefono", "web"]);
 
 /**
  * S8: canal principal de mensaje o web → `ventas_online`; si no, alguien de los roles elegidos en

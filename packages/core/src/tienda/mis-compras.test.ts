@@ -367,7 +367,7 @@ describe("armado de cada compra (regla 7)", () => {
   });
 
   it("canal: WhatsApp, Instagram y teléfono salen como chat; con su número de pedido", () => {
-    for (const canal of ["whatsapp", "instagram", "telefono"] as const) {
+    for (const canal of ["whatsapp", "instagram", "facebook", "telefono"] as const) {
       const c = armarCompra({ ...base, canal, pedido: "PM-000012" });
       expect(c.canal).toBe("chat");
       expect(c.pedido).toBe("PM-000012");

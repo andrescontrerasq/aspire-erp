@@ -1,4 +1,4 @@
-# Módulo: pedidos por mensaje (WhatsApp, Instagram y teléfono)
+# Módulo: pedidos por mensaje (WhatsApp, Instagram, Facebook y teléfono)
 
 **Estado:** aprobada por Andrés el 2026-11-28 (sección 13).
 **Roadmap:** etapa E5b de `docs/roadmap-tienda.md`; trae la **reserva de stock** que luego usa la W5. **Tablas:** `docs/modelo-datos.md` (sección 3 de la venta y cambios de la sección 11 de esta spec).
@@ -13,7 +13,7 @@ Que cada venta cerrada por chat quede registrada en el ERP con stock real, preci
 
 **Entra**
 
-- Pedido por canal `whatsapp`, `instagram` o `telefono`, con una o más líneas por SKU.
+- Pedido por canal `whatsapp`, `instagram`, `facebook` (desde el 2026-12-30, sección 17.3) o `telefono`, con una o más líneas por SKU.
 - **Reserva de stock con vencimiento** (3 horas sin pago). Es una tabla propia, **no** un movimiento de kardex.
 - Estados: `nuevo → esperando_pago → pagado → despachado`, más `vencido` y `cancelado`.
 - Pago por **Yape o Plin** (un solo pago por pedido en V1), confirmado por otra persona.
@@ -358,7 +358,7 @@ Hoy `leerTicket` exige un turno de caja, y una venta por chat no lo tiene: «Ver
 
 ### 17.3 Facebook como red (con migración)
 
-`facebook` se suma a `CANALES_PEDIDO`, `CANALES_MENSAJE` y `CANALES_VENTA`, y a los `CHECK` de `pedido_mensaje` y `venta`. La migración es la siguiente libre: el envío gratis (`facturacion.md` §14) ya tiene prevista la 0066, así que no se hacen a la vez. El contrato con la tienda web no cambia: para ella todo pedido por mensaje es `chat`.
+`facebook` se suma a `CANALES_PEDIDO`, `CANALES_MENSAJE` y `CANALES_VENTA`, y a los `CHECK` de `pedido_mensaje` y `venta`. Es la migración **0066**; el envío gratis (`facturacion.md` §14), que la tenía prevista sin abrirla, pasa a la siguiente libre. El contrato con la tienda web no cambia: para ella todo pedido por mensaje es `chat`.
 
 | Caso  | Entrada                                                          | Resultado esperado                                                   |
 | ----- | ---------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -372,3 +372,5 @@ Hoy `leerTicket` exige un turno de caja, y una venta por chat no lo tiene: «Ver
 A: 17.1 y 17.2, un PR sin migración. B: 17.3, un PR con migración. Los dos llevan «Revisión manual» (comprobantes, permisos y datos personales).
 
 **Entrega A (hecha 2026-12-30, sin migración).** «Nuevo local» ofrece «Ventas por chat» y «Tienda web» (`crearLocal` con `tipo: "virtual"` y `canalVirtual`). `leerTicket` ya no exige turno ni caja; el de una venta por chat lo ve además quien ve su pedido (`vePedidoDeVenta`, en `pedidos/acceso.ts`). El ticket de chat no imprime caja ni cajero, y su política dice lo aprobado en la sección 14 (puntos 23 y 24): el plazo corre desde el despacho y el saldo vale en cualquier tienda. También se abre desde Comprobantes el ticket de una venta web, que daba el mismo 404.
+
+**Entrega B (hecha 2026-12-30, migración 0066).** `facebook` en las listas de canales de la base y de `core`, y en los filtros y el Excel del CRM. Análisis lo cuenta como «chat», igual que WhatsApp e Instagram. El historial demo no cambia.

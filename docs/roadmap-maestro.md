@@ -117,6 +117,7 @@ Los números de migración son **tentativos**: el coordinador confirma el númer
 | 0063        | Anonimizar a clientas de la web: cuenta web vacía solo en pedidos anonimizados y correos sin destinatario (`clientes.md` §14.7, aprobada por Andrés el 2026-12-29; corre la fila una posición)                                                    | 8                 |
 | 0064        | Completar el derecho de cancelación: solicitudes y pedidos web sin ficha, documento de los cupones, contacto de las garantías y borrado automático (`clientes.md` §14.8, CA-P13, aprobada por Andrés el 2026-12-29; corre la fila una posición)   | 8                 |
 | 0065+       | Contabilidad (una por entrega)                                                                                                                                                                                                                    | 9                 |
+| 0066 | Facebook como canal de pedidos por mensaje (`modulos/pedidos-mensaje.md` §17.3, 2026-12-30). El envío gratis (`modulos/facturacion.md` §14) pasa a la siguiente libre | |
 | —           | Borrar `usuario.pin_intentos_fallidos` y `usuario.pin_bloqueado_hasta`, sin uso desde la 0045 (destructivo: plan de migración aprobado antes; 2026-12-13). Va en la 0051 (aprobado 2026-12-16)                                                    | 8                 |
 
 ---

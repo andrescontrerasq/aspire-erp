@@ -60,7 +60,7 @@ const CERO = monto("0");
 
 // ═════════════════════════════════════════════════ Filtros comunes
 
-/** Canal de la venta (11.1): caja (POS), chat (WhatsApp, Instagram, teléfono) o web. */
+/** Canal de la venta (11.1): caja (POS), chat (WhatsApp, Instagram, Facebook, teléfono) o web. */
 export const CANALES_ANALISIS = ["todos", "caja", "chat", "web"] as const;
 export type CanalAnalisis = (typeof CANALES_ANALISIS)[number];
 

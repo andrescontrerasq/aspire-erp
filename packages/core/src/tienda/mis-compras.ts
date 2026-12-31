@@ -188,7 +188,7 @@ export function leerCursorCompras(texto: string): CursorCompras | null {
   return id.success ? { fecha, ventaId: id.data } : null;
 }
 
-type CanalVenta = "tienda" | "whatsapp" | "instagram" | "telefono" | "web";
+type CanalVenta = "tienda" | "whatsapp" | "instagram" | "facebook" | "telefono" | "web";
 
 interface LineaLeida {
   tipo: "producto" | "servicio";
@@ -234,6 +234,7 @@ const CANAL: Record<CanalVenta, "tienda" | "chat" | "web"> = {
   tienda: "tienda",
   whatsapp: "chat",
   instagram: "chat",
+  facebook: "chat",
   telefono: "chat",
   web: "web",
 };

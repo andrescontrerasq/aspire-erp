@@ -90,7 +90,7 @@ const esquemaLinea = z
   .extend(esquemaMotivoDescuento.shape);
 
 export const esquemaPedido = z.object({
-  canal: z.enum(["whatsapp", "instagram", "telefono"]),
+  canal: z.enum(["whatsapp", "instagram", "facebook", "telefono"]),
   /** Obligatorio para enviar a pago; puede faltar mientras se arma. */
   clienteId: z.uuid().nullable(),
   tipoComprobante: z.enum(["01", "03"]),
@@ -850,7 +850,7 @@ export const esquemaFiltrosPedidos = z.object({
   estado: z
     .enum(["nuevo", "esperando_pago", "pagado", "despachado", "vencido", "cancelado"])
     .optional(),
-  canal: z.enum(["whatsapp", "instagram", "telefono"]).optional(),
+  canal: z.enum(["whatsapp", "instagram", "facebook", "telefono"]).optional(),
   atendidoPor: z.uuid().optional(),
 });
 export type FiltrosPedidos = z.input<typeof esquemaFiltrosPedidos>;
@@ -858,7 +858,7 @@ export type FiltrosPedidos = z.input<typeof esquemaFiltrosPedidos>;
 export interface PedidoDeLaBandeja {
   id: string;
   numero: string;
-  canal: "whatsapp" | "instagram" | "telefono";
+  canal: "whatsapp" | "instagram" | "facebook" | "telefono";
   estado: EstadoPedido;
   nombre: string;
   entrega: "despacho" | "recojo";
@@ -923,7 +923,7 @@ export interface DetallePedido {
   /** Pagado y sin salir: las unidades con serie que hay que escanear al despachar (garantias.md 4.4). */
   seriesPorAsignar: SeriePorAsignar[];
   numero: string;
-  canal: "whatsapp" | "instagram" | "telefono";
+  canal: "whatsapp" | "instagram" | "facebook" | "telefono";
   estado: EstadoPedido;
   tipoComprobante: "01" | "03";
   entrega: "despacho" | "recojo";

@@ -7,7 +7,7 @@ export type TipoCupon = (typeof TIPOS_CUPON)[number];
 export const ALCANCES_CUPON = ["pedido", "categoria", "marca"] as const;
 export type AlcanceCupon = (typeof ALCANCES_CUPON)[number];
 
-/** Dónde se usa: la web, la caja (POS) o un pedido por mensaje (WhatsApp, Instagram, teléfono). */
+/** Dónde se usa: la web, la caja (POS) o un pedido por mensaje (WhatsApp, Instagram, Facebook, teléfono). */
 export const CANALES_CUPON = ["web", "tienda", "chat"] as const;
 export type CanalCupon = (typeof CANALES_CUPON)[number];
 

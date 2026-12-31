@@ -718,7 +718,7 @@ describe("4.8 Usos, documento, canales y uno por pedido", () => {
 
   it("CU-54: un cupón de chat aplica en WhatsApp, Instagram y teléfono", () => {
     const SOLOCHAT = cupon({ canalWeb: false, canalTienda: false });
-    for (const canalVenta of ["whatsapp", "instagram", "telefono"] as const) {
+    for (const canalVenta of ["whatsapp", "instagram", "facebook", "telefono"] as const) {
       expect(canalDeCupon(canalVenta)).toBe("chat");
       expect(() => validar(SOLOCHAT, [], null, canalDeCupon(canalVenta))).not.toThrow();
     }

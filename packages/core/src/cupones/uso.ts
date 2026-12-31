@@ -14,9 +14,9 @@ export function normalizarCodigoCupon(codigo: string): string {
   return codigo.trim().toUpperCase();
 }
 
-/** El canal del cupón a partir del canal de la venta: los tres de mensaje son «chat» (CU-54). */
+/** El canal del cupón a partir del canal de la venta: los de mensaje son «chat» (CU-54). */
 export function canalDeCupon(
-  canalVenta: "tienda" | "whatsapp" | "instagram" | "telefono" | "web",
+  canalVenta: "tienda" | "whatsapp" | "instagram" | "facebook" | "telefono" | "web",
 ): CanalCupon {
   if (canalVenta === "tienda" || canalVenta === "web") return canalVenta;
   return "chat";

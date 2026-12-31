@@ -29,7 +29,10 @@ const lista = (v: unknown): unknown[] =>
 const esquemaFiltros = z.object({
   segmento: z.preprocess(lista, z.array(z.enum(SEGMENTOS_CRM))).catch([]),
   tienda: z.uuid().optional().catch(undefined),
-  canal: z.enum(["tienda", "whatsapp", "instagram", "telefono", "web"]).optional().catch(undefined),
+  canal: z
+    .enum(["tienda", "whatsapp", "instagram", "facebook", "telefono", "web"])
+    .optional()
+    .catch(undefined),
   tipo: z.enum(["persona", "empresa", "todos"]).optional().catch(undefined),
   sinWhatsapp: z.literal("1").optional().catch(undefined),
   pagina: z.coerce.number().int().min(1).max(10_000).optional().catch(undefined),

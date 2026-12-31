@@ -29,7 +29,7 @@ import { MOTIVOS_DESCUENTO, ORIGENES_PRECIO, TIPOS_COMPROBANTE_VENTA, venta } fr
 
 // docs/modulos/pedidos-mensaje.md, sección 11. Las listas repiten las de @aspire/core (pedidos).
 
-export const CANALES_PEDIDO = ["whatsapp", "instagram", "telefono"] as const;
+export const CANALES_PEDIDO = ["whatsapp", "instagram", "facebook", "telefono"] as const;
 export const ESTADOS_PEDIDO = [
   "nuevo",
   "esperando_pago",

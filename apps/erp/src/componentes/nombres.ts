@@ -197,6 +197,7 @@ export const NOMBRE_ESTADO_PEDIDO = {
 export const NOMBRE_CANAL_PEDIDO = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",
+  facebook: "Facebook",
   telefono: "Teléfono",
 } as const;
 
@@ -217,6 +218,7 @@ export const NOMBRE_CANAL_VENTA: Record<string, string> = {
   tienda: "Tienda",
   whatsapp: "WhatsApp",
   instagram: "Instagram",
+  facebook: "Facebook",
   telefono: "Teléfono",
   web: "Web",
 };

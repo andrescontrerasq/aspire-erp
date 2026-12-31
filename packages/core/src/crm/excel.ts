@@ -26,6 +26,7 @@ const NOMBRE_CANAL: Record<string, string> = {
   tienda: "Tienda",
   whatsapp: "WhatsApp",
   instagram: "Instagram",
+  facebook: "Facebook",
   telefono: "Teléfono",
   web: "Web",
 };

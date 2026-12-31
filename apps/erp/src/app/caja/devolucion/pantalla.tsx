@@ -151,7 +151,7 @@ function FormularioDevolucion({
   const [incluirEnvio, setIncluirEnvio] = useState(false);
   // garantias.md 6.1: la unidad fallada va al almacén de garantía y no queda vendible en la tienda.
   const [aGarantia, setAGarantia] = useState(false);
-  // Una venta por chat (pedido por WhatsApp, Instagram o teléfono) se devuelve en la tienda, pero el
+  // Una venta por chat (pedido por WhatsApp, Instagram, Facebook o teléfono) se devuelve en la tienda, pero el
   // dinero no pasó por esta caja: solo vuelve por el medio con que se pagó, nunca en efectivo.
   const esChat = venta.canal !== "tienda";
   // La compra de la tienda web se pagó con tarjeta por la pasarela: el dinero vuelve a la tarjeta
