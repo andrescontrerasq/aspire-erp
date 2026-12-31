@@ -25,7 +25,8 @@ import {
   type CanjeDePedido,
 } from "../puntos/servicio-pedido";
 import type { ClavesCodigos } from "../tienda/mis-compras";
-import { autorizarSobrePedido, bloquearPedido } from "./servicio-pedidos";
+import { autorizarSobrePedido } from "./acceso";
+import { bloquearPedido } from "./servicio-pedidos";
 
 type LocalesDelPedido = { localOrigenId: string | null; localRecojoId: string | null };
 

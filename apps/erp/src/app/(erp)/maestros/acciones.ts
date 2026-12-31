@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  CANALES_LOCAL_VIRTUAL,
   TIPOS_DOCUMENTO_SERIE,
   cambiarEstadoCaja,
   cambiarEstadoLocal,
@@ -113,6 +114,8 @@ export async function accionCrearLocal(
   f: FormData,
 ): Promise<ResultadoAccion> {
   const { actor, ip } = await contexto();
+  const tipo = z.enum(["tienda", "almacen", ...CANALES_LOCAL_VIRTUAL]).safeParse(texto(f, "tipo"));
+  if (!tipo.success) return { error: "Elige el tipo de local." };
   let nuevo = "";
   const resultado = await ejecutar(async () => {
     nuevo = await crearLocal(
@@ -120,7 +123,9 @@ export async function accionCrearLocal(
       {
         codigo: texto(f, "codigo") ?? "",
         nombre: texto(f, "nombre") ?? "",
-        tipo: texto(f, "tipo") === "almacen" ? "almacen" : "tienda",
+        ...(tipo.data === "chat" || tipo.data === "web"
+          ? { tipo: "virtual" as const, canalVirtual: tipo.data }
+          : { tipo: tipo.data }),
         direccion: texto(f, "direccion") ?? "",
         ubigeo: texto(f, "ubigeo") ?? "",
         codigoEstablecimientoSunat: texto(f, "codigoEstablecimientoSunat") ?? "",

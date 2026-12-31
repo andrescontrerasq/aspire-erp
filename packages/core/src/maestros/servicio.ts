@@ -16,6 +16,7 @@ import {
   esquemaLocal,
   esquemaSerie,
   validarDestinoSerie,
+  type CanalLocalVirtual,
   type CuentasDePago,
   type DatosEmpresa,
   type DatosLocal,
@@ -120,6 +121,8 @@ export interface LocalResumen {
   codigo: string;
   nombre: string;
   tipo: "tienda" | "almacen" | "virtual";
+  /** Solo en un local virtual. */
+  canalVirtual: CanalLocalVirtual | null;
   direccion: string;
   ubigeo: string;
   codigoEstablecimientoSunat: string;
@@ -132,6 +135,7 @@ const columnasLocal = {
   codigo: local.codigo,
   nombre: local.nombre,
   tipo: local.tipo,
+  canalVirtual: local.canalVirtual,
   direccion: local.direccion,
   ubigeo: local.ubigeo,
   codigoEstablecimientoSunat: local.codigoEstablecimientoSunat,
@@ -218,8 +222,29 @@ export async function obtenerLocal(actor: Actor, id: string): Promise<LocalDetal
   return { ...fila, cajas, series };
 }
 
-/** Crea el local y su almacén principal en la misma transacción. */
+const errorCanalDuplicado = (canal: CanalLocalVirtual | null | undefined) =>
+  new ErrorDeNegocio(
+    "CANAL_VIRTUAL_DUPLICADO",
+    canal === "web"
+      ? "Ya hay un local activo para la tienda web."
+      : "Ya hay un local activo para las ventas por chat.",
+  );
+
+/**
+ * Crea el local y su almacén principal en la misma transacción. Un local virtual (ventas por chat
+ * o tienda web) nace sin almacén: vende desde el que reservó el pedido.
+ */
 export async function crearLocal(
+  actor: Actor,
+  entrada: NuevoLocal,
+  ip: string | null,
+): Promise<string> {
+  return obtenerDb().transaction((tx) => crearLocalEn(tx, actor, entrada, ip));
+}
+
+/** `crearLocal` dentro de una transacción ya abierta. */
+export async function crearLocalEn(
+  tx: Tx,
   actor: Actor,
   entrada: NuevoLocal,
   ip: string | null,
@@ -228,27 +253,36 @@ export async function crearLocal(
   const datos = esquemaLocal.parse(entrada);
   exigirHorarioDeTienda(datos.tipo, datos.horarioAtencion);
   try {
-    return await obtenerDb().transaction(async (tx) => {
-      const [creado] = await tx
-        .insert(local)
-        .values({ ...datos, createdBy: actor.id })
-        .returning({ id: local.id });
-      if (!creado) throw new Error("No se pudo crear el local.");
-      const [principal] = await tx
-        .insert(almacen)
-        .values({ localId: creado.id, nombre: "Principal", tipo: "normal", createdBy: actor.id })
-        .returning({ id: almacen.id });
-      await registrarAuditoria(tx, {
-        usuarioId: actor.id,
-        accion: "crear",
-        entidad: "local",
-        entidadId: creado.id,
-        despues: { ...datos, almacenPrincipal: principal?.id },
-        ip,
-      });
-      return creado.id;
+    const [creado] = await tx
+      .insert(local)
+      .values({ ...datos, createdBy: actor.id })
+      .returning({ id: local.id });
+    if (!creado) throw new Error("No se pudo crear el local.");
+    const [principal] =
+      datos.tipo === "virtual"
+        ? []
+        : await tx
+            .insert(almacen)
+            .values({
+              localId: creado.id,
+              nombre: "Principal",
+              tipo: "normal",
+              createdBy: actor.id,
+            })
+            .returning({ id: almacen.id });
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: "crear",
+      entidad: "local",
+      entidadId: creado.id,
+      despues: { ...datos, almacenPrincipal: principal?.id },
+      ip,
     });
+    return creado.id;
   } catch (error) {
+    if (esUnicoDuplicado(error, "local_un_virtual_activo_por_canal")) {
+      throw errorCanalDuplicado(datos.canalVirtual);
+    }
     if (esUnicoDuplicado(error, "local_codigo_unique")) {
       throw new ErrorDeNegocio("LOCAL_DUPLICADO", "Ya existe un local con ese código.");
     }
@@ -311,7 +345,14 @@ export async function cambiarEstadoLocal(
   await obtenerDb().transaction(async (tx) => {
     const antes = await leerLocal(tx, id);
     if (antes.activo === activo) return;
-    await tx.update(local).set({ activo }).where(eq(local.id, id));
+    try {
+      await tx.update(local).set({ activo }).where(eq(local.id, id));
+    } catch (error) {
+      if (esUnicoDuplicado(error, "local_un_virtual_activo_por_canal")) {
+        throw errorCanalDuplicado(antes.canalVirtual);
+      }
+      throw error;
+    }
     await actualizarDisponibilidadDeLocal(tx, id);
     await registrarAuditoria(tx, {
       usuarioId: actor.id,
@@ -398,40 +439,44 @@ export async function crearSerie(
   entrada: { tipoDocumento: TipoDocumentoSerie; serie: string; cajaId: string | null },
   ip: string | null,
 ): Promise<void> {
+  await obtenerDb().transaction((tx) => crearSerieEn(tx, actor, localId, entrada, ip));
+}
+
+/** `crearSerie` dentro de una transacción ya abierta. */
+export async function crearSerieEn(
+  tx: Tx,
+  actor: Actor,
+  localId: string,
+  entrada: { tipoDocumento: TipoDocumentoSerie; serie: string; cajaId: string | null },
+  ip: string | null,
+): Promise<void> {
   autorizar(actor, "maestros.gestionar");
   const datos = esquemaSerie.parse(entrada);
-  const motivo = validarDestinoSerie(datos.tipoDocumento, entrada.cajaId !== null);
+  const elLocal = await leerLocal(tx, localId);
+  const motivo = validarDestinoSerie(datos.tipoDocumento, entrada.cajaId !== null, elLocal.tipo);
   if (motivo) throw new ErrorDeNegocio("SERIE_DESTINO", motivo);
+  if (!elLocal.activo) throw new ErrorDeNegocio("LOCAL_INACTIVO", "El local está desactivado.");
+  if (entrada.cajaId) {
+    const [laCaja] = await tx
+      .select({ id: caja.id })
+      .from(caja)
+      .where(and(eq(caja.id, entrada.cajaId), eq(caja.localId, localId), eq(caja.activo, true)));
+    if (!laCaja) {
+      throw new ErrorDeNegocio("CAJA_INVALIDA", "La caja no es de este local o está desactivada.");
+    }
+  }
   try {
-    await obtenerDb().transaction(async (tx) => {
-      const elLocal = await leerLocal(tx, localId);
-      if (!elLocal.activo) throw new ErrorDeNegocio("LOCAL_INACTIVO", "El local está desactivado.");
-      if (entrada.cajaId) {
-        const [laCaja] = await tx
-          .select({ id: caja.id })
-          .from(caja)
-          .where(
-            and(eq(caja.id, entrada.cajaId), eq(caja.localId, localId), eq(caja.activo, true)),
-          );
-        if (!laCaja) {
-          throw new ErrorDeNegocio(
-            "CAJA_INVALIDA",
-            "La caja no es de este local o está desactivada.",
-          );
-        }
-      }
-      const [creada] = await tx
-        .insert(serie)
-        .values({ localId, cajaId: entrada.cajaId, ...datos, createdBy: actor.id })
-        .returning({ id: serie.id });
-      await registrarAuditoria(tx, {
-        usuarioId: actor.id,
-        accion: "crear",
-        entidad: "serie",
-        entidadId: creada?.id ?? null,
-        despues: { localId, cajaId: entrada.cajaId, ...datos },
-        ip,
-      });
+    const [creada] = await tx
+      .insert(serie)
+      .values({ localId, cajaId: entrada.cajaId, ...datos, createdBy: actor.id })
+      .returning({ id: serie.id });
+    await registrarAuditoria(tx, {
+      usuarioId: actor.id,
+      accion: "crear",
+      entidad: "serie",
+      entidadId: creada?.id ?? null,
+      despues: { localId, cajaId: entrada.cajaId, ...datos },
+      ip,
     });
   } catch (error) {
     if (esUnicoDuplicado(error, "serie_unica_por_tipo")) {

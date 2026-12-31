@@ -20,11 +20,12 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { autorizar, type Actor } from "../acceso/permisos";
+import { autorizar, localesPermitidos, type Actor } from "../acceso/permisos";
 import { enmascararCorreo, estadoEnTicket, type EstadoEnTicket } from "../facturacion/comun";
 import { aTexto, monto, multiplicar, restar, sumar } from "../dinero";
 import { leerCupon } from "../cupones/servicio";
 import { ErrorDeNegocio } from "../errores";
+import { vePedidoDeVenta } from "../pedidos/acceso";
 import type { MedioPago } from "./pagos";
 
 /**
@@ -39,6 +40,17 @@ export const POLITICA_TICKET: readonly string[] = [
   "Sin cambio: medias, ropa interior y productos en liquidación.",
   "Producto con falla de fábrica: cambio, reparación o devolución del dinero, según ley.",
 ];
+
+/**
+ * La de una venta por chat: el plazo corre desde el despacho y el saldo vale en cualquier tienda
+ * (pedidos-mensaje.md, sección 14, puntos 23 y 24).
+ */
+export const POLITICA_TICKET_CHAT: readonly string[] = POLITICA_TICKET.map((linea, i) => {
+  if (i === 0) {
+    return "Hasta 15 días desde el despacho, en cualquiera de nuestras tiendas, con este comprobante.";
+  }
+  return linea.replace("en esta tienda", "en cualquiera de nuestras tiendas");
+});
 
 export interface LineaTicket {
   /** ICBPER de una bolsa plástica, incluido en `total`; "0.00" si no lo es. */
@@ -74,7 +86,8 @@ export interface Ticket {
     direccionFiscal: string;
   } | null;
   local: { nombre: string; direccion: string };
-  cajaNombre: string;
+  /** `null` en una venta por chat o web: no pasa por una caja. */
+  cajaNombre: string | null;
   comprobante: { tipo: "01" | "03"; serie: string; correlativo: number };
   fecha: Date;
   cliente: {
@@ -115,7 +128,8 @@ export interface Ticket {
 
 /**
  * El ticket de una venta. Lo ve quien tiene `comprobantes.ver` en la tienda de la venta; la
- * vendedora, solo los de un turno abierto (sección 11: las de su turno).
+ * vendedora, solo los de un turno abierto (sección 11: las de su turno). El de una venta por chat
+ * lo ve además quien ve su pedido (pedidos-mensaje.md, sección 17.2).
  */
 export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket> {
   const id = z.uuid().parse(ventaId);
@@ -141,15 +155,20 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       atiende: atiende.name,
     })
     .from(venta)
-    .innerJoin(turnoCaja, eq(turnoCaja.id, venta.turnoCajaId))
+    .leftJoin(turnoCaja, eq(turnoCaja.id, venta.turnoCajaId))
     .innerJoin(local, eq(local.id, venta.localId))
-    .innerJoin(caja, eq(caja.id, venta.cajaId))
+    .leftJoin(caja, eq(caja.id, venta.cajaId))
     .innerJoin(cobra, eq(cobra.id, venta.createdBy))
     .innerJoin(atiende, eq(atiende.id, venta.vendedoraId))
     .where(eq(venta.id, id));
   if (!v) throw new ErrorDeNegocio("VENTA_NO_EXISTE", "Esa venta no existe.");
-  autorizar(actor, "comprobantes.ver", { localId: v.localId });
-  if (actor.rol === "vendedora" && v.turnoEstado !== "abierto") {
+  const porPedido = v.turnoEstado === null ? await vePedidoDeVenta(db, actor, id) : null;
+  if (porPedido === null) {
+    autorizar(actor, "comprobantes.ver", { localId: v.localId });
+  } else if (!porPedido && localesPermitidos(actor, "comprobantes.ver") !== "todos") {
+    throw new ErrorDeNegocio("VENTA_NO_EXISTE", "Esa venta no existe.");
+  }
+  if (actor.rol === "vendedora" && !porPedido && v.turnoEstado !== "abierto") {
     throw new ErrorDeNegocio(
       "VENTA_NO_EXISTE",
       "Solo ves los tickets del turno abierto. Pídeselo a la encargada.",
@@ -299,7 +318,7 @@ export async function leerTicket(actor: Actor, ventaId: string): Promise<Ticket>
       ...p,
       notaCredito: notaSerie && notaCorrelativo ? `${notaSerie}-${String(notaCorrelativo)}` : null,
     })),
-    politica: POLITICA_TICKET,
+    politica: porPedido === null ? POLITICA_TICKET : POLITICA_TICKET_CHAT,
     sunat: sunatDelTicket({ ...c, tipoDocumento: c.tipo }),
   };
 }

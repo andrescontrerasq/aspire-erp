@@ -55,17 +55,31 @@ export const esquemaDatosLocal = z.object({
 });
 export type DatosLocal = z.infer<typeof esquemaDatosLocal>;
 
-export const esquemaLocal = esquemaDatosLocal.extend({
+export const CANALES_LOCAL_VIRTUAL = ["chat", "web"] as const;
+export type CanalLocalVirtual = (typeof CANALES_LOCAL_VIRTUAL)[number];
+
+const esquemaLocalBase = esquemaDatosLocal.extend({
   codigo: z
     .string()
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9]{2,10}$/, "El código tiene de 2 a 10 letras o números."),
-  tipo: z.enum(["tienda", "almacen"]),
+  tipo: z.enum(["tienda", "almacen", "virtual"]),
+  /** Solo en un local virtual: por dónde vende (pedidos-mensaje.md, 17.1). */
+  canalVirtual: z.enum(CANALES_LOCAL_VIRTUAL).nullish(),
   codigoEstablecimientoSunat: z
     .string()
     .trim()
     .regex(/^\d{4}$/, "El código de establecimiento SUNAT tiene 4 dígitos."),
+});
+export const esquemaLocal = esquemaLocalBase.superRefine((d, ctx) => {
+  if ((d.tipo === "virtual") !== Boolean(d.canalVirtual)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["canalVirtual"],
+      message: "Solo un local virtual vende por chat o por la web.",
+    });
+  }
 });
 export type NuevoLocal = z.infer<typeof esquemaLocal>;
 
@@ -92,10 +106,19 @@ export const esquemaSerie = z
   });
 
 /**
- * Factura, boleta y nota de crédito se emiten en una caja (el POS). La guía de remisión
- * es del local. Devuelve el motivo si no corresponde, o `null` si está bien.
+ * Factura, boleta y nota de crédito se emiten en una caja (el POS), o en el propio local si es
+ * virtual, que no tiene caja ni almacén (pedidos-mensaje.md, 17.1). La guía de remisión es del
+ * local. Devuelve el motivo si no corresponde, o `null` si está bien.
  */
-export function validarDestinoSerie(tipo: TipoDocumentoSerie, conCaja: boolean): string | null {
+export function validarDestinoSerie(
+  tipo: TipoDocumentoSerie,
+  conCaja: boolean,
+  tipoLocal: "tienda" | "almacen" | "virtual",
+): string | null {
+  if (tipoLocal === "virtual") {
+    if (tipo === "09") return "Un local virtual no tiene almacén: no lleva serie de guías.";
+    return conCaja ? "La serie de un local virtual no lleva caja." : null;
+  }
   if (tipo === "09") return conCaja ? "La serie de guías es del local, no de una caja." : null;
   return conCaja ? null : "Elige la caja donde se emitirá esta serie.";
 }

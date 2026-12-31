@@ -11,7 +11,7 @@ Pasos para vender con el ERP y con boletas reales (L8 de `roadmap-maestro.md` §
 
 No entran en ninguna de las dos la tienda web, los puntos (sus términos siguen en borrador) ni la guía de remisión desde el ERP.
 
-> **Todavía no se puede empezar.** Faltan tres cosas en el ERP (sección 10). Sin la primera, el pedido se arma y la clienta paga, pero el pago no se puede confirmar.
+> **Antes de empezar:** el ERP del servidor debe tener las tres correcciones de la sección 10. La de Facebook lleva una migración.
 
 ## 1. Datos por completar
 
@@ -74,7 +74,7 @@ En este orden. Lo hace el admin, salvo lo que dice otra cosa.
 1. **Entrar como admin.** El primer admin se creó al instalar. En su primer ingreso el ERP pide configurar el doble factor con una app autenticadora. Guarda los 10 códigos de respaldo fuera del celular.
 2. **Empresa** (Administración → Empresa): RUC, razón social, dirección fiscal y ubigeo, iguales a la ficha RUC. Más abajo, **los números de Yape y Plin** y «Guardar cuentas»: salen en el mensaje que se le copia a la clienta. Sin al menos uno, ningún pedido se puede enviar a pago.
 3. **Locales** (Administración → Locales): crea el lugar de donde sale la mercadería, con su código de establecimiento. Nace con su almacén «Principal».
-4. **Ventas por chat y sus series** (Administración → Locales): _pendiente de programar, sección 10._ Se crea el local «Ventas por chat» con las cuatro series de la sección 2, idénticas a las de Nubefact.
+4. **Ventas por chat y sus series** (Administración → Locales): «Nuevo local», tipo «Ventas por chat», con el código de establecimiento que dé el contador. Dentro, agrega las cuatro series de la sección 2, idénticas a las de Nubefact.
 5. **Usuarios** (Administración → Usuarios → Nuevo usuario): una cuenta por persona, nunca compartida.
 
    | Quién                | Rol             | Qué hace                                                                           |
@@ -169,7 +169,7 @@ No promete un producto que el ERP no deja reservar. Si la clienta cambia de idea
 
 **Quien confirma.** Abre la **app o el estado de cuenta, nunca la captura**: una captura se edita. Comprueba que el abono entró y que el monto es exacto, escribe el número de operación y pulsa «Confirmar pago». En ese momento sale la boleta y baja el stock.
 
-**Quien despacha.** Imprime la hoja de despacho y la boleta, empaca con la boleta dentro, y anota el courier y el número de guía del courier. Una factura no sale sin su guía de remisión.
+**Quien despacha.** Imprime la hoja de despacho y la boleta («Ver boleta», en el mismo pedido), empaca con la boleta dentro, y anota el courier y el número de guía del courier. Una factura no sale sin su guía de remisión.
 
 **Cambios y devoluciones**
 
@@ -284,11 +284,11 @@ Se suma a lo anterior, sin volver a empezar: el catálogo, los usuarios y las ve
 
 ## 10. Pendientes que encontró esta guía
 
-**Hay que programarlos antes de la etapa 1** (casos aprobados por Andrés el 2026-12-30 en `modulos/pedidos-mensaje.md` §17):
+**Bloqueaban la etapa 1** (casos en `modulos/pedidos-mensaje.md` §17, aprobados por Andrés el 2026-12-30):
 
-1. **No se puede crear «Ventas por chat» en producción.** Es un local «virtual» y hoy solo lo crean los datos demo: «Nuevo local» ofrece Tienda y Almacén, y las series de factura y boleta exigen una caja. Al confirmar un pago sale «No hay un local virtual para las ventas por chat».
-2. **La boleta de un pedido por chat no se puede imprimir.** «Ver ticket» da error 404 hasta para el admin, y quien atiende, el gerente y operaciones no tienen acceso a Comprobantes. El contador dice que la boleta impresa sustenta el envío.
-3. **Facebook no existe como red.** Solo hay WhatsApp, Instagram y Teléfono.
+1. «Ventas por chat» y sus series no se podían crear en producción. **Corregido el 2026-12-30.**
+2. La boleta de un pedido por chat daba error 404 y no se podía imprimir. **Corregido el 2026-12-30:** «Ver boleta», en el pedido.
+3. **Facebook no existe como red:** solo hay WhatsApp, Instagram y Teléfono. Pendiente.
 
 **Pueden esperar a la etapa 2:**
 

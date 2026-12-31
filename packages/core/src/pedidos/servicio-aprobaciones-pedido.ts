@@ -36,7 +36,8 @@ import {
   estadoDeLaFila,
   type FilaAprobacionPedido,
 } from "./aprobaciones-db";
-import { autorizarSobrePedido, bloquearPedido } from "./servicio-pedidos";
+import { autorizarSobrePedido } from "./acceso";
+import { bloquearPedido } from "./servicio-pedidos";
 
 type TipoAprobacionPedido = "descuento_sobre_tope" | "venta_bajo_costo";
 

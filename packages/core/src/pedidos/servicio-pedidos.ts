@@ -20,13 +20,7 @@ import {
 } from "@aspire/db/schema";
 import { and, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import {
-  autorizar,
-  ErrorNoAutorizado,
-  localesPermitidos,
-  type Accion,
-  type Actor,
-} from "../acceso/permisos";
+import { ErrorNoAutorizado, localesPermitidos, type Actor } from "../acceso/permisos";
 import { registrarAuditoria } from "../auditoria";
 import { aTexto, monto, restar, sumar } from "../dinero";
 import { ErrorDeNegocio } from "../errores";
@@ -81,6 +75,7 @@ import {
   vencerSolicitudesObsoletas,
   vencerSolicitudesPendientes,
 } from "./aprobaciones-db";
+import { autorizarSobrePedido } from "./acceso";
 import { reservasActivasPorAlmacenSku } from "./reservas";
 import { textoMensajePago } from "./texto-pago";
 
@@ -113,38 +108,6 @@ export const esquemaPedido = z.object({
   cupon: z.string().trim().min(1).max(60).nullish(),
 });
 export type DatosPedido = z.input<typeof esquemaPedido>;
-
-// --- Permisos ----------------------------------------------------------------------------
-
-export interface DatosDeAcceso {
-  atendidoPor: string;
-  /** Local del almacén de origen. */
-  localOrigenId: string | null;
-  localRecojoId: string | null;
-}
-
-/**
- * Autoriza una acción sobre un pedido. La `ventas_online` solo toca los suyos; la encargada, los
- * de su tienda (origen o recojo). Lanza `ErrorNoAutorizado`.
- */
-export function autorizarSobrePedido(
-  actor: Actor,
-  accion: Accion,
-  p: DatosDeAcceso,
-  ahora: Date,
-): void {
-  if (actor.rol === "ventas_online" && p.atendidoPor !== actor.id) {
-    throw new ErrorNoAutorizado(accion, "rol");
-  }
-  const locales = localesPermitidos(actor, accion, ahora);
-  if (locales === "todos") {
-    // Valida también que el usuario esté activo y vigente.
-    autorizar(actor, accion, { ahora });
-    return;
-  }
-  const propio = [p.localOrigenId, p.localRecojoId].find((id) => id && locales.includes(id));
-  autorizar(actor, accion, { localId: propio ?? p.localOrigenId ?? "", ahora });
-}
 
 // --- Lecturas auxiliares -----------------------------------------------------------------
 
@@ -1006,6 +969,8 @@ export interface DetallePedido {
   /** El comprobante de la venta (con su estado ante SUNAT) y las notas de crédito que lo corrigen. */
   comprobante: {
     id: string;
+    /** Su boleta o factura se abre en `/hojas/ticket/<ventaId>` (sección 17.2). */
+    ventaId: string | null;
     numero: string;
     tipo: "01" | "03";
     estadoSunat: "pendiente" | "enviado" | "aceptado" | "observado" | "rechazado" | "de_baja";
@@ -1193,6 +1158,7 @@ export async function obtenerPedido(actor: Actor, pedidoId: string): Promise<Det
     comprobante: original
       ? {
           id: original.id,
+          ventaId: original.ventaId,
           numero: `${original.serie}-${String(original.correlativo)}`,
           tipo: original.tipoDocumento as "01" | "03",
           estadoSunat: original.estadoSunat,

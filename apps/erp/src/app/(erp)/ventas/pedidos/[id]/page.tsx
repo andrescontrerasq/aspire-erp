@@ -141,7 +141,7 @@ export default async function PaginaPedido({
           {NOMBRE_CANAL_PEDIDO[pedido.canal]} · Atiende {pedido.atendidoPorNombre}
         </p>
         {(pedido.estado === "pagado" || pedido.estado === "despachado") && (
-          <p className="mt-2">
+          <p className="mt-2 flex flex-wrap gap-2">
             <Link
               href={`/hojas/despacho/${pedido.id}`}
               target="_blank"
@@ -150,6 +150,15 @@ export default async function PaginaPedido({
             >
               {pedido.entrega === "recojo" ? "Constancia de recojo" : "Hoja de despacho"}
             </Link>
+            {pedido.comprobante?.ventaId && (
+              <a
+                href={`/hojas/ticket/${pedido.comprobante.ventaId}?pedido=${pedido.id}`}
+                className={variantesBoton({ variant: "outline", size: "sm" })}
+                data-testid="ver-comprobante"
+              >
+                {pedido.comprobante.tipo === "01" ? "Ver factura" : "Ver boleta"}
+              </a>
+            )}
           </p>
         )}
       </div>

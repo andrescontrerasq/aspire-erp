@@ -11,6 +11,7 @@ export {
   esquemaDatosLocal,
   esquemaEmpresa,
   esquemaLocal,
+  CANALES_LOCAL_VIRTUAL,
   esquemaSerie,
   validarDestinoSerie,
   type CuentasDePago,

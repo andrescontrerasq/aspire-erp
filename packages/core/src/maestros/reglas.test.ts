@@ -67,17 +67,56 @@ describe("esquemaSerie", () => {
   });
 });
 
+describe("esquemaLocal: local virtual (pedidos-mensaje.md, 17.1)", () => {
+  const chat = {
+    codigo: "CHAT",
+    nombre: "Ventas por chat",
+    tipo: "virtual",
+    canalVirtual: "chat",
+    direccion: "Jr. Prueba 1",
+    ubigeo: "150101",
+    codigoEstablecimientoSunat: "0003",
+  };
+
+  it("LV-01: un local virtual dice su canal; una tienda o un almacén, nunca", () => {
+    expect(esquemaLocal.parse(chat).canalVirtual).toBe("chat");
+    expect(esquemaLocal.parse({ ...chat, canalVirtual: "web" }).canalVirtual).toBe("web");
+    expect(esquemaLocal.safeParse({ ...chat, canalVirtual: undefined }).success).toBe(false);
+    expect(esquemaLocal.safeParse({ ...chat, tipo: "tienda" }).success).toBe(false);
+    expect(esquemaLocal.safeParse({ ...chat, tipo: "almacen" }).success).toBe(false);
+  });
+});
+
 describe("validarDestinoSerie", () => {
+  it("LV-04: en un local virtual, factura, boleta y nota de crédito van sin caja", () => {
+    for (const tipo of ["01", "03", "07"] as const) {
+      expect(validarDestinoSerie(tipo, false, "virtual")).toBeNull();
+      expect(validarDestinoSerie(tipo, true, "virtual")).toMatch(/caja/);
+    }
+  });
+
+  it("LV-05: un local virtual no lleva serie de guías", () => {
+    expect(validarDestinoSerie("09", false, "virtual")).toMatch(/no tiene almacén/);
+  });
+
+  it("LV-06: en una tienda o un almacén, la boleta sigue pidiendo caja", () => {
+    for (const tipo of ["tienda", "almacen"] as const) {
+      expect(validarDestinoSerie("03", false, tipo)).toBe(
+        "Elige la caja donde se emitirá esta serie.",
+      );
+    }
+  });
+
   it("factura, boleta y nota de crédito van en una caja", () => {
     for (const tipo of ["01", "03", "07"] as const) {
-      expect(validarDestinoSerie(tipo, true)).toBeNull();
-      expect(validarDestinoSerie(tipo, false)).toMatch(/caja/);
+      expect(validarDestinoSerie(tipo, true, "tienda")).toBeNull();
+      expect(validarDestinoSerie(tipo, false, "tienda")).toMatch(/caja/);
     }
   });
 
   it("la guía de remisión es del local, sin caja", () => {
-    expect(validarDestinoSerie("09", false)).toBeNull();
-    expect(validarDestinoSerie("09", true)).toMatch(/local/);
+    expect(validarDestinoSerie("09", false, "tienda")).toBeNull();
+    expect(validarDestinoSerie("09", true, "tienda")).toMatch(/local/);
   });
 });
 
