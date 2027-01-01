@@ -184,6 +184,12 @@ Antes, 5 PIN errados bloqueaban el PIN de esa encargada en todo lado: una vended
 - **Producto con falla:** ninguna de estas exclusiones aplica (garantía legal).
 - **Costo:** el stock reingresa (`ingreso_devolucion`) al **costo unitario de la línea de venta original**, no al promedio de hoy. Así la devolución deshace exactamente la venta y el margen queda bien. Esto **reemplaza** para las devoluciones la regla general de `inventario.md` sección 4 («ingreso sin documento de costo al promedio vigente»): aquí sí hay documento de costo, la venta. Ejemplo: se vendió a costo S/ 20.00, hoy el promedio es S/ 25.00; vuelve a S/ 20.00 y el promedio se recalcula con ese costo.
 - **Monto de una devolución parcial de la línea** (punto 21 de la revisión): la parte proporcional del total de la línea, **bajada a múltiplo de S/ 0.10**; la devolución que completa la línea lleva el resto. Ejemplo: de 3 medias por S/ 34.90 se devuelve una: S/ 11.60 (no 11.63); si luego vuelven las otras dos, S/ 23.30. Así el saldo siempre se completa con monedas que circulan.
+- **IGV de una devolución parcial** (regla y casos aprobados por Andrés el 2027-01-01): el IGV de **todo lo devuelto de esa línea hasta ese momento**, menos el IGV ya devuelto (igual con la base). Antes se calculaba por separado y el redondeo se acumulaba en la última, que podía salir con IGV 0 o negativo. El total que recibe el cliente no cambia y la suma siempre da el IGV de la venta. Devolviendo de una en una:
+  - 10 unidades por S/ 1.00: 0.02 y 0.01 alternados, suma 0.15 (antes la última salía en −0.03).
+  - 4 unidades por S/ 0.40: 0.02, 0.01, 0.02 y 0.01 (antes la última salía en 0.00).
+  - 3 prendas por S/ 179.70: 9.14, 9.13 y 9.14 (antes 9.14, 9.14 y 9.13).
+  - 3 medias por S/ 34.90: 1.77, 1.77 y 1.78 (igual que antes).
+  - Queda fuera un total con céntimos sueltos (4 unidades por S/ 0.14): la última aún puede salir con IGV 0.00. No se da con precios en múltiplos de S/ 0.10.
 - **Producto fallado:** se devuelve igual y luego se saca con un ajuste `dañado` (así el reingreso y la merma quedan separados).
 - **Plazo: 15 días** desde la venta, para cambio o devolución (punto 9 de la revisión). Pasado el plazo, el POS no la registra.
 - Genera una **nota de crédito** (`07`) sobre el comprobante original, con motivo SUNAT `06` (devolución total) o `07` (devolución por ítem), serie de la caja y correlativo en la misma transacción.
