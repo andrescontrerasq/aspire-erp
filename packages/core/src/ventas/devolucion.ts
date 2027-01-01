@@ -88,7 +88,9 @@ function inicioDelDiaEnLima(dia: string): Date {
 /**
  * Montos de lo que se devuelve de una línea. La devolución que completa la línea lleva el
  * resto (así todas suman lo vendido); una parcial lleva la parte proporcional del total
- * bajada a múltiplo de S/ 0.10, para que el saldo se pueda completar con monedas.
+ * bajada a múltiplo de S/ 0.10, para que el saldo se pueda completar con monedas. Su base e IGV
+ * son los de todo lo devuelto hasta ahora menos lo ya devuelto: si se calcularan por separado, el
+ * redondeo se acumularía en la última, que podría salir con IGV negativo.
  */
 function montosDevueltos(linea: LineaVendida, cantidad: number) {
   const pendiente = linea.cantidad - linea.devuelto.cantidad;
@@ -110,8 +112,12 @@ function montosDevueltos(linea: LineaVendida, cantidad: number) {
       "Esa devolución vale menos de S/ 0.10: devuelve más unidades o toda la línea.",
     );
   }
-  const { base, igv } = desglosarTotal(total, linea.afectacionIgv);
-  return { total, base, igv };
+  const acumulado = desglosarTotal(sumar(monto(linea.devuelto.total), total), linea.afectacionIgv);
+  return {
+    total,
+    base: restar(acumulado.base, monto(linea.devuelto.baseImponible)),
+    igv: restar(acumulado.igv, monto(linea.devuelto.igv)),
+  };
 }
 
 /**
@@ -120,8 +126,8 @@ function montosDevueltos(linea: LineaVendida, cantidad: number) {
  * - Plazo: hasta el día 15 (calendario de Lima) desde la venta.
  * - Motivo `cambio`: exige condiciones confirmadas y que el producto admita cambio.
  * - Montos de una devolución parcial de la línea: la parte proporcional del total, bajada a
- *   múltiplo de S/ 0.10; la devolución que completa la línea lleva el resto. Base e IGV como en
- *   la venta.
+ *   múltiplo de S/ 0.10; la devolución que completa la línea lleva el resto. Base e IGV, sobre lo
+ *   devuelto en total menos lo ya devuelto.
  * - Saldo: vence a los 15 días de la devolución; si alguna línea se vendió en liquidación (y el
  *   motivo no es falla), vence al terminar el mismo día.
  * - `total` y motivo SUNAT `06` solo si devuelve toda la venta de una vez.

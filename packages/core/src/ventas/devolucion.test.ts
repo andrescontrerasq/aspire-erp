@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { aTexto, monto, sumar } from "../dinero";
 import { calcularDevolucion, type LineaVendida } from ".";
 
 // docs/modulos/pos.md, sección 9. Lima es UTC−5 todo el año.
@@ -234,6 +235,77 @@ describe("calcularDevolucion · monto mínimo de S/ 0.10 por línea", () => {
   it("no cambia lo ya aprobado: una parcial normal sigue igual", () => {
     expect(devolver([{ ventaLineaId: "vl-medias", cantidad: 1 }]).lineas).toMatchObject([
       { total: "11.60" },
+    ]);
+  });
+});
+
+// Regla y casos aprobados por Andrés el 2027-01-01 (pos.md, sección 9).
+describe("calcularDevolucion · el IGV al devolver de una en una", () => {
+  /** Devuelve la línea entera, de una unidad por vez, y da los montos de cada devolución. */
+  function deUnaEnUna(venta: { cantidad: number; total: string; base: string; igv: string }) {
+    let devuelto: LineaVendida["devuelto"] = NADA_DEVUELTO;
+    const montos: { total: string; baseImponible: string; igv: string }[] = [];
+    for (let i = 0; i < venta.cantidad; i++) {
+      const linea: LineaVendida = {
+        ...CAMISETAS,
+        cantidad: venta.cantidad,
+        total: venta.total,
+        baseImponible: venta.base,
+        igv: venta.igv,
+        devuelto,
+      };
+      const r = devolver([{ ventaLineaId: linea.ventaLineaId, cantidad: 1 }], {
+        lineasVendidas: [linea],
+      });
+      montos.push({ total: r.total, baseImponible: r.baseImponible, igv: r.igv });
+      const suma = (campo: "total" | "baseImponible" | "igv") =>
+        aTexto(sumar(monto(devuelto[campo]), monto(r[campo])));
+      devuelto = {
+        cantidad: i + 1,
+        total: suma("total"),
+        baseImponible: suma("baseImponible"),
+        igv: suma("igv"),
+      };
+    }
+    // Todas las devoluciones juntas dan lo vendido.
+    expect(devuelto).toEqual({
+      cantidad: venta.cantidad,
+      total: venta.total,
+      baseImponible: venta.base,
+      igv: venta.igv,
+    });
+    return montos;
+  }
+
+  it("10 unidades por S/ 1.00: 0.02 y 0.01 alternados, nunca negativo", () => {
+    const montos = deUnaEnUna({ cantidad: 10, total: "1.00", base: "0.85", igv: "0.15" });
+    expect(montos.map((m) => m.igv)).toEqual([
+      ...["0.02", "0.01", "0.02", "0.01", "0.02"],
+      ...["0.01", "0.02", "0.01", "0.02", "0.01"],
+    ]);
+    expect(montos.every((m) => m.total === "0.10")).toBe(true);
+  });
+
+  it("4 unidades por S/ 0.40: la última ya no sale con IGV 0.00", () => {
+    const montos = deUnaEnUna({ cantidad: 4, total: "0.40", base: "0.34", igv: "0.06" });
+    expect(montos.map((m) => m.igv)).toEqual(["0.02", "0.01", "0.02", "0.01"]);
+  });
+
+  it("3 prendas por S/ 179.70: el céntimo de redondeo pasa a la segunda", () => {
+    const montos = deUnaEnUna({ cantidad: 3, total: "179.70", base: "152.29", igv: "27.41" });
+    expect(montos).toEqual([
+      { total: "59.90", baseImponible: "50.76", igv: "9.14" },
+      { total: "59.90", baseImponible: "50.77", igv: "9.13" },
+      { total: "59.90", baseImponible: "50.76", igv: "9.14" },
+    ]);
+  });
+
+  it("3 medias por S/ 34.90: igual que antes", () => {
+    const montos = deUnaEnUna({ cantidad: 3, total: "34.90", base: "29.58", igv: "5.32" });
+    expect(montos).toEqual([
+      { total: "11.60", baseImponible: "9.83", igv: "1.77" },
+      { total: "11.60", baseImponible: "9.83", igv: "1.77" },
+      { total: "11.70", baseImponible: "9.92", igv: "1.78" },
     ]);
   });
 });
